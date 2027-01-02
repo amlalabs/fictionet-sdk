@@ -6,6 +6,7 @@ import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Top.Routes.PassDefault
 import IpLayer.Lemmas.Host.HostJoinGroup6
+import IpLayer.Lemmas.Queue.Emptied
 import IpLayer.Step.DropTo
 import StackProofs.Lemmas.EffectSupport
 
@@ -17,7 +18,7 @@ its IPv6 addresses (`Ip.apply6`); an unreachable notice drops the ICMP
 messages owed to that hop and, when its router was silent, passes over the
 default route through it. With no ICMP message owed and an IPv6
 configuration of at most eight addresses, every one of them succeeds and
-keeps IP's reassembly, its ICMP queue, its wake times and the length of its
+keeps IP's reassembly, how many ICMP messages it owes, its wake times and the length of its
 IPv6 configuration (`KeepsQuiet`). -/
 
 open Aeneas Aeneas.Std Result
@@ -36,11 +37,11 @@ abbrev StackHost (im : IpMemory) :=
     (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) im.Reassembly im.Messages
     im.MessageBytes (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
-/-- What a quiet delivery keeps: IP's reassembly, its ICMP queue, its wake
+/-- What a quiet delivery keeps: IP's reassembly, how many ICMP messages it owes, its wake
 times and the length of its IPv6 configuration. -/
 structure KeepsQuiet (ip ip' : StackIp im) : Prop where
   reasm : ip'.reasm = ip.reasm
-  icmp : ip'.host.icmp = ip.host.icmp
+  icmp : ip'.host.icmp.len = ip.host.icmp.len
   reports : ip'.host.reports = ip.host.reports
   want : ip'.host.want_wake = ip.host.want_wake
   sixLen : ip'.host.six.len = ip.host.six.len
@@ -246,15 +247,11 @@ theorem link_parameters_frame (h : StackHost im) (p : fictionet_interface_packet
   · rw [ite_eq_right valid]
     exact ⟨h, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- With no ICMP message owed, IP gives the hop up and nothing else. -/
-theorem unreachable_empty (ip : StackIp im) (hop : fictionet_core.addresses.Address)
+/-- With no ICMP message owed, an IP that gives the hop up stays quiet. -/
+theorem unreachable_quiet (ip : StackIp im) (hop : fictionet_core.addresses.Address)
     (hicmp : ip.host.icmp.len = 0#usize) :
-    Ip.unreachable (StackEffect.stackMem im) ip hop = ok (IpLayerDropTo.gaveUp ip hop) := by
-  refine IpLayerDropTo.unreachable_run ?_
-  unfold icmp.Icmp.drop_to
-  rw [icmp.Icmp.drop_to_loop]
-  simp [hicmp]
-  rw [← hicmp]
+    ∃ ip', Ip.unreachable (StackEffect.stackMem im) ip hop = ok ip' ∧ KeepsQuiet ip ip' :=
+  ⟨_, IpLayerDropTo.unreachable_run (IpLayerQueue.drop_to_empty hicmp hop), rfl, rfl, rfl, rfl, rfl⟩
 
 /-- IP's `arrive` of a link notice, as `deliver_link_up_notice` makes it. -/
 theorem deliver_address_eq (ip : StackIp im) (now : U64) (r : fictionet_interface_packets.AddressReport) :
@@ -321,7 +318,7 @@ theorem deliver_quiet (ip : StackIp im) (now : U64) (record : fictionet_interfac
     rw [deliver_address_eq, run1, bind_ok, run2, bind_ok]
   | Parameters p =>
     obtain ⟨host, run0, icmpEq, reportsEq, wantEq, sixEq⟩ := link_parameters_frame ip.host p
-    have q0 : KeepsQuiet ip { ip with host } := ⟨rfl, icmpEq, reportsEq, wantEq, by
+    have q0 : KeepsQuiet ip { ip with host } := ⟨rfl, congrArg (·.len) icmpEq, reportsEq, wantEq, by
       change host.six.len = ip.host.six.len
       rw [sixEq]⟩
     obtain ⟨ip1, run1, q1⟩ := router6_quiet { ip with host } (Machines.callNow now) p.router
@@ -330,11 +327,10 @@ theorem deliver_quiet (ip : StackIp im) (now : U64) (record : fictionet_interfac
     refine ⟨ip2, ?_, (q0.trans q1).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
-    have given : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop) := ⟨rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨left, passes, quiet⟩ :=
-      after_silence_quiet (IpLayerDropTo.gaveUp ip u.next_hop) (u.reason matches .NoAnswer) now u.next_hop
+    obtain ⟨given, gives, first⟩ := unreachable_quiet ip u.next_hop hicmp
+    obtain ⟨left, passes, quiet⟩ := after_silence_quiet given (u.reason matches .NoAnswer) now u.next_hop
     obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame left
-    refine ⟨ip2, ?_, (given.trans quiet).trans (keepsQuiet_of_host host2 reasm2)⟩
-    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, bind_ok, passes, bind_ok, run2, bind_ok]
+    refine ⟨ip2, ?_, (first.trans quiet).trans (keepsQuiet_of_host host2 reasm2)⟩
+    rw [deliver_unreachable_eq, gives, bind_ok, passes, bind_ok, run2, bind_ok]
 
 end StackDifftest

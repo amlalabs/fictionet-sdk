@@ -30,9 +30,9 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
     have frame : host = { s.host with icmp := host.icmp } :=
       settled.rest.trans (by rw [same])
     let after : Whole.State := { q with owed := left }
-    have run : Host.room_for_answer mem s.host now =
+    have run : Host.place_for_answer mem s.host now =
         ok (decide (host.icmp.len < host.icmp.most), host) := by
-      rw [IpEffect.room_for_answer_eq, ite_eq_left full, settled.run, bind_ok]
+      rw [IpEffect.place_for_answer_eq, ite_eq_left full, settled.run, bind_ok]
     have events : Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (drops.map (Whole.Ev.outTooBig t)) after :=
       settled.went.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun f long rest =>
@@ -43,11 +43,9 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       dsimp only at counts length
       rw [counts, length]
       rfl
-    have size : host.icmp.size = s.host.icmp.size :=
-      UScalar.eq_of_val_eq (settled.inv.icmpSizeData.trans inv.icmpSizeData.symm)
     refine ⟨host.icmp, after, drops, decide (host.icmp.len < host.icmp.most), ?_⟩
     rw [← frame]
-    refine ⟨run, settled.rest, ?_, rfl, settled.went, read, settled.count, settled.most, size, settled.inv.owed, events, ?_⟩
+    refine ⟨run, settled.rest, ?_, rfl, settled.went, read, settled.sameQueue, settled.inv.owed, events, ?_⟩
     · rw [same]
       split
       · rfl
@@ -56,10 +54,10 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       rcases settled.clock with ⟨_, eq⟩ | ⟨some_, _⟩
       · exact congrArg (fun r => r.icmp) eq
       · exact (some_ none_).elim
-  · have run : Host.room_for_answer mem s.host now =
+  · have run : Host.place_for_answer mem s.host now =
         ok (decide (s.host.icmp.len < s.host.icmp.most), s.host) := by
-      rw [IpEffect.room_for_answer_eq, ite_eq_right full, bind_ok]
-    refine ⟨s.host.icmp, q, [], _, run, rfl, rfl, by cases q; rfl, .nil, ?_, rfl, rfl, rfl, inv.owed,
+      rw [IpEffect.place_for_answer_eq, ite_eq_right full, bind_ok]
+    refine ⟨s.host.icmp, q, [], _, run, rfl, rfl, by cases q; rfl, .nil, ?_, .rfl, inv.owed,
       .nil rfl, fun _ => rfl⟩
     rw [inv.ringFrozen, inv.messages]
     rfl
@@ -71,7 +69,7 @@ theorem _root_.IpLayerFrontFitting.ReportPrefix.room_left
     {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State} {drops : List StackBoundary.Frame}
     {room : Bool} (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now now.val ring left drops)
     (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (clock : now = s.host.now)
-    (run : Host.room_for_answer mem s.host now = ok (room, { s.host with icmp := ring })) :
+    (run : Host.place_for_answer mem s.host now = ok (room, { s.host with icmp := ring })) :
     RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed (room = false) := by
   obtain ⟨_, _, _, ran, kept, fit⟩ := inv.echo_room clock
   obtain ⟨answer, same⟩ := Library.ok_pair_inj (ran.symm.trans run)

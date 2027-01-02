@@ -45,21 +45,21 @@ theorem AtTurn.between {s : p.State} (at_ : AtTurn b Holds tick s) : InEgress b 
   let ⟨m, stands, _⟩ := at_; ⟨m, stands⟩
 
 /-- At every reached state IP and the rules agree. -/
-theorem PublicReached.ip_reached {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) :
-    IpReached s.ifaceState.stack.ip s.ifaceState.stack.last_now := by
+theorem PublicLowerReached.ip_reached {s : p.Iface} {m : PublicModel p} (reached : PublicLowerReached p s m) :
+    IpReached s.stack.ip s.stack.last_now := by
   have of {ip : StackDriven.IpState p.ip} {now : U64} {c₀ e4₀ g4 g6 six₀ ctor l h}
       (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
           (clock : ip.host.now.val ≤ callTime now) : IpReached ip now :=
     let ⟨_, _, _, _, _, _, at_⟩ := rel
     ⟨⟨_, _, _, at_.routedAt⟩, clock.trans_eq (callNow_val now).symm⟩
-  rcases reached.lower.lower with staged | aligned
+  rcases reached.lower with staged | aligned
   exacts [of staged.ip staged.clock, of aligned.ip aligned.clock]
 
 /-- What every call of Link and IP needs. -/
 theorem InEgress.ready {s : p.State} (live : InEgress b Holds tick s) :
     LinkLayerTop.LinkCalled .DEFAULT False s.ifaceState.stack.link ∧
       IpReached s.ifaceState.stack.ip s.ifaceState.stack.last_now :=
-  let ⟨_, stands⟩ := live; ⟨stands.reached.lower.called, stands.reached.ip_reached⟩
+  let ⟨_, stands⟩ := live; ⟨stands.reached.lower.called, stands.reached.lower.ip_reached⟩
 
 /-- One step of Link and IP. -/
 theorem AtLower.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time) {s : p.State}

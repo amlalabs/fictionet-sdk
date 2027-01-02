@@ -23,7 +23,8 @@ def toSpecRoute6 (r : routes.Route6) : StaticRoute6 :=
 
 /-- Host family for an IP host whose base parameters come from `c₀` with starting
 IPv4 default gateway `gw4`, IPv4 addresses `e4`, multicast groups `g4`/`g6`, and
-starting IPv6 state `six₀`, with places for `slots` datagrams in reassembly. The IPv4 default gateway, the loopback setting and the IPv4
+starting IPv6 state `six₀`, with places for `slots` datagrams in reassembly. The memory of its messages
+may grow, and may refuse to: how often it did, a rule of the stack asks. The IPv4 default gateway, the loopback setting and the IPv4
 reassembly timeout are the state's (`Whole.Hosts.now`); at the start the gateway is `gw4`
 and the others are `c₀`'s. -/
 def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
@@ -36,6 +37,7 @@ def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
   loopback₀ := c₀.loopback
   timeout4₀ := c₀.reassembly_timeout_ms.val
   slots₀ := slots
+  grows₀ := True
 
 /-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
 IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any

@@ -79,19 +79,19 @@ private theorem step_source (step : Whole.Step cfg ch q e q')
   | setReassemblyTimeout _ ok => cases ok <;> obtain _ | ⟨_, ⟨⟩⟩ := up
   | _ => obtain _ | ⟨_, ⟨⟩⟩ := up
 
+private theorem takenStep_source (step : TakenStep wide cfg ch q e q')
+    (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17) :
+    FromOutside d := by
+  cases plain : hasTakenRule e with
+  | false => exact step_source (takenStep_plain plain step) up other
+  | true => cases e <;> cases plain <;> cases up
+
 private theorem hostStep_source (step : Whole.HostStep host ch q e q')
     (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17) :
     FromOutside d := by
   by_cases anew : e.Reconfig
   · cases e <;> first | exact anew.elim | cases up
-  · exact step_source ((Whole.hostStep_iff anew).1 step) up other
-
-private theorem takenStep_source (step : TakenStep wide cfg ch q e q')
-    (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17) :
-    FromOutside d := by
-  cases plain : sendsError6 e with
-  | false => exact step_source (takenStep_plain plain step) up other
-  | true => cases e <;> cases plain <;> cases up
+  · exact takenStep_source (step.taken anew) up other
 
 end Host
 
@@ -191,19 +191,19 @@ private theorem step_zero_destination_broadcast (step : Whole.Step cfg ch q e q'
   | setReassemblyTimeout _ ok => cases ok <;> obtain _ | ⟨_, ⟨⟩⟩ := up
   | _ => obtain _ | ⟨_, ⟨⟩⟩ := up
 
+private theorem takenStep_zero_destination_broadcast (step : TakenStep wide cfg ch q e q')
+    (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
+    (zero : d.destination = [0, 0, 0, 0]) : d.directedBroadcast = true := by
+  cases plain : hasTakenRule e with
+  | false => exact step_zero_destination_broadcast (takenStep_plain plain step) up other zero
+  | true => cases e <;> cases plain <;> cases up
+
 private theorem hostStep_zero_destination_broadcast (step : Whole.HostStep host ch q e q')
     (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
     (zero : d.destination = [0, 0, 0, 0]) : d.directedBroadcast = true := by
   by_cases anew : e.Reconfig
   · cases e <;> first | exact anew.elim | cases up
-  · exact step_zero_destination_broadcast ((Whole.hostStep_iff anew).1 step) up other zero
-
-private theorem takenStep_zero_destination_broadcast (step : TakenStep wide cfg ch q e q')
-    (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
-    (zero : d.destination = [0, 0, 0, 0]) : d.directedBroadcast = true := by
-  cases plain : sendsError6 e with
-  | false => exact step_zero_destination_broadcast (takenStep_plain plain step) up other zero
-  | true => cases e <;> cases plain <;> cases up
+  · exact takenStep_zero_destination_broadcast (step.taken anew) up other zero
 
 private theorem step_zero_destination6 (step : Whole.Step cfg ch q e q')
     (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
@@ -259,19 +259,19 @@ private theorem step_zero_destination6 (step : Whole.Step cfg ch q e q')
   | setReassemblyTimeout _ ok => cases ok <;> obtain _ | ⟨_, ⟨⟩⟩ := up
   | _ => obtain _ | ⟨_, ⟨⟩⟩ := up
 
+private theorem takenStep_zero_destination6 (step : TakenStep wide cfg ch q e q')
+    (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
+    (zero : d.destination = FictionetSpec.Ip.natBytes 16 0) : wide.own6 (FictionetSpec.Ip.natBytes 16 0) = true := by
+  cases plain : hasTakenRule e with
+  | false => exact step_zero_destination6 (takenStep_plain plain step) up other zero
+  | true => cases e <;> cases plain <;> cases up
+
 private theorem hostStep_zero_destination6 (step : Whole.HostStep host ch q e q')
     (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
     (zero : d.destination = FictionetSpec.Ip.natBytes 16 0) : (host.now q).own6 (FictionetSpec.Ip.natBytes 16 0) = true := by
   by_cases anew : e.Reconfig
   · cases e <;> first | exact anew.elim | cases up
-  · exact step_zero_destination6 ((Whole.hostStep_iff anew).1 step) up other zero
-
-private theorem takenStep_zero_destination6 (step : TakenStep wide cfg ch q e q')
-    (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17)
-    (zero : d.destination = FictionetSpec.Ip.natBytes 16 0) : wide.own6 (FictionetSpec.Ip.natBytes 16 0) = true := by
-  cases plain : sendsError6 e with
-  | false => exact step_zero_destination6 (takenStep_plain plain step) up other zero
-  | true => cases e <;> cases plain <;> cases up
+  · exact takenStep_zero_destination6 (step.taken anew) up other zero
 
 end ZeroDestination
 

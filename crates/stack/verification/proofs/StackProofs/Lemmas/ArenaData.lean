@@ -1,4 +1,5 @@
 import FictionetStack.Groups.ip_limits
+import IpLayer.Inv.Packed
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Top.ArenaParts
 import IpLayer.Top.DataIn
@@ -28,13 +29,21 @@ def arenaData (arenas : im.Arenas) : Nat := IpEffect.dataIn (placesOf im.reassem
 /-- How many ICMP messages this memory has places for. -/
 def arenaMessages (arenas : im.Arenas) : Nat := (placesOf im.messagesRef arenas.messages).length
 
+/-- The octets of a full ring: the longest reply in every place but four, and there a Time Exceeded of each slot. -/
+def ringOctets (arenas : im.Arenas) : Nat :=
+  (arenaMessages arenas - 4) * (arenaData arenas + 40) + 4 * IpLayerQueue.errorLong (arenaData arenas + 40)
+
+/-- The octets that a ring which grows starts with: a Time Exceeded of each slot, and four IPv4 errors. -/
+def firstOctets (arenas : im.Arenas) : Nat := 4 * IpLayerQueue.errorLong (arenaData arenas + 40) + 4 * 576
+
 /-- The memory puts back together the datagrams of a link of `mtu`, and has places for more messages than the four that wait
-for room (a Time Exceeded of each slot), each with octets for the reply to the longest of those datagrams. -/
+for room (a Time Exceeded of each slot), with the octets that they need from the start. A `usize` counts the octets of all. -/
 structure ArenasSuit (arenas : im.Arenas) (mtu : Nat) : Prop where
   room : IpLayerLimitsValid.RoomSuits (arenaData arenas) mtu
   more : 4 < arenaMessages arenas
   few : arenaMessages arenas ≤ Usize.max / 2
-  octets : arenaMessages arenas * (arenaData arenas + 40) ≤ (placesOf im.messageBytesRef arenas.message_bytes).length
+  octets : (if im.grows then firstOctets arenas else ringOctets arenas) ≤ (placesOf im.messageBytesRef arenas.message_bytes).length
+  counted : ringOctets arenas < Usize.max
 
 /-- It suits a link of shorter packets too. -/
 theorem ArenasSuit.shorter {arenas : im.Arenas} {longer mtu : Nat} (suits : ArenasSuit arenas longer) (less : mtu ≤ longer) :

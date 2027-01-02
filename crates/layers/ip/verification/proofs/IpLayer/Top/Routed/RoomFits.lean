@@ -79,7 +79,7 @@ theorem RoutedInv.room_none (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (clock
   subst clock
   obtain rfl : settled = s.host := by
     have run := post.run
-    rw [IpEffect.room_for_answer_eq] at run
+    rw [IpEffect.place_for_answer_eq] at run
     obtain ⟨_, checked, out⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj out
     split at checked

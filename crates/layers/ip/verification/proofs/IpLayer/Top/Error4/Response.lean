@@ -54,6 +54,39 @@ theorem ErrorEnds4.broadcastTo {cfg : HostConfig} {e4 : List Cidr4} {b : List UI
   simp only [Bool.or_eq_true, limited4_natBytes, zero4_natBytes, ends.broadcast]
   tauto
 
+/-- An error between such ends about a whole datagram, or its first fragment, that holds no ICMP error may go. -/
+theorem ErrorEnds4.allowed {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat → Bool} {b : List UInt8} {from_ source destination : U32}
+    (ends : ErrorEnds4 cfg e4 b from_ source destination) (first : v4FragmentOffset b = 0)
+    (noError : v4Protocol b = 1 → b.length > v4HeaderLen b → icmp4IsErrorType (byteAt b (v4HeaderLen b)) = false) :
+    ¬ Icmp4ErrorForbidden (errorContext4 cfg supports).srcIsBroadcast ⟨b, .unicast, false⟩ ∧
+      ¬ (errorContext4 cfg supports).host.directedBroadcast (BitVec.ofNat 32 (v4Dst b)) := by
+  obtain ⟨broadcast, _, _, ⟨toNarrow, toLow, toZero, _, _⟩, from_eq, to_eq, valid, notClassE, notZero⟩ := ends
+  obtain ⟨⟨notMulticast, notEverywhere⟩, notLoop, narrow⟩ := by simpa only [not_or] using valid
+  have value (a : U32) : a.bv.toNat = a.val := rfl
+  constructor
+  · unfold Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast v4IsMulticast v4IsLimitedBroadcast v4IsThisNetwork
+      v4IsLoopback v4IsClassE errorContext4
+    dsimp only
+    rw [from_eq, to_eq, value, value, Bool.or_eq_true, broadcast, linkLocalBroadcast4_natBytes]
+    rintro (⟨protocol, long, error⟩ | all | group | all | zero | link | later | zero | loop | (directed | linkLocal) | all | group |
+      classE)
+    · rw [noError protocol long] at error; cases error
+    · cases all
+    · omega
+    · exact toNarrow (.inl all)
+    · exact toZero zero
+    · cases link
+    · exact later first
+    · exact notZero zero
+    · exact notLoop loop
+    · exact narrow directed
+    · exact notEverywhere (.inr linkLocal)
+    · exact notEverywhere (.inl all)
+    · exact notMulticast group
+    · exact notClassE classE.1
+  · rw [to_eq]
+    exact fun directed => toNarrow (.inr (.inr ((broadcast _).mp directed)))
+
 theorem error4_response {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat → Bool} {b bytes : List UInt8}
     {from_ source destination : U32} {out : Ipv4Datagram} {cause : Icmp4Cause} {x : Icmp4Message}
     (ends : ErrorEnds4 cfg e4 b from_ source destination)
@@ -66,13 +99,13 @@ theorem error4_response {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat →
       | .destinationUnreachable _ _ q | .redirect _ _ q | .timeExceeded _ q | .parameterProblem _ _ q => Icmp4Quote b q
       | _ => False) :
     Icmp4ErrorResponse (errorContext4 cfg supports) ⟨b, .unicast, false⟩ cause out x := by
-  obtain ⟨broadcast, own, ⟨fromNarrow, fromLow, fromZero, fromLoop, _⟩, ⟨toNarrow, toLow, toZero, _, _⟩, from_eq, to_eq, valid,
-    notClassE, notZero⟩ := ends
-  obtain ⟨⟨notMulticast, notEverywhere⟩, notLoop, narrow⟩ := by simpa only [not_or] using valid
+  obtain ⟨allowed, narrow⟩ := ends.allowed (supports := supports) first noError
+  obtain ⟨broadcast, own, ⟨fromNarrow, fromLow, fromZero, fromLoop, _⟩, _, from_eq, _, valid, _, notZero⟩ := ends
+  obtain ⟨_, notLoop, _⟩ := by simpa only [not_or] using valid
   have value (a : U32) : a.bv.toNat = a.val := rfl
   refine Icmp4ErrorResponseFields.spec {
     trusted := .inl trusted, router_short_total := nofun
-    not_suppressed := ?_, dst_not_directed_broadcast := ?_
+    not_suppressed := fun forbidden => forbidden.elim allowed nofun, dst_not_directed_broadcast := narrow
     src_own := by rw [src]; exact own
     may_send := Ipv4HostMaySendFields.spec {
       ttl_ne := limit
@@ -89,30 +122,5 @@ theorem error4_response {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat →
     whole, encodes := ⟨bytes, encoded⟩, protocol_icmp := icmp
     dst_eq := by dsimp only; rw [dst, from_eq]
     payload_encodes := meaning, error_for := about, quote }
-  · rintro (forbidden | ⟨router, _⟩)
-    · unfold Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast v4IsMulticast v4IsLimitedBroadcast v4IsThisNetwork
-        v4IsLoopback v4IsClassE errorContext4 at forbidden
-      dsimp only at forbidden
-      rw [from_eq, to_eq, value, value, Bool.or_eq_true, broadcast, linkLocalBroadcast4_natBytes] at forbidden
-      rcases forbidden with ⟨protocol, long, error⟩ | all | group | all | zero | link | later | zero | loop |
-        (directed | linkLocal) | all | group | classE
-      · rw [noError protocol long] at error; cases error
-      · cases all
-      · omega
-      · exact toNarrow (.inl all)
-      · exact toZero zero
-      · cases link
-      · exact later first
-      · exact notZero zero
-      · exact notLoop loop
-      · exact narrow directed
-      · exact notEverywhere (.inr linkLocal)
-      · exact notEverywhere (.inl all)
-      · exact notMulticast group
-      · exact notClassE classE.1
-    · cases router
-  · dsimp only
-    rw [to_eq]
-    exact fun directed => toNarrow (.inr (.inr ((broadcast _).mp directed)))
 
 end IpLayerTop

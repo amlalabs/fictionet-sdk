@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V6.Base.WalkOptions
 import IpLayer.Effect.Constants
 import IpLayer.Lemmas.V6.Base.WalkChainOptionLimits
+import IpLayer.Lemmas.V6.Send.HeaderEight
 
 /-! # IPv6 receive, rejection, ICMPv6, and refusal of the IP layer against `rfc/ip`
 
@@ -849,9 +850,7 @@ theorem packet_payload_len_spec (p : Slice U8) (fixed_next : U8) (fixed_pl : U16
         (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
           (v6ValidJumboField (wire p.val)).isNone = true)) ⦄ := by
   have h40_hdr : v6.HEADER = 40#usize := IpLayerTop.v6_header_eq
-  have h48_add : v6.HEADER + 8#usize = ok 48#usize := by
-    rw [h40_hdr]; obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.add_spec (x := 40#usize) (y := 8#usize) (by scalar_tac))
-    rw [hv, show v = 48#usize from UScalar.eq_of_val_eq hvv]
+  have h48_add := v6_header_eight
   have hiff_pl0 : fixed_pl = 0#u16 ↔ v6PayloadLength (wire p.val) = 0 :=
     ⟨fun e => by rw [← hpl, e]; rfl, fun e => UScalar.eq_of_val_eq (by rw [hpl, e]; rfl)⟩
   have hiff_nh0 : fixed_next = 0#u8 ↔ v6NextHeader (wire p.val) = nhHopByHop :=

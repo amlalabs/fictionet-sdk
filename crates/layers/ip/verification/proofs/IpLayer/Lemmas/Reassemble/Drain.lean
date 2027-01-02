@@ -233,7 +233,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
       rw [Whole.time_reconfig (H := .fixed cfg) hr] at htm
       cases htm
     have hstep1 : Whole.HostStepAnyIds4 H ch q ev q1 :=
-      Whole.hostStepAnyIds4_of_hostStep ((Whole.hostStep_iff hnr).2 (hH ▸ hstep))
+      Whole.hostStepAnyIds4_of_hostStep (Whole.Step.host (hH ▸ hstep) hnr)
     have hrun1 : IpLayerRuns.Runs H ch (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep1
     have hkeep1 : Keep (l ++ [ev]) q1 :=
       keeps l q ev q1 hkeep hH (hexp.drains at_) hstep1 (hexp.owes_eq ▸ hexp.owe_ok)

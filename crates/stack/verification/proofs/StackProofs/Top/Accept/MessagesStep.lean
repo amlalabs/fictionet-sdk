@@ -38,6 +38,7 @@ structure Answering (g : Program) (clock : Int) (held : List (Nat × Nat)) (most
   routes : RoutesByProgram (ipAdmissionView stack.ip.host) stack.last_now g clock
   nets : netsOf (ipAdmissionView stack.ip.host).addresses4 = held
   owes : Owes (ipMem p.ip) stack.ip.host.icmp owed
+  short : ∀ a ∈ owed, ShortMessage a
   /-- No report of a group goes before them. -/
   quiet : stack.ip.host.reports.len = 0#usize
   errors : ErrorsWithin stack.ip.host.limit4 (past.filter notEcho).length
@@ -56,6 +57,13 @@ theorem AsksAnswer.packet {f : List U8} (plain : AsksAnswer g held most f) : Pla
   · exact ⟨a, b, c, d, short.trans (Nat.min_le_right ..), rest⟩
   · exact none_.1
   · exact none_.1
+
+/-- The reply to it has its length. -/
+theorem AsksAnswer.echo {f : List U8} (plain : AsksAnswer g held most f) (icmp : octet f 9 = 1) : f.length ≤ 576 := by
+  rcases plain with echo | none_ | none_
+  · have := echo.1.2.2.2.2.1; omega
+  · rw [none_.2.1] at icmp; cases icmp
+  · exact absurd (by simp [icmp]) none_.2
 
 /-- IP has the places for replies that it started with. -/
 theorem owed_places {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
@@ -80,6 +88,7 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
   obtain ⟨-, -, time⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
   obtain ⟨owed', left⟩ := frame_left (s := state.ifaceState.stack) atSt ⟨_, _, _, _, PublicPollAt.udpSince reached⟩ bare (packet.2.2.2.2.1.trans at_.limit) at_.owes
     (by rw [← at_.owes.messages]; exact ((List.length_filter_le ..).trans_lt few).trans_le (owed_places reached ring))
+    ⟨few, at_.short⟩
     (plain.imp_right fun none_ => by
       have echo : octet frame.val 9 ≠ 1 := by
         rcases none_ with udp | other
@@ -95,7 +104,7 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
     (congrArg (fun h => netsOf (h.1.1.1.val.take h.1.1.2.val)) kept.settings).trans at_.nets
   have now : stack.ip.host.now = state.ifaceState.stack.last_now :=
     UScalar.eq_of_val_eq (by rw [kept.clock, time, Nat.max_eq_left reached.lower.ready.ipClock])
-  refine ⟨owed', ⟨limit ▸ at_.limit, ?_, nets, owes, by rw [reports]; exact at_.quiet, ?_, fun port none_ => ?_⟩, ?_⟩
+  refine ⟨owed', ⟨limit ▸ at_.limit, ?_, nets, owes, leaves.short plain.echo at_.short, by rw [reports]; exact at_.quiet, ?_, fun port none_ => ?_⟩, ?_⟩
   · rw [(deliver_frame_keeps_fields _ ran).1]; exact routes
   · have whole : word frame.val 6 % 16384 = 0 := by rcases packet.2.2.2.2.2.1 with zero | zero <;> rw [zero]
     rw [List.filter_append, List.length_append]

@@ -3,6 +3,7 @@ import IpWork.NextHopCalls
 import IpWork.ReadV4
 import IpWork.ReadV6Helpers
 import IpWork.RouteCalls
+import IpWork.Waits
 import IpWork.ScanCalls
 import IpWork.SendsFrom4
 import FictionetLayerIp.Groups.Host_owed_hop4
@@ -22,8 +23,7 @@ import FictionetLayerIpCounted.icmp_Icmp_message_bytes
 the host may send from its source (an address it holds, or one `any_ip` takes)
 and looks the next hop up. Each is a scan of IP's addresses or routes of the
 message's family, so the cost is a function of those two counts; for IPv4 it
-grows with the message too, whose header checksum and options are read
-(`N` octets at most). -/
+grows with the message too, whose header checksum and options are read. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -40,40 +40,21 @@ noncomputable def revalidateHopCost6 (n r : Nat) : Nat :=
   icmp.Icmp.message_bytes.cost + fictionet_proto_ip.Counted.ipv6.be16.cost +
     routes.is_unicast6.cost + fictionet_core.Counted.addresses.Address.v6.cost + 98 + 5 * n + 6 * r
 
-/-- One owed IPv4 message's hop, with `n` IPv4 addresses, `r` IPv4 routes and
-messages of at most `N` octets. -/
-noncomputable def revalidateHopCost4 (n r N : Nat) : Nat :=
+/-- One owed IPv4 message's hop, with `n` IPv4 addresses, `r` IPv4 routes. -/
+noncomputable def revalidateHopCost4 (n r : Nat) : Nat :=
   icmp.Icmp.message_bytes.cost + 2 * routes.is_unicast4.cost +
-    fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * N + 20 * n + 12 * r
+    fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * icmp.Icmp.messageMax + 20 * n + 12 * r
 
 section
-variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
-  {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
-
-/-- The octets of an owed message are among those of all the messages. -/
-theorem icmp.Icmp.message_bytes_len_le
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) (N : Nat)
-    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
-      ok bytes → bytes.length ≤ N)
-    (s : Slice U8) (run : fictionet_layer_ip.icmp.Icmp.message_bytes mem q at_ = ok s) :
-    s.length ≤ N := by
-  unfold fictionet_layer_ip.icmp.Icmp.message_bytes at run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, octets, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  exact (Counted.len_le_index_range run).trans (hCap _ _ octets)
+variable {M : Type} {A4 : Type} {A6 : Type} {R4 : Type} {R6 : Type}
+  {Sl : Type} {Re : Type} {Ms : Type} {Mb : Type} {P4 : Type} {P6 : Type}
 
 theorem Host.owed_hop4_work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) (message : fictionet_layer_ip.icmp.Message)
-    (now : U64) (N : Nat)
-    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
-      ok bytes → bytes.length ≤ N) :
+    (now : U64) (waits : icmp.Icmp.Waits mem self.icmp) :
     Bounded (Host.owed_hop4 mem self at_ message now)
-      (revalidateHopCost4 self.v4_len.val self.routes4_len.val N) := by
+      (revalidateHopCost4 self.v4_len.val self.routes4_len.val) := by
   have sends := Host.sends_from4.work mem self
   have hopsLe := fun src dst tos => Host.next_hop4_for_at.work mem self src dst tos now
   have sendsLe : ∀ a, Bounded (Host.sends_from4 mem self a)
@@ -89,16 +70,15 @@ theorem Host.owed_hop4_work
   unfold Host.owed_hop4 revalidateHopCost4
   generalize routes.is_unicast4.cost = u at hopsLe sendsLe keptLe ⊢
   rw [show icmp.Icmp.message_bytes.cost + 2 * u +
-      fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * N + 20 * self.v4_len.val +
+      fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * icmp.Icmp.messageMax + 20 * self.v4_len.val +
         12 * self.routes4_len.val =
-    1 + (icmp.Icmp.message_bytes.cost + ((2201 + 20 * N) + (52 + 2 * u +
+    1 + (icmp.Icmp.message_bytes.cost + ((2201 + 20 * icmp.Icmp.messageMax) + (52 + 2 * u +
       fictionet_core.Counted.addresses.Address.v4.cost + 20 * self.v4_len.val +
         12 * self.routes4_len.val))) by omega]
   apply Bounded.bind_tick
   apply Bounded.bind_dep (icmp.Icmp.message_bytes.bounded mem self.icmp at_)
   intro octets c read
-  have short := icmp.Icmp.message_bytes_len_le mem self.icmp at_ N hCap octets
-    ((icmp.Icmp.message_bytes.erase mem self.icmp at_ octets).mpr ⟨c, read⟩)
+  have short := icmp.Icmp.message_bytes_length waits read
   apply Bounded.bind ((v4.taken.work octets).mono (by omega))
   intro header
   have found : ∀ o : Option U32, Bounded (match o with
@@ -128,20 +108,18 @@ theorem Host.owed_hop4_work
 
 /-- The hop of one owed message of `family`. -/
 noncomputable def revalidateHopCost (family : reasm.Version)
-    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (N : Nat) : Nat :=
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
   match family with
-  | .V4 => 1 + revalidateHopCost4 self.v4_len.val self.routes4_len.val N
+  | .V4 => 1 + revalidateHopCost4 self.v4_len.val self.routes4_len.val
   | .V6 => 1 + revalidateHopCost6 self.v6_len.val self.routes6_len.val
 
 theorem Host.revalidated_owed_hop_work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (family : reasm.Version) (at_ : Usize)
-    (message : fictionet_layer_ip.icmp.Message) (now : U64) (N : Nat)
-    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
-      ok bytes → bytes.length ≤ N) :
+    (message : fictionet_layer_ip.icmp.Message) (now : U64) (waits : icmp.Icmp.Waits mem self.icmp) :
     Bounded (Host.revalidated_owed_hop mem self family at_ message now)
-      (revalidateHopCost family self N) := by
-  have hop4 := Host.owed_hop4_work mem self at_ message now N hCap
+      (revalidateHopCost family self) := by
+  have hop4 := Host.owed_hop4_work mem self at_ message now waits
   have hop6 : Bounded (Host.owed_hop6 mem self at_ message now)
       (revalidateHopCost6 self.v6_len.val self.routes6_len.val) := by
     apply (Host.owed_hop6.work mem self at_ message now).mono
@@ -149,7 +127,7 @@ theorem Host.revalidated_owed_hop_work
     simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
     omega
   unfold Host.revalidated_owed_hop revalidateHopCost
-  cases family <;> rcases message with ⟨_, _ | _⟩ <;> first
+  cases family <;> rcases message with ⟨_, _, _ | _⟩ <;> first
     | exact Bounded.bind_tick hop4
     | exact Bounded.bind_tick hop6
     | bound_done

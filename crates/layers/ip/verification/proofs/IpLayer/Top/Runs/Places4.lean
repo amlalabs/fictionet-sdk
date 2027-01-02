@@ -68,7 +68,7 @@ theorem places4_recheckAll {ch : Choices} {drawn : List Ipv4Datagram} {owed : Li
     (places4_filterMap (same false) (List.forall₂_drop_append _ _ _ inv.flip).flip)
 
 /-- An error the host sends from an address of its own takes its place behind the messages owed. -/
-theorem takenStep_error_owed {wide cfg : HostConfig} {ch : Choices} {e : Ev} (error : sendsError6 e = true)
+theorem takenStep_error_owed {wide cfg : HostConfig} {ch : Choices} {e : Ev} (error : hasTakenRule e = true)
     (step : TakenStep wide cfg ch q e q') : q'.owed = q.owed ++ e.owes := by
   cases e with
   | reject6 _ _ _ _ owe | handBack6 _ _ _ _ owe =>
@@ -77,20 +77,21 @@ theorem takenStep_error_owed {wide cfg : HostConfig} {ch : Choices} {e : Ev} (er
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
     cases owe <;> simp [State.owe, Ev.owes]
+  | refused => rw [Loses.frame step]; simp [Ev.owes]
   | _ => cases error
 
 /-- The record owes what such an error is. -/
-theorem draws4_next_error {H : Hosts} {ch : Choices} {e : Ev} (error : sendsError6 e = true) :
+theorem draws4_next_error {H : Hosts} {ch : Choices} {e : Ev} (error : hasTakenRule e = true) :
     a.next H ch q e q' = a.owe ch e.owes := by
   cases e with
-  | reject6 | handBack6 | completeReasmReject6 => rfl
+  | reject6 | handBack6 | completeReasmReject6 | refused => rfl
   | _ => cases error
 
 /-- A step with an address the host only takes in keeps the places. -/
 private theorem places4_taken {H : Hosts} {wide cfg : HostConfig} {ch : Choices} {e : Ev} {q₁ : State} (ordinary : ¬ e.Reconfig)
     (step : TakenStep wide cfg ch { q with sent4 := [] } e q₁) (inv : Places4 ch q a) :
     Places4 ch { q₁ with sent4 := q.sent4 ++ q₁.sent4 } (a.next H ch q e { q₁ with sent4 := q.sent4 ++ q₁.sent4 }) := by
-  cases error : sendsError6 e with
+  cases error : hasTakenRule e with
   | false => exact places4_plain ordinary (.of_empty (takenStep_plain error step)) inv
   | true =>
     rw [draws4_next_error error]

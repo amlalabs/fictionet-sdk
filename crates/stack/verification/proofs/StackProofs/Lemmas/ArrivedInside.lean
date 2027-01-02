@@ -84,7 +84,10 @@ theorem TurnedBack.sent_of_came (turned : TurnedBack c₀ log) {now : Nat} {ev :
     | @handedBack _ _ ev _ _ same =>
       refine ⟨nofun, rows fun _ _ _ is => ?_⟩
       cases is
-      exact idle (by cases ev <;> first | rfl | cases same)
+      exact idle (by
+        cases ev with
+        | refused lost => cases lost <;> first | rfl | cases same
+        | _ => first | rfl | cases same)
 
 #print axioms TurnedBack.sent_of_came
 

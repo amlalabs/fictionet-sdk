@@ -97,7 +97,7 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (IpLayerId4.IdsStep.kept silent (by rw [hhost, post.shape]; exact hids1) hnow3)
   have hrun3 := hrun3C.runs
   refine ⟨.Done, s3, run s3 hlower, trivial, Or.inl ⟨[ev], ⟨fun _ => ⟨_, _, hgw, _,
-    { aged := ?_, runs := hrun3C, host := ⟨hH3, hheld⟩, inv := hinv3, v6_entries := ?_, kept := ?_,
+    { aged := ?_, runs := hrun3C, host := ⟨hH3, hrq.host.grows, hheld⟩, inv := hinv3, v6_entries := ?_, kept := ?_,
       now_eq := ?_ }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htime] at ht'; cases ht'),
     (onTime_of_runs mem H _ e4 _ g4 g6 s s3 l _ q _ hrun hrq.inv hH3 hrun3 hinv3 _

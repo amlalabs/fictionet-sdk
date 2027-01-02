@@ -20,8 +20,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 theorem RoutedInv.with_fewer_owed {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
     (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {owed : List StackBoundary.Frame} (count : ring.count = s.host.icmp.count) (most : ring.most = s.host.icmp.most)
-    (size : ring.size = s.host.icmp.size) (owes : Owes mem ring owed)
+    {owed : List StackBoundary.Frame} (queue : SameQueue mem [] s.host.icmp ring) (owes : Owes mem ring owed)
     (fewer : (owed.map IpLayerTop.owedWire).Sublist (q.owed.map IpLayerTop.owedWire)) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with icmp := ring }, deferred_at := core.num.U64.MAX, retry := none }
@@ -31,16 +30,15 @@ theorem RoutedInv.with_fewer_owed {c : Config} {e4 : List Cidr4} {e6 : Addresses
   exact { inv with
     pmax := { inv.pmax with }
     owed := owes
-    icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
-    icmpSizeData := by rw [size]; exact inv.icmpSizeData
+    icmpRoom := inv.icmpRoom.same queue
     owedWire := fun f inside => by
       obtain ⟨old, was, same⟩ := List.mem_map.mp (fewer.subset (List.mem_map_of_mem inside))
       obtain ⟨octets, tos⟩ := Prod.mk.inj same
       rw [← octets, ← tos]
       exact inv.owedWire old was
     routeCache := { inv.routeCache with }
-    ringFrozen := by rw [most]; exact inv.ringFrozen
-    placesFrozen := by rw [count]; exact inv.placesFrozen
+    ringFrozen := by rw [queue.most_eq]; exact inv.ringFrozen
+    placesFrozen := by rw [queue.count_eq]; exact inv.placesFrozen
     waits := (taken_kept bytes).trans inv.waits }
 
 /-- What `set_any_ip` reads of the host at `now`. -/
@@ -108,10 +106,8 @@ theorem CallsAt.set_any_ip (here : CallsAt mem c₀ limits h k s st) (now : U64)
         { k with offered := none, wait := none } s' st' := by
   have old := here.at_.inv
   have reads := here.reads_any_ip now on
-  obtain ⟨host4, run4, frame4, count4, most4, size4, _, owes4, reads4⟩ :=
-    reads.recheck_run old.memLaws now .V4 old.owed old.icmpCountHalf
-  obtain ⟨host6, run6, frame6, count6, most6, size6, _, owes6, _⟩ :=
-    reads4.recheck_run old.memLaws now .V6 owes4 (by rw [count4]; exact old.icmpCountHalf)
+  obtain ⟨host4, run4, frame4, queue4, _, owes4, reads4⟩ := reads.recheck_run old.memLaws now .V4 old.owed
+  obtain ⟨host6, run6, frame6, queue6, _, owes6, _⟩ := reads4.recheck_run old.memLaws now .V6 owes4
   have now4 : host4.now = s.host.now := by rw [frame4]
   rw [now4] at owes6
   replace owes6 := reads.recheck_twice old.owed _ ▸ owes6
@@ -122,7 +118,7 @@ theorem CallsAt.set_any_ip (here : CallsAt mem c₀ limits h k s st) (now : U64)
       { s with host := { s.host with config := h'.config } } st.q := by
     have changed := old.with_settings on old.cfgOk.reassembly_timeout_pos old.timeoutHalf
     rwa [← old.timeout4] at changed
-  have inv := set.with_fewer_owed (count6.trans count4) (most6.trans most4) (size6.trans size4) owes6
+  have inv := set.with_fewer_owed (queue4.trans queue6) owes6
     (recheckAll_owedWire (fun _ _ _ => recheckBoth_owedWire) _)
   have settings : h'.SettingsOf c₀ st' := by
     show { h.config with any_ip := on } = _

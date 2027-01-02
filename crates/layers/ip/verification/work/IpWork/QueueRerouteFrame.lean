@@ -1,52 +1,46 @@
-import IpWork.Loops.QueueReroute
+import FictionetLayerIpCounted.icmp_Icmp_reroute4_loop
+import IpWork.Waits
 
-/-! # Count frame of a storage-only queue update -/
+/-! # The next hops of the messages that wait may change, and nothing else -/
 
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
-namespace fictionet_layer_ip.Counted
+namespace fictionet_layer_ip.Counted.icmp.Icmp
 
-variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
-  {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {q next : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {source destination gateway : U32} {tos : U8} {cost : Nat}
 
-theorem icmp.Icmp.reroute4_loop_frame
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (source destination : U32) (tos : U8) (gateway : U32) (j : Usize)
-    (res : Ms × Mb × Usize × Usize × Usize × Usize × Usize) (cost : Nat)
-    (hRun : (icmp.Icmp.reroute4_loop mem self source destination tos gateway j).run =
-      ok (res, cost)) : res.2 = (self.bytes, self.count, self.most, self.size, self.start, self.len) := by
-  generalize hk : self.len.val - j.val = k
-  induction k using Nat.strong_induction_on generalizing self j cost with
+private theorem reroute4_loop_keeps {i : Usize} {out} (run : (reroute4_loop mem q source destination tos gateway i).run = ok (out, cost)) :
+    ∃ queue, out = (queue, q.bytes, q.count, q.most, q.kept, q.limit, q.start, q.len, q.tail) ∧
+      (Waits mem q → Waits mem { q with queue }) := by
+  generalize hk : q.len.val - i.val = k
+  induction k using Nat.strong_induction_on generalizing q i cost with
   | _ k ih =>
     subst hk
-    rw [icmp.Icmp.reroute4_loop] at hRun
-    split at hRun
-    · rename_i h
-      have recurse : ∀ q nxt c, j + 1#usize = ok nxt →
-          (icmp.Icmp.reroute4_loop mem { self with queue := q } source destination tos gateway nxt).run =
-            ok (res, c) → res.2 = (self.bytes, self.count, self.most, self.size, self.start, self.len) := by
-        intro q nxt c hnxt hNext
-        have hv := Counted.uscalar_add_ok hnxt
-        exact ih _ (by scalar_tac) { self with queue := q } nxt c hNext rfl
-      clear ih
-      run_walk hRun
-      all_goals exact recurse _ _ _ (by assumption) hRun
-    · rw [(Counted.run_pure_ok hRun).1]
+    rw [reroute4_loop] at run
+    split at run
+    · have closer {after : Usize} (on : i + 1#usize = ok after) : q.len.val - after.val < q.len.val - i.val := by
+        have := Counted.uscalar_add_ok on
+        scalar_tac
+      run_walk run
+      all_goals first
+      | exact ih _ (closer (by assumption)) run rfl
+      | obtain ⟨queue, rfl, again⟩ := ih _ (closer (by assumption)) run rfl
+        refine ⟨queue, rfl, fun waits => again ?_⟩
+        have short := waits.read (by assumption) (by assumption)
+        refine waits.write (by assumption) (set_of_update (by assumption)) ?_ (by rfl) waits.fits
+        exact short
+    · exact ⟨_, (Counted.run_pure_value_ok run).1, id⟩
 
-theorem icmp.Icmp.reroute4_frame
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (source destination : U32) (tos : U8) (gateway : U32)
-    (out : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cost : Nat)
-    (hRun : (icmp.Icmp.reroute4 mem self source destination tos gateway).run =
-      ok (out, cost)) : out = { self with queue := out.queue } := by
-  unfold icmp.Icmp.reroute4 at hRun
-  obtain ⟨_, _, _, -, hRun, -⟩ := Counted.run_bind_inv_explicit hRun
-  obtain ⟨⟨_, _⟩, _, _, hLoop, hRun, -⟩ := Counted.run_bind_inv_explicit hRun
-  cases icmp.Icmp.reroute4_loop_frame mem self source destination tos gateway 0#usize _ _ hLoop
-  rw [(Counted.run_pure_ok hRun).1]
+theorem reroute4_keeps (run : (reroute4 mem q source destination tos gateway).run = ok (next, cost)) :
+    Kept mem q next ∧ next.len = q.len := by
+  unfold reroute4 at run
+  run_walk run
+  obtain ⟨_, same, still⟩ := reroute4_loop_keeps (by assumption)
+  cases same
+  rw [(Counted.run_pure_value_ok run).1]
+  exact ⟨⟨rfl, still⟩, rfl⟩
 
-end fictionet_layer_ip.Counted
+end fictionet_layer_ip.Counted.icmp.Icmp

@@ -20,10 +20,9 @@ destination. Its settings, addresses, routes and Redirect are those of `s`. -/
 structure Owing6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e6 : Addresses6)
     (r6 : List routes.Route6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop where
-  core : HostSameCore s.host h'
+  core : HostSameCore mem s.host h'
   last : h'.limit.last.val ≤ now.val
   owes : Owes mem h'.icmp (q.owed ++ owe.toList)
-  size : h'.icmp.size = s.host.icmp.size
   /-- A message goes only while the ring has room for it. -/
   room : owe = none ∨ q.messages < q.ring
   limit : LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList)
@@ -39,7 +38,7 @@ theorem Owing6.ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
       { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } :=
   ipInv_of_hostSameCore
     (q' := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList })
-    inv h' owing.core rfl rfl rfl owing.owes owing.size (by
+    inv h' owing.core rfl rfl rfl owing.owes (by
       rw [hostSameCore_redirOf owing.core]
       refine inv.owedOk.append inv.paths fun f new => ?_
       obtain ⟨_, fits, dst, goes⟩ := owing.sent f (by simpa using new)

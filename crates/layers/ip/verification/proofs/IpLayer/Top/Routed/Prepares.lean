@@ -95,7 +95,7 @@ private theorem RoutedAt.prepare_owed (learned : s.host.has_pmtu6 = true → cal
       (LeftOwed mem s.host (callNow now) → st1.q.owed ≠ []) ∧
       (∀ f rest, st1.q.owed = f :: rest → FitsPath6 mem host f) ∧
       (host.has_pmtu6 = true → call.val ≤ host.now.val) := by
-  obtain ⟨host, left, before, run, drops, between, suffix, settled, redirect, idle, -, -, still, same, clock, fits⟩ :=
+  obtain ⟨host, left, before, run, drops, between, suffix, settled, redirect, idle, -, still, same, clock, fits⟩ :=
     at_.settles (callNow now) call.val
   have kept (some_ : LeftOwed mem s.host (callNow now)) : left ≠ [] := fun none_ =>
     (still.mpr some_).ne' (settled.inv.owed.nil_iff.mp none_)

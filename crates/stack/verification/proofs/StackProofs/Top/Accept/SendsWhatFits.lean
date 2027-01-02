@@ -92,7 +92,7 @@ theorem sendsWhatFits : SendsWhatFits fun _ _ _ => RunStepOf := by
         cases call with
         | tcpSendSlice _ _ _ _ _ ran => cases said; exact takes_what_fits c.stood.with_ minted asked ran
         | _ => cases said)
-    (fun _ _ _ on _ _ kept => kept.next (fun is => by rw [is] at on; cases on) fun _ _ is => by rw [is] at on; cases on)
+    (fun _ _ _ on _ _ _ kept => kept.next (fun is => by rw [is] at on; cases on) fun _ _ is => by rw [is] at on; cases on)
     calls (done := []) ⟨fun none_ => by simp at none_, fun none_ => by simp at none_⟩ (stands_start start run made reached)
   obtain rfl := ProgramSteps.unique (shows := fun _ _ _ => RunStepOf) (fun _ _ _ _ _ _ => RunStepOf.unique) shown listed
   exact kept.fits

@@ -94,12 +94,13 @@ private theorem wholeStep_floor4 {cfg : HostConfig} {q q' : Whole.State} {e : Wh
 private theorem takenStep_floor4 {wide cfg : HostConfig} {q q' : Whole.State} {e : Whole.Ev}
     (step : TakenStep wide cfg IpLayerHost.ipChoices q e q') (held : KeepsFloor4 wide.mtu4 q.pmtu4) :
     KeepsFloor4 wide.mtu4 q'.pmtu4 := by
-  cases error : sendsError6 e with
+  cases error : hasTakenRule e with
   | false => exact wholeStep_floor4 (takenStep_plain error step) held
   | true =>
     cases e with
     | reject6 _ _ _ _ owe | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := step; cases owe <;> exact held
     | completeReasmReject6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact held
+    | refused => rw [Whole.Loses.frame step]; exact held
     | _ => cases error
 
 theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
@@ -130,7 +131,7 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
       · have frame := Whole.HostStepAnyIds4.reconfig_frame host settings
         exact frame.2.2.2.2.2.2.2.2.2.2.2.1 ▸ held
       · obtain ⟨_, one, rfl⟩ := host
-        exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) ((Whole.hostStep_iff settings).1 one) held :)
+        exact (takenStep_floor4 (q := { st.q with sent4 := [] }) (one.taken settings) held :)
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
       exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) one held :)

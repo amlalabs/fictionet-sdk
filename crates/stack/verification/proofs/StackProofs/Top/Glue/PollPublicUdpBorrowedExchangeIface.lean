@@ -327,7 +327,8 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp.2) written)
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp.2)
+        (by rw [applyConfig.outEq]; change s0.stack.ip.host.icmp.tail = _; rw [ipEq, configured.outEq]; exact (ip_new_tail ipNew :)) written)
       (thenOk (empty_prefix_arr _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   let next : ifaceOn! lm im :=
     { s0 with changed := false, stack := nextStack }

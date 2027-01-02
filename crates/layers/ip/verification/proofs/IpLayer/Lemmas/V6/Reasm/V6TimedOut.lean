@@ -1,7 +1,9 @@
 import IpLayer.Lemmas.Arrive.HostMoves
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
+import IpLayer.Lemmas.V6.Send.QuietReport6
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.OwedSameLimit4
+import IpLayer.Top.Routed.EndLost
 import IpLayer.Top.Routed.FirstHop6
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Routed.ReportRoom
@@ -31,10 +33,9 @@ structure TimedOut6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     { q.owe q.paths owe with
       reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
       errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
-  core : HostSameCore s.host h'
+  core : HostSameCore mem s.host h'
   last : h'.limit.last.val ≤ now.val
   owes : Owes mem h'.icmp (q.owed ++ owe.toList)
-  size : h'.icmp.size = s.host.icmp.size
   limit : LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList)
   sent : ∀ f, owe = some f → f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧
     ∃ dst, Goes6 (hop6Of (router6 c r6 dst now) e6 dst) dst f
@@ -67,7 +68,9 @@ theorem v6_timed_out_routed
     (hexp : r.deadline ≤ now.val)
     (hunf : ¬ ∃ n z, Finished r n z)
     (stored : ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z) :
-    ∃ h' owe, TimedOut6 mem c e4 e6 r4 r6 g4 g6 s q atIdx now k r h' owe := by
+    ∃ h', (∃ owe, TimedOut6 mem c e4 e6 r4 r6 g4 g6 s q atIdx now k r h' owe) ∨
+      (v6.timed_out mem s.host s.reasm atIdx now = ok h' ∧
+        ∃ no z, TimeoutLost mem (hostOf c e4 e6 g4 g6) r4 r6 s.host q now k r h' no z) := by
   let sl := ss.val[atIdx.val]'hvl
   obtain ⟨hvl', hslot⟩ := reasm_slot_spec mem s.reasm atIdx table.wf hat ss hss
   have hsl_eq : ss.val[atIdx.val]'hvl' = sl := rfl; rw [hsl_eq] at hslot
@@ -198,19 +201,18 @@ theorem v6_timed_out_routed
   have clock_eq : now = s.host.now := UScalar.eq_of_val_eq hnow_eq
   -- A silent end, with its reason.
   have silent : ∀ (h' : _) (hrun : v6.timed_out mem s.host s.reasm atIdx now = ok h')
-      (hcore' : HostSameCore s.host h') (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
-      (howes' : Owes mem h'.icmp q.owed) (hsz' : h'.icmp.size = s.host.icmp.size)
+      (hcore' : HostSameCore mem s.host h') (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
+      (howes' : Owes mem h'.icmp q.owed)
       (hlim' : LimitInv h'.limit q.errors6)
       (reason : QuietEnd6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val r),
-      ∃ h'_ owe, TimedOut6 mem c e4 e6 r4 r6 g4 g6 s q atIdx now k r h'_ owe := by
-    intro h' hrun hcore' hlast howes' hsz' hlim' reason
-    exact ⟨h', none,
+      ∃ owe, TimedOut6 mem c e4 e6 r4 r6 g4 g6 s q atIdx now k r h' owe := by
+    intro h' hrun hcore' hlast howes' hlim' reason
+    exact ⟨none,
       { run := hrun
         step := ⟨r, hmem, hk_v6, hexp, hunf, trivial, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩
         core := hcore'
         last := by omega
         owes := by simpa using howes'
-        size := hsz'
         limit := by simpa using hlim'
         sent := fun _ h => by cases h
         quiet := fun _ => reason }⟩
@@ -219,28 +221,55 @@ theorem v6_timed_out_routed
   have hcall_report : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ →
       v6.timed_out mem s.host s.reasm atIdx now =
         v6.report mem s.host now sl.cast (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail]) rep →
-      ∃ h' owe, TimedOut6 mem c e4 e6 r4 r6 g4 g6 s q atIdx now k r h' owe := by
+      ∃ h', (∃ owe, TimedOut6 mem c e4 e6 r4 r6 g4 g6 s q atIdx now k r h' owe) ∨
+        (v6.timed_out mem s.host s.reasm atIdx now = ok h' ∧
+          ∃ no z, TimeoutLost mem (hostOf c e4 e6 g4 g6) r4 r6 s.host q now k r h' no z) := by
     intro hncar hto_eq
     let source : U128 := ⟨BitVec.ofNat 128 (v6Src z.invoking)⟩
     have source_val : source.val = v6Src z.invoking := Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)
-    obtain ⟨h', owe, ring, left, drops, hrep_ok, reported, hpost⟩ :=
-      v6_report_spec_3 mem c e4 e6 g4 g6 (router6 c r6 source now) s.host q now sl.cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6
-        (hinv.report_room_at_clock (by rw [← hnow_eq, callNow_val]; exact Nat.min_le_left _ _) now.val) hinv.owed hinv.icmpSizeMtu (fun held => path6_least hinv.pmtu hinv.pmax (hinv.cfgOk.mtu6 held))
-        hinv.icmpCountHalf hinv.most_le hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail
-        hinv_40 hinv_v6_src_dst.1 (by rw [hinv_v6_src_dst.2.2]; exact hdst_nl) (fun src from_ => by
-          have : src = source := UScalar.eq_of_val_eq (by rw [from_, hinv_v6_src_dst.2.1, source_val])
-          rw [this, clock_eq]
-          exact hinv.next_hop6 source) rep (fun _ => hinv.place (List.length_pos_of_mem hmem)) (Or.inr (Or.inl ⟨1#u8, by decide, rfl⟩))
+    obtain ⟨h', ring, left, drops, hrep_ok, ends⟩ :=
+      v6_report_spec_3 hinv clock_eq.symm sl.cast inv (Array.to_slice sl.zero_quote) tail
+        hinv_40 hinv_v6_src_dst.1 (by rw [hinv_v6_src_dst.2.2]; exact hdst_nl) rep
+        (fun _ => hinv.place (List.length_pos_of_mem hmem)) (Or.inr (Or.inl ⟨1#u8, by decide, rfl⟩))
     rw [← hto_eq] at hrep_ok
+    rw [hinv_v6_src_dst.2.1, hinv_v6_src_dst.2.2] at ends
+    have allowed (some_ : v6Src z.invoking ≠ 0) (notLoop : v6Src z.invoking ≠ 1) (single : v6IsMulticast (v6Src z.invoking) = false)
+        (alone : (v6IsMulticast (v6Dst z.invoking) = false ∧ sl.cast = .Unicast) ∨ rep.group = true) :
+        ¬ Icmp6ErrorForbidden
+          ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ false := by
+      obtain ⟨hdst_nm, huni_cast⟩ := alone.resolve_right (by decide)
+      unfold Icmp6ErrorForbidden
+      rintro (hcar | hsc0 | ⟨_, hm | hlg⟩ | hs0 | hsm | hany | ⟨_, hs1⟩)
+      · exact hncar hcar
+      · exact hdst_nsc0 hsc0
+      · rw [hdst_nm] at hm; cases hm
+      · rw [hlg_eq, huni_cast] at hlg; cases hlg
+      · exact some_ hs0
+      · rw [single] at hsm; cases hsm
+      · simp [hostOf, RfcFormIpReading.ipHostOf] at hany
+      · exact notLoop hs1
+    refine ⟨h', ?_⟩
+    obtain ⟨owe, reported, hpost⟩ | ⟨tells, no, lost⟩ := ends
+    swap
+    · obtain ⟨same, rfl⟩ := lost.whole rfl
+      obtain rfl : q = left := same.symm
+      refine .inr ⟨hrep_ok, no, z, hz, hr_nab, ⟨_, ?_, ring, lost⟩, ?_⟩
+      · have := congrArg List.length hzinv_cat
+        rw [wire_length, List.length_append, List.length_append] at this
+        simp only [Slice.length]
+        omega
+      · obtain ⟨_, _, _, rfl⟩ := hk_v6
+        exact tells.due hinv entries hzok.inv40 source_val (allowed tells.some_ tells.notLoop tells.single tells.alone)
+    refine .inl ?_
     obtain ⟨same, rfl⟩ := reported.whole rfl
     obtain rfl : q = left := same.symm
+    have core : HostSameCore mem s.host h' := { reported.core with sameQueue := reported.prefix_.sameQueue.trans reported.core.sameQueue }
     have hlast := reported.last
     have hlim' := reported.limit
     cases owe with
     | none =>
-      refine silent h' hrep_ok reported.core hlast (by simpa using reported.owes) reported.size (by simpa using hlim')
+      refine silent h' hrep_ok core hlast (by simpa using reported.owes) (by simpa using hlim')
         (.inr (.inr ⟨z, hz, ?_⟩))
-      rw [hinv_v6_src_dst.2.1, hinv_v6_src_dst.2.2] at hpost
       rcases hpost with zero | one | group | ⟨group, _⟩ | ⟨none, _⟩ | ⟨src_, from_, noHop, _⟩ | ⟨no, _⟩ | limit
       · exact .inl (.inr (.inr (.inr (.inl zero))))
       · exact .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, one⟩))))))
@@ -263,27 +292,12 @@ theorem v6_timed_out_routed
       obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen, hfits, ⟨src_, hsrc_v, goes⟩, hsrc_a,
         pk, x, hx_eq, henc, hmay, hexts, htail_pk, hi_enc⟩ := hpost
       have goes' : Goes6 (hop6Of (router6 c r6 src_ now) e6 src_) src_ f := by
-        have : src_ = source := UScalar.eq_of_val_eq (by rw [hsrc_v, hinv_v6_src_dst.2.1, source_val])
+        have : src_ = source := UScalar.eq_of_val_eq (by rw [hsrc_v, source_val])
         rw [this] at goes ⊢; exact goes
       have hftos := goes.tos; have hftc := goes.traffic_class
       have hfdst_f := goes.destination.trans hsrc_v
-      rw [hinv_v6_src_dst.2.1] at hs_nz hs_nl hs_nm hfdst_f
-      rw [hinv_v6_src_dst.2.2] at hallow hsrc_a
       dsimp only [rep] at hallow hx_eq
-      obtain ⟨hdst_nm, huni_cast⟩ := hallow.resolve_right (by decide)
-      have hlg_f : z.linkGroup = false := by rw [hlg_eq, huni_cast]; rfl
-      have hnforb : ¬ Icmp6ErrorForbidden
-          ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ false := by
-        unfold Icmp6ErrorForbidden
-        rintro (hcar | hsc0 | ⟨_, hm | hlg⟩ | hs0 | hsm | hany | ⟨_, hs1⟩)
-        · exact hncar hcar
-        · exact hdst_nsc0 hsc0
-        · rw [hdst_nm] at hm; cases hm
-        · rw [hlg_f] at hlg; cases hlg
-        · exact hs_nz hs0
-        · rw [hs_nm] at hsm; cases hsm
-        · simp [hostOf, RfcFormIpReading.ipHostOf] at hany
-        · exact hs_nl hs1
+      have hnforb := allowed hs_nz hs_nl hs_nm hallow
       have hcat_eq : wire (inv.val ++ (Array.to_slice sl.zero_quote).val ++ tail.val) = z.invoking := hzinv_cat
       have hquote : Icmp6Quote (40 - 40) (z.invoking.take (v6ErrorInspectLength z.invoking))
           ((wire (inv.val ++ (Array.to_slice sl.zero_quote).val ++ tail.val)).take 1232) := by
@@ -306,13 +320,12 @@ theorem v6_timed_out_routed
           (q.errors6.map (· / ipChoices.tickMs)) (some (f.bytes, x)) :=
         ⟨by decide, by decide, hpast_le, hinv.limit.rate_limited,
           by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl', hresp⟩
-      exact ⟨h', some f,
+      exact ⟨some f,
         { run := hrep_ok
           step := ⟨r, hmem, hk_v6, hexp, hunf, ⟨z, some (f.bytes, x), f.bytes, x, hz, hr_nab, hrep_for, rfl, rfl, by rw [hftos, hftc]⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩
-          core := reported.core
+          core
           last := by omega
           owes := reported.owes
-          size := reported.size
           limit := hlim'
           sent := fun g same => by cases same; exact ⟨hflen, hfits, src_, goes'⟩
           quiet := fun none => by cases none }⟩
@@ -376,8 +389,8 @@ theorem v6_timed_out_routed
           rw [← h2, htail_drop]; unfold byteAt; rw [List.getElem?_drop, Nat.add_comm]
         by_cases hcond_i : ((b_up < 128#u8) || (b_up = 137#u8)) = true
         · rw [v6_if_t hcond_i] at hto_eval
-          refine silent s.host hto_eval (hostSameCore_refl s.host) (le_max_left _ _) hinv.owed rfl hinv.limit
-            (.inr (.inr ⟨z, hz, .inl (.inl ⟨up_u.val + z.header.length + 8, ?_, ?_, ?_, ?_⟩)⟩))
+          refine ⟨_, .inl (silent s.host hto_eval (hostSameCore_refl s.host) (le_max_left _ _) hinv.owed hinv.limit
+            (.inr (.inr ⟨z, hz, .inl (.inl ⟨up_u.val + z.header.length + 8, ?_, ?_, ?_, ?_⟩)⟩)))⟩
           · rw [hzok.invUpperShift, ← hou_eq]; rfl
           · show up_u.val + z.header.length + 8 < v6ErrorInspectLength z.invoking
             rw [hzok.invInspect, hzinv_l]; omega

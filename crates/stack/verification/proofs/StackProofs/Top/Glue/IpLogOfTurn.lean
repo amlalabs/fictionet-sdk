@@ -80,7 +80,9 @@ theorem keepsLoopback_of_on_turn (on : ipOffTurn es = []) (sets : ∀ e ∈ es, 
   | evolved ev =>
     cases ev with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
-      cases ev <;> first | exact off rfl | (cases asked; done) | cases List.mem_singleton.mp asked
+      cases ev with
+      | refused lost => cases lost <;> first | (cases asked; done) | cases List.mem_singleton.mp asked
+      | _ => first | exact off rfl | (cases asked; done) | cases List.mem_singleton.mp asked
     | setting ev => exact (sets _ here).1 _ rfl
     | _ => cases asked
   | _ => exact Bool.noConfusion moves

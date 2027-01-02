@@ -139,6 +139,7 @@ theorem wholeStep_routing {q q' : Whole.State} {ev : Whole.Ev} (stays : movesRou
   | completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, _, _, _, -, answer, rfl⟩ := step
     exact answer6_routing answer
+  | refused => exact step.elim
   | _ =>
     simp only [Whole.Step, Queued6, Whole.State.owe, Whole.Aged, HeldReleased, PathUpdated, PathReported, PmtuRaised,
       PathForgotten] at step
@@ -163,17 +164,18 @@ theorem wholeStep_routes {q q' : Whole.State} {ev : Whole.Ev} (step : Whole.Step
       grind
     | _ => cases moves
 
-theorem takenStep_error_routing {wide : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (error : sendsError6 ev = true)
+theorem takenStep_error_routing {wide : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (error : hasTakenRule ev = true)
     (step : TakenStep wide cfg ch q ev q') : SameRouting q.paths q'.paths := by
   cases ev with
   | reject6 | handBack6 => obtain ⟨-, rfl⟩ := step; exact .refl _
   | completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; exact .refl _
+  | refused => rw [Whole.Loses.frame step]; exact .refl _
   | _ => cases error
 
 theorem takenStep_routes {wide : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
     (step : TakenStep wide cfg ch q ev q') : cachesRoute ev ∨ q'.paths.routes ⊆ q.paths.routes := by
-  cases error : sendsError6 ev with
+  cases error : hasTakenRule ev with
   | false => exact wholeStep_routes (takenStep_plain error step)
   | true => exact .inr ((takenStep_error_routing error step).routes ▸ List.Subset.refl _)
 

@@ -68,7 +68,7 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       cases out with
       | none => exact reason.elim id ((known _ p is_ rfl).silent ⟨group, .inr ⟨k, rfl⟩⟩)
       | _ => exact reason
-    | expireReasm4 | expireReasm6 => trivial
+    | expireReasm4 | expireReasm6 | refused => trivial
     | reject6 _ _ _ _ owe | completeReasmReject6 _ _ _ _ _ owe =>
       cases owe with
       | none => exact reason.1

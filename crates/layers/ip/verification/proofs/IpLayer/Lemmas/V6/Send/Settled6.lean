@@ -18,16 +18,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : Option StackBoundary.Frame}
   {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {drops : List StackBoundary.Frame}
 
-/-- What the host owes beside `s` it owes beside the host whose ring the check left. -/
-theorem Owing6.settled (owing : Owing6 mem c e6 r6 s left now h' owe)
-    (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now t ring left drops) :
-    Owing6 mem c e6 r6 { s with host := { s.host with icmp := ring } } left now h' owe := {
-  owing with
-  core := { owing.core with
-    icmp_count := owing.core.icmp_count.trans prefix_.count.symm
-    icmp_most := owing.core.icmp_most.trans prefix_.most.symm }
-  size := owing.size.trans prefix_.size.symm }
-
 /-- A message that is no Time Exceeded goes in a ring with room. -/
 theorem ReportLeft6.roomy
     (reported : ReportLeft6 mem (hostOf c e4 e6 g4 g6) s.host q now t false h' owe ring left drops)

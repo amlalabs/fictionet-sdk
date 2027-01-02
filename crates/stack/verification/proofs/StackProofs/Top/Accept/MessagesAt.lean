@@ -60,6 +60,7 @@ theorem AnsweringAt.still {after : p.State} {made} (at_ : AnsweringAt g clock he
       routes := by rw [same.clock]; exact was.routes.kept same.settings
       nets := nets.trans was.nets
       owes := by rw [same.icmp]; exact was.owes
+      short := was.short
       quiet := by rw [same.reports]; exact was.quiet
       errors := by rw [same.errors]; exact was.errors
       ports := fun port none_ => (was.ports port none_).aged p.storage.udpLayer.rows same.rows.rows },

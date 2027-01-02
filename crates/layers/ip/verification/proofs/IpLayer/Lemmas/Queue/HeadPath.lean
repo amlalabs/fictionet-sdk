@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace IpLayerQueue
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {m : OwedMessage} {held : List OwedMessage}
+  {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {m : OwedMessage}
 
 /-- What `drop_unfitting` reads in the octets of the first message `m`: the IPv6 header, which names the destination of
 every packet the message leaves in, if they are IPv6 packets. -/
@@ -29,10 +29,9 @@ structure HeadPath (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : ic
   some_ : ∀ h, header = some h → m.Sound →
     40 ≤ m.first.bytes.length ∧ byteAt m.first.bytes 0 / 16 = 6 ∧ destination6 m.first.bytes = natBytes 16 h.destination.val
 
-theorem HeadPlace.path {ms : Slice icmp.Message} {bs : Slice U8} {r : icmp.Message} (place : HeadPlace mem q m ms bs r)
-    (holds : Holds mem q held) (slices : HoldsSlices mem q held ms bs) : ∃ bytes header,
+theorem Entry.path {ms : Slice icmp.Message} {bs : Slice U8} {r : icmp.Message} (entry : Entry mem q ms bs q.start r m) : ∃ bytes header,
       HeadPath mem q m bytes header := by
-  obtain ⟨bytes, first, octets⟩ := place.first_bytes holds slices
+  obtain ⟨bytes, first, octets⟩ := entry.first_bytes
   obtain ⟨header, fixed, read⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C bytes)
   rw [← wire_eq, octets] at read
   have six : 40 ≤ m.bytes.length → v6Version m.bytes = 6 → ∃ h, header = some h := fun whole version => by

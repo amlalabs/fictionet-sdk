@@ -55,18 +55,17 @@ theorem front_spec
     have empty : q.len = 0#usize := UScalar.eq_of_val_eq holds.held_len.symm
     exact ⟨none, by simp [icmp.Icmp.front, empty], fun _ => rfl, by simp⟩
   | cons m held =>
-    obtain ⟨ms, bs, r, slices, place⟩ := holds.head
+    obtain ⟨ms, bs, _, r, slices, place⟩ := holds.head
     have sound := holds.sound m (by simp)
-    have size := holds.size_le
+    have size := holds.packed.longest _ (List.mem_map_of_mem (List.mem_cons_self (a := m) (l := held)))
+    have most := holds.longest_le
     obtain ⟨n, run, value⟩ := next_len_spec (place.message ▸ sound) (place.message ▸ place.long)
     rw [← place.message] at value
     obtain ⟨length, same⟩ := length_u32_ok n (by
       have := sound.first_length
-      have := place.long
-      have := place.size
       scalar_tac)
     refine ⟨some ⟨n, ⟨r.hop, UScalar.cast .U32 n, 0#u8⟩, 0#usize⟩, ?_, by simp [m.frames_cons], ?_⟩
-    · simp only [icmp.Icmp.front, place.some_, ↓reduceIte, icmp.Icmp.first, slices.queue_ref, bind_ok, place.read, run,
+    · simp only [icmp.Icmp.front, holds.some_, ↓reduceIte, icmp.Icmp.first, slices.queue_ref, bind_ok, place.read, run,
         length]
     · intro f rest first
       rw [List.flatMap_cons, m.frames_cons, List.cons_append, List.cons.injEq] at first

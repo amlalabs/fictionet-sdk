@@ -269,6 +269,15 @@ If one of these is wrong, a theorem can be true and the program still fail:
   axioms: `propext`, `Classical.choice` and `Quot.sound`.
 - **The memory of a network** does what the proofs assume of it. The [next
   section](#the-memory-of-a-network) says what is assumed, and what checks it.
+- **Memory you write yourself.** A program can implement `Memory` of a layer for types
+  of its own. Their `as_ref` and `as_mut` must return the same values each time, until
+  one is written. For IP's `more_message_bytes`, each request must return without a
+  panic, and be answered whole or refused: then there are as many octets as asked for or
+  more, the old ones first and unchanged, or those from before. For every memory that a
+  network gives IP this is proved
+  ([GrowsLawfully.lean](../crates/net/verification/proofs/NetProofs/Top/GrowsLawfully.lean)),
+  for an allocator that answers each request: granted, with the places asked for and the
+  old values in them, or refused, with nothing changed.
 - **Vector instructions.** `json`, `jose` on top of it, and the checksum
   `internet_simd` use them. The stack does not. The proofs see plain Rust in their place. Tests compare the
   two, and [TRUSTED.md](../crates/base/simd/TRUSTED.md) lists each instruction and
@@ -287,18 +296,26 @@ whatever it answered before
 ([Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean)).
 When everything is granted, the network owns every block. When a request is
 refused, the answer is `BuildError::Allocation`, and every block has gone back.
-The network keeps the allocator, for its tables of TCP and UDP sockets. A table
-grows when a socket is opened and there is no place for it. That heap too may refuse
-any request, and the table then holds what it held. A socket takes the memory for
-its buffers when it is opened, and gives it back when its place is free again. A
-connection with many small packets on their way asks for a larger table of them when
-it sends. When that is refused, it keeps the table it has, with every packet in it
+The network keeps the allocator, for its tables of TCP and UDP sockets and for its
+ICMP messages. A table grows when a socket is opened and there is no place for it.
+That heap too may refuse any request, and the table then holds what it held. A
+socket takes the memory for its buffers when it is opened, and gives it back when
+its place is free again. A connection with many small packets on their way asks for
+a larger table of them when it sends. When that is refused, it keeps the table it
+has, with every packet in it
 ([`grow_sent_refused`](../crates/layers/tcp/verification/proofs/TcpLayer/Lemmas/Flight/GrowRefused.lean)).
 On memory that gives every larger table, each segment and the growth after it leave the
 packets and send times that a table of the full size has
 ([`KeepsUp.sent`](../crates/layers/tcp/verification/proofs/TcpLayer/Lemmas/Flight/AlikeGrown.lean)).
 One thing is tested and not proved: that a table which never gets more memory keeps
 every packet that may have to go again for a smaller path MTU.
+The octets of the ICMP messages that wait to be sent come from that heap too. They
+start with room for a few and grow when one does not fit. When the heap refuses them,
+that one message is lost. For a heap whose state keeps a list of the requests it
+refused, it is proved that each lost message has its own refused request on that list
+([MessagesLost.lean](../crates/net/verification/proofs/NetProofs/Acceptance/MessagesLost.lean)).
+For any other heap nothing is said about why a message was lost, and no theorem
+carries the result from the one to the other.
 `listen`, `connect` and `bind_udp` answer `Full` only when that heap refused them or
 when the table has 4,294,967,296 places, and `listen` also when TCP has given out its
 2^64 - 1 names for connections. In lent memory nothing is asked for later: `Full`

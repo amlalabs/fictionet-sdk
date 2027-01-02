@@ -14,8 +14,8 @@ open IpLayerV6 IpLayerPathReport IpLayerSend
 
 /-- An answer can allocate fragment identifiers and change the IPv6 cache. -/
 abbrev IpLayerV6.AnswerCore6 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (h out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  HostSameCore { h with ident6 := out.ident6, pmtu6 := out.pmtu6, has_pmtu6 := out.has_pmtu6 } out
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+  HostSameCore mem { h with ident6 := out.ident6, pmtu6 := out.pmtu6, has_pmtu6 := out.has_pmtu6 } out
 
 namespace IpLayerTop
 
@@ -26,7 +26,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 theorem _root_.IpLayerPathReport.Learned6.core
     {h out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {paths : HostPaths}
-    (learned : Learned6 mem h q out paths) : AnswerCore6 h out := by
+    (learned : Learned6 mem h q out paths) : AnswerCore6 mem h out := by
   rw [learned.1]
   exact hostSameCore_refl _
 

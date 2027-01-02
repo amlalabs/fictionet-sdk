@@ -50,7 +50,7 @@ theorem v6_report_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
   rw [IpLayerMoves.room_for_answer_readback (mem := mem) h now]
   frame_steps closing (IpLayerMoves.owed_frame_after_clock (v6_send_same_limit4 _ _ _ _ _) (fun _ => rfl))
 
-/-- A Time Exceeded asks for no room, so the clock stays. -/
+/-- A Time Exceeded has a place of its own, so the clock stays. -/
 theorem v6_report_timeout_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (invoking : Array (Slice U8) 3#usize)

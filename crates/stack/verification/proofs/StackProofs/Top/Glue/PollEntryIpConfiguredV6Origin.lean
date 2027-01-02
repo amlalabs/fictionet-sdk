@@ -32,7 +32,7 @@ theorem ipEvolvedStep_reasm_entry
     exact entries
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
-    cases error : sendsError6 e with
+    cases error : hasTakenRule e with
     | true =>
       obtain ⟨_, one, rfl⟩ := took
       have kept := takenStep_error_reasm error one
@@ -116,7 +116,7 @@ theorem ipEvolvedStep_v6_transport_origin
     exact origin made
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
-    cases error : sendsError6 e with
+    cases error : hasTakenRule e with
     | true => cases e <;> first | (cases error; done) | cases made
     | false =>
       have origin := hostStep_v6_transport_origin ((anyIds4_iff.1 (took.plain error)).hostFixed nonConfig)

@@ -145,7 +145,7 @@ private theorem header_spec_v6_now
             case paths => exact hpaths'
             case pmtu => exact hinv.pmtu.withPaths hcache'.2.2.1)
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
-      hw6.wrap_eq, hwb.length_eq, by simpa [hd, bare] using hwb.drop_eq, .of_step hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, rfl, hinv',
+      hw6.wrap_eq, hwb.length_eq, by simpa [hd, bare] using hwb.drop_eq, .of_step hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, .rfl, rfl, rfl, hinv',
       .silent rfl (IpLayerId4.hostIds_idle rfl (by have := hw6.now_val; simp only [s']; omega))⟩
   · have hnh_eq : addrOf hd.requested.next_hop = natBytes 16 nh.val := by
       simp [hd, addrOf, u128_to_be_bytes_wire]

@@ -362,7 +362,8 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) six₀.table with
-        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val,
+        refused := _root_.Ip.Calls.refused im.mem s.stack.ip.host.icmp.bytes }
       IpNativeUnifiedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
   obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, ⟨c, e4, e6, r4, r6, st, atSt⟩⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
@@ -371,7 +372,8 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
         loopback := (initStackIpConfig mtu loopback ipv4Ids.seed).loopback
-        timeout4 := (initStackIpConfig mtu loopback ipv4Ids.seed).reassembly_timeout_ms.val }) st := by
+        timeout4 := (initStackIpConfig mtu loopback ipv4Ids.seed).reassembly_timeout_ms.val,
+        refused := _root_.Ip.Calls.refused im.mem s.stack.ip.host.icmp.bytes }) st := by
     have hr := atSt.runs
     generalize hl : ([] : List IpEvolvedEv) = l0 at hr
     cases hr with

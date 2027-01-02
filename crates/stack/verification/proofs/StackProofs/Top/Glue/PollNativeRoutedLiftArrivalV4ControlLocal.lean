@@ -88,8 +88,23 @@ private theorem receive_unanswered {c : Config} {e4 : List Cidr4} {e6 : Addresse
       fun ⟨⟨_, _, _, meaning, takes⟩, _⟩ => udp meaning takes.2.2.1⟩,
     fun accepted => absurd accepted.right.right.right.left outside, fun frag => absurd whole frag.2.2.2⟩, rfl⟩
 
+/-- What the host takes in for a datagram rests on its clock only with a static route. -/
+private theorem takenFor4_still {q q' : Whole.State} {host : StackHost im} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host } q') {p : Slice U8} {header : fictionet_proto_ip.ipv4.Header}
+    (info : TakenPost p header) (rest : host = { s.host with icmp := host.icmp, now := host.now })
+    (still : r4 = [] ∨ host.now.val = s.host.now.val) :
+    takenFor4 host (wire p.val) = takenFor4 s.host (wire p.val) := by
+  have redirect : redirOf host = redirOf s.host ∧ host.redirect4_router = s.host.redirect4_router := by
+    rw [rest]; exact ⟨rfl, rfl⟩
+  rw [inv.takenFor4_eq info.source_eq info.destination_eq, inv'.takenFor4_eq info.source_eq info.destination_eq]
+  rcases still with rfl | same
+  · rfl
+  · simp only [IpAdmissionView.arrivesFor4, IpAdmissionView.takenFrom4, IpAdmissionView.takes4, IpAdmissionView.holds4,
+      IpAdmissionView.tried4, hostView, UScalar.eq_of_val_eq same, redirect.1, redirect.2]
+    rfl
+
 /-- A validated Echo Request to an address of the host, held or taken in. It waits behind an
-owed control message; or its reply is queued, from the address asked; or the route that took
+owed control message; or its reply is queued, from the address asked, or its octets are refused; or the route that took
 the address in has ended when the host would answer, and the host drops the request. -/
 theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -119,14 +134,15 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   have answers {host : StackHost im} {es : List IpNativeRoutedEv} {q : Whole.State}
       (suffix : RoutedV4Suffix c₀ st (hostIds s.host) (max (callTime now) s.host.now.val) es (hostIds host) q)
       (obs : RoutedV4Obs c₀ es [] [] []) (ready' : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host } q)
-      (room : host.icmp.len.val < host.icmp.most.val) :
-      ∃ host', v4.deliver (ipMem im) host (callNow now) header { cast := .Ours, link } p = ok (.Done, host') ∧
+      {len : Usize} (octets : len.val = 20 + (payload4 (wire p.val)).length)
+      (found : EchoTaken (ipMem im) s.host { s with host } q (callNow now) len) :
+      ∃ host', v4.deliver (ipMem im) s.host (callNow now) header { cast := .Ours, link } p = ok (.Done, host') ∧
         RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link .Done
           { s with host := host' } := by
     obtain ⟨host1, host', keep4, keep6, qa, delivered, atTime, sameIds, nowSame, redirect, ages, shape, inv1,
         answered⟩ :=
       native_v4_deliver_echo_routed (s := { s with host }) ready'.inv ready'.noStale ready.inv (callNow now) link p header
-        taken protocol whole addressed own valid length kind room
+        taken protocol whole addressed own valid length kind octets found
     refine ⟨host', delivered, ?_⟩
     have time : max (callNow (callNow now)).val host.now.val = max (callTime now) s.host.now.val := by
       have at_ : host.now.val = s.host.now.val ∨ host.now.val = max (callTime now) s.host.now.val :=
@@ -189,40 +205,64 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
             (.icmp4 (by rw [kind]; decide)))))
         (obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl) (reads.2.2.2.1.trans rfl)))
         ⟨inv, v6, fresh, clean6, clock⟩
-  by_cases full : s.host.icmp.most.val ≤ s.host.icmp.len.val
-  · obtain ⟨host, drops, left, settled⟩ := ready.inv.routed.settles (callNow now)
-    obtain ⟨_, _, suffix, obs, ready', dated⟩ := settle_suffix base ready (t := max (callTime now) s.host.now.val)
-      (by rw [callNow_callNow, atCall]) settled
-    have run := deliver_echo4_full taken protocol valid length kind link full settled.run
-    by_cases still : host.icmp.most.val ≤ host.icmp.len.val
-    · have clock (late : (callNow now).val ≤ s.host.now.val) : host.now = s.host.now :=
-        settled.clock.elim (congrArg (·.now) ·.2) fun moved => UScalar.eq_of_val_eq
-            (by rw [moved.2, callNow_callNow, Nat.max_eq_right late])
-      refine goes (s' := { s with host }) (by rw [run, ite_eq_left still]) rfl (.waiting (fun T is => ?_)
-        (settled.owes.mp ((settled.inv.ringFrozen ▸ settled.inv.ringPos).trans_le still)) still suffix
-        (entered.imp_right fun late =>
-          have here := (congrArg UScalar.val (clock late)).trans ((Nat.max_eq_right late).symm.trans atCall)
-          ⟨here, dated here⟩) obs ready')
-      have host_ := base.config (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4
-      have taking := takenFor4_taking (c₀ := c₀) ready.inv host_ (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
-        (p := wire p.val) none (fun _ no => by cases no)
-      refine ⟨(takenFor4 s.host (wire p.val)).v4, none, fun d named => ?_,
-          (fun _ no => by cases no), whole, icmp, length, valid,
-        kind, ?_⟩
-      · have takes := (taking.v4 d named).1
-        refine ⟨s.host.now, ?_, takes⟩
-        have empty : r4 = [] ∨ T = s.host.now.val := is.elim .inl fun is =>
-          entered.imp_right fun late => is.trans (congrArg UScalar.val (clock late))
-        rcases empty with none_ | is
-        · unfold IpEvolvedState.takes4 at takes
-          rw [show ({ st with q := st.q } : IpEvolvedState).tried4 = [] from base.routes4Eq.trans none_] at takes
-          simp [selectRoute4] at takes
-        · exact is.symm
-      · rw [host_]
-        exact own
-    · obtain ⟨host', answer, arrival⟩ := answers suffix obs ready' (Nat.not_le.mp still)
-      exact goes (s' := { s with host := host' }) (by rw [run, ite_eq_right still, answer]) rfl arrival
-  · obtain ⟨host', answer, arrival⟩ := answers .nil .nil ready (Nat.not_le.mp full)
+  -- A host with a place for the reply asks for its octets.
+  have asks {host : StackHost im} {es : List IpNativeRoutedEv} {q : Whole.State}
+      (suffix : RoutedV4Suffix c₀ st (hostIds s.host) (max (callTime now) s.host.now.val) es (hostIds host) q)
+      (obs : RoutedV4Obs c₀ es [] [] []) (ready' : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host } q)
+      (rest : host = { s.host with icmp := host.icmp, now := host.now })
+      (asked : EchoAsked4 (ipMem im) c e4 e6 r4 r6 st.groups4 st.groups6 s (callNow now) header link p host q) :
+      ∃ host', v4.deliver (ipMem im) s.host (callNow now) header { cast := .Ours, link } p = ok (.Done, host') ∧
+        RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link .Done
+          { s with host := host' } := by
+    obtain @⟨_, ring, octets, found, inv⟩ | @⟨no, ring, run, asked, inv⟩ := asked
+    · exact answers (host := { host with icmp := ring }) suffix obs
+        ⟨.of_routed inv ready'.inv.six.held_assigned, ready'.v6_entries, ready'.noStale, ready'.clean6, ready'.aged⟩ octets found
+    let ev : Whole.Ev := .refused (.answer (.input (.ipv4 (wire p.val) (castOf link)))) no
+    have reads := arrivalEv4_reads (c₀ := c₀) ev host.now (takenFor4 host (wire p.val)) none
+    refine ⟨_, run, .done (suffix.append (.untimed (st := { st with q })
+      (base.arrival ready' (ev := ev) id info.well_formed.1 nofun ⟨⟨whole, icmp, length, valid, kind, ?_⟩, asked.1, asked.2, rfl⟩)
+      (arrivalEv4_ids _ _ _ (.silent rfl (.refl _))) rfl (arrivalEv4_preservesSix id _ _ _) (reads.2.2.2.2.trans rfl)))
+      (obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl) (reads.2.2.2.1.trans rfl)))
+      ⟨.of_routed inv ready'.inv.six.held_assigned, ready'.v6_entries,
+        ready'.noStale, ready'.clean6, ready'.aged⟩⟩
+    unfold hostTaking4 at own ⊢
+    rwa [takenFor4_still ready.inv ready'.inv info rest (entered.imp_right fun late => by
+      rcases suffix.clock with ⟨same, -⟩ | ⟨same, -⟩
+      · exact same
+      · exact same.trans (by rw [← atCall]; exact Nat.max_eq_right late))]
+  obtain asked | ⟨-, host, drops, left, settled, stage⟩ :=
+    ready.inv.routed.asks_echo4 (callNow now) taken protocol valid length kind link
+  · obtain ⟨host', answer, arrival⟩ := asks .nil .nil ready rfl asked
+    exact goes (s' := { s with host := host' }) answer rfl arrival
+  obtain ⟨_, _, suffix, obs, ready', dated⟩ := settle_suffix base ready (t := max (callTime now) s.host.now.val)
+    (by rw [callNow_callNow, atCall]) settled
+  obtain ⟨still, run⟩ | asked := stage
+  · have clock (late : (callNow now).val ≤ s.host.now.val) : host.now = s.host.now :=
+      settled.clock.elim (congrArg (·.now) ·.2) fun moved => UScalar.eq_of_val_eq
+          (by rw [moved.2, callNow_callNow, Nat.max_eq_right late])
+    refine goes (s' := { s with host }) run rfl (.waiting (fun T is => ?_)
+      (settled.owes.mp ((settled.inv.ringFrozen ▸ settled.inv.ringPos).trans_le still)) still suffix
+      (entered.imp_right fun late =>
+        have here := (congrArg UScalar.val (clock late)).trans ((Nat.max_eq_right late).symm.trans atCall)
+        ⟨here, dated here⟩) obs ready')
+    have host_ := base.config (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4
+    have taking := takenFor4_taking (c₀ := c₀) ready.inv host_ (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
+      (p := wire p.val) none (fun _ no => by cases no)
+    refine ⟨(takenFor4 s.host (wire p.val)).v4, none, fun d named => ?_,
+        (fun _ no => by cases no), whole, icmp, length, valid,
+      kind, ?_⟩
+    · have takes := (taking.v4 d named).1
+      refine ⟨s.host.now, ?_, takes⟩
+      have empty : r4 = [] ∨ T = s.host.now.val := is.elim .inl fun is =>
+        entered.imp_right fun late => is.trans (congrArg UScalar.val (clock late))
+      rcases empty with none_ | is
+      · unfold IpEvolvedState.takes4 at takes
+        rw [show ({ st with q := st.q } : IpEvolvedState).tried4 = [] from base.routes4Eq.trans none_] at takes
+        simp [selectRoute4] at takes
+      · exact is.symm
+    · rw [host_]
+      exact own
+  · obtain ⟨host', answer, arrival⟩ := asks suffix obs ready' settled.rest (asked _ ready'.inv.routed)
     exact goes (s' := { s with host := host' }) answer rfl arrival
 
 /-- A whole Redirect to an address held, joined or taken in is answered on the live routes, whatever

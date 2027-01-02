@@ -32,7 +32,7 @@ variable {p : PublicProfile} {s settled : p.State} {m : PublicModel p} {rest : L
 theorem BareOwes.of_reached (reached : PublicPollAt p s m) (bare : s.ifaceState.stack.link.medium = .Ip)
     (silent : s.ifaceState.stack.link.owed_up_len = 0#usize) (gathers : GathersSix s.ifaceState.stack.ip)
     (waits : NoWait s.ifaceState.stack.ip) (quiet : NoneDue s.ifaceState.stack.ip)
-    (owes : OwesThenSix (ipMem p.ip) s.ifaceState.stack.ip.host.icmp rest)
+    (owes : OwesThenSix s.ifaceState.stack.ip rest)
     (icmp : ∀ f ∈ rest, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4) :
     BareOwes rest s.ifaceState.stack := by
   obtain ⟨c, _, _, _, _, _, ip⟩ := reached.ipRel.1
@@ -41,15 +41,8 @@ theorem BareOwes.of_reached (reached : PublicPollAt p s m) (bare : s.ifaceState.
   obtain ⟨_, deviceMtu, -⟩ := link.outgoing_mtus
   have mtu : c.mtu.val = s.ifaceState.stack.link.device_mtu.val := by
     rw [ip.mtu_eq_base, m.base.ipMtu, ← m.base.linkMtu]; exact deviceMtu.symm
-  obtain ⟨_, owed, _⟩ := id owes
-  have payload : s.ifaceState.stack.ip.host.payload_max.1.val ≤ 65515 ∧ s.ifaceState.stack.ip.host.payload_max.2.val ≤ 65535 := by
-    have four := inv.pmax.payload4
-    have six := inv.pmax.payload6
-    have most := inv.cfgOk.mtu_le
-    omega
-  have least : 68 ≤ c.mtu.val := by have := inv.cfgOk.mtu_ge; split at this <;> omega
-  refine ⟨link.quiet, silent, ⟨quiet, owes, gathers, waits, inv.nowBelowMax, payload,
-      .of_limits inv.pmtu inv.pmax least⟩, fun f here => ?_⟩
+  obtain ⟨_, owed, _, rfl, _⟩ := id owes
+  refine ⟨link.quiet, silent, ⟨quiet, owes, gathers, waits, inv.nowBelowMax⟩, fun f here => ?_⟩
   obtain ⟨version, protocol, hop⟩ := icmp f here
   exact ⟨version, protocol, hop, mtu ▸ (inv.owedWire f (owed.unique inv.owed ▸ List.mem_append_left _ here)).1⟩
 
@@ -83,9 +76,8 @@ private theorem ToNeighbour.leaves {f : StackBoundary.Frame} (goes : ToNeighbour
   cases is with
   | same => exact leaves_neighbour ip.routedAt to_ other near
   | ended clock ends =>
-    have within := (callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2
     obtain ⟨_, _, _, run, expired⟩ := expire_routed (ip.routedAt.set_now clock) s.ifaceState.stack.last_now
-      (max_eq_left ((LocalCall.ticks clock).kept.late.trans (max_le (by rw [within]; exact reached.lower.ready.ipClock) (by rw [within])))).symm
+      (core.cmp.impls.OrdU64.max_val _ _)
     cases Library.ok_inj (ends.symm.trans run)
     exact leaves_neighbour (s := { s.ifaceState.stack with ip := _ }) expired.at_ to_ other near
 
@@ -112,8 +104,10 @@ theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack)
   have first : IpOwesFirst rest aged := by
     cases is with
     | same => exact owes.ip
-    | ended clock ends => exact (owes.ip.with_host (set_now_preserves_frame clock)).expire ends
-  obtain ⟨more, had, six⟩ := first.owes
+    | ended clock ends =>
+      obtain ⟨_, _, _, _, _, _, ip⟩ := at_.ipRel.1
+      exact (owes.ip.with_host (set_now_moves_clock clock)).expire owes.four (ip.routedAt.set_now clock) ends
+  obtain ⟨_, had, more, rfl, six⟩ := first.owes
   cases was.unique had
   obtain ⟨left, fewer, same⟩ := rest_stays (more := more) fun f here => leave f ((goes f here).leaves at_ is)
   obtain ⟨call⟩ := run
@@ -123,7 +117,7 @@ theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack)
     (settles.keeps_ip sixKeeper.inside (fun ran six => have ⟨count, four⟩ := expire_slots4 StackDriven.ipMem_laws ran; six.fewer
         count four) owes.ip.gathers)
     (noWaitKeeper.toIpQuietKeeper.settles settles owes.ip.waits)
-    (settles.keeps_ip noneDueKeeper.inside (fun ran none_ => none_.same (expire_groups ran)) owes.ip.quiet) ⟨left, same ▸ owed, fun f here => six f (fewer here)⟩
+    (settles.keeps_ip noneDueKeeper.inside (fun ran none_ => none_.same (expire_groups ran)) owes.ip.quiet) ⟨_, owed, left, same, fun f here => six f (fewer here)⟩
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
 /-- **A step of a transport** leaves the messages owed as they are, once nothing owed is for the host itself. -/
@@ -134,10 +128,10 @@ theorem BareOwes.turned {after : p.State} {next : PublicModel p} {turn : layer.T
     (kept : ∀ {P : StackEffect.StackIp p.ip → Prop}, IpSendKeeper P → IpKept P s.ifaceState.stack.ip after.ifaceState.stack.ip) :
     BareOwes rest after.ifaceState.stack := by
   obtain ⟨_, owed, still⟩ := native.owed
-  obtain ⟨more, had, six⟩ := owes.ip.owes
+  obtain ⟨_, had, more, rfl, six⟩ := owes.ip.owes
   cases (still inside).unique had
   exact .of_reached there (link ▸ owes.link.medium) (link ▸ owes.silent) (kept sixKeeper owes.ip.gathers)
-    (kept noWaitKeeper.toIpSendKeeper owes.ip.waits) (kept noneDueKeeper owes.ip.quiet) ⟨more, owed, six⟩
+    (kept noWaitKeeper.toIpSendKeeper owes.ip.waits) (kept noneDueKeeper owes.ip.quiet) ⟨_, owed, more, rfl, six⟩
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
 #print axioms BareOwes.settles

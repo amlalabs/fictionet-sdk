@@ -29,8 +29,7 @@ structure V4SendPost
     (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.send mem s.host (from_, to_) msg data = ok h'
   kept : h' = { s.host with icmp := h'.icmp, ident4 := h'.ident4 }
-  count : h'.icmp.count = s.host.icmp.count
-  most : h'.icmp.most = s.host.icmp.most
+  sameQueue : SameQueue mem [] s.host.icmp h'.icmp
   outcome :
     (hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∧
       IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') ∧
@@ -75,41 +74,41 @@ theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re 
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : owe = [] ∨ q.messages < q.ring) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
   rw [sent.kept]
-  exact IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed]
-    (by ip_frame_same [sent.count, sent.most, sent.size]) (by ip_frame_same) (by
+  exact IpInvFrame.inv_frame hinv [.icmp, .ident4] [.owed]
+    (by ip_frame_same [sent.sameQueue.count_eq, sent.sameQueue.most_eq]) (by ip_frame_same) (by
       ip_frame_rest
       case waits => exact (taken_sent sent.ends_le room).trans hinv.waits
       case owed => exact sent.owes
+      case icmpRoom => exact hinv.icmpRoom.same sent.sameQueue
       case ident4Key => exact sent.key.trans hinv.ident4Key
       case owedOk =>
         refine hinv.owedOk.append hinv.paths fun f member => ?_
         obtain ⟨_, hop, part⟩ := sent.part f member
         exact part.owed_ok sent.within hop e6 g4 g6)
 
-/-- `v4.send` with room in the ring queues an ICMPv4 message that fits its path for the next hop, or nothing where there
+/-- `v4.send` with room for it queues an ICMPv4 message that fits its path for the next hop, or nothing where there
 is none, and keeps the invariant. -/
 theorem v4_send_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : q.messages < q.ring)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (place : q.messages < q.ring)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
+    (room : HasRoom mem s.host.icmp q.owed (28 + data.length))
     (x : Icmp4Message)
     (hmsg_ok : Says4 msg data x) (hquote_ok : Quotes4 msg data)
     {most : U32} (path : Host.payload_max4 mem s.host to_ = ok most) (fits : 8 + data.length ≤ most.val)
     (within : 20 + most.val ≤ c.mtu.val) :
     ∃ h', V4SendPost mem c e4 e6 g4 g6 s q from_ to_ msg data x h' := by
   obtain ⟨mtu_ge, mtu_le⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨h', owe, went, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) hinv.owed
-    hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok (by have := hinv.cfgOk.mtu_le; omega) path (by omega) within
+  obtain ⟨h', owe, went, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega)
+    from_ to_ msg room (.inl rfl) x hmsg_ok hquote_ok (by have := hinv.cfgOk.mtu_le; omega) path (by omega) within
     (next_hop4_of_inv hinv from_ to_)
-  have inv := sent.ip_inv hinv (.inr room)
+  have inv := sent.ip_inv hinv (.inr place)
   have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax
-  refine ⟨h', { run := went, kept := sent.kept, count := sent.count, most := sent.most, outcome := ?_ }⟩
-  rcases sent.one fits (by have := hinv.icmpSizeMtu; omega) with ⟨rfl, why⟩ | ⟨nh, f, out, rfl, hop_, frame⟩
-  · have free : s.host.icmp.len.val < s.host.icmp.count.val := by
-      rw [hinv.placesFrozen, ← hinv.messages]; omega
-    exact .inl ⟨why.resolve_right free.ne, ids, by simpa using inv⟩
+  refine ⟨h', { run := went, kept := sent.kept, sameQueue := sent.sameQueue, outcome := ?_ }⟩
+  rcases sent.one fits with ⟨rfl, why⟩ | ⟨nh, f, out, rfl, hop_, frame⟩
+  · exact .inl ⟨why, ids, by simpa using inv⟩
   · exact .inr ⟨nh, f, out, hop_, frame, ids, inv⟩
 
 end IpLayerV4

@@ -2,116 +2,66 @@ import IpWork.V4Send
 import IpWork.AddressCalls
 import IpWork.SendsFrom4
 import IpWork.VersionReadWork
-import IpWork.SettlementCapacityFrame
 import IpWork.QueueRerouteCalls
-import IpWork.QueueFrontCalls
+import IpWork.RoomKept
 import CodecWork.Blocks
-import IpWork.ReportRoomWork
-import IpWork.V4TimeoutCapacity
 import FictionetLayerIpCounted.v4_icmp
 import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
 import FictionetLayerIpCounted.v4_deliver
 import FictionetLayerIpCounted.v4_echo
 
-/-! # Work composition from checked storage bounds -/
+/-! # Work of an IPv4 datagram for the host -/
 
 open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
 
 counted_work fictionet_layer_ip.Counted.v4.quoted
 counted_work fictionet_layer_ip.Counted.v4.datagram
 
 namespace fictionet_layer_ip.Counted
 
-theorem v4.echo.work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (h : fictionet_proto_ip.ipv4.Header) (request : fictionet_proto_ip.icmp.Echo)
-  (p : Slice Std.U8) :
-    Bounded (v4.echo memoryMemoryInst host h request p)
-      (10000 + 1000 * (host.icmp.size.val + p.length) + 100 * (host.v4_len.val + host.routes4_len.val)) := by
-  unfold v4.echo
-  bound_done_split
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem v4.icmp.work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (arrived : v4.Arrived) (d : Slice Std.U8) :
-    Bounded (v4.icmp memoryMemoryInst host now arrived d)
-      (100000 + 5000 * (host.icmp.size.val + d.length) +
-        1000 * (host.v4_len.val + host.routes4_len.val) +
-        host.icmp.len.val * icmp.Icmp.dropRound +
+/-- A host that owes no more messages answers an echo with the same work. -/
+theorem v4.echo_work (waits : icmp.Icmp.Waits mem host.icmp) (kept : HostKept mem 0 host after) (h : fictionet_proto_ip.ipv4.Header)
+    (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8) :
+    Bounded (v4.echo mem after h request p)
+      (30000 + 1000 * p.length + icmp.Icmp.slotBound host.icmp.len.val + 100 * (host.v4_len.val + host.routes4_len.val)) := by
+  have own : Bounded (v4.echo mem after h request p)
+      (30000 + 1000 * p.length + icmp.Icmp.slotBound after.icmp.len.val + 100 * (after.v4_len.val + after.routes4_len.val)) := by
+    have send := v4.send_work (kept.waits waits)
+    unfold v4.echo
+    bound_done_split
+  rw [kept.v4, kept.routes4] at own
+  exact own.mono (by have := icmp.Icmp.slotBound_mono (m := host.icmp.len.val) kept.owed; omega)
+
+seal v4.echo v4.handle_redirect in
+theorem v4.icmp_work (waits : icmp.Icmp.Waits mem host.icmp) (now : U64) (arrived : v4.Arrived) (d : Slice U8) :
+    Bounded (v4.icmp mem host now arrived d)
+      (100000 + 5000 * d.length + 1000 * (host.v4_len.val + host.routes4_len.val) + roomForAnswerBound host.icmp.len.val +
         2 * host.icmp.len.val * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost)) := by
-  have htSize : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
-    result.2.icmp.size = st.icmp.size :=
-    fun st t result c eq => (Host.tick_capacity_sizes memoryMemoryInst st t eq).1
-  have hnSize : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
-    result.icmp.size = st.icmp.size :=
-    fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).2.1
-  have htV : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
-    result.2.v4_len = st.v4_len :=
-    fun st t result c eq => (Host.tick_capacity_sizes memoryMemoryInst st t eq).2.1
-  have hnV : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
-    result.v4_len = st.v4_len :=
-    fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).2.2.1
-  have htR : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
-    result.2.routes4_len = st.routes4_len :=
-    fun st t result c eq => (Host.tick_capacity_sizes memoryMemoryInst st t eq).2.2.1
-  have hnR : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
-    result.routes4_len = st.routes4_len :=
-    fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).2.2.2.1
-  have htLen : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
-    result.2.icmp.len = st.icmp.len :=
-    fun st t result c eq => Host.tick_queue_len memoryMemoryInst st t eq
-  have hnLen : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
-    result.icmp.len = st.icmp.len :=
-    fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).1
-  have hSizes := Host.room_for_answer_sizes memoryMemoryInst host now
-  have hLen := fun room settled cost => Host.room_for_answer_queue_len_le (mem := memoryMemoryInst) (host := host)
-    (now := now) (room := room) (settled := settled) (cost := cost)
+  have echo := fun after kept => v4.echo_work (after := after) waits kept
+  have redirect := fun after kept => v4.handle_redirect_work (host := host) (mem := mem) (after := after) kept
+  have both := roomForAnswerBound_slot host.icmp.len.val
   unfold v4.icmp
   bound_walk_split
   bound_prep
-  all_goals
-    try simp only [roomForAnswerBound]
-    scalar_tac
+  all_goals first
+    | scalar_tac
+    | exact (Host.tick_clocked (by assumption)).toHostKept
+    | exact ((Host.tick_clocked (by assumption)).trans (Host.set_now_clocked (by assumption))).toHostKept
+    | exact (Host.room_for_answer_kept (by assumption)).trans (Host.tick_clocked (by assumption)).toHostKept
+    | exact (Host.room_for_answer_kept (by assumption)).trans
+        ((Host.tick_clocked (by assumption)).trans (Host.set_now_clocked (by assumption))).toHostKept
 
-theorem v4.deliver.work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived)
-  (d : Slice Std.U8) :
-    Bounded (v4.deliver memoryMemoryInst host now h arrived d)
-      (100100 + 5000 * (host.icmp.size.val + d.length) +
-        1000 * (host.v4_len.val + host.routes4_len.val) +
-        host.icmp.len.val * icmp.Icmp.dropRound +
+theorem v4.deliver_work (waits : icmp.Icmp.Waits mem host.icmp) (now : U64) (h : fictionet_proto_ip.ipv4.Header)
+    (arrived : v4.Arrived) (d : Slice U8) :
+    Bounded (v4.deliver mem host now h arrived d)
+      (100100 + 5000 * d.length + 1000 * (host.v4_len.val + host.routes4_len.val) + roomForAnswerBound host.icmp.len.val +
         2 * host.icmp.len.val * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost)) := by
+  have icmp := v4.icmp_work waits
   unfold v4.deliver
   bound_done_split
 

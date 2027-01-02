@@ -19,16 +19,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 theorem Owes.unique (one : Owes mem q fs) (two : Owes mem q gs) : fs = gs := by
   obtain ⟨held, holds, rfl⟩ := one
   obtain ⟨held', holds', rfl⟩ := two
-  obtain ⟨ms, bs, slices⟩ := holds.slices
-  obtain ⟨ms', bs', slices'⟩ := holds'.slices
+  obtain ⟨ms, bs, front, slices⟩ := holds.slices
+  obtain ⟨ms', bs', front', slices'⟩ := holds'.slices
   obtain rfl := Library.ok_inj (slices.queue_ref.symm.trans slices'.queue_ref)
   obtain rfl := Library.ok_inj (slices.bytes_ref.symm.trans slices'.bytes_ref)
-  refine congrArg (·.flatMap OwedMessage.frames)
-    (List.ext_getElem (holds.held_len.trans holds'.held_len.symm) fun i low low' => ?_)
-  obtain ⟨m, read, _, same⟩ := slices.slots i low
-  obtain ⟨m', read', _, same'⟩ := slices'.slots i low'
-  obtain rfl := Option.some.inj (read.symm.trans read')
-  exact same.trans same'.symm
+  exact congrArg (·.flatMap OwedMessage.frames) (slices.row.unique slices'.row (holds.held_len.trans holds'.held_len.symm))
 
 open scoped Classical in
 /-- The number of frames the queue owes. -/

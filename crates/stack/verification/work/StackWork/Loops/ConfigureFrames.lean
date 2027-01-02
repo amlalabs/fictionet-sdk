@@ -1,3 +1,4 @@
+import IpWork.Waits
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import FictionetStack.Groups.Stack_configure_loop0
@@ -326,11 +327,11 @@ theorem install_routes_keeps (host host' : StackHost im) (now : U64) (routing : 
   exact fit2
 
 /-- What the second recheck of `configure` walks: a queue no longer than
-`ip0`'s, under `ip0`'s address limits and configured IPv6 set, with at most
+`ip0`'s, with every message as short, under `ip0`'s address limits and configured IPv6 set, with at most
 `ip0`'s IPv6 route limit of IPv6 routes. -/
-def KeepsQueue {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+def KeepsQueue {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ip0 ip : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  ip.host.icmp.len.val ≤ ip0.host.icmp.len.val ∧
+  ip.host.icmp.len.val ≤ ip0.host.icmp.len.val ∧ fictionet_layer_ip.Counted.icmp.Icmp.Kept mem ip0.host.icmp ip.host.icmp ∧
     ip.host.address_limits = ip0.host.address_limits ∧ ip.host.six = ip0.host.six ∧
     ip.host.routes6_len.val ≤ ip0.host.route_limits.2.val
 

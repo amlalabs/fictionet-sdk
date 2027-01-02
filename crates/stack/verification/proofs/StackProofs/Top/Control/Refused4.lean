@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollControlEnds
 import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Refused
 
@@ -46,12 +47,11 @@ private theorem wholeEvent_arrivalEv4 {ev : Whole.Ev} {at_ : U64} {address : Tak
 
 /-- The event that takes a refused datagram back is explained by the answer the host gives. -/
 theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link : StackBoundary.LinkCast}
-    {why : HandBack} {owe : List StackBoundary.Frame} (answer : RefusalAnswer4 c₀ st past at_ p link owe) :
-    let e := arrivalEv4 (.handBack4 at_.val p link why owe) at_ (st.takenFor4 at_ p) none
-    let st' := { st with q := { st.q with owed := st.q.owed ++ owe } }
-    Explained c₀ past st e ∧ RoutedOwn c₀ st st' e ∧ Arrived c₀ st e ∧ Answered4 c₀ st e st' := by
-  intro e st'
-  have is_ : wholeEvent e = some (.handBack4 at_.val p link why owe) := wholeEvent_arrivalEv4
+    {why : HandBack} {ev : Whole.Ev} {q' : Whole.State} (said : BackSaid4 c₀ st past at_ p link why ev q') :
+    let e := arrivalEv4 ev at_ (st.takenFor4 at_ p) none
+    Explained c₀ past st e ∧ RoutedOwn c₀ st { st with q := q' } e ∧ Arrived c₀ st e ∧ Answered4 c₀ st e { st with q := q' } := by
+  intro e
+  have is_ : wholeEvent e = some ev := wholeEvent_arrivalEv4
   have address : takenIn e = st.takenFor4 at_ p := by
     unfold e arrivalEv4
     split
@@ -60,6 +60,18 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · rename_i named _; exact (takenFor4_none named).symm
   have outside : insideOnly e = false := arrivalEv4_outside
   have sees := seenBy_of_outside outside
+  cases said with
+  | lost version due =>
+    refine ⟨?_, fun _ more added f inside => ?_, by unfold Arrived; rw [is_]; trivial, .other fun _ known => ?_⟩
+    · simp only [Explained, is_, sees, outside, Bool.false_eq_true, ↓reduceIte, LossDue]
+      rw [ite_eq_right (by unfold StackAccept.version; omega)]
+      rintro t same quiet
+      obtain rfl := UScalar.eq_of_val_eq same
+      exact due (noErrorBack4_of_quiet quiet)
+    · rw [List.append_right_eq_self.mp added.symm] at inside
+      cases inside
+    · cases is_.symm.trans known; exact id
+  | @owes owe answer =>
   have time : ipNativeRoutedTime c₀ e = some at_.val := (arrivalEv4_reads _ _ _ _).2.2.2.2.trans rfl
   have routed : ∀ more, st.q.owed ++ owe = st.q.owed ++ more → ∀ f ∈ more, byteAt f.bytes 0 / 16 = 4 ∧
       (takenIn e).OnlySelf4 f.bytes ∧ OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4
@@ -106,7 +118,7 @@ theorem RoutedV4Returned.control
     AccountedLog c₀ start (l ++ es) { st with q := q' } := by
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
   · obtain ⟨p, link, why, shown⟩ := refused
-    obtain ⟨pre, at_, owe, tail, q1, e, is_, split, first, step, rest, quietPre, quietTail, answer⟩ :=
+    obtain ⟨pre, at_, ev, tail, q1, q2, e, is_, split, first, step, rest, quietPre, quietTail, said⟩ :=
       returned.answered _ counted p link why shown
     subst split
     have run1 := first.control quietPre run
@@ -115,14 +127,15 @@ theorem RoutedV4Returned.control
         (fun p link why shown => by
           obtain ⟨x, inside, reads⟩ := List.mem_flatMap.mp shown
           exact quietPre x inside p link why reads), List.append_nil]
-    have accounted := refused4_explained (why := why) answer
+    have accounted := refused4_explained said
     subst is_
     obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown run.whole
     have run2 := run1.next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
       fun _ _ _ _ _ _ is_ => by
-        cases wholeEvent_arrivalEv4.symm.trans is_
+        obtain rfl := Option.some.inj (wholeEvent_arrivalEv4.symm.trans is_)
+        cases said
         exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩,
-      .of_whole wholeEvent_arrivalEv4 rfl (by unfold arrivalEv4; split <;> rfl)⟩
+      .of_whole wholeEvent_arrivalEv4 (by cases said <;> rfl) (by unfold arrivalEv4; split <;> rfl)⟩
     have run3 := rest.control quietTail run2
     rw [List.append_assoc, List.append_assoc] at run3
     exact run3
@@ -138,14 +151,14 @@ theorem RoutedV4Returned.hops4
   have plain := takesNoRedirect_of_below returned.suffix.answered.outside returned.obs.below
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
   · obtain ⟨p, link, why, shown⟩ := refused
-    obtain ⟨pre, at_, owe, tail, q1, e, is_, rfl, first, step, rest, quietPre, quietTail, answer⟩ :=
+    obtain ⟨pre, at_, ev, tail, q1, q2, e, is_, rfl, first, step, rest, quietPre, quietTail, said⟩ :=
       returned.answered _ counted p link why shown
     obtain ⟨plainPre, plainTail⟩ := List.forall_mem_append.mp plain
     obtain ⟨plainHere, plainTail⟩ := List.forall_mem_cons.mp plainTail
     obtain ⟨fitsPre, fitsTail⟩ := List.forall_mem_append.mp fits
     obtain ⟨fitsHere, fitsTail⟩ := List.forall_mem_cons.mp fitsTail
-    have ruled : HostRuled e := .inl ⟨_, by rw [is_]; unfold arrivalEv4; split <;> rfl, id⟩
-    have answered := (refused4_explained (why := why) answer).2.2.2
+    have ruled : HostRuled e := .inl ⟨_, by rw [is_]; unfold arrivalEv4; split <;> rfl, by cases said <;> exact id⟩
+    have answered := (refused4_explained said).2.2.2
     rw [← is_] at answered
     simpa only [List.append_assoc, List.singleton_append] using
       rest.hops4 quietTail plainTail fitsTail

@@ -84,12 +84,13 @@ theorem _root_.IpLayerV4.FirstPart4.suppressed_source (kept : FirstPart4 z sourc
 
 end Suppressed
 
-/-- The host finds a class for the fragment. One for itself has a valid source, and the host holds its destination or
-takes it in. -/
+/-- The host finds a class for the fragment. One for itself has a valid source, none that the host refuses as its own, and the host
+holds its destination or takes it in. -/
 theorem RoutedInv.class4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero} {source destination : U32}
     (kept : FirstPart4 z source destination) :
     ∃ cast, v4.Host.addressed4 mem s.host source destination .Unicast = ok cast ∧
       (cast = .Ours → validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = true ∧
+        ¬ ((hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧ (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true) ∧
         ((hostView c e4 e6 r4 r6 s.host).holds4 destination = true ∨
           ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination).v4 = some destination)) := by
   obtain ⟨cast, class_, _, _, ours, _⟩ := addressed4_taking inv.reads (g6 := g6) inv.cfgOk.at1280 inv.groups4Len
@@ -97,8 +98,23 @@ theorem RoutedInv.class4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero
   refine ⟨cast, class_, fun isOurs => ?_⟩
   obtain ⟨⟨_, valid, _⟩, own, _⟩ := ours.mp isOurs
   rw [kept.destination_octets] at own
-  exact ⟨(Bool.and_eq_true_iff.mp valid).1,
-    (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mp own⟩
+  obtain ⟨valid, other⟩ := Bool.and_eq_true_iff.mp valid
+  refine ⟨valid, fun ⟨rejects, isOwn⟩ => ?_, (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mp own⟩
+  obtain ⟨-, nothing, named⟩ := (hostView c e4 e6 r4 r6 s.host).arrivesFor4_named source destination
+  cases taken : ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination).v4 with
+  | none =>
+    rw [nothing taken, hostConfigTaking_none] at other
+    change (!((hostOf c e4 e6 g4 g6).rejectOwnSource4 && (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking))) = true at other
+    rw [rejects, isOwn] at other
+    cases other
+  | some d =>
+    rcases (named d taken).2.2.2 with open_ | free
+    · have : (!c.loopback) = true := rejects
+      rw [show c.loopback = true from open_] at this; cases this
+    · rw [kept.source_octets, local4_hostOf_iff] at isOwn
+      obtain ⟨cidr, inside, same⟩ := isOwn
+      exact List.any_eq_false.mp free cidr inside
+        (decide_eq_true (UScalar.eq_of_val_eq same))
 
 /-- A fragment the host does not find for itself, or whose source is not one host's, leaves it quiet. -/
 theorem RoutedInv.quiet4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero} {source destination : U32}

@@ -79,7 +79,9 @@ theorem hostStep_paid (inv : IpLayerRuns.SpecInv q) (step : Whole.HostStep host 
   by_cases anew : e.Reconfig
   · have held := (step.reconfig_frame anew).2.1
     cases e <;> first | exact anew.elim | exact .of_held held
-  · exact step_paid inv ((Whole.hostStep_iff anew).1 step)
+  · obtain step | ⟨_, _, rfl, lost⟩ := step.step_or_loses anew
+    · exact step_paid inv step
+    · obtain held | held := IpLayerRuns.loses_held lost <;> simp [Paid, held, Whole.whole, Rfc.ofSteps]
 
 theorem takenStep_paid (inv : IpLayerRuns.SpecInv q) (step : TakenStep wide cfg ch q e q') :
     Paid q q' ((Whole.whole H ch).up e) ((Whole.whole H ch).below e) := by
@@ -94,6 +96,7 @@ theorem takenStep_paid (inv : IpLayerRuns.SpecInv q) (step : TakenStep wide cfg 
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
     simp only [Paid, Whole.whole, Rfc.ofSteps, List.countP_nil, Nat.zero_add]
     split <;> simp
+  | refused => obtain held | held := IpLayerRuns.loses_held step <;> simp [Paid, held, Whole.whole, Rfc.ofSteps]
   | _ => exact step_paid inv (takenStep_plain rfl step)
 
 end Host

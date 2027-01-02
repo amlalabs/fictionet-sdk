@@ -26,8 +26,8 @@ theorem Owing6.at_ (owing : Owing6 mem h.config h.addresses6 h.routes6 { s with 
     (clock : host.now = now) :
     RoutedAt mem c₀ h { s with host := host' } { st with q := { st.q.owe st.q.paths owe with
       errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList } } := by
-  have inv := at_.inv.owing (o := hostOwed host') (by rw [clock]; exact owing.last) owing.owes owing.core.icmp_count
-    owing.core.icmp_most owing.size (congrArg _ owing.core.ident4) owing.limit (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
+  have inv := at_.inv.owing (o := hostOwed host') (by rw [clock]; exact owing.last) owing.owes
+    owing.core.sameQueue (congrArg _ owing.core.ident4) owing.limit (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
     (by rw [show (hostOwed host').2.2.2.2 = host.ident6 from owing.core.ident6]; exact at_.inv.counts6)
     (fun f inside => by
       obtain ⟨_, fits, _, goes⟩ := owing.sent f (by simpa using inside)

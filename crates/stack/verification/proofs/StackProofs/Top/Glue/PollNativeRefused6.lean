@@ -54,12 +54,11 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
       (is_ : (.Upward record : RfcFormIpReading.IpLayerUp) = .Upward (.Transport protocol d))
       (names : refusal_of why = ok (some (d, which)))
       (tells : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
-        [.handBack (wire d.packet.val) (castOf d.link)
-          (match (generalizing := false) which with | .Protocol => .noTransport | .Port => .noPort)]) :
+        [.handBack (wire d.packet.val) (castOf d.link) (handBackOf which)]) :
       ∃ s' es st', (ipTakes im).refused s now why = ok s' ∧
         TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
     have accepted := datagram protocol d is_
-    obtain ⟨s', owe, st', q, drops, run, prefix_, step, left, same, quiet, host, limit4, ident4, shape, _⟩ :=
+    obtain ⟨s', ev, st', q, drops, run, prefix_, step, left, same, back, host, limit4, ident4, shape, _⟩ :=
       refused_datagram6 at_ (now := now) (Nat.max_eq_left ((callNow_val now).symm ▸ admitted)).symm names ⟨_, accepted⟩
     let before := drops.map fun f => IpNativeRoutedEv.evolved (.normal (.outTooBig (callNow now).val f))
     have between : ∀ e ∈ before, Between (callNow now).val e := by
@@ -73,41 +72,43 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
       rfl
     have judged := runs_judged (prefix_.mono And.left).runs plain
-    have last := judged_handBack6 step accepted.choose_spec.1.1.2.1 (fun none_ => by
+    have last := judged_back6 step accepted.choose_spec.1.1.2.1 (by
       have leftHost : ({ st with q } : IpEvolvedState).hostConfig c₀ = hosted.host := by rw [shape]; exact at_.host
-      rw [leftHost]
-      exact at_.routes4.symm ▸ at_.routes6.symm ▸ quiet none_)
-    refine ⟨s', _, st', run, {
-      run := judged.snoc last
-      ids := ((prefix_.mono And.left).snoc step.1 (routedEv_ids step.1 (.inr trivial))).idle
-        (hostIds_idle ident4 (by rw [host, callNow_val]; exact admitted))
-      events := fun e inside => (List.mem_append.mp inside).elim (fun old => .inl (between e old))
-        (fun final => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp final⟩)
-      tells := ⟨?_, ?_, ?_, ?_⟩
-      quiet4 := by
-        rw [errorTimes4_append, errorTimes4_silent (steps_of_judged judged) (List.Subset.refl _)
-          (List.flatMap_eq_nil_iff.mpr shows.above), List.nil_append]
-        unfold routedEv
-        split <;> rfl
-      timed := fun e inside => (List.mem_append.mp inside).elim (shows.timed e) fun final =>
-        .inr (by rw [List.mem_singleton.mp final, (routedEv_shows ..).2.2.2.2]; rfl)
-      left, same
-      host := ⟨by rw [host]; rfl, limit4, by rw [host]; rfl⟩
-      clock := .inr (by rw [host]) }⟩
-    · rw [List.flatMap_append, shows.below, List.nil_append, List.flatMap_singleton]
-      exact (routedEv_shows ..).1
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.above, List.nil_append, List.flatMap_singleton]
-      exact (routedEv_shows ..).2.1.trans tells.symm
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.up, List.nil_append, List.flatMap_singleton,
-        (routedEv_shows ..).2.2.1]
-      exact .nil
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.down, List.nil_append, List.flatMap_singleton,
-        (routedEv_shows ..).2.2.2.1]
-      exact .nil
+      rw [leftHost, at_.routes4, at_.routes6]
+      exact back)
+    rcases back with ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩
+    all_goals
+      refine ⟨s', _, st', run, {
+        run := judged.snoc last
+        ids := ((prefix_.mono And.left).snoc step.1 (routedEv_ids step.1 (by first | exact .inr trivial | exact .inl rfl))).idle
+          (hostIds_idle ident4 (by rw [host, callNow_val]; exact admitted))
+        events := fun e inside => (List.mem_append.mp inside).elim (fun old => .inl (between e old))
+          (fun final => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp final⟩)
+        tells := ⟨?_, ?_, ?_, ?_⟩
+        quiet4 := by
+          rw [errorTimes4_append, errorTimes4_silent (steps_of_judged judged) (List.Subset.refl _)
+            (List.flatMap_eq_nil_iff.mpr shows.above), List.nil_append]
+          unfold routedEv
+          split <;> rfl
+        timed := fun e inside => (List.mem_append.mp inside).elim (shows.timed e) fun final =>
+          .inr (by rw [List.mem_singleton.mp final, (routedEv_shows ..).2.2.2.2]; rfl)
+        left, same
+        host := ⟨by rw [host]; rfl, limit4, by rw [host]; rfl⟩
+        clock := .inr (by rw [host]) }⟩
+      · rw [List.flatMap_append, shows.below, List.nil_append, List.flatMap_singleton]
+        exact (routedEv_shows ..).1
+      · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.above, List.nil_append, List.flatMap_singleton]
+        exact (routedEv_shows ..).2.1.trans tells.symm
+      · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.up, List.nil_append, List.flatMap_singleton,
+          (routedEv_shows ..).2.2.1]
+        exact .nil
+      · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shows.down, List.nil_append, List.flatMap_singleton,
+          (routedEv_shows ..).2.2.2.1]
+        exact .nil
   rcases back with rfl | ⟨protocol, d, is_, rfl⟩
   · cases record with
     | Transport protocol d =>
-      exact handBack .Protocol rfl rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
+      exact handBack .Protocol rfl rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev, handBackOf])
     | Error protocol e =>
       refine ⟨s, [.evolved (.normal (.errorBack protocol.val (RfcFormIpReading.ipErrorOf e)))], st,
         refused_error _ s now protocol e, {
@@ -123,6 +124,6 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
           same := ⟨rfl, rfl, rfl⟩
           host := ⟨rfl, rfl, rfl⟩
           clock := .inl ⟨rfl, rfl, fun e inside => by rw [List.mem_singleton.mp inside]; rfl⟩ }⟩
-  · exact handBack .Port is_ rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
+  · exact handBack .Port is_ rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev, handBackOf])
 
 end StackGlue.Poll

@@ -18,12 +18,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- `v6.echo_whole` with its message read. -/
 theorem v6_echo_whole_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet}
-    {at_ : Usize} {read : Option fictionet_proto_ip.icmp.Message} (reads : v6.message_of header at_ p = ok read) :
+    {at_ reply most : Usize} {read : Option fictionet_proto_ip.icmp.Message} (reads : v6.message_of header at_ p = ok read)
+    (replies : v6.HEADER + core.num.Usize.saturating_sub header.end at_ = ok reply)
+    (longest : icmp.Icmp.longest mem host.icmp = ok most) :
     v6.echo_whole mem host now header at_ p =
       match read with
-      | some (.V6EchoRequest _ request) => do
-        let (room, host1) ← Host.room_for_answer mem host now
-        if room then v6.echo mem host1 header at_ request p else ok host1
+      | some (.V6EchoRequest _ request) =>
+        if reply > most then v6.echo mem host header at_ request p
+        else do
+          let (room, host1) ← Host.room_for_answer mem host now reply
+          if room then v6.echo mem host1 header at_ request p else ok host1
       | some (.V6PacketTooBig mtu) =>
         do let i ← lift (UScalar.cast .Usize mtu)
            if i >= v6.MTU_MIN then v6.echo_path mem host now header at_ p mtu else ok host
@@ -31,7 +35,21 @@ theorem v6_echo_whole_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   conv_lhs => unfold v6.echo_whole; rw [reads, bind_ok]
   cases read with
   | none => rfl
-  | some message => cases message <;> rfl
+  | some message => cases message <;> simp only [lift, bind_ok, replies, longest]
+
+/-- With another message than an Echo Request it looks at a Packet Too Big alone. -/
+theorem v6_echo_whole_other (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet}
+    {at_ : Usize} {read : fictionet_proto_ip.icmp.Message} (reads : v6.message_of header at_ p = ok (some read))
+    (request : ¬ ∃ code echo, read = .V6EchoRequest code echo) :
+    v6.echo_whole mem host now header at_ p =
+      match read with
+      | .V6PacketTooBig mtu =>
+        do let i ← lift (UScalar.cast .Usize mtu)
+           if i >= v6.MTU_MIN then v6.echo_path mem host now header at_ p mtu else ok host
+      | _ => ok host := by
+  conv_lhs => unfold v6.echo_whole; rw [reads, bind_ok]
+  cases read <;> first | rfl | exact absurd ⟨_, _, rfl⟩ request
 
 /-- **The rules ask for no answer to a message `x` that is no Echo Request.** `quiet`: nothing in it is for a
 transport, or it is a Packet Too Big below 1280 octets (RFC 8201 4). -/
@@ -118,7 +136,7 @@ theorem unanswered_whole6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     message.source message.destination message.limit
   cases Library.ok_inj (reads.symm.trans ran)
   obtain ⟨clean, -, means⟩ := facts
-  have run := v6_echo_whole_reads mem host now reads
+  have run := v6_echo_whole_other mem host now reads request
   have other : ∀ code ident sequence data, icmp6Meaning m ≠ some (.echoRequest code ident sequence data) := by
     intro code ident sequence data asks
     rw [asks] at means
@@ -159,7 +177,7 @@ theorem unanswered_whole6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       exact ⟨_, _, act, run, keep, answer, up, other⟩
   · have same : v6.echo_whole mem host now h at_ p = ok host := by
       rw [run]
-      cases read <;> first | rfl | exact absurd ⟨_, rfl⟩ big | exact absurd ⟨_, _, rfl⟩ request
+      cases read <;> first | rfl | exact absurd ⟨_, rfl⟩ big
     obtain ⟨act, answer, up⟩ := normal (by
       intro _ _ read'
       rw [read'] at means

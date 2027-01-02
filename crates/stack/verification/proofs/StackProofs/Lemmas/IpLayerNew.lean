@@ -129,37 +129,40 @@ private theorem ip_checks {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) :
     (asked.data ▸ IpEffect.dataIn_whole _) (asked.data ▸ IpEffect.dataIn_le _)
   obtain ⟨layout, laid, sizes⟩ := IpLayerTop.layout_answers limits
   obtain ⟨fits, fitRun, fitIff⟩ := IpLayerTop.arenas_fit_answers (mem := im.mem) (arenas := arenas) layout
-    rfl rfl rfl rfl rfl reassembly messages messageBytes rfl rfl
+    rfl rfl rfl rfl rfl reassembly messages rfl messageBytes rfl rfl
   refine ⟨octets, places, limits, layout, valid, fits, reassembly, messages, limitsRun, laid, validRun, fitRun, ?_⟩
   have held : (placesOf im.reassemblyRef arenas.reassembly).length = octets.length := by simp [placesOf, reassembly]
   have waiting : (placesOf im.messagesRef arenas.messages).length = places.length := by simp [placesOf, messages]
   have replies : (placesOf im.messageBytesRef arenas.message_bytes).length = bytes.length := by
     simp [placesOf, messageBytes]
   have fit (room : IpLayerLimitsValid.RoomSuits (arenaData arenas) mtu.val) :
-      fits = true ↔ arenaMessages arenas * (arenaData arenas + 40) ≤ bytes.length := by
+      fits = true ↔ ringOctets arenas < Usize.max ∧ (if im.grows then firstOctets arenas else ringOctets arenas) ≤ bytes.length := by
     have whole : arenaData arenas % 8 = 0 := IpEffect.dataIn_whole _
     have small : arenaData arenas ≤ 65536 := IpEffect.dataIn_le _
     have data : layout.data_max.val = arenaData arenas := by rw [sizes.data_max, asked.data]; omega
     have slots : 5 * (128 + arenaData arenas + (arenaData arenas + 7) / 8) ≤ octets.length :=
       (slots_held (by have := room.reassembled; unfold arenaData at this; omega)).trans_eq held
-    have whole : (arenaMessages arenas * (arenaData arenas + 40)) % 8 = 0 := by
-      rw [Nat.mul_mod, show (arenaData arenas + 40) % 8 = 0 by omega, Nat.mul_zero, Nat.zero_mod]
+    have all : layout.messages_bytes.val = min (ringOctets arenas) Usize.max := by
+      rw [sizes.messages_bytes, data, asked.messages, asked.slots]; rfl
+    have first : layout.first_messages_bytes.val = min (firstOctets arenas) Usize.max := by
+      rw [sizes.first_messages_bytes, data, asked.slots]; rfl
+    have least : firstOctets arenas ≤ 7424 := by
+      have : IpLayerQueue.errorLong (arenaData arenas + 40) ≤ 1280 := Nat.min_le_right _ _
+      unfold firstOctets; omega
     have most : octets.length ≤ Usize.max := octets.property
     have wide : 400000 < Usize.max := by
       rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.max, Usize.numBits, bits]
     have most' : bytes.length ≤ Usize.max := bytes.property
     rw [fitIff, sizes.addresses4, sizes.addresses6, sizes.routes4, sizes.routes6, sizes.slots, sizes.path_mtu_entries,
-      sizes.reassembly_bytes, sizes.messages, sizes.messages_bytes, sizes.message_bytes, data, asked.addresses4,
+      sizes.reassembly_bytes, sizes.messages, data, asked.addresses4,
       asked.addresses6, asked.routes4, asked.routes6, asked.slots, asked.paths, asked.messages]
-    generalize arenaMessages arenas * (arenaData arenas + 40) = needed at *
-    have odd : Usize.max % 8 = 7 := by
-      rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.max, Usize.numBits, bits]
     rw [show arenaMessages arenas = places.length from waiting, show (4#usize : Usize).val = 4 from rfl]
-    exact ⟨fun ⟨_, _, _, _, here⟩ => by omega,
-      fun here => ⟨by simp, ⟨by omega, by omega⟩, Nat.le_refl _, by omega, by omega⟩⟩
+    by_cases grows : im.grows = true <;> simp only [grows, Bool.false_eq_true, ↓reduceIte, all, first] <;>
+      exact ⟨fun ⟨_, _, _, _, _⟩ => ⟨by omega, by omega⟩,
+        fun ⟨_, _⟩ => ⟨by simp, ⟨by omega, by omega⟩, Nat.le_refl _, by omega, by omega⟩⟩
   rw [validIff, asked.data, asked.messages]
-  exact ⟨fun ⟨⟨⟨more, few⟩, room⟩, fitted⟩ => ⟨room, more, few, replies ▸ (fit room).mp fitted⟩,
-    fun suits => ⟨⟨⟨suits.more, suits.few⟩, suits.room⟩, (fit suits.room).mpr (replies ▸ suits.octets)⟩⟩
+  exact ⟨fun ⟨⟨⟨more, few⟩, room⟩, fitted⟩ => ⟨room, more, few, replies ▸ ((fit room).mp fitted).2, ((fit room).mp fitted).1⟩,
+    fun suits => ⟨⟨⟨suits.more, suits.few⟩, suits.room⟩, (fit suits.room).mpr ⟨suits.counted, replies ▸ suits.octets⟩⟩⟩
 
 /-- The checks that `Ip::new` makes of the limits `ip_layer` asks for and of the arenas pass exactly when the arenas suit
 the MTU. -/

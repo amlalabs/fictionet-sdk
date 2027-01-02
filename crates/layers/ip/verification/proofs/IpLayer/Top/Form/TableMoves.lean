@@ -60,6 +60,7 @@ theorem hostStep_six_alike {H H' : Whole.Hosts} {ch : Whole.Choices} {a b a' b' 
     · exact absurd same differs
     · exact absurd (congrArg Whole.Six.configured kept) differs
   | setGateway4 => exact absurd trivial quiet
+  | refused => rw [second.2.frame]
   | _ => exact Whole.step_six ((Whole.hostStep_iff id).1 second)
 
 /-- The moves that are neither a plain step, nor a commit, nor a report leave the table. -/

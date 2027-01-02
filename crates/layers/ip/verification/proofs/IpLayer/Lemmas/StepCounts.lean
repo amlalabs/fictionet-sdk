@@ -36,7 +36,10 @@ theorem hostStep_counts {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.Sta
   by_cases he : e.Reconfig
   · obtain ⟨-, -, -, slots, ring, -⟩ := h.reconfig_frame he
     exact ⟨slots, ring⟩
-  · exact step_counts ((Whole.hostStep_iff he).1 h)
+  · obtain step | ⟨_, _, _, lost⟩ := h.step_or_loses he
+    · exact step_counts step
+    · rw [lost.frame]
+      exact ⟨rfl, rfl⟩
 
 /-- **A run of the host rules keeps `slots` and `ring`** from its start. -/
 theorem runs_counts_host {H : Whole.Hosts} {ch : Whole.Choices} {P : Whole.State → Prop}

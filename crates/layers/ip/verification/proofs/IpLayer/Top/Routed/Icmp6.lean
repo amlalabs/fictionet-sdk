@@ -28,10 +28,10 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
           ∃ act, ev = .icmp6 (callNow now).val (wire p.val) group .none act [])) ∨
         ∃ protocol e out act, a = .Up (.Upward (.Error protocol e)) ∧ ReadUp6 (.Upward (.Error protocol e)) (.upward out) ∧
           ev = .icmp6 (callNow now).val (wire p.val) group out act []) := by
-  rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
-    ⟨s1, host, q, at1, redirect, idle, message, accepted, quiet, ⟨time, aged, -, run⟩ | ⟨asks, -⟩⟩
-  · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, .inl rfl⟩⟩
-  on_goal 2 => exact absurd asks.1 other
+  rcases at_.arrive_message6 now forward group decode upper with
+    ⟨s', _, st0, st', run, answered, ⟨rfl, rfl⟩ | ⟨asks, -⟩⟩ | ⟨s1, host, q, at1, redirect, idle, message, accepted, quiet, ⟨time, aged, -, run⟩ | ⟨asks, -⟩⟩
+  · exact ⟨.Done, s', _, _, _, none, run, answered, rfl, .inl ⟨rfl, .inl rfl⟩⟩
+  all_goals try exact absurd asks.1 other
   obtain ⟨a, out, act, after, paths, ran, learned, step, told⟩ :=
     v6_icmp_told mem (cfg := hostConfigTaking h.host _) (fun _ => rfl) host q
       (callNow now) group message accepted (.inl other) quiet.left.inv.unchanged6

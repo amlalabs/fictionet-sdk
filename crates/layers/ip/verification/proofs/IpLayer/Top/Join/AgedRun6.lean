@@ -73,8 +73,9 @@ theorem SilentRun6.age {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Me
   exact aged.state_eq ▸ aged.inv
 
 /-- The run keeps the counters of IPv4 Identifications. -/
-theorem SilentRun6.ids {i : Whole.Ids4} (run : SilentRun6 c e4 e6 g4 g6 t q1 ag qa) :
-    IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q1 i ag qa i :=
+theorem SilentRun6.ids {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {i : Whole.Ids4} (run : SilentRun6 c e4 e6 g4 g6 t q1 ag qa) :
+    IpLayerId4.IdsRun mem (hostOf c e4 e6 g4 g6) c q1 i ag qa i :=
   .silent run.runs (fun e inside => by
     rcases (run.silent e inside).2.2.2.2.2 with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, -⟩ <;> rfl) (.refl _) fun _ => rfl
 

@@ -128,7 +128,7 @@ theorem Stack.configure_work {im : IpMemory} (self : stackOn! lm im)
     (fourCost : ∀ host, Reads4 self.ip host → Bounded
       (fictionet_layer_ip.Counted.Host.revalidate_owed (ipMem im) host self.last_now .V4) F)
     (configureSixCost : ∀ ip (addresses : Slice fictionet_layer_ip.Cidr6),
-      StackWork.ConfigureFrames.KeepsQueue self.ip ip →
+      StackWork.ConfigureFrames.KeepsQueue (ipMem im) self.ip ip →
       (Slice.len addresses).val ≤ 8 → Bounded
         (fictionet_layer_ip.Counted.Ip.configure6 (ipMem im) ip self.last_now addresses
           routing.gateway6) C) :
@@ -246,12 +246,13 @@ theorem Stack.configure_work {im : IpMemory} (self : stackOn! lm im)
     have kt := StackWork.ConfigureFrames.take_redirect4_keeps _ _ h _ own takeRun
     have ct := StackWork.ConfigureFrames.take_redirect4_counts _ _ h _ own takeRun
     obtain ⟨k4, n4⟩ := StackWork.ConfigureFrames.keep_redirect4_keeps _ _ host3 _ learned1 keepRun
-    obtain ⟨same, short⟩ := StackWork.RevalidateShape.revalidate_owed_shape _ _ host4 _ _ fourRun
+    obtain ⟨same, short, still⟩ := StackWork.RevalidateShape.revalidate_owed_shape _ _ host4 _ _ fourRun
     have k5 : StackWork.ConfigureFrames.KeepsLimits self.ip.host host3 :=
       limits.trans (kt.trans (StackWork.ConfigureFrames.KeepsLimits.trans ⟨rfl, rfl, rfl, rfl⟩ k4))
-    have keeps : StackWork.ConfigureFrames.KeepsQueue self.ip { ip with host := host4 } := by
-      refine ⟨?_, ?_, ?_, ?_⟩
+    have keeps : StackWork.ConfigureFrames.KeepsQueue (ipMem im) self.ip { ip with host := host4 } := by
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · exact k5.1 ▸ short
+      · exact k5.1 ▸ still
       · exact (congrArg (·.address_limits) same).trans k5.2.1
       · exact (congrArg (·.six) same).trans k5.2.2.2
       · have count : host4.routes6_len = host3.routes6_len := congrArg (·.routes6_len) same
@@ -281,26 +282,25 @@ theorem configured_ip_work {im : IpMemory} (ip : StackEffect.StackIp im) :
   omega
 
 /-- The work of `configure`'s IPv6 recheck: one round per queued message, over
-at most IP's IPv6 address limit and its IPv6 route limit, moving messages of
-at most `N` octets. -/
-noncomputable def configureRevalidateWork {im : IpMemory} (self : stackOn! lm im) (N : Nat) : Nat :=
-  3 + self.ip.host.icmp.len.val *
+at most IP's IPv6 address limit and its IPv6 route limit, moving messages. -/
+noncomputable def configureRevalidateWork {im : IpMemory} (self : stackOn! lm im) : Nat :=
+  8 + self.ip.host.icmp.len.val *
     fictionet_layer_ip.Counted.revalidateRoundCost
       (1 + fictionet_layer_ip.Counted.revalidateHopCost6 self.ip.host.address_limits.2.val
-        self.ip.host.route_limits.2.val) N
+        self.ip.host.route_limits.2.val)
 
 /-- The work of `configure`'s IPv4 recheck, over at most IP's IPv4 address
 limit and its IPv4 route limit. -/
-noncomputable def configureRevalidate4Work {im : IpMemory} (self : stackOn! lm im) (N : Nat) : Nat :=
-  3 + self.ip.host.icmp.len.val *
+noncomputable def configureRevalidate4Work {im : IpMemory} (self : stackOn! lm im) : Nat :=
+  8 + self.ip.host.icmp.len.val *
     fictionet_layer_ip.Counted.revalidateRoundCost
       (1 + fictionet_layer_ip.Counted.revalidateHopCost4 self.ip.host.address_limits.1.val
-        self.ip.host.route_limits.1.val N) N
+        self.ip.host.route_limits.1.val)
 
 theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
     (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : fictionet_layer_ip.given.Routing)
-    (B R Q N : Nat)
+    (B R Q : Nat)
     (broadcastCost : ∀ link rows, Bounded
       (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts lm.mem link rows) B)
     (requestCost : ∀ (link : lm.State) (address : U128), Bounded
@@ -308,8 +308,7 @@ theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
         (.Install address false none none)) R)
     (withdrawCost : ∀ link limit, limit.val ≤ 8 →
       Bounded (Stack.configure_loop2 lm.mem addrs6 self.last_now limit link 0#usize) Q)
-    (hCap : ∀ a bytes, (ipMem im).coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
-      ok bytes → bytes.length ≤ N) :
+    (waits : fictionet_layer_ip.Counted.icmp.Icmp.Waits (ipMem im) self.ip.host.icmp) :
     Bounded (Stack.configure lm.mem im.mem self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (153 + (fictionet_layer_ip.Counted.Host.set_now.cost + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val
@@ -323,8 +322,8 @@ theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
             self.ip.host.route_limits.1.val +
         (fictionet_layer_ip.Counted.keepRedirectCost self.ip.host.address_limits.1.val
             self.ip.host.route_limits.1.val +
-        configureRevalidate4Work self N))) +
-        ((5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self N) +
+        configureRevalidate4Work self))) +
+        ((5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self) +
           (23 + Stack.sync_link_due.cost)))))))))))))))))) := by
   apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153
     (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val self.ip.host.routes4_len.val)
@@ -333,8 +332,8 @@ theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
       self.ip.host.route_limits.1.val)
     (fictionet_layer_ip.Counted.keepRedirectCost self.ip.host.address_limits.1.val
       self.ip.host.route_limits.1.val)
-    (configureRevalidate4Work self N)
-    (5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self N)
+    (configureRevalidate4Work self)
+    (5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self)
     (configured_address_validation_work (im := im))
     (fun host counts => counts.1 ▸ counts.2.1 ▸
       fictionet_layer_ip.Counted.Host.take_redirect4_work (ipMem im) host self.last_now)
@@ -350,7 +349,7 @@ theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
     omega
   · rintro host ⟨icmp, v4, r4⟩
     apply (fictionet_layer_ip.Counted.Host.revalidate_owed_work (ipMem im) host self.last_now
-      .V4 N hCap).mono
+      .V4 (by rw [icmp]; exact waits)).mono
     unfold configureRevalidate4Work fictionet_layer_ip.Counted.revalidateRoundCost
       fictionet_layer_ip.Counted.revalidateHopCost fictionet_layer_ip.Counted.revalidateHopCost4
     dsimp only
@@ -358,9 +357,9 @@ theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
     apply Nat.add_le_add_left
     apply Nat.mul_le_mul_left
     omega
-  · rintro ip addresses ⟨icmp, limits, six, routes⟩ held
-    apply (ip_configure6_capacity_work (ipMem im) ip self.last_now addresses routing.gateway6 N
-      hCap).mono
+  · rintro ip addresses ⟨icmp, still, limits, six, routes⟩ held
+    apply (ip_configure6_capacity_work (ipMem im) ip self.last_now addresses routing.gateway6
+      (still.waits waits)).mono
     unfold revalidateWork configureRevalidateWork fictionet_layer_ip.Counted.revalidateRoundCost
       fictionet_layer_ip.Counted.revalidateHopCost6
     rw [limits, six]

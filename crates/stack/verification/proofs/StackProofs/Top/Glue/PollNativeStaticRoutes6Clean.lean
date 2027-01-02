@@ -320,6 +320,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     · rw [hrep.1]; exact fun _ hm => Or.inl hm
     · rw [hrep.1]; exact fun _ hm => Or.inl hm
   | age _ _ _ => rw [hstep.2.2]; exact fun _ hm => Or.inl hm
+  | refused => exact hstep.elim
 
 private theorem takenStep_routes_subset {wide cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
@@ -332,6 +333,7 @@ private theorem takenStep_routes_subset {wide cfg : HostConfig} {ch : Whole.Choi
   | reject6 _ _ _ _ _ | handBack6 _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | completeReasmReject6 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+  | refused => rw [Whole.Loses.frame hstep]; exact fun _ hm => Or.inl hm
   | _ => exact whole_step_routes_subset hclean (takenStep_plain rfl hstep)
 
 /-- Single-step preservation of `IpNativeStaticRoutes6Clean` across the evolved
@@ -363,8 +365,9 @@ theorem ipEvolvedStep_preserves_routes6Clean
           simpa using (List.mem_filter.mp member).2
       | setGateway4 _ _ => exact absurd trivial quiet
       | _ => simp [Whole.Ev.Reconfig] at hrc
-    · have hstep : Whole.Step (st.hostConfig c₀) ipChoices { st.q with sent4 := [] } ev q' :=
-        (Whole.hostStep_iff hrc).1 hst
+    · obtain hstep | ⟨_, _, _, loses⟩ := hst.step_or_loses hrc
+      swap
+      · exact clean.of_same_routes (congrArg (·.paths.routes) loses.frame :)
       by_cases empty : st.routes6 = []
       · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
       · have hsub := whole_step_routes_subset (by

@@ -28,10 +28,11 @@ theorem Began4.no_redirect (began : Began4 came q) (plain : Plain4 came) {k : Ke
   obtain ⟨began, all, -⟩ := began k r held v4
   obtain ⟨_, p, _, _, _, rfl, ⟨_, _, ihl, total, whole, _⟩, _⟩ := began z finished.2.2
   have width : (header4 p).length = v4Ihl p * 4 := by unfold header4; rw [List.length_take]; omega
-  obtain ⟨long, kept⟩ := reassembledEcn4_octets (h := header4 p) (by omega) n code
+  obtain ⟨long, -⟩ := reassembledEcn4_octets (h := header4 p) (by omega) n code
   have header : v4HeaderLen (reassembledEcn4 (header4 p) n code ++ body) = (reassembledEcn4 (header4 p) n code).length := by
-    rw [long, width, v4HeaderLen, v4Ihl, v4Ihl, byteAt, byteAt, List.getElem?_append_left (by omega), kept 0 (.inl rfl),
-      header4, List.getElem?_take_of_lt (by omega)]
+    rw [long]
+    refine reassembledEcn4_headerLen (by omega) ?_ n code body
+    rw [width, v4HeaderLen, v4Ihl, v4Ihl, byteAt, byteAt, header4, List.getElem?_take_of_lt (by omega)]
   have begins : body[0]? = some 5 := by
     simp only [zero4of] at first
     rw [header, byteAt, List.getElem?_append_right le_rfl, Nat.sub_self] at first
@@ -91,7 +92,7 @@ private theorem wholeStep_route4 (stored : ReasmNoRedirect4 q) (plain : TakesNoR
 
 private theorem takenStep_route4 (stored : ReasmNoRedirect4 q) (plain : TakesNoRedirect c₀ (.evolved (.normal ev)))
     (quiet : ¬ sendsOrRoutes ev) (step : TakenStep wide cfg ipChoices q ev q') : NoNewRoute4 q q' := by
-  cases error : sendsError6 ev with
+  cases error : hasTakenRule ev with
   | false => exact wholeStep_route4 stored plain quiet (takenStep_plain error step)
   | true =>
     intro e member _
@@ -114,7 +115,7 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
         · exact (List.mem_filter.mp member).1
       | setGateway4 => exact absurd trivial (quiet _ _ rfl)
       | _ => exact settings.elim
-    · exact (wholeStep_route4 (q := { st.q with sent4 := [] }) stored plain (quiet _ _ rfl) ((hostStep_iff settings).1 host) :)
+    · exact (takenStep_route4 (q := { st.q with sent4 := [] }) stored plain (quiet _ _ rfl) (host.taken settings) :)
   | routed =>
     obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
     exact (wholeStep_route4 (q := { st.q with sent4 := [] }) stored plain (quiet _ _ rfl) whole :)

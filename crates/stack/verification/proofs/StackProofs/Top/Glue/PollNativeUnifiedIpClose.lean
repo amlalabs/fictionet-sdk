@@ -200,7 +200,7 @@ theorem IpNativeUnifiedAt.close
 
 /-- After a call at `now` the clock is that of the record, or the one of the call. -/
 theorem IpNativeUnifiedAt.in_time (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (clock : (s'.host.now = s.host.now ∧ q' = st.q ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
+    (clock : (s'.host.now = s.host.now ∧ q'.aged = st.q.aged ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
       s'.host.now = callNow now) :
     (q'.aged = s'.host.now.val ∧ s'.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
       s'.host.now.val = callTime now := by

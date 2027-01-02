@@ -7,6 +7,7 @@ import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Lemmas.StackMemory
 import IpLayer.Effect.Configured
+import IpLayer.Lemmas.NativeApply6Owed
 import IpLayer.Effect.Host.Add4
 import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
@@ -128,10 +129,7 @@ private theorem host_revalidate_owed_keeps_now {im : IpMemory}
     {h h' : StackIpHost im} {now : U64} {family : fictionet_layer_ip.reasm.Version}
     (hr : fictionet_layer_ip.Host.revalidate_owed (ipMem im) h now family = ok h') :
     h'.now = h.now := by
-  unfold fictionet_layer_ip.Host.revalidate_owed at hr
-  obtain ⟨_, -, hr⟩ := Library.bind_ok_inv hr
-  obtain ⟨⟨_, _, _, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr
-  cases Library.ok_inj hr; rfl
+  rw [IpLayerDropTo.revalidate_owed_only_queue _ _ _ _ _ hr]
 
 theorem ip_apply6_keeps_now {im : IpMemory}
     {ip ip' : StackEffect.StackIp im} {now : U64}

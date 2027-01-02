@@ -82,11 +82,11 @@ theorem owed_inside_reads (at_ : RoutedAt (ipMem im) c₀ h s.ip st) {i : Usize}
     ∃ yes, tx.Stack.owed_inside lm.mem im.mem s i = ok yes ∧
       (yes = true ↔ begun = false ∧ st.ToSelf c₀ s.ip.host.now.val (frameKey f).destination) := by
   unfold tx.Stack.owed_inside
-  rw [message.begun_run at_.inv.icmpCountHalf, bind_ok]
+  rw [message.begun_run, bind_ok]
   cases begun with
   | true => exact ⟨false, by simp, by simp⟩
   | false =>
-    obtain ⟨bytes, read, same, -⟩ := message.bytes_run at_.inv.icmpCountHalf
+    obtain ⟨bytes, read, same⟩ := message.bytes_run
     obtain ⟨to_, found, is⟩ := packet_destination same message.version
     obtain ⟨yes, taken, means⟩ := at_.takes_itself to_
     refine ⟨yes, ?_, by rw [and_iff_right rfl, ← is]; exact means⟩

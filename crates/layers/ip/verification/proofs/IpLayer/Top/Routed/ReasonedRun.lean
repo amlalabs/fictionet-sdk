@@ -46,7 +46,7 @@ theorem routedEv_ids (step : IpNativeRoutedStep c₀ st (routedEv ev now address
     cases ev <;> first | exact six.elim | exact ⟨id, rfl, rfl⟩
   have own {cfg : HostConfig} {q q' : State} (step : Whole.Step cfg ipChoices q ev q') :
       ∀ f ∈ owedMadeBy ev, Plain6 f.bytes := fun _ =>
-    takenStep_makes6 (cfg := cfg) leaves (by rw [takenStep_self]; exact step)
+    takenStep_makes6 (cfg := cfg) leaves (takenStep_of_step step)
   unfold routedEv at step ⊢
   split at step
   · rename_i taken
@@ -58,7 +58,7 @@ theorem routedEv_ids (step : IpNativeRoutedStep c₀ st (routedEv ev now address
     cases router with
     | none =>
       obtain ⟨⟨⟨_, _, went, rfl⟩, -⟩, -⟩ := step
-      exact ids_of_plain6 six (own ((Whole.hostStep_iff ordinary).1 (went.silentHost reads)))
+      exact ids_of_plain6 six fun _ => takenStep_makes6 leaves ((went.silentHost reads).taken ordinary)
     | some _ =>
       obtain ⟨⟨_, _, _, _, _, _, went, rfl⟩, -⟩ := step
       exact ids_of_plain6 six (own (went.silentStep ordinary reads))

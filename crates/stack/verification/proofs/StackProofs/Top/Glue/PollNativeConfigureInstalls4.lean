@@ -141,7 +141,7 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 ke
     let ipNext : StackDriven.IpState im := { ip with host := ip1.host }
     have boundsNext : IpLiveBounds ipNext floor :=
       ⟨bounds1.memLaws, bounds1.v4Len, bounds1.v6Len, bounds1.routes4Len, bounds1.routes6Len, bounds1.sixLen,
-        bounds1.mtuGe, bounds1.mtuLe, bounds1.mtu6Ge, bounds1.mtu6Le, bounds1.icmpCountHalf⟩
+        bounds1.mtuGe, bounds1.mtuLe, bounds1.mtu6Ge, bounds1.mtu6Le⟩
     have roomNext : room4 ipNext = room4 ip := by
       unfold room4; change min 4 ip1.host.address_limits.1.val = _; rw [limits]
     have liveNext : liveAddrs4 ipNext = liveAddrs4 ip1 := rfl
@@ -183,7 +183,7 @@ private theorem configure_taken_bounds {before : stackOn! lm im} {taken : StackH
     (dsimp only at same
      subst same
      exact ⟨⟨bounds.memLaws, bounds.v4Len, bounds.v6Len, bounds.routes4Len, bounds.routes6Len, bounds.sixLen,
-       bounds.mtuGe, bounds.mtuLe, bounds.mtu6Ge, bounds.mtu6Le, bounds.icmpCountHalf⟩, rfl⟩)
+       bounds.mtuGe, bounds.mtuLe, bounds.mtu6Ge, bounds.mtu6Le⟩, rfl⟩)
 
 /-- The stages after the IPv4 addresses are installed keep them. -/
 private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : stackOn! lm im}

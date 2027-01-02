@@ -234,7 +234,8 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
         (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (stays : ({ st with q := q } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl) :
+    (stays : ({ st with q := q } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl)
+    (kept : sg4 = none ∨ ∀ lost no, ev ≠ .refused lost no := by first | exact .inl rfl | exact .inr nofun) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev t address sg4) { st with q := q' } := by
   rw [← stays]
   unfold arrivalEv4
@@ -243,15 +244,12 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
     refine ⟨⟨quiet, ordinary, clock, taking, selected, (fun _ no => by cases no), q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
     rw [host]; exact .of_taken step
   | none =>
-    rw [none_ named, hostConfigTaking_none, takenStep_self] at step
+    rw [none_ named, hostConfigTaking_none] at step
     cases sg4 with
-    | none =>
-      refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
-      change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
-      rw [host]; exact step
+    | none => exact ⟨.of_taken quiet q' ordinary (by rw [host]; exact step), IpEvolvedEv.noEnd4 other⟩
     | some gw =>
       refine ⟨⟨quiet, ordinary, clock, selected, (fun _ no => by cases no), q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
-      rw [host]; exact .of_step step
+      rw [host]; exact .of_step ((takenStep_self (kept.resolve_left nofun)).1 step)
 
 /-- With `any_ip` off nothing is taken in. -/
 theorem takenFor4_off {host : StackDifftest.StackHost im} (off : host.config.any_ip = false)

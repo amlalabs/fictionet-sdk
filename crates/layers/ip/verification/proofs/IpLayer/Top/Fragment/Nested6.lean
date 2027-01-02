@@ -22,7 +22,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- The event `ev'` with the reassembly held does what `ev` does without it. -/
 private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (silent : ¬ ev'.SetsHost)
-    (ordinary : ¬ ev.Reconfig ∧ ¬ ev'.Reconfig) (plain : sendsError6 ev = false ∧ sendsError6 ev' = false)
+    (ordinary : ¬ ev.Reconfig ∧ ¬ ev'.Reconfig) (plain : hasTakenRule ev = false ∧ hasTakenRule ev' = false)
     (untimed : endsReasm4 ev' = false) (datagram : arrivingDatagram ev' = arrivingDatagram ev)
     (time : ipNativeRoutedTime c₀ (.evolved (.normal ev')) = ipNativeRoutedTime c₀ (.evolved (.normal ev)))
     (instead : ∀ cfg q', Whole.Step cfg ipChoices sty.q ev q' → Whole.Step cfg ipChoices stx.q ev' q')
@@ -52,7 +52,7 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
     · rename_i free
       rw [ite_eq_right free]
       obtain ⟨⟨⟨_, q', went, rfl⟩, -⟩, -⟩ := moved
-      have went := instead _ _ ((Whole.hostStep_iff ordinary.1).1 (went.silentHost reads))
+      have went := instead _ _ (takenStep_plain plain.1 ((went.silentHost reads).taken ordinary.1))
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent q' ordinary.2 (by
         rw [same, state] at went ⊢; exact went)
       rw [(stays _ _).2, same] at moved

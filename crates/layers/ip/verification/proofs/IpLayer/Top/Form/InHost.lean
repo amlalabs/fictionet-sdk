@@ -73,6 +73,7 @@ def cameTo : Whole.Ev → Option (List UInt8)
   | .recv6 p false _ | .reject6 _ p false .. | .icmp6 _ p false .. | .frag6 _ p false .. | .completeReasm6 _ p false _
   | .completeReasmIcmp6 _ _ p false .. | .completeReasmFrag6 _ _ p false .. | .completeReasmReject6 _ _ p false ..
   | .handBack6 _ p .unicast .. => some (destination6 p)
+  | .refused (.handedBack _ p .unicast _) _ => some (if byteAt p 0 / 16 = 6 then destination6 p else destination4 p)
   | _ => none
 
 /-- `q` without the sizes the host learned: the MTU of a router (RFC 4861 6.3.4) and the estimates of paths. -/

@@ -48,8 +48,8 @@ ports one program from each.
 - **Each socket has its own buffers.** `listen`, `connect` and `bind_udp` take
   the sizes (`TcpBuffers`, `UdpBuffers`) and the memory for them, as smoltcp's
   sockets are given theirs. A poll takes more only for a TCP connection with many
-  small packets on their way. With `.build(..)` it comes from
-  an allocator; `.build_in(..)` takes an array of `limits.memory_bytes()`
+  small packets on their way and for ICMP messages that wait. With `.build(..)`
+  it comes from an allocator; `.build_in(..)` takes an array of `limits.memory_bytes()`
   octets, and `Limits` says how many sockets of each size are in it.
 - **Randomness is yours.** `Secrets` holds one secret for
   each use, such as TCP sequence numbers and UDP ports. Draw new ones at

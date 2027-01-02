@@ -1,9 +1,10 @@
 import StackProofs.Top.Accept.MessagesEnter
+import StackProofs.Top.Accept.MessagesSpare
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4ControlLocal
 
 /-! # What the call that brings IP a plain Echo Request leaves owed
 
-`echo_call` runs `Ip::arrive` on the packet. While the ring of owed messages has room, the reply goes at its end, or
+`echo_call` runs `Ip::arrive` on the packet. While IP owes few messages, the reply goes at its end, or
 the reply has no first hop and the ring is as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -24,17 +25,17 @@ variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
   {r6 : List routes.Route6} {s : StackDriven.IpState im}
   {st : IpEvolvedState} {most : Nat} {p : Slice U8}
 
-/-- IP answers a plain Echo Request at once while its ring of owed messages has room. -/
+/-- IP answers a plain Echo Request at once while it has a place for the reply and the octets to `Spare`. -/
 theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (room : s.host.icmp.len.val < s.host.icmp.most.val) (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
+    (room : s.host.icmp.len.val < s.host.icmp.most.val) (spare : Spare st.q.owed) (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
     ∃ host owed, (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Done, { s with host := host }) ∧
       Owes (ipMem im) host.icmp owed ∧ host.now.val = max (callTime now) s.host.now.val ∧
       Leaves host p.val (AnswersEcho p.val) st.q.owed owed := by
   obtain ⟨plain, protocol, least, kind, -, sum⟩ := id echo
   obtain ⟨host, q1, entered, ready1, ring, -, before, -, clock⟩ := enter_plain base ready now
   rw [← ring] at room
-  rw [← before]
+  rw [← before] at spare ⊢
   have ok1 := ready1.inv.cfgOk
   have addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) .unicast :=
     plain_addressed ok1 plain.taken
@@ -54,12 +55,24 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   have payload : payload4 (wire p.val) = ipWire (p.val.drop 20) := payload_plain plain
   obtain ⟨cast, classRun, -, -, ours, -⟩ := class4_hostTaking4 ready1.inv info .Unicast
   obtain rfl : cast = .Ours := ours.mpr (by rw [cfg]; exact ⟨addressed, own, by simp⟩)
+  have checks : ChecksumVerifies (payload4 (wire p.val)) := by
+    rw [payload]
+    exact checksumVerifies_of_sum16_mod sum (sum16_ne_zero_of_head_ne_zero (by rw [octet_drop]; simp [kind]))
+  have long : 8 ≤ (payload4 (wire p.val)).length := by rw [payload]; simp; omega
+  have type : byteAt (payload4 (wire p.val)) 0 = 8 := by rw [payload, byteAt_ipWire, octet_drop]; exact kind
+  have one : header.protocol = 1#u8 := UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)
+  have short : (wire p.val).length ≤ 68 := by
+    have := plain.2.2.2.2.1
+    rw [wire_length]; omega
+  obtain asked | ⟨full, -⟩ := ready1.inv.routed.asks_echo4 (callNow now) taken one checks long type .Unicast
+  swap
+  · exact absurd room (Nat.not_lt.mpr full)
+  obtain ⟨octets, found, roomy⟩ | ⟨-, asks, -⟩ := asked
+  swap
+  · exact absurd asks.1 (spare.asks (by omega))
   obtain ⟨later, host', _, _, qa, delivered, atTime, -, same, redirect, -, shape, inv1, answered⟩ :=
-    native_v4_deliver_echo_routed ready1.inv ready1.noStale ready1.inv (callNow now) .Unicast p header
-      taken (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) accepted.2.1 (by rw [cfg]; exact addressed)
-      (by rw [cfg]; exact own)
-      (by rw [payload]; exact checksumVerifies_of_sum16_mod sum (sum16_ne_zero_of_head_ne_zero (by rw [octet_drop]; simp [kind])))
-      (by rw [payload]; simp; omega) (by rw [payload, byteAt_ipWire, octet_drop]; exact kind) room
+    native_v4_deliver_echo_routed (.of_routed roomy ready1.inv.six.held_assigned) ready1.noStale ready1.inv (callNow now) .Unicast p
+      header taken one accepted.2.1 (by rw [cfg]; exact addressed) (by rw [cfg]; exact own) checks long type octets found
   dsimp only at atTime shape answered
   rw [callNow_callNow] at atTime shape answered
   have owedSame : qa.owed = q1.owed := by rw [shape]

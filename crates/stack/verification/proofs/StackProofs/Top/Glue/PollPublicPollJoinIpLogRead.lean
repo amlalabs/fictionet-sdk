@@ -56,6 +56,11 @@ theorem ipOwedOutputsOf_of_no_send (ev : IpNativeRoutedEv)
     | _ => rfl
   | _ => rfl
 
+/-- A message that the memory refused was no datagram to send. -/
+private theorem no_send_of_lost {lost : Whole.Lost} {no : Machines.Storage.Refusal} {request : _} :
+    Whole.FromTransport.send request ∉ ipEvolvedAbove c₀ (.normal (.refused lost no)) := by
+  cases lost <;> simp [ipEvolvedAbove, Whole.whole, Rfc.ofSteps]
+
 private theorem send_hands {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (step : Whole.Step cfg ch q ev q') {request : _}
     (asked : Whole.FromTransport.send request ∈ ipEvolvedAbove c₀ (.normal ev)) (silent : ipEvolvedUp c₀ (.normal ev) = []) :
@@ -80,6 +85,7 @@ private theorem send_hands {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole
     rcases step.2.2.1 with ⟨some_, _⟩ | ⟨_, ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | rfl⟩
     · exact some_ empty
     all_goals cases silent
+  | refused => exact (no_send_of_lost asked).elim
   | _ =>
     first
     | (cases asked; done)
@@ -125,14 +131,15 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
       obtain ⟨⟨_, _, ⟨_, step, _⟩, _⟩, _⟩ := step
       cases ev <;> first | (cases asked; done) |
         exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) |
+        exact (no_send_of_lost (c₀ := c₀) asked).elim |
         (dsimp only [Whole.HostStep] at step; exact send_hands (c₀ := c₀) step asked silent)
     | routed ev =>
       obtain ⟨_, _, _, _, _, _, ⟨_, step, _⟩, _⟩ := step
       exact send_hands (c₀ := c₀) step asked silent
     | taken ev =>
       obtain ⟨_, _, _, _, _, _, _, taken, _⟩ := step
-      have plain : sendsError6 ev = false := by
-        cases ev <;> first | rfl | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) | cases asked
+      have plain : hasTakenRule ev = false := by
+        cases ev <;> first | rfl | exact (no_send_of_lost (c₀ := c₀) asked).elim | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) | cases asked
       obtain ⟨_, step, _⟩ := taken.plain plain
       exact send_hands (c₀ := c₀) step asked silent
     | routedWrap4 ev =>

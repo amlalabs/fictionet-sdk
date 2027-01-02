@@ -1,5 +1,6 @@
 import StackProofs.Effect.Iface.AddressingRead
 import StackProofs.Top.Accept.ProgramTrace
+import StackProofs.Top.Accept.RefusedInCall
 import StackProofs.Top.Accept.RunDevice
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderJoin
 import StackProofs.Top.Glue.PollNetTraceSteps
@@ -50,9 +51,13 @@ theorem run_step {before after : p.State} (call : PublicCall p before after) {m 
   obtain ⟨next, seen, entries, calls, ordered, there⟩ :=
     call.ordered reached fun _ => public_call_steps call reached
   obtain ⟨clock, read, device⟩ := run_device call reached ordered.order ordered.native
+  classical
   refine ⟨⟨⟨shownBy call, clock.micros.val, readIn calls, wroteIn calls, refusedIn calls, deniedBy call,
-    after.ifaceState.cx.asked⟩, ?_, ?_⟩, next, there⟩
-  · exact ⟨rfl, ⟨clock, read, rfl, device⟩, rfl, StackEffect.addressing_eq _⟩
+    if p.ip.Recorded then some ((PublicObservation.ipSteps seen).filterMap refusalOf) else none, after.ifaceState.cx.asked⟩, ?_, ?_⟩, next, there⟩
+  · refine ⟨rfl, ⟨clock, read, rfl, device⟩, rfl, ?_, StackEffect.addressing_eq _⟩
+    by_cases recorded : p.ip.Recorded
+    · simpa only [ite_eq_left recorded] using ⟨recorded, reached.refused_since there ordered.valid.follows recorded⟩
+    · simpa only [ite_eq_right recorded] using recorded
   · exact ⟨entries, calls, ordered.order, ordered.native, rfl, rfl, rfl⟩
 
 theorem steps_from {iface last : p.Iface} {sockets final : p.Sockets}

@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.LossesRefused
 import IpLayer.Step.Build
 import IpLayer.Top.Rfc.BuildRel
 import IpLayer.Top.NoHangs.Rel
@@ -53,6 +54,8 @@ theorem ip_no_hangs
       mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
     (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
       mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hGrow : Machines.Storage.GrowsLawful mem.MESSAGE_BYTES_GROW mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+      mem.more_message_bytes)
     (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
       mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
     (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
@@ -64,7 +67,7 @@ theorem ip_no_hangs
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ Rel,
-      Rel s₀ [] [] ∧
+      Rel s₀ [] [] ∧ Ip.Calls.LossesRefused mem s₀ Rel ∧
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
@@ -76,7 +79,7 @@ theorem ip_no_hangs
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val limits.slots.val)
+            groups4.val groups6.val limits.slots.val (mem.MESSAGE_BYTES_GROW = ok true))
           RfcFormIpReading.ipHostChoices)
         RfcFormIpReading.ipReading
         RfcFormIpReading.ipMaxPacketLen
@@ -91,24 +94,24 @@ theorem ip_no_hangs
         (fun s => ∃ l h, Rel s l h) (ipTicks s₀) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
-      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
+      lawB := hMb, growsB := hGrow, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val (mem.MESSAGE_BYTES_GROW = ok true)
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6'
-      (fun q => q.slots = s₀.reasm.count.val ∧ q.ring = s₀.host.icmp.most.val),
+      (fun q => (q.slots = s₀.reasm.count.val ∧ q.ring = s₀.host.icmp.most.val) ∧ StartRefused mem s₀ q),
     ⟨config, ⟨addrs6.val, addrs6.val, []⟩, by unfold GatewayOf; rfl,
-        ip_built_rel hb (fun q₀ hs hr => ⟨hs, hr⟩) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩, ?_⟩
+        ip_built_rel hb (fun q₀ slots ring refused => ⟨⟨slots, ring⟩, refused⟩) hH id rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩, IpRelHosts.losses fun _ => And.right, ?_⟩
   have places : s₀.host.icmp.count.val = s₀.host.icmp.most.val + s₀.reasm.count.val := hb.inv.placesFrozen
   unfold ipTicks
   rw [places]
   exact ⟨ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     IpLayerNoHangs.ip_rel_no_hangs mem H config addrs4.val g4' g6'
-      s₀.reasm.count.val s₀.host.icmp.most.val hH⟩
+      s₀.reasm.count.val s₀.host.icmp.most.val hH fun _ => And.left⟩
 
 #print axioms ip_no_hangs
 

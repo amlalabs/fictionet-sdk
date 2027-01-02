@@ -44,11 +44,11 @@ private theorem tick_forward (forward : host.now.val ≤ (callNow now).val) :
 
 /-- `Host::emit_icmp_at` takes the message at `i`. -/
 theorem emit_icmp_at_leaves (laws : MemLaws mem) {i : Usize} (at_ : i.val = older.length)
-    (holds : Holds mem host.icmp (older ++ m :: newer)) (places : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
+    (holds : Holds mem host.icmp (older ++ m :: newer))
     (forward : host.now.val ≤ (callNow now).val) (length : out.length = m.bytes.length) :
     ∃ host' out', Host.emit_icmp_at mem host now i out = ok (host', out') ∧
       LeavesQueue mem host now m (older ++ newer) host' out' := by
-  obtain ⟨ring, out', run, taken⟩ := take_into_spec laws at_ holds places length
+  obtain ⟨ring, out', run, taken⟩ := take_into_spec laws at_ holds length
   obtain ⟨life, lifetime, lasts⟩ := identification_lifetime_spec mem { host with now := callNow now }
   obtain ⟨ident4, hold, held⟩ := left_spec host.ident4 (callNow now) life
   refine ⟨{ host with now := callNow now, ident4, icmp := ring }, out', ?_, rfl, ⟨life, lasts, held⟩, taken⟩
@@ -76,10 +76,11 @@ theorem RoutedAt.emit_inside (at_ : RoutedAt mem c₀ h s st) (forward : s.host.
   have left {sent4 sent6} : RoutedAt mem c₀ h { s with host := { s.host with now := callNow now, ident4, icmp := ring } }
       { st with q := { st.q with owed := (older ++ newer).flatMap OwedMessage.frames, sent4, sent6 } } :=
     { at1 with
-      inv := routedInv_frame at1.inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed, .sent4, .sent6]
-        (by ip_frame_same [pop.count_eq, pop.most_eq, pop.size_eq]) (by ip_frame_same) (by
+      inv := routedInv_frame at1.inv [.icmp, .ident4] [.owed, .sent4, .sent6]
+        (by ip_frame_same [pop.count_eq, pop.most_eq, pop.kept_eq, pop.limit_eq]) (by ip_frame_same) (by
           routed_frame_rest
           case owed => exact ⟨_, pop.holds, rfl⟩
+          case icmpRoom => exact at_.inv.icmpRoom.same pop.toSameQueue
           case waits =>
             refine (taken_kept (.map _ ?_)).trans at_.inv.waits
             rw [queue]

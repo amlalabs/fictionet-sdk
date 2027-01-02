@@ -426,12 +426,12 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
       · obtain ⟨b', es', q'', call, returned⟩ := routed_v4_refused_datagram base ready now dg .Protocol
           (.Neither (.Upward (.Transport pr dg))) nonempty version rfl handed
         rw [atCall] at returned
-        exact finish call (fun h => by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev]) returned
+        exact finish call (fun h => by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev, handBackOf]) returned
       · obtain rfl : dg = d := by injection same with same; injection same
         obtain ⟨b', es', q'', call, returned⟩ := routed_v4_refused_datagram base ready now dg .Port
           (.Refused ⟨dg⟩) nonempty version rfl handed
         rw [atCall] at returned
-        exact finish call (fun h => by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev]) returned
+        exact finish call (fun h => by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev, handBackOf]) returned
   | @held _ es q1 u up suffix obs atClock read =>
     have next := log.append (xs := [.below (.Packet (.Ipv4 p link))]) suffix le obs
       (by simp [tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])

@@ -135,7 +135,14 @@ private theorem AnsweredStep4.ruled (step : AnsweredStep4 c₀ st e st') (plain 
     | evolved e =>
       cases e with
       | configuredExpire4 => exact (Bool.false_ne_true step.2.1.symm).elim
-      | normal ev | routed ev | taken ev => cases ev <;> cases ends <;> exact .inl ⟨_, rfl, id⟩
+      | normal ev | routed ev | taken ev =>
+        cases ev with
+        | refused lost =>
+          cases lost <;> cases ends
+          all_goals exact .inl ⟨_, rfl, id⟩
+        | _ =>
+          cases ends
+          all_goals exact .inl ⟨_, rfl, id⟩
       | _ => cases ends
   · cases is_ : wholeEvent e with
     | some ev =>

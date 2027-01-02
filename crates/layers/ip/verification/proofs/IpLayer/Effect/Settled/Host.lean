@@ -1,4 +1,5 @@
 import IpLayer.Top.Join.OwedSameLimit4
+import IpLayer.Lemmas.NativeApply6Owed
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V6.Reasm.V6TimedOut
 import IpLayer.Top.Join.RefusedOwedOnly
@@ -120,10 +121,7 @@ theorem settle_owed_fit {mem : Mem} {host after : HostState} {now : U64}
 
 theorem revalidate_owed_fit {mem : Mem} {host after : HostState} {now : U64} {family : reasm.Version}
     (run : Host.revalidate_owed mem host now family = ok after) : SameFit host after := by
-  unfold Host.revalidate_owed at run
-  pop run
-  obtain ⟨⟨_, _, _, _, _, _⟩, -, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
+  rw [IpLayerDropTo.revalidate_owed_only_queue mem host after now family run]
   exact .refl host
 
 theorem v4_timed_out_fit {mem : Mem} {host after : HostState} {reassembly} {slot : Usize}

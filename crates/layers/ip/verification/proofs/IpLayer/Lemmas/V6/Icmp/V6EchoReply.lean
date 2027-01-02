@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.V6.Send.HeaderEight
 import IpLayer.Top.Join.OwedSameLimit4
 import IpLayer.Lemmas.Arrive.HostMoves
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
@@ -5,7 +6,8 @@ import IpLayer.Lemmas.V6.Base.ForUs6Loop
 /-! # When `v6.echo` answers, and what it sends (`crates/layers/ip/src/v6.rs`, RFC 4443 4.2)
 
 `v6_echo_silent`: a request from `::` or `::1`, or to a group of a host that has no address to answer
-from, changes nothing. `v6_echo_sends`: any other request is answered by one `v6.send` of its data.
+from, changes nothing. `v6_echo_sends`: any other request is answered by one `v6.send` of its data, unless that is longer than
+the longest reply the host owes.
 `v6_echo_owed`: only the messages owed change. -/
 
 open Aeneas Aeneas.Std Result
@@ -38,15 +40,17 @@ theorem v6_echo_silent (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     obtain ⟨to_group, unselected⟩ := why.resolve_left other
     rw [group, bind_ok, v6_if_t to_group, unselected, bind_ok]
 
-/-- The reply carries the request's data `data`. -/
+/-- The reply carries the request's data `data`, and there is none when it would have more than `most` octets. -/
 theorem v6_echo_sends (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
-    (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
-    (header : at_.val + 8 ≤ h.end.val) (inside : h.end.val ≤ p.length)
+    (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8) {most : Usize} (longest : icmp.Icmp.longest mem host.icmp = ok most)
+    (after : 40 ≤ at_.val) (header : at_.val + 8 ≤ h.end.val) (inside : h.end.val ≤ p.length)
     (source : ((h.source = 0#u128) || (h.source = 1#u128)) = false) {own : U128}
     (answers : AnswersFrom mem host h.source h.destination own) :
     ∃ data : Slice U8, data.val = p.val.slice (at_.val + 8) h.end.val ∧ data.length + 8 + at_.val = h.end.val ∧
-      ∀ h', v6.send mem host (h.source, own) (.V6EchoReply req)
+      (most.val < 48 + data.length → v6.echo mem host h at_ req p = ok host) ∧
+      ∀ h', 48 + data.length ≤ most.val →
+        v6.send mem host (h.source, own) (.V6EchoReply req)
           (Array.make 3#usize [data, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)]) =
             ok h' →
         v6.echo mem host h at_ req p = ok h' := by
@@ -58,14 +62,26 @@ theorem v6_echo_sends (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := at8, «end» := h.end } p
       (by change at8.val ≤ h.end.val; omega) inside)
   dsimp only at hdata_v hdata_l
-  refine ⟨data, by rw [hdata_v, hat8_val], by omega, fun h' sent => ?_⟩
-  unfold v6.echo
-  rw [v6_if_f (by rw [source]; decide)]
-  rcases answers with ⟨to_group, select⟩ | ⟨to_group, same⟩
-  on_goal 1 => rw [group, bind_ok, v6_if_t to_group, select, bind_ok]
-  on_goal 2 => rw [group, bind_ok, v6_if_f (by rw [to_group]; decide), ← same]
-  all_goals exact v6_step_bind hat8 (v6_step_bind hdata_ok (v6_step_bind (show lift _ = ok _ from rfl)
-    (v6_step_bind (show lift _ = ok _ from rfl) sent)))
+  change core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) p { start := at8, «end» := h.end } = ok data
+    at hdata_ok
+  obtain ⟨len, add, sum⟩ := ok_of_spec (Usize.add_spec (x := 48#usize) (y := Slice.len data)
+    (by have := h.end.hBounds; show 48 + data.length ≤ Usize.max; scalar_tac))
+  replace sum : len.val = 48 + data.length := sum
+  have run : v6.echo mem host h at_ req p = if len > most then ok host else
+      v6.send mem host (h.source, own) (.V6EchoReply req)
+        (Array.make 3#usize [data, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)]) := by
+    unfold v6.echo
+    rw [v6_if_f (by rw [source]; decide)]
+    rcases answers with ⟨to_group, select⟩ | ⟨to_group, same⟩
+    on_goal 1 => rw [group, bind_ok, v6_if_t to_group, select, bind_ok]
+    on_goal 2 => rw [group, bind_ok, v6_if_f (by rw [to_group]; decide), ← same]
+    all_goals
+      dsimp only
+      rw [hat8, bind_ok, hdata_ok, bind_ok, v6_header_eight, bind_ok, add, bind_ok, longest, bind_ok]
+      simp only [lift, bind_ok]
+  refine ⟨data, by rw [hdata_v, hat8_val], by omega, fun long => ?_, fun h' short sent => ?_⟩
+  · rw [run, ite_eq_left (by scalar_tac)]
+  · rw [run, ite_eq_right (by scalar_tac), sent]
 
 end IpLayerV6
 

@@ -3,8 +3,8 @@ import FictionetLayerIp
 /-! # Parts of the translated IP record
 
 `Part` names each field of `fictionet_layer_ip.Ip`, splitting its `host`
-record, the host's ICMP ring `host.icmp`, and its reassembly table `reasm`
-into their fields. `Part.Same p s s'` says `s'` keeps part `p` of `s`.
+record and its reassembly table `reasm` into their fields. The host's ICMP
+ring `host.icmp` is one part, and the two numbers of its places are parts too. `Part.Same p s s'` says `s'` keeps part `p` of `s`.
 
 Invariant frames name only the `Part`s a step changes; every other part is
 carried from the old state. -/
@@ -16,11 +16,10 @@ set_option autoImplicit false
 
 namespace IpRecord
 
-/-- One field of `fictionet_layer_ip.Ip` (with `host`, `host.icmp` and `reasm`
-split into their fields). -/
+/-- One field of `fictionet_layer_ip.Ip` (with `host` and `reasm` split into their fields). -/
 inductive Part where
-  | config | v4 | v4Len | v6 | v6Len | last4 | last6 | limit | limit4 | icmpQueue | icmpBytes
-  | icmpCount | icmpMost | icmpSize | icmpStart | icmpLen | payloadMax | routes4Len | routes6Len | default4 | default6 | now
+  | config | v4 | v4Len | v6 | v6Len | last4 | last6 | limit | limit4 | icmp
+  | icmpCount | icmpMost | payloadMax | routes4Len | routes6Len | default4 | default6 | now
   | last4Until | last6Until | routes4 | routes6 | wantWake | redirect4Src | redirect4Dst
   | redirect4Tos | redirect4Set | redirect4Gw | redirect4Router | groups4Len | groups6Len | groups4 | groups6 | reports
   | pmtu6 | pathMtuEntries | hasPmtu4 | hasPmtu6 | linkMtu6 | acquiring4 | pmtu4 | reasmMemory | reasmSlots | reasmCount
@@ -43,13 +42,9 @@ def Part.Same : Part → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Ip M A4 A6 R4 R6
   | .last6, s, s' => s'.host.last6 = s.host.last6
   | .limit, s, s' => s'.host.limit = s.host.limit
   | .limit4, s, s' => s'.host.limit4 = s.host.limit4
-  | .icmpQueue, s, s' => s'.host.icmp.queue = s.host.icmp.queue
-  | .icmpBytes, s, s' => s'.host.icmp.bytes = s.host.icmp.bytes
+  | .icmp, s, s' => s'.host.icmp = s.host.icmp
   | .icmpCount, s, s' => s'.host.icmp.count = s.host.icmp.count
   | .icmpMost, s, s' => s'.host.icmp.most = s.host.icmp.most
-  | .icmpSize, s, s' => s'.host.icmp.size = s.host.icmp.size
-  | .icmpStart, s, s' => s'.host.icmp.start = s.host.icmp.start
-  | .icmpLen, s, s' => s'.host.icmp.len = s.host.icmp.len
   | .payloadMax, s, s' => s'.host.payload_max = s.host.payload_max
   | .routes4Len, s, s' => s'.host.routes4_len = s.host.routes4_len
   | .routes6Len, s, s' => s'.host.routes6_len = s.host.routes6_len
@@ -94,14 +89,6 @@ def Part.Same : Part → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Ip M A4 A6 R4 R6
 /-- Every part in `ps` is kept from `s` to `s'`. -/
 def IpAgree (ps : List Part) (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   ∀ p ∈ ps, p.Same s s'
-
-/-- Two ICMP rings with the same fields are equal. -/
-theorem icmp_ext {a b : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (e0 : a.queue = b.queue) (e1 : a.bytes = b.bytes) (e2 : a.count = b.count)
-    (e3 : a.most = b.most) (e4 : a.size = b.size) (e5 : a.start = b.start) (e6 : a.len = b.len) : a = b := by
-  cases a; cases b
-  simp only at e0 e1 e2 e3 e4 e5 e6
-  subst e0 e1 e2 e3 e4 e5 e6; rfl
 
 /-- Two reassembly tables with the same fields are equal. -/
 theorem reasm_ext {a b : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

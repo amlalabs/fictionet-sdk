@@ -81,8 +81,10 @@ theorem RoutedInv.arrive_local6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (n
     omega
   by_cases icmp : protocol = 58#u8
   · subst icmp
-    obtain ⟨asks, means, delivers⟩ := deliver_icmp6 (mem := mem) (host := s.host) (now := now) (link := .Unicast) decode upper
+    obtain ⟨asks, asked, means⟩ := asks_echo6 decode upper
     have silent : asks = false := Bool.eq_false_iff.mpr fun is => (quiet rfl).1 (means.mp is).1
+    have message : Message6 p header offset := .of_decode decode upper short
+    obtain ⟨_, -, delivers⟩ := inv.deliver_icmp6 now .Unicast message.toPlaced6 upper asked
     obtain ⟨time, host, tick⟩ := host_tick_val mem s.host now
     have below := inv.nowBelowMax
     have value := tick.eff_val
@@ -94,11 +96,12 @@ theorem RoutedInv.arrive_local6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (n
       · exact absurd type (quiet rfl).2
       · cases type
     obtain ⟨a, out, act, _, _, told, ⟨rfl, rfl⟩, step, up⟩ := v6_icmp_told mem (cfg := cfg) (fun _ => rfl) host q
-      time false (.of_decode decode upper short) within (.inl (quiet rfl).1) ⟨rfl, rfl⟩ none_
+      time false message within (.inl (quiet rfl).1) ⟨rfl, rfl⟩ none_
     obtain rfl := tick.host_eq
     have late : time.val = t := by rw [value]; show _ = max _ _; rw [callNow_val, max_comm]
     rw [late] at step
-    rw [delivers, ite_eq_right (by omega), silent, ite_eq_right (by simp)]
+    dsimp only at delivers
+    rw [delivers, silent, ite_eq_right (by simp)]
     refine ⟨a, _, _, out, by simpa [tick.run] using told, inv.withNow (now := time) (by omega) (by omega), rfl, rfl, step, .inr ⟨late, act, rfl⟩, ?_,
       .inr ⟨nofun, kept, within.not_echo (quiet rfl).1⟩⟩
     cases a with

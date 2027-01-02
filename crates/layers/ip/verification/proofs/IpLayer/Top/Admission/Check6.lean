@@ -73,9 +73,7 @@ structure RevalidatedOwed6Static
     (fs : List StackBoundary.Frame) (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   revalidate_eq : Host.revalidate_owed mem host now .V6 = ok updated
   icmp_only : updated = { host with icmp := updated.icmp }
-  count_eq : updated.icmp.count = host.icmp.count
-  most_eq : updated.icmp.most = host.icmp.most
-  size_eq : updated.icmp.size = host.icmp.size
+  sameQueue : SameQueue mem [] host.icmp updated.icmp
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp
     (IpLayerTop.recheckAll (revalidate_frame6_static host.config.gateway6
@@ -92,17 +90,16 @@ theorem revalidate_owed6_static_spec
     (addressFits : host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
     (anyOff : host.config.any_ip = false)
-    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
-    (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       RevalidatedOwed6Static mem host now addresses table fs updated := by
-  obtain ⟨updated, run, frame, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws
+  obtain ⟨updated, run, frame, same, start, owes⟩ := native_revalidate_owed_checked mem laws
     host now .V6 (revalidate_frame6_static host.config.gateway6
         ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩
       (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) (core.cmp.impls.OrdU64.max now host.now))
     (revalidate_frame6_static_reads mem host addresses table addressRead addressFits tableRead anyOff _)
-    fs owed countBound
-  exact ⟨updated, run, frame, count, most, size, start, owes⟩
+    fs owed
+  exact ⟨updated, run, frame, same, start, owes⟩
 
 end StaticRevalidation
 

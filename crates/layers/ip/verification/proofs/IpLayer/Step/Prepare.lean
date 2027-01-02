@@ -68,8 +68,8 @@ structure PreparePost
   want_clear : s.host.want_wake ≠ 0#u64 → s.host.want_wake ≠ core.num.U64.MAX →
         s.host.want_wake.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         s'.host.want_wake = core.num.U64.MAX
-  count_eq : s'.host.icmp.count = s.host.icmp.count
-  most_eq : s'.host.icmp.most = s.host.icmp.most
+  /-- It asked for more octets once for each message lost. -/
+  sameQueue : SameQueue mem (es.filterMap Whole.Ev.refusal) s.host.icmp s'.host.icmp
   /-- Preparation can clear a retained retry only when offering a header. -/
   deferral : (s'.deferred_at = s.deferred_at ∧ s'.retry = s.retry) ∨
     (s'.deferred_at = core.num.U64.MAX ∧ s'.retry = none ∧ s.retry ≠ none ∧ o ≠ none)
@@ -102,7 +102,7 @@ structure PreparePost
         activeSlots mem s' < activeSlots mem s
   /-- The ageing of the learned estimates, the drops and then the expiries run from `q` to `q'`, and only the expiries
   draw Identifications. -/
-  ids : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host)
+  ids : IpLayerId4.IdsRun mem (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host)
         (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q'
         (IpLayerId4.hostIds s'.host)
   /-- The events take and give nothing and are at the call's time. -/
@@ -137,7 +137,7 @@ theorem PreparePost.runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     {now : U64} {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
     {ag es : List Whole.Ev} {ds : List StackBoundary.Frame}
     (post : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
-    Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+    Machines.Rfc.Runs (· = q) (IpStep mem (hostOf c e4 e6 g4 g6))
       (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q' :=
   post.ids.runs
 
@@ -298,7 +298,7 @@ theorem ip_prepare_out
   obtain ⟨h1, q1, ds, hsettlePost⟩ := prepare_settle_part mem c e4 e6 g4 g6 s qa (callNow now) h0c hinvc hqa_aged
   have hset := hsettlePost.run; have hinv1 := hsettlePost.inv; have hruns1 := hsettlePost.runs
   have hq1eq := hsettlePost.state_eq
-  have hww_h1 := hsettlePost.want_wake_eq; have hcnt_h1 := hsettlePost.icmp_count_eq
+  have hww_h1 := hsettlePost.want_wake_eq
   have hlen_h1 := hsettlePost.owed_len; have hnow_nil1 := hsettlePost.now_kept
   have hnow_cons1 := hsettlePost.now_eq; have hfits1 := hsettlePost.fits
   rw [hmin, hc_max] at hruns1 hnow_cons1
@@ -313,7 +313,7 @@ theorem ip_prepare_out
     prepare_expire_part mem c e4 e6 g4 g6 { s with host := h1 } q1 (callNow now) hinv1 hinv6_1
       (by rw [hq1reasm]; exact hunfq) (by rw [ht1]; exact callClockLt)
   have hexp := hexpPost.run; have hinv2 := hexpPost.inv; have hinv6_2 := hexpPost.inv6
-  have hww2 := hexpPost.want_wake_eq; have hcnt2 := hexpPost.icmp_count_eq
+  have hww2 := hexpPost.want_wake_eq
   have hnow_nil2 := hexpPost.now_kept; have hnow_cons2 := hexpPost.now_eq
   have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.owed_len_le
   have hsub2 := hexpPost.reasm_sub; have hearl2 := hexpPost.earliest_after
@@ -458,15 +458,12 @@ theorem ip_prepare_out
     refine ⟨ho_dead hdn, hq2ne, fun hz => hq2ne (hinv2.owed.nil_iff.mpr ?_)⟩
     rw [← hhost, hz]
     rfl
-  have hcnt_s2 : s2.host.icmp.count = s.host.icmp.count := by
-    rw [hcnt2, hcnt_h1, hc_icmp]
   refine ⟨{
     o := o, s' := s3, q' := q2, ag := ag, ds := ds, es := es,
     post := {
       prepare_eq := hprep, inv := hinv3, before := hinv, v6_inv := hinv6_2, want_ne_zero := ?_, want_arm := ?_,
       want_weight := ?_, want_gt := ?_, want_late := ?_, want_clear := ?_,
-      count_eq := by rw [hhost]; exact hcnt_s2,
-      most_eq := by rw [hhost, hexpPost.icmp_most_eq, hsettlePost.icmp_most_eq, hc_icmp],
+      sameQueue := by rw [hhost, ← hc_icmp]; exact hsettlePost.sameQueue.trans hexpPost.sameQueue,
       deferral := hdeferral, retry_wait := hwaiting, deferred_none := ho_dead, now_idle := ?_,
       now_moved := ?_, active_eq := ?_, owed_len_le := ?_, owed_kept := ?_, reasm_sub := ?_, earliest_gt := ?_, earliest_late := ?_,
       progress := ?_, ids := ?_, silent := ?_, none_left := ?_,

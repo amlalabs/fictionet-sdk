@@ -33,7 +33,7 @@ variable {A B D G : Type} {H : Type u} {acquire : Bool} {driver : device.Device 
 
 /-- `Builder::build_on` with no number of octets, on a heap of any allocator. -/
 private theorem builds (keeps : Keeps heap log) (grows : Grows later) (capable : driver.capabilities dev = ok caps) (b : Builder A acquire)
-    (limits : NetLimits) (h : H) (g : G × G) (now : fictionet_core.Time) : Builds driver grows log b limits caps h g dev now
+    (limits : NetLimits) (h : H) (g : G × G × G) (now : fictionet_core.Time) : Builds driver grows log b limits caps h g dev now
       (fictionet_net.net.builder.Builder.build_on driver heap later b limits none h g dev now) := by
   have untouched : log h = log h ++ [] := (List.append_nil _).symm
   rcases NetCalls.build_cases keeps grows g capable b limits now h with ⟨no, run⟩ | ⟨suits, rest⟩
@@ -51,7 +51,7 @@ private theorem builds (keeps : Keeps heap log) (grows : Grows later) (capable :
       this_network ⟨link, ip, memory, newLink, newIp, fresh, owns, start, asked⟩⟩
 
 /-- `Builder::build_from` is `Builder::build_on` on one group of each kind of socket, with the default sizes. -/
-private theorem build_from_eq {b : Builder (NetCapacity B) acquire} {h : H} {g : G × G} {now : fictionet_core.Time} :
+private theorem build_from_eq {b : Builder (NetCapacity B) acquire} {h : H} {g : G × G × G} {now : fictionet_core.Time} :
     fictionet_net.net.builder.BuilderCapacityACQUIRE.build_from driver heap later b h g dev now =
       fictionet_net.net.builder.Builder.build_on driver heap later b (limitsOf b.memory) none h g dev now :=
   thenOk settings_kept.{0}.tcpBuffers (thenOk settings_kept.{0}.udpBuffers (thenOk rfl (thenOk rfl rfl)))
@@ -61,9 +61,9 @@ private theorem never_refused {heap : fictionet_net.iface.heap.Heap H fictionet_
     (keeps : Keeps heap log) (lends : Lends heap left) (capable : driver.capabilities dev = ok caps)
     (b : Builder A acquire) (limits : NetLimits) (h : H) (now : fictionet_core.Time) {needed : Nat} (needs : Needs limits needed)
     (has : needed ≤ left h) (h' dev') :
-    fictionet_net.net.builder.Builder.build_on driver heap (noHeap Unit) b limits none h ((), ()) dev now ≠ ok (.Err .Allocation, h', dev') := by
+    fictionet_net.net.builder.Builder.build_on driver heap (noHeap Unit) b limits none h ((), (), ()) dev now ≠ ok (.Err .Allocation, h', dev') := by
   intro refused
-  rcases NetCalls.build_cases keeps (noHeap_grows Unit) ((), ()) capable b limits now h with ⟨_, run⟩ | ⟨_, ⟨_, run⟩ | ⟨_, run⟩ |
+  rcases NetCalls.build_cases keeps (noHeap_grows Unit) ((), (), ()) capable b limits now h with ⟨_, run⟩ | ⟨_, ⟨_, run⟩ | ⟨_, run⟩ |
     ⟨_, _, _, is, _, ⟨⟨_, short⟩, _⟩ | ⟨_, _, _, _, _, _, _, ⟨_, run⟩ | ⟨_, _, run, _⟩⟩⟩⟩
   case inr.inr.inr.inl =>
     have less := (short left lends).trans_eq (needs.cost is)
@@ -84,7 +84,7 @@ theorem new_network_is_as_asked : NewNetworkIsAsAsked where
   size := memory_bytes_iff
   buildIn driver heap log left keeps lends b octets h dev caps has capable now := by
     obtain ⟨sized, told, sizes⟩ := limits_sizes b.memory
-    obtain ⟨no, suits⟩ := NetCalls.build_sized (heap := heap) (later := noHeap _) (g := ((), ())) capable b b.memory now h octets told
+    obtain ⟨no, suits⟩ := NetCalls.build_sized (heap := heap) (later := noHeap _) (g := ((), (), ())) capable b b.memory now h octets told
     refine ⟨sized, told, fun refused => no fun suits => refused ((serves_iff _ _).mp suits), fun serves => ?_⟩
     have ran := suits ((serves_iff _ _).mpr serves)
     cases sized with
@@ -94,12 +94,12 @@ theorem new_network_is_as_asked : NewNetworkIsAsAsked where
       · exact (ite_eq_left few).mpr (ran.trans (ite_eq_left few))
       refine (ite_eq_right few).mpr ?_
       have same := ran.trans (ite_eq_right few)
-      exact ⟨(congrArg _ same).mpr (builds keeps (noHeap_grows _) capable b b.memory h ((), ()) now), fun h' dev' refused =>
+      exact ⟨(congrArg _ same).mpr (builds keeps (noHeap_grows _) capable b b.memory h ((), (), ()) now), fun h' dev' refused =>
         never_refused keeps lends capable b b.memory h now sizes.2.2 (by scalar_tac) h' dev' (same.symm.trans refused)⟩
 
 /-- **A network the builder makes has the places `PublicNetStart` asks for** (`waiting`): those for ICMP
 messages that the limits ask for, of which the builder refuses fewer than four, and four for Time Exceeded. -/
-theorem Builds.waiting {b : Builder A acquire} {limits : NetLimits} {h h' : H} {g : G × G} {grows : Grows later} {now : fictionet_core.Time} {net dev'}
+theorem Builds.waiting {b : Builder A acquire} {limits : NetLimits} {h h' : H} {g : G × G × G} {grows : Grows later} {now : fictionet_core.Time} {net dev'}
     (made : Builds driver grows log b limits caps h g dev now (ok (.Ok net, h', dev'))) :
     ∃ start : PublicNetStart (heapOf acquire driver grows) (stateOf (p := heapOf acquire driver grows) net dev'),
       (_root_.Link.Calls.placesOf (heapOf acquire driver grows).ip.messagesRef start.ipArenas.messages).length =
@@ -108,6 +108,6 @@ theorem Builds.waiting {b : Builder A acquire} {limits : NetLimits} {h h' : H} {
   cases Library.ok_inj run
   obtain ⟨_, ⟨_, _, _, _, _, four⟩, _⟩ := answers
   obtain ⟨_, _, _, _, newIp, _, _, start, asked⟩ := network net rfl
-  exact ⟨start, asked.ipArenas ▸ newIp.waiting, four⟩
+  exact ⟨start, asked.ipArenas ▸ newIp.waiting grows, four⟩
 
 end NetAccept

@@ -33,8 +33,7 @@ theorem IpConfigReady.set_now {ip : StackDriven.IpState im} {now : U64} {host : 
     IpConfigReady { ip with host } := by
   obtain rfl := Library.ok_inj ((IpLayerHost.set_now_route_cache_eq _ _ _).symm.trans ran)
   exact ⟨⟨ready.bounds.memLaws, ready.bounds.v4Len, ready.bounds.v6Len, ready.bounds.routes4Len, ready.bounds.routes6Len,
-    ready.bounds.sixLen, ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le,
-    ready.bounds.icmpCountHalf⟩, ready.owed⟩
+    ready.bounds.sixLen, ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le⟩, ready.owed⟩
 
 /-- Taking the learned redirect out returns. -/
 theorem IpConfigReady.take_redirect {ip : StackDriven.IpState im} (ready : IpConfigReady ip) (now : U64) :
@@ -55,8 +54,7 @@ theorem IpConfigReady.take_redirect {ip : StackDriven.IpState im} (ready : IpCon
 theorem IpConfigReady.cleared {ip : StackDriven.IpState im} (ready : IpConfigReady ip) :
     IpConfigReady { ip with host := { ip.host with redirect4_set := false, v4_len := 0#usize } } :=
   ⟨⟨ready.bounds.memLaws, Nat.zero_le 4, ready.bounds.v6Len, ready.bounds.routes4Len, ready.bounds.routes6Len,
-    ready.bounds.sixLen, ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le,
-    ready.bounds.icmpCountHalf⟩, ready.owed⟩
+    ready.bounds.sixLen, ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le⟩, ready.owed⟩
 
 theorem IpConfigReady.add4 {ip : StackDriven.IpState im} (ready : IpConfigReady ip) (cidr : Cidr4) :
     ∃ added host, fictionet_layer_ip.Host.add4 (StackEffect.Tx.ipMem im) ip.host cidr = ok (added, host) ∧
@@ -98,17 +96,15 @@ theorem IpConfigReady.rest {ip : StackDriven.IpState im} (ready : IpConfigReady 
         last4_until := core.num.U64.MAX } }
   have boundsWritten : IpLiveBounds written 68 :=
     ⟨boundsSized.memLaws, boundsSized.v4Len, boundsSized.v6Len, boundsSized.routes4Len, boundsSized.routes6Len,
-      boundsSized.sixLen, boundsSized.mtuGe, boundsSized.mtuLe, boundsSized.mtu6Ge, boundsSized.mtu6Le,
-      boundsSized.icmpCountHalf⟩
+      boundsSized.sixLen, boundsSized.mtuGe, boundsSized.mtuLe, boundsSized.mtu6Ge, boundsSized.mtu6Le⟩
   obtain ⟨kept, keeps, how⟩ := keep_redirect4_answers boundsWritten now (redirect.or own)
   have ring : kept.icmp = sized.host.icmp := by rcases how with rfl | ⟨_, rfl⟩ <;> rfl
   have owedKept : IpLayerQueue.Owes (StackEffect.Tx.ipMem im) kept.icmp frames := by
     rw [ring]; exact owedSized
   have v4Len : kept.v4_len = sized.host.v4_len := by rcases how with rfl | ⟨_, rfl⟩ <;> rfl
-  obtain ⟨checked, checks, alone, count, _, _, _, owedChecked⟩ := IpLayerDropTo.native_revalidate4_answers
+  obtain ⟨checked, checks, alone, _, _, owedChecked⟩ := IpLayerDropTo.native_revalidate4_answers
     (StackEffect.Tx.ipMem im) boundsSized.memLaws kept kept.v4.to_slice kept.routes4.to_slice rfl
     (by rw [v4Len]; simpa [Array.to_slice, Slice.length] using boundsSized.v4Len) rfl now frames owedKept
-    (by rw [ring]; exact boundsSized.icmpCountHalf)
   have sets : fictionet_layer_ip.Ip.set_gateway4 (StackEffect.Tx.ipMem im) sized now routing.gateway4 redirect =
       ok { sized with host := checked } := by
     unfold fictionet_layer_ip.Ip.set_gateway4
@@ -118,13 +114,11 @@ theorem IpConfigReady.rest {ip : StackDriven.IpState im} (ready : IpConfigReady 
     refine Library.bind_eq_ok.mpr ⟨checked, checks, ?_⟩
     rfl
   have boundsChecked : IpLiveBounds ({ sized with host := checked } : StackDriven.IpState im) 68 := by
-    have half := boundsSized.icmpCountHalf
-    rw [← ring, ← count] at half
-    generalize checked.icmp = after at alone half
+    generalize checked.icmp = after at alone
     subst alone
     rcases how with rfl | ⟨_, rfl⟩ <;>
       exact ⟨boundsSized.memLaws, boundsSized.v4Len, boundsSized.v6Len, boundsSized.routes4Len, boundsSized.routes6Len,
-        boundsSized.sixLen, boundsSized.mtuGe, boundsSized.mtuLe, boundsSized.mtu6Ge, boundsSized.mtu6Le, half⟩
+        boundsSized.sixLen, boundsSized.mtuGe, boundsSized.mtuLe, boundsSized.mtu6Ge, boundsSized.mtu6Le⟩
   obtain ⟨next, configures, _⟩ := apply_configure6_exact boundsChecked owedChecked now asked routing.gateway6
   exact ⟨host, sized, _, next, installs, sizes, sets, configures⟩
 

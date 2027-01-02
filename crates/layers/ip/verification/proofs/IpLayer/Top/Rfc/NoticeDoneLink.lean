@@ -126,7 +126,7 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     Or.inl ⟨hrouter, by rw [hrq.host.now]; exact hstep⟩
   have hrun'C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH)
     (IpLayerId4.IdsStep.kept rfl (by rw [hhost]; exact hlp.ident4_eq) hnow')
-  have hrun'CH : HostIs H q' (hostOf c e4 e6 g4 g6) := by
+  have hrun'CH : HostIs mem H q' (hostOf c e4 e6 g4 g6) := by
     exact hrq.host.step hstep (by not_sets_host)
   have hrun' := hrun'C.runs
   have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1

@@ -34,15 +34,15 @@ variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Rout
   {ident4 : id4.Identifications}
 
 private theorem RoutedInv.popped (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (queue : q.owed = frame :: rest) {left ring}
-    (less : left.Sublist rest) (owes : Owes mem ring left) (count : ring.count = s.host.icmp.count) (most : ring.most = s.host.icmp.most)
-    (size : ring.size = s.host.icmp.size) (key : ident4.key = s.host.ident4.key)
+    (less : left.Sublist rest) (owes : Owes mem ring left) (same : SameQueue mem [] s.host.icmp ring) (key : ident4.key = s.host.ident4.key)
     (sent6 : List (List UInt8 × List UInt8)) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, ident4 } }
       { q with owed := left, sent6 } :=
-  routedInv_frame inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed, .sent6]
-    (by ip_frame_same [count, most, size]) (by ip_frame_same) (by
+  routedInv_frame inv [.icmp, .ident4] [.owed, .sent6]
+    (by ip_frame_same [same.count_eq, same.most_eq]) (by ip_frame_same) (by
       routed_frame_rest
       case owed => exact owes
+      case icmpRoom => exact inv.icmpRoom.same same
       case base.waits =>
         exact (taken_kept (by rw [queue]; exact (less.cons _).map _)).trans inv.waits
       case ident4Key => exact key.trans inv.ident4Key
@@ -54,7 +54,7 @@ private theorem RoutedInv.pop (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (que
     ∃ ring, icmp.Icmp.pop mem s.host.icmp = ok ring ∧
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring } } { q with owed := rest.dropWhile laterFragment, sent6 } :=
   have ⟨ring, pop⟩ := pop_spec mem s.host.icmp frame rest (queue ▸ inv.owed)
-  ⟨ring, pop.run, inv.popped queue (List.dropWhile_sublist _) pop.owes pop.count_eq pop.most_eq pop.size_eq rfl sent6⟩
+  ⟨ring, pop.run, inv.popped queue (List.dropWhile_sublist _) pop.owes pop.toSameQueue rfl sent6⟩
 
 /-- `Icmp::pop_into` writes the first message and drops it. -/
 private theorem RoutedInv.pop_into (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (queue : q.owed = frame :: rest)
@@ -64,7 +64,7 @@ private theorem RoutedInv.pop_into (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, ident4 } }
         { q with owed := rest, sent6 } :=
   have ⟨ring, out', pop⟩ := pop_into_spec mem inv.memLaws s.host.icmp frame rest out (queue ▸ inv.owed) size
-  ⟨ring, out', pop.run, pop.out_wire, inv.popped queue (.refl _) pop.owes pop.count_eq pop.most_eq pop.size_eq key sent6⟩
+  ⟨ring, out', pop.run, pop.out_wire, inv.popped queue (.refl _) pop.owes pop.toSameQueue key sent6⟩
 
 /-- A report is gone from those due. -/
 private theorem RoutedInv.report_left (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (left : reports.GroupReports)

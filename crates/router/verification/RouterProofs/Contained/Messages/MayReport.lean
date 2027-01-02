@@ -230,11 +230,8 @@ private theorem is_unicast_v6_iff (a : Array U8 16#usize) (b : Bool)
     b = true ↔ IpLayerHost.Addr6Ok { address := core.num.U128.from_be_bytes a, «prefix» := 128#u8 } := by
   unfold kinds.is_unicast kinds.may_hold at h
   simp only [lift, bind_ok] at h
-  have h1 := IpLayerHost.addrs_valid_alone
-    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A
-      fictionet_block.region.Borrowed)
-    { address := core.num.U128.from_be_bytes a, «prefix» := 128#u8 }
-  obtain rfl := Library.ok_inj (h.symm.trans h1)
+  obtain rfl := Library.ok_inj (h.symm.trans (IpLayerHost.addrs_valid_alone _
+    { address := core.num.U128.from_be_bytes a, «prefix» := 128#u8 }))
   exact decide_eq_true_iff
 
 private theorem is_link_local_v4_spec (a : Array U8 4#usize) :

@@ -71,10 +71,11 @@ theorem IpNativeUnifiedAt.owed_finds_place {s : stackOn! lm im}
   obtain ⟨_, found, -, where_⟩ := first_owed_inside_reads atSt.routedAt medium apart
   cases Library.ok_inj (first.symm.trans found)
   obtain ⟨_, message, -⟩ := where_.resolve_left owed
-  obtain ⟨_, found, -, short⟩ := message.bytes_run atSt.inv.icmpCountHalf
+  obtain ⟨_, found, same⟩ := message.bytes_run
   cases Library.ok_inj (read.symm.trans found)
-  rw [atSt.inv.icmpSizeData] at short
-  exact atSt.routedAt.finds_place (by rw [Slice.len_val]; omega)
+  have short := message.short
+  rw [← same, wire_length, atSt.inv.icmpRoom.longest (atSt.inv.ringFrozen ▸ atSt.inv.ringPos)] at short
+  exact atSt.routedAt.finds_place (by rw [Slice.len_val]; exact short.trans (by omega))
 
 /-- **Once nothing owed is for the host itself**, IP is as at a boundary. -/
 theorem IpNativeUnifiedAt.settled {t : Nat} (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st .none

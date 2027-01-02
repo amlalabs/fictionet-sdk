@@ -50,17 +50,17 @@ theorem activeSlots_le (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 `K` and `N`. -/
 theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (K N : Nat)
-    (hH : HostsOf H c₀ e4 g4 g6) :
+    (hH : HostsOf H c₀ e4 g4 g6) {ct : Whole.State → Prop} (counts : ∀ q, ct q → q.slots = K ∧ q.ring = N) :
     NoHangs
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem)
-      (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
+      (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 ct s l h)
       (K + 8192 * (N + K) + 1) := by
   classical
-  have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hH
+  have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := ct) hH
   -- The prepare post of a related state.
   have post : ∀ {s l h} {now : U64} {o s'},
-      IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h →
+      IpRelHosts mem H c₀ e4 g4 g6 ct s l h →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s') →
       ∃ (c : Config) (e6 : Addresses6), ∃ q q1 ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q1 ag ds es := by
     intro s l h now o s' ⟨c, e6, _, q, hrq⟩ e
@@ -76,7 +76,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
     exact ⟨e.1.symm, e.2.symm⟩
   -- A poll that finds nothing leaves a wake after the call.
   have noRest : ∀ {now : U64} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}, now.val < U64.max / 2 →
-      (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
+      (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 ct s l h) →
       Rest (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem) now s s' →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s' = ok w →
@@ -89,13 +89,14 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   have base : NoHangs
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
-      (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
+      (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 ct s l h)
       (2 * (2 * K + 8192 * (N + K)) + 1) := by
     refine NoHangs.of_meetsRfc hm
       (fun now s => 2 * ipBurst mem s + (if DeferralUsed s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
     · -- bounded
       intro now s _ ⟨l, h, _, _, _, q, hrq⟩
-      obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
+      obtain ⟨q₀, ⟨-, start⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
+      obtain ⟨hK, hN⟩ := counts q₀ start
       have h1 := hrq.inv.slotsFrozen
       have h2 := hrq.inv.placesFrozen
       have h3 := activeSlots_le mem s
@@ -173,7 +174,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       now.val < U64.max / 2 →
       Silent (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem) now s k s' →
-      (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
+      (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 ct s l h) →
       k ≤ silentMeasure mem now s := by
     intro now s s' k early run
     induction run with
@@ -191,7 +192,8 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   intro now s s' early p run
   have hk := silentLe early run p
   obtain ⟨l, h, _, _, _, q, hrq⟩ := p
-  obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
+  obtain ⟨q₀, ⟨-, start⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
+  obtain ⟨hK, hN⟩ := counts q₀ start
   have h1 := hrq.inv.slotsFrozen
   have h2 := hrq.inv.placesFrozen
   have h3 := activeSlots_le mem s

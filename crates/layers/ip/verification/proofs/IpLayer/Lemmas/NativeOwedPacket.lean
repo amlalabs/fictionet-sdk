@@ -4,7 +4,7 @@ import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Host.KeptHop4
 import IpLayer.Lemmas.Host.NextHop6Family
 import IpLayer.Lemmas.Queue.FragmentOctets
-import IpLayer.Lemmas.Queue.PhysicalMessage
+import IpLayer.Lemmas.Queue.Entry
 import IpLayer.Lemmas.Queue.Rehop
 import IpLayer.Lemmas.V4.Base.Taken
 import Ipv6Walk.Octets
@@ -119,24 +119,15 @@ theorem nativeOwedPacketHop6_ring (mem : Mem) (host : HostState)
 
 /-- A family pass reads the same saved packet bytes as the physical FIFO witness.
 The other family keeps its original hop without decoding or routing. -/
-theorem native_revalidated_owed_slot_read (mem : Mem) (host : HostState)
-    (family : reasm.Version) (now : U64) (ms : Slice icmp.Message) (bs : Slice U8)
-    (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref host.icmp.queue = ok ms)
-    (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref host.icmp.bytes = ok bs)
-    (messageRoom : host.icmp.count.val ≤ ms.length)
-    (byteRoom : host.icmp.count.val * host.icmp.size.val ≤ bs.length)
-    (arenaBound : host.icmp.count.val * host.icmp.size.val ≤ Usize.max)
-    (slot : Usize) (active : slot.val < host.icmp.count.val) (message : icmp.Message)
-    (metadata : ms.val[slot.val]? = some message) (fits : message.len.val ≤ host.icmp.size.val) :
-    ∃ packet, wire packet.val = (frameAt message bs host.icmp.size.val slot.val).bytes ∧
+theorem native_revalidated_owed_slot_read {mem : Mem} {host : HostState} {ms : Slice icmp.Message} {bs : Slice U8} {slot : Usize}
+    {message : icmp.Message} {m : OwedMessage} (entry : Entry mem host.icmp ms bs slot message m) (family : reasm.Version) (now : U64) :
+    ∃ packet, wire packet.val = m.bytes ∧
       Host.revalidated_owed_hop mem host family slot message now =
         match family, message.hop with
         | .V4, .V4 _ => nativeOwedPacketHop4 mem host packet (message.gone != 0#usize) message.hop now
         | .V6, .V6 _ => nativeOwedPacketHop6 mem host packet (message.gone != 0#usize) message.hop now
         | _, old => ok (some old) := by
-  obtain ⟨packet, read, exactBytes⟩ :=
-    message_bytes_spec mem host.icmp ms bs hms hbs messageRoom byteRoom arenaBound
-      slot active message metadata fits
+  obtain ⟨packet, read, exactBytes⟩ := entry.message_bytes
   refine ⟨packet, exactBytes, ?_⟩
   unfold Host.revalidated_owed_hop
   cases family <;> cases hop : message.hop <;> dsimp only <;> first
@@ -229,14 +220,14 @@ theorem owed_frame_form {mem : Mem} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb 
   obtain ⟨held, holds, rfl⟩ := owed
   obtain ⟨m, inside, there⟩ := List.mem_flatMap.mp member
   obtain ⟨now, sound, same, -, rfl⟩ := (holds.sound m inside).frame frame there
-  obtain ⟨at_, bound, rfl⟩ := List.getElem_of_mem inside
-  obtain ⟨ms, bs, arenas⟩ := holds.slices
-  obtain ⟨r, -, -, stored⟩ := arenas.slots at_ bound
+  obtain ⟨_, _, rfl⟩ := List.append_of_mem inside
+  obtain ⟨_, bs, _, slices⟩ := holds.slices
+  obtain ⟨r, _, _, _, stored⟩ := slices.row.entry
   rw [stored] at same
   have short : now.bytes.length ≤ Usize.max := by
     rw [congrArg StackBoundary.Frame.bytes same]
     have := bs.property
-    simp only [messageAt, frameAt, wire_length, List.length_take, List.length_drop]
+    simp only [messageAt, wire_length, List.length_take, List.length_drop]
     omega
   obtain ⟨packet, -, octets⟩ := nativeWireSlice_of now.first.bytes (by
     have := sound.first_length
@@ -477,23 +468,14 @@ theorem nativeObservedHop_oneWay (mem : Mem) (host : HostState) (family : reasm.
 
 /-- Compaction may change the ring while scanning. Its decision for each actual
 physical slot is still a function of the slot's prior frame and the original host. -/
-theorem native_revalidated_owed_slot_decision (mem : Mem) (base host : HostState)
-    (sameHost : host = { base with icmp := host.icmp })
-    (family : reasm.Version) (now : U64) (ms : Slice icmp.Message) (bs : Slice U8)
-    (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref host.icmp.queue = ok ms)
-    (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref host.icmp.bytes = ok bs)
-    (messageRoom : host.icmp.count.val ≤ ms.length)
-    (byteRoom : host.icmp.count.val * host.icmp.size.val ≤ bs.length)
-    (arenaBound : host.icmp.count.val * host.icmp.size.val ≤ Usize.max)
-    (slot : Usize) (active : slot.val < host.icmp.count.val) (message : icmp.Message)
-    (metadata : ms.val[slot.val]? = some message) (fits : message.len.val ≤ host.icmp.size.val) :
-    nativeOwedFrameDecision mem base family (message.gone != 0#usize) now (frameAt message bs host.icmp.size.val slot.val) =
+theorem native_revalidated_owed_slot_decision {mem : Mem} {base host : HostState}
+    (sameHost : host = { base with icmp := host.icmp }) {ms : Slice icmp.Message} {bs : Slice U8} {slot : Usize}
+    {message : icmp.Message} {m : OwedMessage} (entry : Entry mem host.icmp ms bs slot message m) (family : reasm.Version) (now : U64) :
+    nativeOwedFrameDecision mem base family (message.gone != 0#usize) now m.toFrame =
       some (Host.revalidated_owed_hop mem host family slot message now) := by
-  obtain ⟨packet, bytes, decision⟩ :=
-    native_revalidated_owed_slot_read mem host family now ms bs hms hbs messageRoom byteRoom
-      arenaBound slot active message metadata fits
+  obtain ⟨packet, bytes, decision⟩ := native_revalidated_owed_slot_read entry family now
   rw [decision]
-  rw [show frameAt message bs host.icmp.size.val slot.val = ⟨addrOf message.hop, wire packet.val, 0⟩ by rw [bytes]; rfl,
+  rw [show m.toFrame = ⟨addrOf message.hop, wire packet.val, 0⟩ by rw [bytes, entry.message]; rfl,
     nativeOwedFrameDecision_frame]
   cases family <;> cases message.hop
   · exact congrArg some ((congrArg (fun h => nativeOwedPacketHop4 mem h packet _ _ now) sameHost).trans

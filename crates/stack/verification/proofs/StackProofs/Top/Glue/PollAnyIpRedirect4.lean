@@ -563,9 +563,9 @@ theorem native_v4_redirect_taking
   have reads0 : IpAdmissionReads mem hNoRedir view0 :=
     { reads with redirect4 := by simp [view0, hNoRedir, redirOf], router4 := reads.router4 }
   -- The messages of a path that another Redirect held go back to that path's own first hop.
-  obtain ⟨i21, first, hi21, hc21, hmost21, hsz21, howes21, bytes1, tos1, hback⟩ :
+  obtain ⟨i21, first, hi21, same21, howes21, bytes1, tos1, hback⟩ :
       ∃ (i21 : _) (first : StackBoundary.Frame → StackBoundary.Frame),
-      redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧ i21.count = s.host.icmp.count ∧ i21.most = s.host.icmp.most ∧ i21.size = s.host.icmp.size ∧
+      redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧ SameQueue (ipMem im) [] s.host.icmp i21 ∧
       Owes mem i21 (moveOwed first q.owed) ∧ (∀ f, (first f).bytes = f.bytes) ∧ (∀ f, (first f).tos = f.tos) ∧
       (first = id ∨ ∃ back : U32,
         ¬ (s.host.redirect4_src = qsrc ∧ s.host.redirect4_dst = qdst ∧ s.host.redirect4_tos = qtos) ∧
@@ -586,16 +586,16 @@ theorem native_v4_redirect_taking
         rintro ⟨h1, h2, h3⟩
         rw [h1, h2, h3] at hrep; simp at hrep
       cases ho1 : view0.nextHop4 s.host.now s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos with
-      | none => exact ⟨s.host.icmp, id, by rw [hst1, run0, ho1, bind_ok], rfl, rfl, rfl, moveOwed_id.symm ▸ hinv.owed, fun _ => rfl,
+      | none => exact ⟨s.host.icmp, id, by rw [hst1, run0, ho1, bind_ok], .rfl, moveOwed_id.symm ▸ hinv.owed, fun _ => rfl,
           fun _ => rfl, .inl rfl⟩
       | some back =>
         obtain ⟨i21, hr1⟩ := reroute4_spec mem hinv.memLaws s.host.icmp q.owed s.host.redirect4_src s.host.redirect4_dst
-          s.host.redirect4_tos back hinv.owed hinv.icmpCountHalf
+          s.host.redirect4_tos back hinv.owed
         exact ⟨i21, rerouteFrame kold (natBytes 4 back.val), by rw [hst1, run0, ho1, bind_ok]; exact hr1.run,
-          hr1.count_eq, hr1.most_eq, hr1.size_eq, hr1.owes, rerouteFrame_bytes _ _, rerouteFrame_tos _ _, .inr ⟨back, apart, rfl, rfl⟩⟩
-    · exact ⟨s.host.icmp, id, by unfold redirStage1; simp [Bool.eq_false_iff.mpr hrep], rfl, rfl, rfl,
+          hr1.toSameQueue, hr1.owes, rerouteFrame_bytes _ _, rerouteFrame_tos _ _, .inr ⟨back, apart, rfl, rfl⟩⟩
+    · exact ⟨s.host.icmp, id, by unfold redirStage1; simp [Bool.eq_false_iff.mpr hrep], .rfl,
         moveOwed_id.symm ▸ hinv.owed, fun _ => rfl, fun _ => rfl, .inl rfl⟩
-  obtain ⟨i22, hr2⟩ := reroute4_spec mem hinv.memLaws i21 _ qsrc qdst qtos gw howes21 (by rw [hc21]; exact hinv.icmpCountHalf)
+  obtain ⟨i22, hr2⟩ := reroute4_spec mem hinv.memLaws i21 _ qsrc qdst qtos gw howes21
   have owes2 := hr2.owes
   rw [moveOwed_then bytes1] at owes2
   let h' : StackHost im := { s.host with
@@ -630,12 +630,11 @@ theorem native_v4_redirect_taking
       pmax := hinv.pmax.frame rfl rfl rfl, last4 := fun _ _ hl => by simp [h'] at hl
       last4Redir := fun _ => rfl, redirGateway := fun _ => held
       routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := owes2, paths := hp'
-      icmpCountHalf := by show i22.count.val + i22.count.val ≤ _; rw [hr2.count_eq, hc21]; exact hinv.icmpCountHalf
-      icmpSizeData := by show i22.size.val = _; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeData
+      icmpRoom := (hinv.icmpRoom.same same21).same hr2.toSameQueue
       owedWire := moveOwed_forall hinv.owedWire fun f there => by
         simpa only [Function.comp_apply, rerouteFrame_bytes, rerouteFrame_tos, bytes1, tos1] using hinv.owedWire f there
-      ringFrozen := by show q.ring = i22.most.val; rw [hr2.most_eq, hmost21]; exact hinv.ringFrozen
-      placesFrozen := by show i22.count.val = _; rw [hr2.count_eq, hc21]; exact hinv.placesFrozen
+      ringFrozen := by show q.ring = i22.most.val; rw [hr2.most_eq, same21.most_eq]; exact hinv.ringFrozen
+      placesFrozen := by show i22.count.val = _; rw [hr2.count_eq, same21.count_eq]; exact hinv.placesFrozen
       waits := (IpLayerQueue.taken_kept (octets ▸ .refl _)).trans hinv.waits }
   have hred_ok : Host.Redirected wide q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
     RedirectedFields.spec {

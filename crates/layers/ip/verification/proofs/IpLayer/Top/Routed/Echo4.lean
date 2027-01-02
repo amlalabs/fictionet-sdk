@@ -1,20 +1,20 @@
-import IpLayer.Lemmas.V4.Deliver.QuietIcmp4
 import IpLayer.Lemmas.V4.Echo.EchoAnswer
-import IpLayer.Lemmas.V4.Echo.EchoRequest
+import IpLayer.Lemmas.V4.Echo.EchoAsks4
+import IpLayer.Lemmas.V4.Echo.Unanswered4
 import IpLayer.Top.Admission.Words4
 import IpLayer.Top.Error4.EndReply
 import IpLayer.Top.Routed.Aged
+import IpLayer.Top.Routed.OwedSettled
 import IpLayer.Top.Routed.PathRoom4
 import IpLayer.Top.Routed.Ticks4
 
 /-! # An IPv4 Echo Request arrives
 
-It waits while the queue of ICMP messages is full (`deliver_echo4_full`). With room there (`RoutedInv.deliver_echo4`)
-the host answers it from the address asked, and the answer goes to a first hop of its own path. Where the route that
+With room among the ICMP messages (`RoutedInv.deliver_echo4`) the host answers it from the address asked, and the answer goes to a first hop of its own path. Where the route that
 took that address in has ended, nothing is sent. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV4
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -28,12 +28,13 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- **`v4.echo` on a host with static routes**, for an address it holds or takes in, with the learned path estimates `aged`
 to its clock. The host answers as the rules allow,
-and each message it owes goes to a first hop of its own path. Its ring has room. -/
+and each message it owes goes to a first hop of its own path. Its ring has a place and room for the reply. -/
 theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
-    (room : q.messages < q.ring) (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) (aged : q.aged = s.host.now.val)
+    (place : q.messages < q.ring) (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) (aged : q.aged = s.host.now.val)
     {link : StackBoundary.LinkCast} {request : fictionet_proto_ip.icmp.Echo} {taking : TakenAddress}
     (takes : taking = (hostView c e4 e6 r4 r6 s.host).arrivesFor4 h.source h.destination)
-    (asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) e4 (wire p.val) link h request) (t : Nat) :
+    (asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) e4 (wire p.val) link h request)
+    (room : HasRoom mem s.host.icmp q.owed (20 + (payload4 (wire p.val)).length)) (t : Nat) :
     ∃ h', v4.echo mem s.host h request p = ok h' ∧ h' = { s.host with icmp := h'.icmp, ident4 := h'.ident4 } ∧
       ∃ act owe, Answer4 (askedHost c e4 e6 r4 g4 g6 s.host.now h.source taking) ipChoices t q.paths q.pmtu4
           (emtu4Of (askedHost c e4 e6 r4 g4 g6 s.host.now h.source taking) q.reassembly_data4 - 20) (wire p.val) link
@@ -54,16 +55,14 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   obtain ⟨_, path, least, limited⟩ := inv.path_limit4 aged h.source
   have first {hop : List UInt8} := inv.first_hop4 (tos := 0#u8) (hop := hop) fresh own fun _ => rfl
   obtain ⟨h', run, outcome⟩ := v4_echo_answer (sel := selectRoute4 r4 h.source s.host.now) (paths := q.paths) inv.memLaws
-    inv.cfgEq inv.cfgOk.hop_limit_pos inv.owed inv.icmpSizeMtu inv.holds_longest4 inv.icmpCountHalf inv.addr4 asked (by rw [inv.reads.sends4_run, sends]) path least limited
+    inv.cfgEq inv.cfgOk.hop_limit_pos inv.addr4 asked room (by rw [inv.reads.sends4_run, sends]) path least limited
     (inv.reads.next_hop4_for_run _ _ _) (fun none_ ⟨_, hop⟩ => by
       obtain ⟨_, found, _⟩ := first.mp hop
       rw [none_] at found; cases found) t
-  rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, sent, outcome⟩
+  rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, act, sent, answer⟩
   · exact ⟨_, run, rfl, _, [], answer, .undrawn (.refl _) nofun, by simpa using inv, nofun⟩
-  · obtain ⟨act, answer⟩ := outcome.resolve_left fun full =>
-      (Nat.lt_of_lt_of_le (inv.room_iff.mp room) inv.most_le).ne full.2
-    refine ⟨h', run, sent.kept, act, owe, answer, sent.ids inv.owed inv.ident4Key inv.nowBelowMax,
-      sent.routed_inv inv (.inr room), fun f inside => ?_⟩
+  · refine ⟨h', run, sent.kept, act, owe, answer, sent.ids inv.owed inv.ident4Key inv.nowBelowMax,
+      sent.routed_inv inv (.inr place), fun f inside => ?_⟩
     obtain ⟨next, found, part⟩ := sent.part f inside
     have version := part.first
     refine ⟨by omega, IpAdmissionView.arrivesFor4_onlySelf (congrArg PathKey.source part.goes), ?_⟩
@@ -113,68 +112,8 @@ private theorem arrivesFor4_later {view later : IpAdmissionView} (config : later
       show (!((cfg.rejectOwnSource4 && (later.arrivesFor4 source d).v4.isNone) && _)) = true
       rw [named']; simp
 
-/-- `v4.deliver` of an Echo Request to the host: with a full queue it first drops the messages that no longer fit; then it
-moves the clock and answers. -/
-private theorem echo_run (taken : v4.taken_ingress p = ok (some h)) (icmp : h.protocol = 1#u8)
-    (checks : ChecksumVerifies (payload4 (wire p.val))) (long : 8 ≤ (payload4 (wire p.val)).length)
-    (kind : byteAt (payload4 (wire p.val)) 0 = 8) (link : fictionet_interface_packets.LinkCast)
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
-    ∃ request : fictionet_proto_ip.icmp.Echo,
-      (∃ code, icmp4Meaning (payload4 (wire p.val)) = some (.echo code request.identifier.bv request.sequence.bv
-        ((payload4 (wire p.val)).drop 8))) ∧
-      ∀ host, v4.deliver mem host now h { cast := .Ours, link } p =
-        let answered := fun host => do
-          let host1 ← IpEffect.ticked4 mem host now
-          let host2 ← v4.echo mem host1 h request p
-          ok (fictionet_core.layer.Arrival.Done, host2)
-        (do
-          let (room, host1) ← Host.room_for_answer mem host now
-          if room then answered host1 else ok (.Done, host1)) := by
-  obtain ⟨message, sum, is, means, good⟩ := icmp_datagram taken icmp
-  rw [← means] at long kind ⊢
-  obtain ⟨type, readType, typeIs⟩ := message_type long
-  obtain rfl : type = 8#u8 := UScalar.eq_of_val_eq (typeIs.symm.trans kind)
-  obtain ⟨i2, i3, i5, i6, read2, read3, read5, read6, asks⟩ := echo_request long kind
-  refine ⟨{ identifier := _, sequence := _ }, ⟨_, asks⟩, fun host => ?_⟩
-  have answers (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-      IpEffect.echoAnswered mem now h message p host = (do
-        let host1 ← IpEffect.ticked4 mem host now
-        let host2 ← v4.echo mem host1 h
-          { identifier := core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3])
-            sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]) } p
-        ok (fictionet_core.layer.Arrival.Done, host2)) := by
-    obtain ⟨_, _, tick⟩ := host_tick_val mem host now
-    unfold IpEffect.echoAnswered IpEffect.ticked4
-    rw [tick.run, bind_ok, bind_ok]
-    simp only [read2, read3, read5, read6, lift, bind_ok]
-    rfl
-  rw [IpEffect.deliver_icmp_eq mem host now { cast := .Ours, link } is, ite_eq_right (by
-      rw [wire_length] at long
-      simp [good.mpr checks, show ¬ (Slice.len message < 8#usize) by change ¬ message.val.length < 8; omega]),
-    readType, bind_ok]
-  simp only [↓reduceIte, show IpEffect.castOurs .Ours = ok true from rfl, bind_ok, answers]
-  rfl
-
-/-- **An Echo Request waits behind a full queue.** The host drops the messages that no longer fit their paths. Where that
-makes no room, the call ends; else it goes on as with room. -/
-theorem deliver_echo4_full {host host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (taken : v4.taken_ingress p = ok (some h)) (icmp : h.protocol = 1#u8)
-    (checks : ChecksumVerifies (payload4 (wire p.val))) (long : 8 ≤ (payload4 (wire p.val)).length)
-    (kind : byteAt (payload4 (wire p.val)) 0 = 8) (link : fictionet_interface_packets.LinkCast)
-    (full : host.icmp.most.val ≤ host.icmp.len.val) (settled : Host.settle_owed mem host now = ok host1) :
-    v4.deliver mem host now h { cast := .Ours, link } p =
-      if host1.icmp.most.val ≤ host1.icmp.len.val then ok (.Done, host1)
-      else v4.deliver mem host1 now h { cast := .Ours, link } p := by
-  obtain ⟨_, _, run⟩ := echo_run taken icmp checks long kind link mem now
-  rw [run, run, IpEffect.room_for_answer_full full settled, bind_ok]
-  by_cases still : host1.icmp.most.val ≤ host1.icmp.len.val
-  · rw [ite_eq_left still, decide_eq_false (not_lt.mpr (show host1.icmp.len >= host1.icmp.most from still))]; rfl
-  · have free : host1.icmp.len < host1.icmp.most := Nat.lt_of_not_le still
-    rw [ite_eq_right still, IpEffect.room_for_answer_free free, decide_eq_true free]
-    simp only [bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-
-/-- **An Echo Request is answered**, with room for the reply. It was accepted `before` the host dropped messages to make
-that room, and `host1` is the host with its clock moved. The reply goes from
+/-- **An Echo Request to `asked` is answered**, unless its reply is too long. It was accepted `before` the
+host made room for the reply, and `host1` is the host with its clock moved. The reply goes from
 the address asked, if the host still sends from it, and to a first hop of its own path. It is sized by the estimates that
 hold at that time, so the state `qa` they are aged to comes first. -/
 theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
@@ -182,13 +121,14 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (taken : v4.taken_ingress p = ok (some h)) (icmp : h.protocol = 1#u8) (whole : Whole4 (wire p.val))
     (checks : ChecksumVerifies (payload4 (wire p.val))) (long : 8 ≤ (payload4 (wire p.val)).length)
     (kind : byteAt (payload4 (wire p.val)) 0 = 8) {link : fictionet_interface_packets.LinkCast}
-    (room : s.host.icmp.len.val < s.host.icmp.most.val) {before : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {asked : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {len : Usize} (reply : len.val = 20 + (payload4 (wire p.val)).length)
+    (goes : EchoTaken mem asked s q now len) {before : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (addressed : Addressed4 (hostConfigTaking (hostOf c e4 e6 g4 g6)
       ((hostView c e4 e6 r4 r6 before).arrivesFor4 h.source h.destination)) (wire p.val) (castOf link))
     (own : (hostConfigTaking (hostOf c e4 e6 g4 g6)
       ((hostView c e4 e6 r4 r6 before).arrivesFor4 h.source h.destination)).local4 (destination4 (wire p.val)) = true) :
     let t := max (callNow now).val s.host.now.val
-    ∃ host1 host' keep4 keep6 qa, v4.deliver mem s.host now h { cast := .Ours, link } p = ok (.Done, host') ∧
+    ∃ host1 host' keep4 keep6 qa, v4.deliver mem asked now h { cast := .Ours, link } p = ok (.Done, host') ∧
       host1.now.val = t ∧ (∀ cfg ch, Whole.Step cfg ch q (.age t keep4 keep6) qa) ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths }, aged := t } ∧
       host1.address_limits = s.host.address_limits ∧ host1.ident4 = s.host.ident4 ∧
@@ -203,15 +143,26 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
           ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧ taking.OnlySelf4 f.bytes ∧
             OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) r4 r6 qa.paths t
               (Whole.key4 f.bytes) f.nextHop) := by
+  intro t
   have info := taken_ingress_spec p
   rw [taken, WP.spec_ok] at info
   obtain ⟨info, allowed⟩ := info
   obtain ⟨host1, ticks, clock, limits, ring, same, redirect, ticked⟩ := inv.ticks4 now
   obtain ⟨keep4, keep6, qa, ages, after, same_⟩ := ticked.age (inv.agedLe.trans (le_max_right _ _)) clock.ge
-  obtain ⟨request, message, run⟩ := echo_run taken icmp checks long kind link mem now
-  replace run := run s.host
-  rw [IpEffect.room_for_answer_free room, bind_ok] at run
-  simp only [Std.uncurry_apply_pair, ↓reduceIte, ticks, bind_ok] at run
+  obtain ⟨request, message, run⟩ := echo_run taken icmp checks long kind link mem now reply
+  replace run := run asked
+  have run : v4.deliver mem asked now h { cast := .Ours, link } p =
+      (if min s.reasm.data_max.val 65535 + 40 < len.val then ok (.Done, host1) else do
+        let host2 ← v4.echo mem host1 h request p
+        ok (fictionet_core.layer.Arrival.Done, host2)) := by
+    cases goes with
+    | @room most longest is short asks place room =>
+      rw [run, longest, bind_ok, ite_eq_left (show len ≤ most from (by omega : len.val ≤ most.val)), asks, bind_ok, ite_eq_right (Nat.not_lt.mpr short)]
+      simp only [Std.uncurry_apply_pair, ↓reduceIte, ticks, bind_ok]
+    | long same long =>
+      subst same
+      obtain ⟨most, longest, is⟩ := inv.longest_spec
+      rw [run, longest, bind_ok, ite_eq_right (show ¬ len ≤ most from (by omega : ¬ len.val ≤ most.val)), ticks, bind_ok, ite_eq_left long]
   have octets : destination4 (wire p.val) = natBytes 4 h.destination.val :=
     slice4_word (by have : 20 ≤ (wire p.val).length := info.well_formed.1; omega) info.destination_eq
   have protocol : v4Protocol (wire p.val) = 1 := by rw [← info.protocol_eq, icmp]; rfl
@@ -222,22 +173,41 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
         .inl ⟨rfl, sends⟩⟩
     obtain ⟨_, read, fits, _⟩ := after.addr4
     rw [run, v4_echo_silent ⟨_, read, fits⟩ request info.well_formed info.header_len_eq info.total_len_eq long
-      (by rw [after.reads.sends4_run, sends]), bind_ok]
+      (by rw [after.reads.sends4_run, sends]), bind_ok, ite_self]
   | true =>
     obtain ⟨own', addressed'⟩ := arrivesFor4_later (view := hostView c e4 e6 r4 r6 before)
       (later := hostView c e4 e6 r4 r6 host1) rfl rfl
       ((IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 before) e6 g4 g6 _ _ _).mp own) sends octets addressed
-    have asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6)
+    have request_ : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6)
         ((hostView c e4 e6 r4 r6 host1).arrivesFor4 h.source h.destination)) e4 (wire p.val) (castOf link) h request :=
       ⟨info.well_formed, whole, info.clean, addressed', allowed, protocol, info.header_len_eq, info.total_len_eq,
         info.source_eq, info.destination_eq, info.meaning, long, checks, kind, message,
         (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 host1) e6 g4 g6 _ _ _).mpr own', after.single4 own'⟩
-    have free : qa.messages < qa.ring := after.room_iff.mpr (by rw [ring]; exact room)
-    obtain ⟨host', echoed, kept, act, owe, answer, ids, left, first⟩ := after.echo4 free
-      (by rw [redirect]; exact fresh.imp_right fun fresh => by rw [same_]; exact fresh) (by rw [same_]; exact clock.symm) rfl asked
-      (max (callNow now).val s.host.now.val)
-    refine ⟨host1, host', keep4, keep6,
-        qa, by rw [run, echoed, bind_ok], clock, ages, same_, limits, same, kept, redirect, after, .inr ?_⟩
+    obtain ⟨host', delivers, kept, act, owe, answer, ids, left, first⟩ : ∃ host',
+        v4.deliver mem asked now h { cast := .Ours, link } p = ok (.Done, host') ∧
+        host' = { host1 with icmp := host'.icmp, ident4 := host'.ident4 } ∧ ∃ act owe,
+        Answer4 (askedHost c e4 e6 r4 g4 g6 host1.now h.source ((hostView c e4 e6 r4 r6 host1).arrivesFor4 h.source h.destination))
+          ipChoices t qa.paths qa.pmtu4
+          (emtu4Of (askedHost c e4 e6 r4 g4 g6 host1.now h.source
+            ((hostView c e4 e6 r4 r6 host1).arrivesFor4 h.source h.destination)) qa.reassembly_data4 - 20) (wire p.val) (castOf link)
+          act owe qa.paths ∧
+        IpLayerId4.IdsOwe c qa.owed (IpLayerId4.hostIds host1) owe (IpLayerId4.hostIds host') ∧
+        RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := host' } { qa with owed := qa.owed ++ owe } ∧
+        ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧
+          ((hostView c e4 e6 r4 r6 host1).arrivesFor4 h.source h.destination).OnlySelf4 f.bytes ∧
+          OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6)
+            ((hostView c e4 e6 r4 r6 host1).arrivesFor4 h.source h.destination)) r4 r6 qa.paths host1.now.val
+            (Whole.key4 f.bytes) f.nextHop := by
+      cases goes with
+      | long _ long =>
+        obtain ⟨act, answer⟩ := after.echo4_unanswered (sel := selectRoute4 r4 h.source host1.now) request_ (by rw [← reply]; exact long) t
+        exact ⟨host1, by rw [run, ite_eq_left long], rfl, act, [], answer, .undrawn (.refl _) nofun, by simpa using after, nofun⟩
+      | room _ _ short _ place room =>
+        obtain ⟨host', echoed, rest⟩ := after.echo4 (by rw [same_]; exact place)
+          (by rw [redirect]; exact fresh.imp_right fun fresh => by rw [same_]; exact fresh) (by rw [same_]; exact clock.symm) rfl
+          request_ (by rw [ring, same_, ← reply]; exact room) t
+        exact ⟨host', by rw [run, ite_eq_right (Nat.not_lt.mpr short), echoed, bind_ok], rest⟩
+    refine ⟨host1, host', keep4, keep6, qa, delivers, clock, ages, same_, limits, same, kept, redirect, after, .inr ?_⟩
     refine ⟨act, owe, StepIcmp4Facts.step (paths := qa.paths) (owed' := qa.owed) {
       icmp_protocol := protocol
       accepted := ⟨⟨info.well_formed, whole, addressed', info.clean⟩, allowed⟩
@@ -247,6 +217,6 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       answer, rerouted := IpLayerRedirect.rerouted_refl _ _ _
       state_eq := by simp [RfcFormIpReading.ipHostChoices] },
       ids, left, ?_⟩
-    rw [← clock]; exact first
+    rw [clock] at first; exact first
 
 end IpLayerTop

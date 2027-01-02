@@ -52,7 +52,7 @@ theorem ipHeldRests_of_step
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hc : GatewayOf c₀ c)
     {sN : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q qN : Whole.State} {l : List Whole.Ev} {now : U64}
-    {ev : Whole.Ev} {i : Ids4} (hrun : DrawsRun H ct (counterOf c) i l q) (hH : HostIs H q (hostOf c e4 e6 g4 g6))
+    {ev : Whole.Ev} {i : Ids4} (hrun : DrawsRun H ct (counterOf c) i l q) (hH : HostIs mem H q (hostOf c e4 e6 g4 g6))
     (sound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev qN) (inv : IpInv0 mem c e4 e6 g4 g6 sN qN)
     (ids : IdsStep c q i ev qN (hostIds sN.host))
@@ -79,7 +79,7 @@ theorem V4HeldData.rests
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hc : GatewayOf c₀ c)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} (now : U64)
-    (hrun : DrawsRun H ct (counterOf c) (hostIds s.host) l q) (hH : HostIs H q (hostOf c e4 e6 g4 g6))
+    (hrun : DrawsRun H ct (counterOf c) (hostIds s.host) l q) (hH : HostIs mem H q (hostOf c e4 e6 g4 g6))
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) : IpHeldRests mem H c₀ e4 g4 g6 ct now l := by
   obtain ⟨ev, _, done⟩ := hd.completed_step ((Whole.wholeAnyIds4 H ipChoices).clock l now)
   exact ipHeldRests_of_step hc hrun hH (held_sound hrun.runs hd.memQ hd.finished hd.hostInv.sound)
@@ -119,7 +119,7 @@ theorem V6HeldData.rests
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hc : GatewayOf c₀ c)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} (now : U64)
-    (hrun : DrawsRun H ct (counterOf c) (hostIds s.host) l q) (hH : HostIs H q (hostOf c e4 e6 g4 g6))
+    (hrun : DrawsRun H ct (counterOf c) (hostIds s.host) l q) (hH : HostIs mem H q (hostOf c e4 e6 g4 g6))
     (hd : V6HeldData mem c e4 e6 g4 g6 s q) : IpHeldRests mem H c₀ e4 g4 g6 ct now l := by
   obtain ⟨ev, qN, step, silent, inv, own, time⟩ := V6HeldData.completed_step (H := H) hd
     ((Whole.wholeAnyIds4 H ipChoices).clock l now)

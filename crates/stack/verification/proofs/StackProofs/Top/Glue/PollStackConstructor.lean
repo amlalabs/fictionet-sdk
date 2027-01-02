@@ -211,8 +211,10 @@ theorem stack_new_answers (arenas : lm.Arenas) (ipArenas : im.Arenas) (medium : 
     refine runThen hc1 ?_
     refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts link noBroadcasts _ rfl)
       (runThen (a := link) rfl (runThen hc2 (runThen hc3 ?_))))
+    have tail := ip_new_tail ipNew
     refine runThen (install_routes_none_id ip.host _ noR4 noR6 (ip_new_first_defaults ipNew) last4 until4 last6 until6)
-      (runThen ipCfgRun (runThen (set_gateway4_settled unsetCfg (by rw [cfg.outEq]; exact noOwed.2) gateway)
+      (runThen ipCfgRun (runThen (set_gateway4_settled unsetCfg (by rw [cfg.outEq]; exact noOwed.2)
+          (by rw [cfg.outEq]; exact tail) gateway)
         (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl))))))
   obtain ⟨stack, setupRun⟩ := setup
   refine ⟨some { stack with last_now := now, link := LinkEffect.advancedLink stack.link now }, ?_,

@@ -53,7 +53,8 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
     obtain ⟨moved, -⟩ := step
     cases e with
     | normal => cases is_; obtain ⟨⟨_, _, host, rfl⟩, -⟩ := moved
-                exact wholeStep_answer answers ((Whole.hostStep_iff ordinary).1 (host.silentHost silent)) added
+                exact wholeStep_answer answers ((Whole.hostStep_iff ordinary (by
+                  cases ‹Whole.Ev› <;> first | exact absurd rfl answers | keeps_message)).1 (host.silentHost silent)) added
     | routed => cases is_; obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := moved
                 exact wholeStep_answer answers (whole.silentStep ordinary silent) added
     | taken =>
@@ -90,7 +91,7 @@ theorem icmp4_owes {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast} 
 theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
     (is_ : wholeEvent e = some ev) (answers : answer4 ev ≠ []) (rule : AnswerRule4 c₀ st e st') :
     Accounted c₀ log st e st' := by
-  obtain ⟨-, block, timed, kept⟩ := rule.2 ev _ (rule_of_wholeEvent is_)
+  obtain ⟨-, block, timed, kept, -⟩ := rule.2 ev _ (rule_of_wholeEvent is_)
   obtain ⟨now, clock, routed⟩ := timed answers
   have sees := seenBy_of_outside rule.1.1
   refine ⟨?_, fun _ more added f inside => ?_, ?_, ⟨fun _ _ known => ?_, fun ev' known => ?_, fun _ known _ f inside _ => ?_⟩,

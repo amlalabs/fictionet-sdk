@@ -1,12 +1,14 @@
-import IpLayer.Top.Routed.Longest6
+import IpLayer.Lemmas.SpecFields.ReplyLost
 import IpLayer.Top.Fragment.HeldTurn6
+import IpLayer.Top.Routed.Longest6
 import IpLayer.Top.Routed.Event6
 import IpLayer.Top.Routed.Room6
 
 /-! # The packet put together from fragments ends with nothing for a transport
 
 The rules still hold its reassembly, and one event ends that with the packet (`HeldAt.ends`). The host is silent about
-the packet (`HeldAt.silent`), or the reassembly is dropped (`HeldAt.dropped`). -/
+the packet (`HeldAt.silent`), or the reassembly is dropped (`HeldAt.dropped`), or the message it asks for is lost
+(`HeldAt.lost`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
@@ -27,10 +29,6 @@ def Ended6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config)
   ∃ es st', Last6 mem c₀ h now address stx (hostIds s.host) .Done s' es st' ∧ st' = { sty with q := st'.q } ∧
     st'.q.paths.routes = sty.q.paths.routes ∧ st'.q.six = sty.q.six ∧ redirOf s'.host = redirOf s.host ∧
     s'.host.now = now
-
-/-- No event at all shows nothing. -/
-theorem Quiet6.start (at_ : RoutedAt mem c₀ h s sty) : Quiet6 mem c₀ h now s sty s.host sty.q :=
-  ⟨at_, ⟨[], .nil, by simp, .inl rfl⟩, rfl, .refl _, rfl, rfl, rfl⟩
 
 /-- Nothing more is owed. -/
 theorem none_owed {owed more : List StackBoundary.Frame} (same : owed = owed ++ more)
@@ -58,7 +56,8 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop)
     (left : RoutedAt mem c₀ h { s with host := host' } { sty with q := q' }) (redirect : redirOf host' = redirOf host)
     (clock : host'.now = now) (ids : hostIds host' = hostIds host) (routes : q'.paths.routes = q.paths.routes)
-    (six : q'.six = q.six) :
+    (six : q'.six = q.six)
+    (kept : router.isSome = true → ∀ lost no, ev ≠ .refused lost no := by first | exact nofun | exact fun _ _ _ => nofun) :
     Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s { s with host := host' } := by
   obtain ⟨before, run, between, -⟩ := quiet.first
   obtain ⟨stx0, ran, held0⟩ := held.run run between
@@ -72,7 +71,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
   have moved := routedEv_step (c₀ := c₀) (st := { sty with q := qx }) (router := router) to_ silent ordinary other
     (fun _ => .inl time.symm) (at_.longest6 selected)
     (by rw [taken, host_]; exact step qx with_)
-    (by cases ev <;> first | rfl | exact ends.elim)
+    (by cases ev <;> first | rfl | exact ends.elim) kept
   rw [taken] at moved
   have rule : (routedEv ev now (sty.takenFor6 c₀ now p) router).rule = some (ev, sty.takenFor6 c₀ now p) := by
     rw [← taken]; exact routedEv_rule
@@ -103,7 +102,7 @@ theorem HeldAt.silent (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h
     (why : Dropped6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) h.config.loopback p ∨
       NeedsNoMessage6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p) :
     Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s s :=
-  held.ends at_ (.start at_) aged to_ (ev := .completeReasm6 k p group .none) (router := none) nofun (by not_sets_host)
+  held.ends at_ at_.quiet aged to_ (ev := .completeReasm6 k p group .none) (router := none) nofun (by not_sets_host)
     id rfl trivial rfl (fun _ with_ => takenStep_of_plain rfl (done.dropped with_
       (fun ⟨protocol, position, accepted, _⟩ => untaken protocol position accepted)
       (fun ⟨position, accepted⟩ => untaken 58 position accepted) fun position input => (whole position input).elim))
@@ -146,5 +145,31 @@ theorem HeldAt.dropped (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
     rw [host_]
     exact ⟨entry, with_.mem, .inr (.inr ⟨n, z, finished, why.imp_right fun ⟨body, code, bytes, ecn, _, full, asks⟩ =>
       ⟨body, code, bytes, ecn, by rw [with_.state_eq]; exact full, asks⟩⟩)⟩
+
+/-- **The memory refused the octets of the message that the packet asks for**: an Echo Reply, or a Parameter Problem. The host is
+`host'`. -/
+theorem HeldAt.lost (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s sty)
+    {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (quiet : Quiet6 mem c₀ h now s sty host q)
+    (clock : host.now = now) (aged : q.aged = now.val) (to_ : destination6 p = natBytes 16 destination.val)
+    (done : Completes6 k entry p group)
+    (asks : Asks6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p)
+    {len t : Nat} (short : len ≤ p.length + 48) {no : Machines.Storage.Refusal} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (lost : MessageLost mem h.host host q now t false len host' no ring q []) :
+    Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s { s with host := host' } := by
+  have inv := lost.routed_inv (s := { s with host }) quiet.left.inv
+  have asked := lost.asks short
+  rw [lost.same] at inv ⊢
+  obtain ⟨n, z, body, code, six, -, -, finished, bytes, ecn, rfl, -⟩ := done
+  refine held.ends at_ quiet aged to_ (ev := .refused (.completed k) no) (router := none)
+    (q' := { q with refused := q.refused ++ [no] }) nofun (by not_sets_host) id rfl trivial rfl
+    (fun qx with_ => ?_)
+    (fun qx with_ host_ => ⟨entry, n, z, body, code, with_.mem, finished, bytes, ecn, by
+      obtain ⟨_, _, _, rfl⟩ := six; rw [host_]; exact asks⟩) (fun _ owed => none_owed owed)
+    { quiet.left with inv } rfl clock rfl rfl rfl
+  have loses := loses_completed6 (ch := ipChoices) with_.mem six finished bytes ecn (asks.control group) (no := no) (by
+    rw [with_.state_eq]
+    exact ⟨asked.1.mono (by simp [rebuildEcn6, rebuild, bytes.1]), asked.2.mono (by simp [rebuildEcn6, rebuild, bytes.1, Whole.State.kept, Whole.State.longest])⟩)
+  have after := congrArg (fun q : Whole.State => { q with refused := q.refused ++ [no] }) with_.released
+  exact after ▸ loses
 
 end IpLayerTop

@@ -1,7 +1,7 @@
 import Ip.Facts.Machines
 import IpLayer.Effect.Identification4
 import IpLayer.Lemmas.Id4.HostIds
-import IpLayer.Inv.Owes
+import IpLayer.Inv.Roomy
 import IpLayer.Inv.Limit
 import IpLayer.Inv.Reasm
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
@@ -137,9 +137,8 @@ structure IpInv0
     ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r
   owed : Owes mem s.host.icmp q.owed
-  icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  /-- A ring slot holds the reply to every request that reassembly puts together. -/
-  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
+  /-- The octets for the messages, and the requests for more that were refused. -/
+  icmpRoom : Roomy mem s.host.icmp s.reasm.data_max.val q.refused
   owedOk : OwedOk c e4 e6 g4 g6 (redirOf s.host) q.owed
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
@@ -238,21 +237,21 @@ theorem IpInv0.none_taken4
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (a : U32) : v4.Host.any_ip_ours4 mem s.host a = ok false :=
   IpLayerNoRoutes.any_ip_ours4_noRoutes h.memLaws h.routes4Empty a
 
-/-- The reply to a request of the link MTU fits what `Ip::build` asks a place to hold. -/
+/-- The reply to a request of the link MTU is no longer than the longest one. -/
 theorem mtu_le_place {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {data place : Nat}
-    (whole : c.mtu.val ≤ 65535) (room : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ data + 20)
-    (size : place = data + 40) : c.mtu.val ≤ place := by
+    {data : Nat}
+    (whole : c.mtu.val ≤ 65535) (room : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ data + 20) :
+    c.mtu.val ≤ data + 40 := by
   have : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) = min (max 576 c.mtu.val) 65535 := rfl
   omega
 
-/-- A ring slot holds a frame of the link MTU. -/
-theorem IpInv0.icmpSizeMtu
+/-- A message may be as long as a frame of the link MTU. -/
+theorem IpInv0.mtu_le_longest
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (h : IpInv0 mem c e4 e6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
-  mtu_le_place h.cfgOk.mtu_le h.dataRoom.1 h.icmpSizeData
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : c.mtu.val ≤ longest s.host.icmp :=
+  h.icmpRoom.longest (h.ringFrozen ▸ h.ringPos) ▸ mtu_le_place h.cfgOk.mtu_le h.dataRoom.1
 
 /-- With no static route `any_ip` takes no IPv6 address, on or off. -/
 theorem IpInv0.none_taken6

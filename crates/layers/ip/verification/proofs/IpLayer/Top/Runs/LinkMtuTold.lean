@@ -44,6 +44,14 @@ theorem linkMtuTold_same {mtu : Nat} {told : List Whole.Below} (same : ∀ l, .l
   | nil => rfl
   | cons l told ih => rw [List.foldl_cons, same l (.head _), ite_self]; exact ih fun l here => same l (.tail _ here)
 
+/-- No message that the host loses answers the link's parameters. -/
+theorem _root_.FictionetSpec.Ip.Host.Whole.Loses.no_parameters {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State}
+    {lost : Whole.Lost} {no : Machines.Storage.Refusal} (loses : Whole.Loses cfg ch q no lost q') :
+    (ipEvolvedBelow c₀ (.normal (.refused lost no))).filterMap parametersIn = [] := by
+  cases lost with
+  | answer b => cases b <;> first | rfl | exact loses.1.elim
+  | _ => rfl
+
 private theorem taken_linkMtu6 {wide cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (quiet : ¬ ev.Reconfig) (step : TakenStep wide cfg ch q ev q') :
     q'.linkMtu6 = ((ipEvolvedBelow c₀ (.normal ev)).filterMap parametersIn).foldl (linkMtuAfter cfg.mtu6) q.linkMtu6 := by
@@ -53,6 +61,7 @@ private theorem taken_linkMtu6 {wide cfg : HostConfig} {ch : Whole.Choices} {q q
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step
     cases owe <;> rfl
+  | refused => rw [Whole.Loses.no_parameters step, Whole.Loses.frame step]; rfl
   | _ => simp only [TakenStep] at step; exact IpLayerRuns.step_linkMtu_frame step fun _ => (nomatch ·)
 
 private theorem hostStep_linkMtu6 {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
@@ -65,7 +74,7 @@ private theorem hostStep_linkMtu6 {H : Whole.Hosts} {ch : Whole.Choices} {q q' :
     | linkAddress r => rcases step with ⟨-, rfl⟩ | ⟨-, _, _, rfl⟩ <;> rfl
     | setGateway4 => exact (quiet trivial).elim
     | _ => exact reports.elim
-  · exact taken_linkMtu6 reports (takenStep_self.2 ((Whole.hostStep_iff reports).1 step))
+  · exact taken_linkMtu6 reports (step.taken reports)
 
 /-- **Only the link's parameters change it.** -/
 theorem IpNativeRoutedStep.linkMtu6 {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st') :
@@ -80,7 +89,7 @@ theorem IpNativeRoutedStep.linkMtu6 {e : IpNativeRoutedEv} (step : IpNativeRoute
       exact (hostStep_linkMtu6 quiet ran :)
     | routed e =>
       obtain ⟨-, quiet, -, -, -, _, ⟨_, ran, rfl⟩, rfl⟩ := step
-      exact (taken_linkMtu6 quiet (takenStep_self.2 ran) :)
+      exact (taken_linkMtu6 quiet (takenStep_of_step ran) :)
     | taken e =>
       obtain ⟨-, quiet, -, -, -, -, _, ⟨_, ran, rfl⟩, rfl⟩ := step
       exact (taken_linkMtu6 quiet ran :)

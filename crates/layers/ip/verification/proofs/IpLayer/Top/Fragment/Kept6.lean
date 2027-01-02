@@ -98,7 +98,7 @@ theorem RoutedAt.expires6 (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
 /-- A step of the rules for a packet to an address that the host takes in, or holds, is one of IP's record. -/
 theorem reasonedStep6 {p : List UInt8} {destination : U128} (to_ : destination6 p = natBytes 16 destination.val)
     (aged : st.q.aged = now.val) {ev : Whole.Ev} (silent : ¬ ev.SetsHost) (ordinary : ¬ ev.Reconfig)
-    (other : endsReasm4 ev = false) (plain : sendsError6 ev = false) {q : Whole.State}
+    (other : endsReasm4 ev = false) (plain : hasTakenRule ev = false) {q : Whole.State}
     (step : Whole.Step (hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ now p)) ipChoices st.q ev q)
     (owed : q.owed = st.q.owed) (reason : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none)) (stays : st.after ev q = { st with q } := by rfl) :
     ReasonedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none) { st with q } :=

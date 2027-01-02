@@ -1,13 +1,16 @@
+import FictionetStack.Groups.first_message_arena
 import FictionetStack.Groups.message_arena
 import FictionetStack.Groups.reassembly_arena
+import IpLayer.Top.ArenaParts
 import IpLayer.Top.ArenaSizes
 import IpLayer.Top.ReplyBytes
 
-/-! # `reassembly_arena` and `message_arena`: how long the memory for IP packets is
+/-! # `reassembly_arena`, `message_arena` and `first_message_arena`: how long the memory for IP packets is
 
 The one place their bodies are opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open IpLayerQueue (errorLong)
 open IpLayerTop (packetData slotsBytes)
 
 set_option autoImplicit false
@@ -23,22 +26,24 @@ theorem reassembly_arena_answers (mtu : Usize) :
   rw [dataRun, Std.bind_ok, ← dataVal]
   exact IpLayerTop.reassembly_bytes_answers data
 
-/-- `message_arena` always answers: for each message the data of the longest datagram and an IPv6 header, or `usize::MAX`
-when a `usize` does not hold them. -/
+/-- `message_arena` always answers: for each message but four the data of the longest datagram and an IPv6 header, and a Time
+Exceeded for each of those four; or `usize::MAX` when a `usize` does not hold them. -/
 theorem message_arena_answers (mtu messages : Usize) :
-    ∃ octets, message_arena mtu messages = ok octets ∧
-      octets.val = min (messages.val * (packetData mtu.val + 40)) Usize.max := by
+    ∃ octets, message_arena mtu messages = ok octets ∧ octets.val =
+      min ((messages.val - 4) * (packetData mtu.val + 40) + 4 * errorLong (packetData mtu.val + 40)) Usize.max := by
   obtain ⟨data, dataRun, dataVal⟩ := IpLayerTop.reassembly_data_answers mtu
-  obtain ⟨place, placeRun, placeVal⟩ := IpEffect.reply_bytes_sat data
   unfold message_arena
-  rw [dataRun, Std.bind_ok, placeRun, Std.bind_ok, CoreEffect.sat_mul_usize_eq, ← dataVal]
-  refine ⟨_, rfl, ?_⟩
-  rw [CoreEffect.satMul_val, placeVal]
-  rcases Nat.eq_zero_or_pos messages.val with none_ | some_
-  · simp [none_]
-  · rcases le_total (data.val + 40) Usize.max with fits | over
-    · rw [Nat.min_eq_left fits]
-    · rw [Nat.min_eq_right over, Nat.min_eq_right (Nat.le_mul_of_pos_left _ some_),
-        Nat.min_eq_right (over.trans (Nat.le_mul_of_pos_left _ some_))]
+  rw [dataRun, Std.bind_ok, IpLayerTop.reasm_slots_eq, ← dataVal]
+  exact IpEffect.messages_bytes_val data 4#usize messages
+
+/-- `first_message_arena` always answers: a Time Exceeded for each of the four, and four IPv4 errors. -/
+theorem first_message_arena_answers (mtu : Usize) :
+    ∃ octets, first_message_arena mtu = ok octets ∧ octets.val = 4 * errorLong (packetData mtu.val + 40) + 4 * 576 := by
+  obtain ⟨data, dataRun, dataVal⟩ := IpLayerTop.reassembly_data_answers mtu
+  obtain ⟨octets, run, value⟩ := IpEffect.first_messages_bytes_val data 4#usize
+  unfold first_message_arena
+  rw [dataRun, Std.bind_ok, IpLayerTop.reasm_slots_eq, ← dataVal]
+  have most : errorLong (data.val + 40) ≤ 1280 := Nat.min_le_right _ _
+  exact ⟨octets, run, value.trans (Nat.min_eq_left (by scalar_tac))⟩
 
 end StackTop

@@ -1,12 +1,13 @@
+import IpLayer.Lemmas.V6.Icmp.V6DeliverIcmp
 import IpLayer.Top.Routed.Learned6
-import IpLayer.Lemmas.V6.Icmp.EchoWhole6
 import IpLayer.Top.Fragment.Ends6
 import IpLayer.Top.Fragment.Held6
 import IpLayer.Top.Routed.Echo6
 
 /-! # The packet put together from fragments has an ICMPv6 message
 
-An Echo Request is answered, or the ring of owed messages is full. A Packet Too Big can lower an estimate without leaving a reply. -/
+An Echo Request is answered, or the ring of owed messages is full, or the memory refused the octets of the answer. A Packet Too Big
+can lower an estimate without leaving a reply. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
@@ -20,22 +21,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {c₀ : Config} {h : Hosted} {now : U64} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st stx sty : IpEvolvedState}
   {k : Key} {entry : Reassembly} {made : Slice U8} {group : Bool}
   {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize} {p : List UInt8} {destination : U128} {position : Nat}
-
-/-- Before the reply, a full ring drops the messages at its head that no longer fit their paths. -/
-private theorem RoutedAt.echo_room (at_ : RoutedAt mem c₀ h s st) (again : callNow now = now)
-    (clock : s.host.now = now) :
-    ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = st.q.aged ∧
-      Host.room_for_answer mem s.host now = ok (decide (q.messages < q.ring), host) := by
-  by_cases full : s.host.icmp.len >= s.host.icmp.most
-  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, -, -, late, -⟩ :=
-      at_.settles now now.val
-    have late : host.now = now :=
-      late.elim (·.2.trans clock) fun late => UScalar.eq_of_val_eq (by rw [late, again, clock, max_self])
-    exact ⟨host, _, ⟨settled, ⟨before, drops, between, .inr late⟩, redirect, idle, rfl, rfl, rfl⟩, late, rfl, by
-      rw [IpEffect.room_for_answer_full full run]; simp only [settled.inv.room_iff]⟩
-  · have free := not_le.mp full
-    exact ⟨s.host, st.q, .start at_, clock, rfl, by
-      rw [IpEffect.room_for_answer_free free, decide_eq_true (at_.inv.room_iff.mpr free)]⟩
 
 open scoped Classical in
 /-- The host has no answer to the message, and the rules ask for none. -/
@@ -54,7 +39,7 @@ private theorem HeldAt.unanswered (held : HeldAt k entry stx sty) (at_ : RoutedA
     (other : ¬ EchoRequest6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p) :
     Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s { s with host := out } := by
   obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, same, link⟩ := done
-  refine held.ends (q' := { sty.q with paths }) at_ (.start at_) aged to_ (ev := .completeReasmIcmp6 now.val k p group .none act []) (router := none)
+  refine held.ends (q' := { sty.q with paths }) at_ at_.quiet aged to_ (ev := .completeReasmIcmp6 now.val k p group .none act []) (router := none)
     nofun (by not_sets_host) id rfl rfl rfl
     (fun qx with_ => takenStep_of_plain rfl ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn,
       same, link, ?_, position, paths, sty.q.sent6Frag, accepted, ?_, ?_⟩)
@@ -95,7 +80,7 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
       omega)
   obtain ⟨read, reads, facts⟩ := v6_message_of_spec header offset made message.long message.fits message.inside
     message.source message.destination message.limit
-  have run := v6_echo_whole_reads mem s.host now reads
+  obtain ⟨reply, is, run⟩ := at_.inv.echo_whole6 now message.toPlaced6 reads
   have place : ∀ {position}, walked (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val) =
       .upper 58 position → position = offset.val := fun walk => by cases accepted.2.2.symm.trans walk; rfl
   cases read with
@@ -120,18 +105,37 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
     exact other _ _ _ _ asks
   obtain ⟨type, echo, rfl⟩ := request
   dsimp only at means run
-  obtain ⟨host, q, quieted, time, aged', room⟩ := at_.echo_room again clock
-  have aged' := aged'.trans aged
-  have at2 := quieted.left
-  rw [room, bind_ok] at run
-  by_cases fits_ : q.messages < q.ring
+  -- The host answers it, or the ring is full, or the memory refused the octets.
+  have goes : (∃ host q, Quiet6 mem c₀ h now s sty host q ∧ host.now = now ∧ q.aged = now.val ∧
+      ReplyRoom6 mem { s with host } q (wire made.val) offset.val ∧
+      v6.echo_whole mem s.host now header offset made = v6.echo mem host header offset echo made) ∨
+      ∃ host, v6.echo_whole mem s.host now header offset made = ok host ∧
+        Ended6 mem c₀ h now (sty.takenFor6 c₀ now (wire made.val)) stx sty s { s with host } := by
+    by_cases long : reply.val > min s.reasm.data_max.val 65535 + 40
+    · exact .inl ⟨s.host, sty.q, at_.quiet, clock, aged, fun short => absurd long (by dsimp only at short; omega), by rw [run, ite_eq_left long]⟩
+    rw [ite_eq_right long] at run
+    obtain ⟨place, host, q, places, quiet, decided, same, -, late⟩ := at_.makes_place again (congrArg _ clock).le
+    have time : host.now = now := late.elim (·.trans clock) id
+    have aged := same.trans aged
+    rcases quiet.asks_room places decided (len := reply) (by omega) with
+      ⟨full, room⟩ | ⟨ring, quiet, free, has, room⟩ | ⟨host', no, lost, room⟩ <;> rw [room, bind_ok] at run
+    · exact .inr ⟨host, run, held.dropped at_ quiet time aged to_ key
+        (.inr ⟨_, _, done, accepted.2.1, full, .inl ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩⟩)⟩
+    · exact .inl ⟨_, q, quiet, time, aged, fun _ => ⟨free, is ▸ has⟩, run⟩
+    · refine .inr ⟨host', run, held.lost at_ quiet time aged to_ done
+        (.inl ⟨accepted.2.1, offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩) ?_ lost⟩
+      have := message.limit
+      have := message.inside
+      have := message.after
+      rw [is, show (wire made.val).length = made.length from wire_length _]
+      omega
+  rcases goes with ⟨host, q, quieted, time, aged', room, run⟩ | ends
   swap
-  · refine ⟨host, by rw [run, decide_eq_false fits_]; rfl, held.dropped at_ quieted time aged' to_ key
-      (.inr ⟨_, _, done, accepted.2.1, by omega, .inl ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩⟩)⟩
-  rw [decide_eq_true fits_] at run
-  obtain ⟨host', act, owe, fragmented, told⟩ := v6_echo_told at2.inv fits_ (aged'.trans (congrArg _ time.symm))
-    at_.takenFor6_held message.toPlaced6 accepted.2.1 clean means true
-  have left := told.left at2 fits_
+  · exact ends
+  have at2 := quieted.left
+  obtain ⟨host', act, owe, fragmented, told⟩ := v6_echo_told at2.inv (aged'.trans (congrArg _ time.symm))
+    at_.takenFor6_held message.toPlaced6 room accepted.2.1 clean means true
+  have left := told.left at2
   have redirect := hostSameCore_redirOf told.core
   have time' : host'.now = now := told.core.now_eq.trans time
   have ids : hostIds host' = hostIds host := hostIds_same told.core.ident4 told.core.now_eq

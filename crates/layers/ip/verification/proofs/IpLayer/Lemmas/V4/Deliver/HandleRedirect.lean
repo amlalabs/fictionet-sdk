@@ -75,9 +75,9 @@ theorem redirect_held_inv
           paths := { q.paths with routes := routes }
           owed := moveOwed (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
             (natBytes 4 gw.val)) q.owed } :=
-  IpInvFrame.inv_frame hinv [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
+  IpInvFrame.inv_frame hinv [.last4, .icmp, .last4Until, .redirect4Src,
         .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw, .redirect4Router] [.paths, .owed]
-      (by ip_frame_same [hredirPost.count_eq, hredirPost.most_eq, hredirPost.size_eq])
+      (by ip_frame_same [hredirPost.sameQueue.count_eq, hredirPost.sameQueue.most_eq])
       (by ip_frame_same)
       (by
         ip_frame_rest
@@ -86,6 +86,7 @@ theorem redirect_held_inv
         case redirGateway => exact fun _ => ⟨hgw4, hgw_nb⟩
         case redirStands => exact fun _ => stands
         case owed => exact hredirPost.owes
+        case icmpRoom => exact hinv.icmpRoom.same hredirPost.sameQueue
         case waits =>
           exact (taken_kept (by rw [moveOwed_bytes (redirFrame_bytes _ _ _)])).trans hinv.waits
         case owedOk => exact hinv.owedOk.moved hp' hredirPost.owed_ok
@@ -551,7 +552,6 @@ theorem handle_redirect_spec
           obtain ⟨i21, i22, back, hredirPost⟩ :=
             redirect_apply mem c e4 e6 g4 g6 s q hinv qsrc qdst qtos gw hndir_f hgw_nb
           have hrun1 := hredirPost.stage1_run; have hrun2 := hredirPost.reroute_run
-          have hc22 := hredirPost.count_eq; have hsz22 := hredirPost.size_eq
           have howes22 := hredirPost.owes; have hok22 := hredirPost.owed_ok
           let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
             { s.host with

@@ -61,11 +61,11 @@ theorem IdsStep.six {cfg : HostConfig} {c : Config} {q q' : State} {i i' : Ids4}
 
 /-- The event that takes an IPv6 packet from below keeps the counters. -/
 theorem IdsStep.taken6 {H : Hosts} {cfg : HostConfig} {c : Config} {q q' : State} {i i' : Ids4} {e : Ev}
-    {packet : List UInt8} {group : Bool} (step : Step cfg ipChoices q e q')
+    {packet : List UInt8} {group : Bool} {grows : Prop} (step : LossyStep grows cfg ipChoices q e q')
     (below : (wholeAnyIds4 H ipChoices).below e = [.input (.ipv6 packet group)]) (idle : i.Idle i') :
     IdsStep c q i e q' i' := by
   cases e <;> first
-    | exact .six step trivial idle
+    | exact .six step.kept trivial idle
     | exact .silent rfl idle
     | cases below
 

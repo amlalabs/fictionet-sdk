@@ -7,7 +7,7 @@ import IpLayer.Top.RoutesClock
 import IpLayer.Top.WaitsInside
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
-import StackProofs.Top.Glue.PollNativeOwedPrepareQueue
+import StackProofs.Top.Glue.IpClockFrame
 import StackProofs.Top.Glue.PollNetTraceIpOwnCalls
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 
@@ -107,7 +107,7 @@ theorem OwesAt.call {op : IpOp} (sends : op.own ∨ op.asks) (ran : IpNativeCall
     have kept := path_mtu_clock_keeps_routing run
     have same := kept.routing
     exact ⟨frames, List.suffix_rfl,
-      at_.next ((mtu_clock_preserves_frame run).ring ▸ at_.owes) List.suffix_rfl same kept.payload moves.clock moves.late rfl, same⟩
+      at_.next ((mtu_clock_moves_clock run).ring ▸ at_.owes) List.suffix_rfl same kept.payload moves.clock moves.late rfl, same⟩
   | header run => cases ip_header_keeps_ip run; exact still rfl rfl rfl rfl rfl
   | want run => obtain ⟨_, _, rfl⟩ := IpEffect.want_only_updates_wake (ipMem im) run; exact still rfl rfl rfl rfl rfl
   | wrap run =>

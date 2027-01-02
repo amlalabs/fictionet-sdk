@@ -4,6 +4,7 @@ import IpLayer.Top.Admission.Words4
 import IpLayer.Top.Error4.Response
 import IpLayer.Top.ErrorRate
 import IpLayer.Top.Form.FirstHop
+import IpLayer.Top.Routed.Reads
 
 /-! # Why a refused IPv4 datagram gets no error, and where its error goes
 
@@ -36,20 +37,26 @@ theorem handed4_of_accepted {cfg : HostConfig} {p : List UInt8} {link : StackBou
   exact ⟨header.well_formed, header.clean clean, by rw [header.protocol]; exact other,
     by rw [header.source_bytes]; exact addressed.2.1⟩
 
+/-- Why no error goes about the refused datagram `p`, which came as `link`, or from the host itself when `own`: the rules forbid one,
+the host `cfg` no longer has its destination, it came to a group, the errors sent at the times `past` leave no room for one, the
+queue is full, or there is no way back to the source. -/
+def NoErrorBack4 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6) (q : Whole.State) (now : Nat)
+    (p : List UInt8) (link : StackBoundary.LinkCast) (own : Bool) (past : List Nat) : Prop :=
+  (Icmp4ErrorForbidden (errorContext4 cfg cfg.upper4).srcIsBroadcast
+      ⟨datagram4 p, link, broadcastTo4 cfg (destination4 p)⟩ ∨
+    (errorContext4 cfg cfg.upper4).host.directedBroadcast (addr4 (destination4 p))) ∨
+  cfg.local4 (destination4 p) = false ∨
+  link = .multicast ∨
+  (own = false ∧ ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((past ++ [now]).map (· / ipChoices.tickMs))) ∨
+  q.ring ≤ q.messages ∨
+  ¬ ∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths now ⟨false, destination4 p, source4 p, 0⟩ hop
+
 /-- The message `owe` about the refused datagram `p`, which came as `link`, or from the host itself when `own`,
 at the host `cfg` in the state `q`; `before` and `after` are the limit on the rate of errors. -/
 structure RefusedMessage4 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (q : Whole.State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (own : Bool)
     (before after : icmp.Limit) (owe : List StackBoundary.Frame) : Prop where
-  silent : owe = [] → Handed4 cfg p → ∀ past, ErrorsCounted before now past →
-    (Icmp4ErrorForbidden (errorContext4 cfg cfg.upper4).srcIsBroadcast
-        ⟨datagram4 p, link, broadcastTo4 cfg (destination4 p)⟩ ∨
-      (errorContext4 cfg cfg.upper4).host.directedBroadcast (addr4 (destination4 p))) ∨
-    cfg.local4 (destination4 p) = false ∨
-    link = .multicast ∨
-    (own = false ∧ ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((past ++ [now]).map (· / ipChoices.tickMs))) ∨
-    q.ring ≤ q.messages ∨
-    ¬ ∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths now ⟨false, destination4 p, source4 p, 0⟩ hop
+  silent : owe = [] → Handed4 cfg p → ∀ past, ErrorsCounted before now past → NoErrorBack4 cfg r4 r6 q now p link own past
   counted : ∀ past, ErrorsCounted before now past →
     ErrorsCounted after now (match owe with | [] => past | _ :: _ => if own then past else past ++ [now])
   /-- One that stays in the host leaves the limit alone. -/
@@ -106,5 +113,21 @@ theorem refused4_not_allowed {cfg : HostConfig} {e4 : List Cidr4} {p : Slice U8}
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl all))))))))))
     · refine .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨?_, all⟩)))))))))))
       rwa [source]
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+/-- The next hop of the error about a datagram from `source` to `destination`: the source itself when the host sent the
+datagram to itself (`own`), else the host's next hop on the way there. -/
+def errorHop4 (own : Bool) (view : IpAdmissionView) (clock : U64) (destination source : U32) : Option U32 :=
+  if own then some source else view.nextHop4 clock destination source 0#u8
+
+/-- The rules have the first hops for the error about `p` that the host finds. -/
+def HopsBack4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (cfg : HostConfig) (now : U64)
+    (own : Bool) (p : Slice U8) : Prop :=
+  ∀ h, TakenPost p h → cfg.local4 (destination4 (wire p.val)) = true → ∀ hop,
+    OrderedFirstHopWithStatic cfg r4 r6 q.paths now.val ⟨false, destination4 (wire p.val), source4 (wire p.val), 0⟩ hop ↔
+      ∃ next, errorHop4 own (hostView c e4 e6 r4 r6 s.host) s.host.now h.destination h.source = some next ∧
+        hop = natBytes 4 next.val
 
 end IpLayerTop

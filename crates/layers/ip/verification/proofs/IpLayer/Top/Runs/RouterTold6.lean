@@ -40,6 +40,7 @@ private theorem step_router6 (step : IpNativeRoutedStep c₀ st e st') :
         rcases host with ⟨is, rfl⟩ | ⟨other, _, _, rfl⟩
         · exact is.symm
         · exact absurd (congrArg (·.router) same) other
+      | refused => exact .inl ⟨Whole.Loses.no_parameters host.2, congrArg (·.router) same⟩
       | _ => exact .inl ⟨rfl, congrArg (·.router) same⟩
     | commit => obtain ⟨fits, rfl⟩ := step; exact .inl ⟨rfl, fits.router⟩
     | configuredReconfig6 =>
@@ -49,12 +50,12 @@ private theorem step_router6 (step : IpNativeRoutedStep c₀ st e st') :
       · exact .inl ⟨rfl, by cases report <;> rfl⟩
     | routed e =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
-      obtain ⟨-, ordinary, -⟩ := step
-      exact .inl ⟨by cases e <;> first | rfl | exact absurd trivial ordinary, congrArg (·.router) table.1⟩
+      obtain ⟨-, ordinary, -, -, -, _, ⟨_, ran, -⟩, -⟩ := step
+      exact .inl ⟨by cases e <;> first | rfl | exact absurd trivial ordinary | exact ran.elim, congrArg (·.router) table.1⟩
     | taken e =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
-      obtain ⟨-, ordinary, -⟩ := step
-      exact .inl ⟨by cases e <;> first | rfl | exact absurd trivial ordinary, congrArg (·.router) table.1⟩
+      obtain ⟨-, ordinary, -, -, -, -, _, ⟨_, ran, -⟩, -⟩ := step
+      exact .inl ⟨by cases e <;> first | rfl | exact absurd trivial ordinary | exact Whole.Loses.no_parameters ran, congrArg (·.router) table.1⟩
     | routedWrap4 =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
       obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step

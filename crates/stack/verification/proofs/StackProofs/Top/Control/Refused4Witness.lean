@@ -42,7 +42,7 @@ theorem refused4_group_holds : Explained built [] host (silence .multicast) ∧
     RoutedOwn built host host (silence .multicast) ∧ Arrived built host (silence .multicast) := by
   have answer : RefusalAnswer4 built host [] 10#u64 refused .multicast [] :=
     ⟨by decide +kernel, fun _ => .inr (.inr (.inl rfl)), .nil, fun _ none_ => (by cases none_)⟩
-  have made := refused4_explained (why := .noPort) answer
+  have made := refused4_explained (why := .noPort) (.owes answer)
   rw [nothing_taken] at made
   exact ⟨made.1, made.2.1, made.2.2.1⟩
 

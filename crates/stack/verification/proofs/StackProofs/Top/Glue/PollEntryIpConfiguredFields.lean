@@ -173,7 +173,7 @@ private theorem configure6_counts_change {ip after : StackDriven.IpState im} {fl
     after.host.six.changes = core.num.U64.wrapping_add ip.host.six.changes 1#u64 ∧
     after.host.last6_until = core.num.U64.MAX := by
   obtain ⟨other, post⟩ := configure6_answers (StackEffect.Tx.ipMem im) bounds.memLaws ip now addrs6 router6
-    bounds.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl frames owed bounds.icmpCountHalf
+    bounds.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl frames owed
   obtain rfl : other = after := Result.ok_injective (post.run.symm.trans run)
   exact ⟨post.changes, congrArg (fun state : StackDriven.IpState im => state.host.last6_until) post.frame⟩
 
@@ -211,7 +211,7 @@ private theorem stack_configure_post_commit_native_with_events
     show IpLiveBounds { before.ip with host := stages.hostTaken } floor
     rw [takenHost]
     exact ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen, hb.mtuGe, hb.mtuLe,
-      hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩
+      hb.mtu6Ge, hb.mtu6Le⟩
   have ringT : ipT.host.icmp = before.ip.host.icmp := by
     show stages.hostTaken.icmp = _; rw [takenHost]
   have sixT : ipT.host.six = before.ip.host.six := by
@@ -291,10 +291,10 @@ private theorem stack_configure_post_commit_native_with_events
     show IpLiveBounds { stages.configured with host := stages.gw.kept } floor
     rw [keptEq]
     exact ⟨hbC.memLaws, hbC.v4Len, hbC.v6Len, hbC.routes4Len, hbC.routes6Len, hbC.sixLen, hbC.mtuGe,
-      hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le, hbC.icmpCountHalf⟩
+      hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le⟩
   -- the IPv4 recheck
-  obtain ⟨recheckFrame, recheckCount, _, _, _, howV4⟩ := IpLayerDropTo.native_revalidate_owed_of_run hb.memLaws howK
-    hbK.icmpCountHalf stages.recheckKept
+  obtain ⟨_, recheckFrame, _, howV4⟩ := IpLayerDropTo.native_revalidate_owed_of_run hb.memLaws howK
+    stages.recheckKept
   let ipV : StackDriven.IpState im := stages.gatewaySet
   have hCallV : applyIpRoutesCall ipK (.recheckOwedV4 before.last_now) = ok ipV := by
     simp only [applyIpRoutesCall, ipK, stages.recheckKept, bind_ok]
@@ -306,14 +306,10 @@ private theorem stack_configure_post_commit_native_with_events
     have same : stages.gatewaySet.host = { stages.gw.kept with icmp := stages.gatewaySet.host.icmp } := recheckFrame
     rw [keptEq] at same; exact same
   have hbV : IpLiveBounds ipV floor := by
-    have half := hbK.icmpCountHalf
-    have count : stages.gatewaySet.host.icmp.count = stages.gw.kept.icmp.count := recheckCount
-    have half' : stages.gatewaySet.host.icmp.count.val + stages.gatewaySet.host.icmp.count.val ≤ Usize.max := by
-      rw [count]; exact half
     show IpLiveBounds stages.gatewaySet floor
     rw [stages.gatewaySetEq, frame]
     exact ⟨hbC.memLaws, hbC.v4Len, hbC.v6Len, hbC.routes4Len, hbC.routes6Len, hbC.sixLen, hbC.mtuGe,
-      hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le, half'⟩
+      hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le⟩
   have hAuxToV : IpConfigAuxPreserved before.ip ipV := ((hAuxToC.trans hAuxW).trans hAuxK).trans hAuxV
   -- the IPv6 addresses and the IPv6 recheck
   obtain ⟨ip6, h6, -, hb6, hSixLen6, hSixGw6, -, hSixAddrs6, hSixAs6, hSixDp6, hSixDu6, hv6_6, hgw6Eq6, hLast6_6,
@@ -360,7 +356,7 @@ private theorem stack_configure_post_commit_native_with_events
         if routing.gateway6.val = 0 then before.ip.host.six.router else routing.gateway6 := by
     obtain ⟨other, answers⟩ := configure6_answers (StackEffect.Tx.ipMem im) hb.memLaws ipV before.last_now
       stages.valid6 routing.gateway6 hbV.sixLen (places := ipV.host.v6.to_slice)
-      (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4 hbV.icmpCountHalf
+      (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4
     obtain rfl : other = out.ip := Result.ok_injective (answers.run.symm.trans hConfigure6)
     obtain ⟨⟨held, read, value⟩, gate⟩ := answers.holds
       (cfg := hostOf ipV.host.config [] ⟨stages.valid6.val, [], []⟩ [] [])

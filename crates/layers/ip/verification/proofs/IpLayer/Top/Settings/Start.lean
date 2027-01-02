@@ -22,24 +22,25 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- The state of the rules for a new host with these settings and places: nothing owed, reassembled or learned. A place for
-messages is kept for each reassembly, and a reassembly holds whole units of 8 octets (RFC 791), 65,536 octets at most. -/
-def wholeStart (config : Config) (limits : memory.Limits) : Whole.State :=
+messages is kept for each reassembly, and a reassembly holds whole units of 8 octets (RFC 791), 65,536 octets at most. The memory
+of its messages refused `refused`. -/
+def wholeStart (config : Config) (limits : memory.Limits) (refused : List Machines.Storage.Refusal) : Whole.State :=
   { initialWholeState limits.slots.val (limits.messages.val - limits.slots.val) limits.path_mtu_entries.1.val
       limits.path_mtu_entries.2.val (some (min limits.data_max.val 65536 / 8 * 8))
       (RfcFormIpReading.ipSixOf config.gateway6 []) with
     gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
-    timeout4 := config.reassembly_timeout_ms.val }
+    timeout4 := config.reassembly_timeout_ms.val, refused }
 
 /-- A new layer has these places. -/
 theorem wholeStart_of_new (new : Ip.new mem config limits arenas = ok (some s)) :
-    wholeStart config limits =
+    wholeStart config limits (Ip.Calls.refused mem arenas.message_bytes) =
       { initialWholeState s.reasm.count.val s.host.icmp.most.val s.host.path_mtu_entries.1.val
           s.host.path_mtu_entries.2.val (some s.reasm.data_max.val) (RfcFormIpReading.ipSixOf config.gateway6 []) with
         gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
-        timeout4 := config.reassembly_timeout_ms.val } := by
+        timeout4 := config.reassembly_timeout_ms.val, refused := Ip.Calls.refused mem s.host.icmp.bytes } := by
   have ring := places_of_new new
   cases IpEffect.ip_new_to_run mem config limits arenas (some s) new with
-  | created _ laid _ _ _ reasmNew hostEq reasmEq _ _ _ _ =>
+  | created _ laid _ icmpNew hostNew reasmNew hostEq reasmEq _ _ _ _ =>
   have sizes := layout_of laid
   have table : s.reasm.count = limits.slots ∧ s.reasm.data_max.val = min limits.data_max.val 65536 / 8 * 8 := by
     unfold reasm.Reassembly.new at reasmNew
@@ -49,10 +50,15 @@ theorem wholeStart_of_new (new : Ip.new mem config limits arenas = ok (some s)) 
     rw [reasmEq, ← Library.ok_inj reasmNew]
     exact ⟨sizes.slots, sizes.data_max⟩
   have paths : s.host.path_mtu_entries = limits.path_mtu_entries := by rw [hostEq]; exact sizes.path_mtu_entries
-  rw [wholeStart, table.1, table.2, paths, show s.host.icmp.most.val = limits.messages.val - limits.slots.val by omega]
+  have octets : s.host.icmp.bytes = arenas.message_bytes := by
+    obtain ⟨_, ring⟩ := IpEffect.icmp_new_to_run mem _ _ _ _ icmpNew
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect mem _ _ _ _ _ _ _ _).mp hostNew
+    rw [hostEq, host.outEq]; exact ring.bytesEq
+  rw [wholeStart, table.1, table.2, paths, octets, show s.host.icmp.most.val = limits.messages.val - limits.slots.val by omega]
 
 /-- A new host as the rules see it: `wholeStart`, with no address, route or group and no report due. -/
-def IpEvolvedState.start (config : Config) (limits : memory.Limits) : IpEvolvedState where
+def IpEvolvedState.start (config : Config) (limits : memory.Limits) (refused : List Machines.Storage.Refusal) :
+    IpEvolvedState where
   anyIp := config.any_ip
   groups4 := []
   groups6 := []
@@ -65,7 +71,7 @@ def IpEvolvedState.start (config : Config) (limits : memory.Limits) : IpEvolvedS
   routes6 := []
   default6 := 0
   places6 := limits.addresses6.val
-  q := wholeStart config limits
+  q := wholeStart config limits refused
 
 /-- The Identifications and the clock of a new host: none given, and the time 0. -/
 def newIds : Whole.Ids4 := ⟨fun _ => (0, 0), 0, 0⟩
@@ -89,7 +95,8 @@ private theorem filled {X T : Type} {r : core.convert.AsRef X (Slice T)} {m : co
 /-- A host needs to reassemble as much on a link of less than 576 octets as on one of 576 (RFC 1122 3.3.2), so what
 `Ip::build` gives there holds here. -/
 private theorem inv_of_new (laws : MemLaws mem) (new : Ip.new mem config limits arenas = ok (some s)) :
-    RoutedInv mem config [] ⟨[], [], []⟩ [] [] [] [] s (wholeStart config limits) := by
+    RoutedInv mem config [] ⟨[], [], []⟩ [] [] [] [] s
+      (wholeStart config limits (Ip.Calls.refused mem arenas.message_bytes)) := by
   rw [wholeStart_of_new new]
   cases IpEffect.ip_new_to_run mem config limits arenas (some s) new with
   | created valid _ _ _ hostNew _ hostEq _ _ _ _ settings =>
@@ -171,7 +178,8 @@ private theorem inv_of_new (laws : MemLaws mem) (new : Ip.new mem config limits 
 /-- **`Ip::new`** makes a layer between two calls of a program: it agrees with the rules of a host with these settings that
 has no address, route or group, owes nothing, reassembles nothing and knows no path, and it has the places asked for. -/
 theorem CallsAt.of_new (laws : MemLaws mem) (new : Ip.new mem config limits arenas = ok (some s)) :
-    CallsAt mem config limits (.start config) ⟨newIds, none, [], none, none⟩ s (.start config limits) := by
+    CallsAt mem config limits (.start config) ⟨newIds, none, [], none, none⟩ s
+      (.start config limits (Ip.Calls.refused mem arenas.message_bytes)) := by
   have inv := inv_of_new laws new
   have idle := Idle.of_new new
   cases IpEffect.ip_new_to_run mem config limits arenas (some s) new with
@@ -193,7 +201,7 @@ theorem CallsAt.of_new (laws : MemLaws mem) (new : Ip.new mem config limits aren
   exact {
     at_ := {
       inv, stored := nofun, unfinished := nofun, anyIp := rfl, addresses4 := rfl, routes4 := rfl, routes6 := rfl, idKey := rfl
-      host := inv.hostConfig (c₀ := config) (st := .start config limits) (h := .start config) rfl rfl rfl rfl
+      host := inv.hostConfig (c₀ := config) (st := .start config limits _) (h := .start config) rfl rfl rfl rfl
       entries4 := nofun, entries6 := nofun }
     settings := rfl, aged := by rw [now]; rfl, groups4 := rfl, groups6 := rfl
     reports := .none (by rw [hostEq, made.outEq]; rfl) (by rw [hostEq, made.outEq]; rfl) (congrArg UScalar.val idle.owes.1)
@@ -218,7 +226,8 @@ theorem CallsAt.of_new6 (laws : MemLaws mem) (new : Ip.new mem config limits are
     Ip.configured mem s = ok s ∧
       ∃ after six, Ip.configure6 mem s now none_ 0#u128 = ok after ∧ Host.configured6 mem after.host = ok six ∧
         six.changes = 1#u64 ∧
-        CallsAt mem config limits (.start config) ⟨newIds, none, [], none, none⟩ after (.start config limits) := by
+        CallsAt mem config limits (.start config) ⟨newIds, none, [], none, none⟩ after
+          (.start config limits (Ip.Calls.refused mem arenas.message_bytes)) := by
   have here := CallsAt.of_new laws new
   have inv := here.at_.inv
   exact ⟨configured_of_new new, _, _, configure6_of_new new no_router empty now, rfl, rfl, { here with

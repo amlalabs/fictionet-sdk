@@ -207,8 +207,7 @@ structure EmitPost
   length_eq : out'.length = f.bytes.length
   wire_eq : wire out'.val = f.bytes
   now_val : s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val
-  count_eq : s'.host.icmp.count = s.host.icmp.count
-  most_eq : s'.host.icmp.most = s.host.icmp.most
+  sameQueue : SameQueue mem [] s.host.icmp s'.host.icmp
   reasm_eq : s'.reasm = s.reasm
   q_reasm_eq : q'.reasm = q.reasm
   owed_eq : q'.owed = rest
@@ -241,8 +240,7 @@ theorem emit_spec
   obtain ⟨q_icmp, out', hpopPost⟩ :=
     pop_into_spec mem hinv.memLaws s.host.icmp f rest out (howed ▸ hinv.owed) hlen
   have hpop := hpopPost.run; have hout_len := hpopPost.out_length
-  have hout_wire := hpopPost.out_wire; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
-  have hsz := hpopPost.size_eq
+  have hout_wire := hpopPost.out_wire; have howes' := hpopPost.owes
   obtain ⟨hfh, paths', hcache, hpaths', estimates⟩ := ready.head hinv.paths
   obtain ⟨life, lifetime, lasts⟩ := identification_lifetime_spec mem { s.host with now := eff }
   obtain ⟨ident4, hold, key, same, held⟩ := IpLayerId4.left_spec s.host.ident4 eff life
@@ -273,12 +271,13 @@ theorem emit_spec
       · simpa only [his6, ↓reduceIte] using Nat.le_trans (hfit his6) (Nat.min_le_right _ _)
       · simp [his6, q']
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now, .ident4] [.paths, .owed, .sent6]
-          (by ip_frame_same [hpopPost.count_eq, hpopPost.most_eq, hpopPost.size_eq])
+      IpInvFrame.inv_frame hinv [.icmp, .now, .ident4] [.paths, .owed, .sent6]
+          (by ip_frame_same [hpopPost.count_eq, hpopPost.most_eq])
           (by ip_frame_same)
           (by
             ip_frame_rest
             case owed => exact howes'
+            case icmpRoom => exact hinv.icmpRoom.same hpopPost.toSameQueue
             case owedOk => exact ready.left (List.sublist_cons_self ..)
             case waits => exact sent_waits hinv (howed ▸ List.sublist_cons_self ..)
             case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
@@ -288,8 +287,7 @@ theorem emit_spec
             case ident4Key => exact key.trans hinv.ident4Key
             case pmtu => exact hinv.pmtu.withPaths estimates)
     exact ⟨s', out', q',
-      { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
-        most_eq := hpopPost.most_eq,
+      { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, sameQueue := hpopPost.toSameQueue,
         reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv', ids := ids hstep }⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
@@ -309,12 +307,13 @@ theorem emit_spec
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
         exact ⟨dg, hdg, Whole.uniqueEach_if (hostOf_mdl_pos c e4 e6 g4 g6), rfl⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now, .ident4] [.paths, .owed, .sent4]
-          (by ip_frame_same [hpopPost.count_eq, hpopPost.most_eq, hpopPost.size_eq])
+      IpInvFrame.inv_frame hinv [.icmp, .now, .ident4] [.paths, .owed, .sent4]
+          (by ip_frame_same [hpopPost.count_eq, hpopPost.most_eq])
           (by ip_frame_same)
           (by
             ip_frame_rest
             case owed => exact howes'
+            case icmpRoom => exact hinv.icmpRoom.same hpopPost.toSameQueue
             case owedOk => exact ready.left (List.sublist_cons_self ..)
             case waits => exact sent_waits hinv (howed ▸ List.sublist_cons_self ..)
             case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
@@ -324,8 +323,7 @@ theorem emit_spec
             case ident4Key => exact key.trans hinv.ident4Key
             case pmtu => exact hinv.pmtu.withPaths estimates)
     exact ⟨s', out', q',
-      { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
-        most_eq := hpopPost.most_eq,
+      { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, sameQueue := hpopPost.toSameQueue,
         reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv', ids := ids hstep }⟩
 
 /-- `Ip.unsent` drops the first owed frame `f` and gives `s'` at the same clock; the formal host steps to
@@ -342,8 +340,7 @@ structure UnsentPost
   now_eq : s'.host.now = s.host.now
   /-- The deferral is kept. -/
   deferred_eq : s'.deferred_at = s.deferred_at
-  count_eq : s'.host.icmp.count = s.host.icmp.count
-  most_eq : s'.host.icmp.most = s.host.icmp.most
+  sameQueue : SameQueue mem [] s.host.icmp s'.host.icmp
   reasm_eq : s'.reasm = s.reasm
   q_reasm_eq : q'.reasm = q.reasm
   owed_eq : q'.owed = rest.dropWhile Whole.laterFragment
@@ -362,8 +359,7 @@ theorem unsent_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (howed : q.owed = f :: rest) :
     ∃ s' q', UnsentPost mem c e4 e6 g4 g6 s q now why f rest s' q' := by
   obtain ⟨q_icmp, hpopPost⟩ := pop_spec mem s.host.icmp f rest (howed ▸ hinv.owed)
-  have hpop := hpopPost.run; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
-  have hsz := hpopPost.size_eq
+  have hpop := hpopPost.run; have howes' := hpopPost.owes
   let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s with host := { s.host with icmp := q_icmp } }
   let q' : Whole.State := { q with owed := rest.dropWhile Whole.laterFragment }
   have hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s now why =
@@ -374,16 +370,17 @@ theorem unsent_spec
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' :=
     ⟨rest, howed, (ready.head hinv.paths).1, rfl⟩
   have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-    IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-        (by ip_frame_same [hpopPost.count_eq, hpopPost.most_eq, hpopPost.size_eq])
+    IpInvFrame.inv_frame hinv [.icmp] [.owed]
+        (by ip_frame_same [hpopPost.count_eq, hpopPost.most_eq])
         (by ip_frame_same)
         (by
           ip_frame_rest
           case owed => exact howes'
+          case icmpRoom => exact hinv.icmpRoom.same hpopPost.toSameQueue
           case owedOk => exact ready.left ((List.dropWhile_sublist _).trans (List.sublist_cons_self ..))
           case waits => exact sent_waits hinv (howed ▸ (List.dropWhile_sublist _).trans (List.sublist_cons_self ..)))
   exact ⟨s', q',
-    { unsent_eq := hunsent, now_eq := rfl, deferred_eq := rfl, count_eq := hcnt, most_eq := hpopPost.most_eq, reasm_eq := rfl, q_reasm_eq := rfl,
+    { unsent_eq := hunsent, now_eq := rfl, deferred_eq := rfl, sameQueue := hpopPost.toSameQueue, reasm_eq := rfl, q_reasm_eq := rfl,
       owed_eq := rfl, step := hstep, inv := hinv', ident4_eq := rfl }⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
@@ -610,8 +607,7 @@ structure WantPost
   want_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem s now rq = ok s'
   now_eq : s'.host.now = s.host.now
   ident4_eq : s'.host.ident4 = s.host.ident4
-  count_eq : s'.host.icmp.count = s.host.icmp.count
-  most_eq : s'.host.icmp.most = s.host.icmp.most
+  sameQueue : SameQueue mem [] s.host.icmp s'.host.icmp
   reasm_eq : s'.reasm = s.reasm
   inv : IpInv mem c e4 e6 g4 g6 s' q
 
@@ -628,7 +624,7 @@ theorem want_spec
   have hhf : Host.header_for mem s.host rq = ok o := hho.header_eq
   obtain ⟨wake, run⟩ := want_of_header mem now ⟨o, hhf⟩ ((IpLayerTop.RoutedInv.of_ipInv hinv).inside_answers rq)
   exact ⟨_, {
-    want_eq := run, now_eq := rfl, ident4_eq := rfl, count_eq := rfl, most_eq := rfl, reasm_eq := rfl,
+    want_eq := run, now_eq := rfl, ident4_eq := rfl, sameQueue := .rfl, reasm_eq := rfl,
     inv := IpInvFrame.inv_frame hinv [.wantWake] []
       (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest) }⟩
 

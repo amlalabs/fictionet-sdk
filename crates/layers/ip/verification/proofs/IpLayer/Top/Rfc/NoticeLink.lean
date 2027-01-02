@@ -142,7 +142,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       Or.inl ⟨hrouter, by rw [hHq.now]; exact hstep⟩
     have hrun'C := hrunC.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH)
       (IpLayerId4.IdsStep.kept rfl (by rw [hhost]; exact hlp.ident4_eq) hnow')
-    have hrun'CH : HostIs H q' (hostOf c e4 e6 g4 g6) := hHq.step hstep (by not_sets_host)
+    have hrun'CH : HostIs mem H q' (hostOf c e4 e6 g4 g6) := hHq.step hstep (by not_sets_host)
     have hrun' := hrun'C.runs
     have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
     have harr : m.arrive s now (.Parameters p_) = ok (.Done, s') := by
@@ -177,7 +177,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv1.memLaws
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now)
       hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
-      s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
+      s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed
     have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 :=
       (IpLayerSix.router6_new hne).trans post.run
     have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by

@@ -412,7 +412,8 @@ theorem bare_ip_loopback_configured_interface_quiet
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
-      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1.2) written)
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1.2)
+        (by rw [applyConfig.outEq]; change before.stack.ip.host.icmp.tail = _; rw [ipEq, cfgWitness.outEq]; exact (ip_new_tail ipNew :)) written)
       (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl))))))
   obtain ⟨given, hIface1Eq⟩ : ∃ given, after =
       { before with cx := { before.cx with given_addrs := given }, changed := false, stack := next } := by

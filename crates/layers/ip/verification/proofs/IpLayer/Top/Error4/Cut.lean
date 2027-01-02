@@ -1,5 +1,6 @@
-import FictionetLayerIp.Groups.v4_cut_to_fit
+import FictionetLayerIp.Groups.v4_ERROR_MAX
 import IpLayer.Lemmas.Wire
+import IpLayer.Effect.Constants
 import Library
 
 /-! # The part of an error's quote that is sent
@@ -25,7 +26,7 @@ def PathRoom4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host
   ∃ payload, Host.payload_max4 mem host target = ok payload ∧
     min 552 host.config.mtu.val ≤ payload.val + 20 ∧ payload.val + 20 ≤ host.config.mtu.val
 
-private theorem header_and_type : v4.HEADER + 8#usize = ok 28#usize := by
+theorem header_and_type : v4.HEADER + 8#usize = ok 28#usize := by
   have named : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   obtain ⟨sum, run, value⟩ := Library.usize_add_ok 20#usize 8#usize (by scalar_tac)
   rw [named, run]; congr 1; exact UScalar.eq_of_val_eq value
@@ -43,7 +44,8 @@ theorem cut_to_fit_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     rw [cast]; exact Nat.le_trans greatest (by scalar_tac))
   replace wholeValue : whole.val = payload.val + 20 := by rw [wholeValue, cast]; rfl
   obtain ⟨most, chosen, mostValue⟩ : ∃ most : Usize,
-      (if whole < 576#usize then ok whole else ok 576#usize) = ok most ∧ most.val = min 576 whole.val := by
+      (if whole < v4.ERROR_MAX then ok whole else ok v4.ERROR_MAX) = ok most ∧ most.val = min 576 whole.val := by
+    rw [IpEffect.v4_ERROR_MAX_eq]
     split <;> exact ⟨_, rfl, by scalar_tac⟩
   have room : (core.num.Usize.saturating_sub most 28#usize).val = most.val - 28 :=
     Library.usize_saturating_sub_val most 28#usize
@@ -128,5 +130,10 @@ theorem QuoteSent.length_le {mtu : Nat} {whole data : Slice U8} (quoted : QuoteS
   · exact Nat.le_refl _
   · show data.val.length ≤ whole.val.length
     rw [cut, List.length_take]; exact Nat.min_le_right _ _
+
+/-- A quote is no longer than the datagram. -/
+theorem Quotes.length_le {mtu : Nat} {orig : List UInt8} {whole : Slice U8} (quoted : Quotes mtu orig whole) :
+    whole.length ≤ orig.length := by
+  simpa only [wire_length] using quoted.quote.1.length_le
 
 end IpLayerTop

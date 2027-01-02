@@ -46,7 +46,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (on : Bool)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (count : ring.count = s.host.icmp.count) (most : ring.most = s.host.icmp.most) (size : ring.size = s.host.icmp.size)
+    (same : SameQueue mem [] s.host.icmp ring)
     (owes : Owes mem ring q.owed) :
     IpInv mem { c with any_ip := on } e4 e6 g4 g6
       { s with
@@ -60,12 +60,13 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       addrs6_ok := ok0.addrs6_ok, groups4_ok := ok0.groups4_ok, groups6_ok := ok0.groups6_ok }
   have reasm1 : ReasmInv mem (hostOf { c with any_ip := on } e4 e6 g4 g6) s.reasm q.reasm := hinv.reasm
   obtain rfl := hinv.cfgEq
-  refine inv_frame_cfg hinv [.config, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .deferredAt] [.anyIp]
-    (by ip_frame_same [count, most, size]) (by ip_frame_same) ?_
+  refine inv_frame_cfg hinv [.config, .icmp, .deferredAt] [.anyIp]
+    (by ip_frame_same [same.count_eq, same.most_eq]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
   case base.ident4Key => exact hinv.ident4Key
   case base.owed => exact owes
+  case base.icmpRoom => exact hinv.icmpRoom.same same
   case base.reasm => exact reasm1
   case base.reasmV4Ok => exact v4Expirable_of_reasmInv mem _ e4 e6 g4 g6 ok1 reasm1
   case base.pmax =>
@@ -115,9 +116,9 @@ theorem set_any_ip_spec
   obtain ⟨table, _, tableRead, _⟩ := hinv.memLaws.lawR4 s.host.routes4
   let set : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { s.host with config := { s.host.config with any_ip := on } }
-  obtain ⟨after, run4, frame4, count4, most4, size4, start4, owes4⟩ :=
+  obtain ⟨after, run4, frame4, queue4, _, owes4⟩ :=
     IpLayerDropTo.native_revalidate4_answers mem hinv.memLaws set s4 table read4 fits4 tableRead now
-      q.owed hinv.owed hinv.icmpCountHalf
+      q.owed hinv.owed
   rw [IpLayerOwedKept.recheck4_same mem hinv.memLaws set e4 e6 g4 g6 q.paths hinv.paths read4 fits4 same4
     hinv.routes4Empty hinv.redirect_routed _ hinv.owed (owedOk_anyIp hinv.owedOk on) held] at owes4
   have v6 : after.v6 = s.host.v6 := by rw [frame4]
@@ -126,7 +127,7 @@ theorem set_any_ip_spec
   have config : after.config = { s.host.config with any_ip := on } := by rw [frame4]
   obtain ⟨last, post⟩ := IpLayerDropTo.revalidate_owed6_spec mem hinv.memLaws after now s6
     (by rw [v6]; exact read6) (by rw [v6_len]; exact fits6)
-    (by rw [frame4]; exact hinv.routes6Empty) q.owed owes4 (by rw [count4]; exact hinv.icmpCountHalf)
+    (by rw [frame4]; exact hinv.routes6Empty) q.owed owes4
   have owes6 := post.owes
   rw [v6_len, same6, config, six, ← hinv.six.networks, ← hinv.six.duplicates] at owes6
   rw [IpLayerOwedKept.recheck6_same s.host.config e4 e6 g4 g6 _ q.paths hinv.paths q.owed
@@ -143,6 +144,6 @@ theorem set_any_ip_spec
   · unfold Ip.set_any_ip
     rw [run4, bind_ok, post.revalidate_eq, bind_ok, IpEffect.ip_unblocked_effect]
   · rw [final]
-    exact ipInv_anyIp mem hinv on last.icmp (post.count_eq.trans count4) (post.most_eq.trans most4) (post.size_eq.trans size4) owes6
+    exact ipInv_anyIp mem hinv on last.icmp (queue4.trans post.sameQueue) owes6
 
 end IpLayerSend

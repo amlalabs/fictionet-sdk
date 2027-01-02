@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Effect.Stack.DrainNotice
 import FictionetLayerIp.Groups.Ip_set_gateway4
+import IpLayer.Lemmas.Queue.Emptied
 import StackProofs.Effect.Stack.FreshIp
 
 /-! # `Ip.set_gateway4` as `Stack.configure` calls it
@@ -103,10 +104,12 @@ IPv4 route is already forgotten, `Ip.set_gateway4` with no Redirect handed in re
 layer as it is. -/
 theorem set_gateway4_settled {ip : StackEffect.StackIp im} {now : U64} {g : U32}
     (unset : ip.host.redirect4_set = false) (empty : ip.host.icmp.len = 0#usize)
+    (tail : ip.host.icmp.tail = 0#usize)
     (written : gatewayWritten ip.host g = ip.host) :
     Ip.set_gateway4 im.mem ip now g none = ok ip := by
   have take := take_redirect4_unset ip now unset
-  have check := revalidate_empty_owed ip now .V4 empty
+  have check : Host.revalidate_owed im.mem ip.host now .V4 = ok ip.host := by
+    rw [IpLayerQueue.revalidate_empty empty, ← tail]
   unfold Ip.set_gateway4
   refine Library.bind_eq_ok.mpr ⟨(none, ip.host), take, ?_⟩
   refine Library.bind_eq_ok.mpr ⟨none, rfl, ?_⟩

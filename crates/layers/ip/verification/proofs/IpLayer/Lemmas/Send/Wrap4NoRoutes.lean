@@ -440,7 +440,7 @@ structure HeaderSpecFor
             [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
           (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
           s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-          s'.host.icmp.count = s.host.icmp.count ∧ s'.host.icmp.most = s.host.icmp.most ∧
+          SameQueue mem [] s.host.icmp s'.host.icmp ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
           IpInv mem c e4 e6 g4 g6 s' q' ∧
           IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host) e q' (IpLayerId4.hostIds s'.host)) ∧

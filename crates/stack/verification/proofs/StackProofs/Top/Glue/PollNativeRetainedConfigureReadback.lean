@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_configure_loop0
 import IpLayer.Effect.Configured
+import IpLayer.Lemmas.NativeApply6Owed
 import Library
 import StackProofs.Lemmas.StackMemory
 
@@ -129,12 +130,8 @@ or reroutes queued packets. In particular it leaves the stored clock unchanged. 
 theorem revalidate_owed_host_frame {im : IpMemory} {host after}
     {now : U64} {family : reasm.Version}
     (run : Host.revalidate_owed im.mem host now family = ok after) :
-    after = { host with icmp := after.icmp } := by
-  unfold Host.revalidate_owed at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-  have hostEq := (Result.ok_injective run).symm
-  rw [hostEq]
+    after = { host with icmp := after.icmp } :=
+  IpLayerDropTo.revalidate_owed_only_queue _ _ _ _ _ run
 
 /-- `revalidate_owed_host_frame` on the hosts of two stacks. -/
 theorem native_revalidate_owed_host_frame {im : IpMemory} {before after : stackOn! lm im}

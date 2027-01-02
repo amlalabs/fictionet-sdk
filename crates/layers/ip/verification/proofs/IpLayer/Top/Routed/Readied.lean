@@ -27,7 +27,7 @@ structure Readied (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : 
   /-- Nothing else changes in the rules. -/
   rest : st' = { st with q := { st.q with
     pmtu4 := st'.q.pmtu4, paths := { st.q.paths with paths := st'.q.paths.paths }, aged := st'.q.aged
-    reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6 } }
+    reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6, refused := st'.q.refused } }
   redirect : redirOf s'.host = redirOf s.host
   clock : s'.host.now = s.host.now ∨ s'.host.now = call
   /-- An event brings the clock to the call. -/

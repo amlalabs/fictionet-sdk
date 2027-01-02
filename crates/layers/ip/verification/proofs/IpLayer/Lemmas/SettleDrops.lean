@@ -50,8 +50,8 @@ theorem settle_owed_drops_six {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
     obtain ⟨_, _, ticked⟩ := host_tick_val mem _ now
     cases (Library.ok_pair_inj (ticked.run.symm.trans tick)).2
     rw [ticked.host_eq]
-    exact ⟨fitted.owes, fitted.count⟩
+    exact ⟨fitted.owes, fitted.count_eq⟩
   · cases Library.ok_inj ran
-    exact ⟨fitted.owes, fitted.count⟩
+    exact ⟨fitted.owes, fitted.count_eq⟩
 
 end IpLayerFrontFitting

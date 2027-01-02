@@ -55,7 +55,8 @@ private theorem left_mem {f g : StackBoundary.Frame} (first : FirstOwed rest f l
   · cases here
 
 theorem owed_lower_step {driver : device.Device D} {now : fictionet_core.Time} {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
-    (owes : BareOwes rest s) (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
+    (owes : BareOwes rest s) (reached : IpReached s.ip s.last_now)
+    (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     ∃ entries calls left, PublicDeviceOrder driver dev entries calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       match went with
       | .Sent => True
@@ -65,7 +66,7 @@ theorem owed_lower_step {driver : device.Device D} {now : fictionet_core.Time} {
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, ready⟩, prepared, step⟩ := Library.bind_ok_inv step
   simp only [uncurry_apply_pair] at step
-  obtain ⟨owes', ⟨rfl, rfl⟩ | ⟨_, rfl, plan, head, rfl, offered, link, total, long⟩⟩ := owes.prepareLower prepared
+  obtain ⟨owes', ⟨rfl, rfl⟩ | ⟨_, rfl, plan, head, rfl, offered, link, total, long⟩⟩ := owes.prepareLower reached prepared
   · cases Library.ok_inj step
     exact ⟨[], [], [], .done _, .none _ rfl, owes', rfl⟩
   cases went with

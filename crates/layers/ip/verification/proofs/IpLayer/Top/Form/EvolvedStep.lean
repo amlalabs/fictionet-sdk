@@ -312,6 +312,9 @@ theorem AnyIds4.of_taken {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whol
     obtain ⟨r, n, z, body, code, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, rfl⟩ := step
     refine ⟨_, ⟨r, n, z, body, code, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, rfl⟩, ?_⟩
     cases owe <;> simp [Whole.State.owe]
+  | refused lost no =>
+    have same : q'.sent4 = q.sent4 := by rw [Whole.Loses.frame step]
+    exact ⟨{ q' with sent4 := [] }, (Whole.loses_swap wide _ q q' no lost same).1 step, by cases q'; simp_all⟩
   | _ =>
     simp only [TakenStep] at step
     obtain ⟨q₁, one, same⟩ := AnyIds4.of_step step
@@ -327,7 +330,7 @@ theorem IpEvolvedStep.any {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
     (step : AnyIds4 (Whole.Step ((st.hosts c₀).now st.q) ipChoices) st.q ev q') :
     IpEvolvedStep c₀ st (.normal ev) (st.after ev q') := by
   obtain ⟨q₁, one, rfl⟩ := step
-  exact ⟨⟨quiet, _, ⟨q₁, (Whole.hostStep_iff ordinary).2 one, rfl⟩, rfl⟩, (Whole.step_six one :)⟩
+  exact ⟨⟨quiet, _, ⟨q₁, one.host ordinary, rfl⟩, rfl⟩, (Whole.step_six one :)⟩
 
 /-- A plain step of the host is a step of the form. -/
 theorem IpEvolvedStep.normal {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
@@ -335,5 +338,11 @@ theorem IpEvolvedStep.normal {c₀ : Config} {st : IpEvolvedState} {ev : Whole.E
     (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q') :
     IpEvolvedStep c₀ st (.normal ev) (st.after ev q') :=
   .any quiet q' ordinary (.of_step step)
+
+/-- The loss of a message is one too. -/
+theorem IpEvolvedStep.loses {c₀ : Config} {st : IpEvolvedState} {lost : Whole.Lost} {no : Machines.Storage.Refusal}
+    {q' : Whole.State} (step : Whole.Loses ((st.hosts c₀).now st.q) ipChoices st.q no lost q') :
+    IpEvolvedStep c₀ st (.normal (.refused lost no)) { st with q := q' } :=
+  ⟨⟨id, _, .of_host ⟨trivial, step⟩, rfl⟩, by rw [step.frame]⟩
 
 end IpLayerTop

@@ -51,7 +51,12 @@ theorem Between.shows {now : Nat} {e : IpNativeRoutedEv} (quiet : Between now e)
     cases ev <;> try exact quiet.elim
     all_goals
       rename Whole.Ev => ev
-      cases ev <;> first | exact quiet.elim | exact shows_one rfl rfl rfl rfl (.inr (congrArg some quiet))
+      cases ev <;> first
+        | exact quiet.elim
+        | exact shows_one rfl rfl rfl rfl (.inr (congrArg some quiet))
+        | rename_i lost _; cases lost <;> first
+            | exact quiet.elim
+            | exact shows_one rfl rfl rfl rfl (.inr (congrArg some quiet))
 
 theorem Between.timed {now : Nat} {e : IpNativeRoutedEv} (quiet : Between now e) :
     ipNativeRoutedTime c₀ e = some now := by
@@ -62,7 +67,10 @@ theorem Between.timed {now : Nat} {e : IpNativeRoutedEv} (quiet : Between now e)
     cases ev <;> try exact quiet.elim
     all_goals
       rename Whole.Ev => ev
-      cases ev <;> first | exact quiet.elim | exact congrArg some quiet
+      cases ev <;> first
+        | exact quiet.elim
+        | exact congrArg some quiet
+        | rename_i lost _; cases lost <;> first | exact quiet.elim | exact congrArg some quiet
 
 theorem shows_all {now : Nat} {es : List IpNativeRoutedEv} (each : ∀ e ∈ es, Shows6 c₀ now [e] []) :
     Shows6 c₀ now es [] := by
@@ -122,7 +130,9 @@ theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st i a s' es st
       · exact shows_all fun _ no => by cases no
       · refine Shows6.append (x := []) (y := []) (shows_all fun e member => (inside e member).shows) ?_
         rw [(routedEv_shows (c₀ := c₀) ev now _ router).2.2.1] at up
-        cases ev <;> first
+        cases ev with
+        | refused lost => cases lost <;> first | exact ends.elim | exact one _ _ _ rfl rfl up rfl (.inl rfl)
+        | _ => first
           | exact ends.elim
           | exact one _ _ _ rfl rfl up rfl (.inl rfl)
           | exact one _ _ _ rfl rfl up rfl (.inr (congrArg some ends))

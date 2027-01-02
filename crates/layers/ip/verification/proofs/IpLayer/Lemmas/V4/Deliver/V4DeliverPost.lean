@@ -29,7 +29,7 @@ structure V4DeliverStepped
       fictionet_interface_packets.Taken)
     (h1 h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (e : Whole.Ev) (q' : Whole.State) :
     Prop where
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q'
+  step : IpStep mem (hostOf c e4 e6 g4 g6) q0 e q'
   ids : IpLayerId4.IdsStep c q0 (IpLayerId4.hostIds h1) e q' (IpLayerId4.hostIds h')
   below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))]
   above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
@@ -39,7 +39,7 @@ structure V4DeliverStepped
            (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4)
        | _ => False)
   down : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = []
-  time : (((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none ∧ h'.now = s.host.now) ∨
+  time : (((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none ∧ h'.now = h1.now) ∨
        ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
          h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val))
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q'

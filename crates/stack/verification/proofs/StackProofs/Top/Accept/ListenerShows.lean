@@ -69,7 +69,8 @@ theorem quiet_of_listener {call : ProgramCall} (on : onListener call = true) :
 
 /-- **What the call shows**, from what stands before it and after it. -/
 theorem ListenerTold.shows (stands : Stands codeOffsets s n i ss g r) (at_ : AtInterface i step) (on : onListener step.call = true)
-    (device : step.read = [] ∧ step.refused = [] ∧ step.wrote = []) (ran : ListenerTold s n i g r step ss ss' told more) :
+    (device : step.read = [] ∧ step.refused = [] ∧ step.wrote = []) (kept : ∀ no ∈ step.messagesRefused, no = [])
+    (ran : ListenerTold s n i g r step ss ss' told more) :
     CallShows codeOffsets s g told r more step g.tcpNow := by
   obtain ⟨_, before, said, now_, addressing, first⟩ := stands.same_limit at_
   obtain ⟨_, after_, said', _, _, last⟩ := ran.along.stands.same_limit at_
@@ -88,6 +89,7 @@ theorem ListenerTold.shows (stands : Stands codeOffsets s n i ss g r) (at_ : AtI
     tcp := by rw [quiet.2.2]; exact ran.along.clock
     asked := fun _ here => by rw [refused] at here; cases here
     cause := fun _ here => by rw [refused] at here; cases here
+    lost := fun no here => by rw [ip, kept no here]; rfl
     arp := fun _ _ here => by rw [wrote] at here; cases here
     sources := fun _ _ here => by simp [udpLog, passedIn] at here
     stale := fun _ _ here => by rw [ended] at here; cases here

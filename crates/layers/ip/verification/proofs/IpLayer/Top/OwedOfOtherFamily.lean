@@ -29,12 +29,11 @@ theorem revalidate_owed4_keeps6 (mem : Mem) (laws : MemLaws mem) (host : HostSta
     (addressFits : host.v4_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table)
     (now : U64) {frames : List StackBoundary.Frame} (owed : Owes mem host.icmp frames)
-    (sixes : ∀ frame ∈ frames, frame.nextHop.length = 16)
-    (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (sixes : ∀ frame ∈ frames, frame.nextHop.length = 16) :
     ∃ after, Host.revalidate_owed mem host now .V4 = ok after ∧ after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ Owes mem after.icmp frames := by
-  obtain ⟨after, run, frame, count, most, _, _, left⟩ := native_revalidate4_answers mem laws host addresses table
-    addressRead addressFits tableRead now frames owed countBound
+      SameQueue mem [] host.icmp after.icmp ∧ Owes mem after.icmp frames := by
+  obtain ⟨after, run, frame, queue, _, left⟩ := native_revalidate4_answers mem laws host addresses table
+    addressRead addressFits tableRead now frames owed
   have same : nativeRechecked mem host .V4 (core.cmp.impls.OrdU64.max now host.now) frames = frames := by
     refine recheckAll_same (fun packet member => ?_) fun packet member => ?_
     all_goals
@@ -42,7 +41,7 @@ theorem revalidate_owed4_keeps6 (mem : Mem) (laws : MemLaws mem) (host : HostSta
       cases hop with
       | V4 octets => exact absurd (sixes _ (by first | exact member | exact (List.dropWhile_sublist _).subset member)) (by simp [addrOf])
       | V6 octets => rw [nativeObservedHop_eq (nativeOwedFrameDecision_form ..)]; rfl
-  exact ⟨after, run, frame, count, most, same ▸ left⟩
+  exact ⟨after, run, frame, queue, same ▸ left⟩
 
 /-- `Ip::set_gateway4` with no Redirect handed in, on a host that holds none, answers: the host has the
 new IPv4 router and no IPv4 route kept from the last lookup, and the messages owed stay when each goes
@@ -54,20 +53,19 @@ theorem set_gateway4_keeps6 (mem : Mem) (laws : MemLaws mem) (ip : IpState)
     (tableRead : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref ip.host.routes4 = ok table)
     (unset : ip.host.redirect4_set = false) (now : U64) (gateway : U32)
     {frames : List StackBoundary.Frame} (owed : Owes mem ip.host.icmp frames)
-    (sixes : ∀ frame ∈ frames, frame.nextHop.length = 16)
-    (countBound : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max) :
+    (sixes : ∀ frame ∈ frames, frame.nextHop.length = 16) :
     ∃ after, Ip.set_gateway4 mem ip now gateway none = ok after ∧
       after = { ip with host :=
         { ip.host with
           config := { ip.host.config with gateway4 := gateway }
           last4 := (0#u32, none), last4_until := core.num.U64.MAX
           icmp := after.host.icmp } } ∧
-      after.host.icmp.count = ip.host.icmp.count ∧ after.host.icmp.most = ip.host.icmp.most ∧ Owes mem after.host.icmp frames := by
+      SameQueue mem [] ip.host.icmp after.host.icmp ∧ Owes mem after.host.icmp frames := by
   obtain ⟨host, run, frame, count, left⟩ := revalidate_owed4_keeps6 mem laws
     { ip.host with
       config := { ip.host.config with gateway4 := gateway }
       last4 := (0#u32, none), last4_until := core.num.U64.MAX }
-    addressRead addressFits tableRead now owed sixes countBound
+    addressRead addressFits tableRead now owed sixes
   exact ⟨{ ip with host := host }, (set_gateway4_own ..).mpr
     ⟨none, ip.host, _, take_redirect4_unset mem ip.host now unset, rfl, run, rfl⟩,
     congrArg (fun h => { ip with host := h }) frame, count, left⟩

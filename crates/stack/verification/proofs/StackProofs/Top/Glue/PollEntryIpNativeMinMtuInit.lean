@@ -41,7 +41,9 @@ theorem ip_native_evolved_inv_of_stack_ip_new
     let cfg := initStackIpConfig mtu loopback ipv4Key
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.most.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
-      (RfcFormIpReading.ipSixOf 0#u128 []) with loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+      (RfcFormIpReading.ipSixOf 0#u128 []) with
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val,
+        refused := _root_.Ip.Calls.refused im.mem s.host.icmp.bytes }
     IpNativeEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s q₀ ∧
       ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] ∧
       IpEgressMtu mtu s ∧
@@ -93,7 +95,8 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
-        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val,
+        refused := _root_.Ip.Calls.refused im.mem s.stack.ip.host.icmp.bytes }
       IpNativeEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s.stack.ip q₀ ∧
       ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew

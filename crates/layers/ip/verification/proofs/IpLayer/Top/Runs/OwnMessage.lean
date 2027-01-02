@@ -61,6 +61,12 @@ private theorem OwesNothing.dropped {q q' : Whole.State} {f : StackBoundary.Fram
     (front : q.owed = f :: rest) (left : q'.owed = rest.dropWhile laterFragment) (reasm : q'.reasm = q.reasm) : OwesNothing q' :=
   own.same reasm (by rw [front, left]; exact (((List.dropWhile_sublist _).cons _).map _).subset)
 
+/-- A message was lost. -/
+private theorem OwesNothing.lost {q q' : Whole.State} {cfg : HostConfig} {ch : Choices} {no : Machines.Storage.Refusal} {lost : Lost}
+    (own : OwesNothing q) (loses : Whole.Loses cfg ch q no lost q') : OwesNothing q' where
+  reasm := List.eq_nil_of_subset_nil (own.reasm ▸ IpLayerRuns.loses_reasm loses)
+  owed := by rw [Loses.frame loses]; exact own.owed
+
 variable {H : Whole.Hosts}
 
 private abbrev rules (H : Whole.Hosts) := Whole.whole H ipChoices
@@ -111,6 +117,7 @@ private theorem hostStep_owesNothing {q q' : Whole.State} {ev : Whole.Ev} (step 
   case setGateway4 =>
     obtain ⟨_, _, _, kept, rfl⟩ := step
     exact own.same rfl (octets_of_wire (eachOwed_owedWire revalidated4_owedWire kept))
+  case refused => exact own.lost step.2
   all_goals (refine step_owesNothing (cfg := H.now q) (H := H) ?_ none_ own; exact step)
 
 private theorem takenStep_owesNothing {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
@@ -121,6 +128,7 @@ private theorem takenStep_owesNothing {wide cfg : HostConfig} {q q' : Whole.Stat
   case handBack6 => exact (none_.handBack _ _ _ (List.mem_singleton_self _)).elim
   case completeReasmReject6 =>
     simp only [TakenStep, own.reasm, List.not_mem_nil, false_and, exists_false] at step
+  case refused => exact own.lost step
   all_goals (refine step_owesNothing (cfg := wide) (H := H) ?_ none_ own; exact step)
 
 /-- The rule for the IPv4 Identifications reads neither the reassemblies nor the messages owed. -/

@@ -1,4 +1,5 @@
-import IpLayer.Lemmas.V6.Icmp.EchoWhole6
+import IpLayer.Lemmas.MessageLost
+import IpLayer.Lemmas.V6.Icmp.V6DeliverIcmp
 import IpLayer.Lemmas.V6.Icmp.EchoLearn
 import IpLayer.Lemmas.V6.Icmp.EchoPathMoves
 import IpLayer.Lemmas.Arrive.HostMoves
@@ -11,7 +12,7 @@ import IpLayer.Lemmas.EchoRoom
 This file: `V6EchoWholeAnswered`, `V6EchoWholePost`, `v6_echo_whole_spec`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -41,7 +42,7 @@ structure V6EchoWholeAnswered
 /-- What `v6.echo_whole` gives for an ICMPv6 message the host answers itself:
 the host `h'`, the PMTU records `paths'`, the messages `drops` that made room for an Echo Reply and
 those still owed (`rest`), and either the answer with the state it leaves, or nothing sent because
-the queue is still full and the message at its head fits its path at `now`. -/
+the queue is still full and the message at its head fits its path at `now`, or because the memory refused the octets. -/
 structure V6EchoWholePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -50,14 +51,17 @@ structure V6EchoWholePost
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (paths' : HostPaths)
     (drops rest : List StackBoundary.Frame) : Prop where
   echo_whole_ok : v6.echo_whole mem s.host now h at_ d = ok h'
-  core : AnswerCore6 s.host h'
-  limit : h'.limit = s.host.limit
+  now_eq : h'.now = s.host.now
+  ident4 : h'.ident4 = s.host.ident4
   stale : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest False
   outcome : ((∃ act owe fragmented,
           V6EchoWholeAnswered mem c e4 e6 g4 g6 s { q with owed := rest } now at_ d h' paths' act owe fragmented) ∨
        (q.ring ≤ ({ q with owed := rest } : Whole.State).messages ∧ paths' = q.paths ∧
           IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest True ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := rest }))
+          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := rest }) ∨
+       ∃ no, mem.MESSAGE_BYTES_GROW = ok true ∧ ({ q with owed := rest } : Whole.State).Asks (d.length + 48) ∧
+          q.MayAsk (q.kept + (d.length + 48)) no ∧ paths' = q.paths ∧
+          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := rest, refused := q.refused ++ [no] })
 
 theorem v6_echo_whole_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -76,7 +80,8 @@ theorem v6_echo_whole_spec
         some (.packetTooBig mtu q0) ∧ mtu.toNat < ipv6MinMtu) :
     ∃ h' paths' drops rest, V6EchoWholePost mem c e4 e6 g4 g6 s q now h at_ d h' paths' drops rest := by
   obtain ⟨om, hom_ok, hom_spec⟩ := v6_message_of_spec h at_ d h40 hle hend_le hsrc hdst hlim
-  have hdisp := v6_echo_whole_reads mem s.host now hom_ok
+  obtain ⟨reply, replyIs, hdisp⟩ := (RoutedInv.of_ipInv hinv).echo_whole6 now
+    ⟨h40, h40_at, hle, hend_le, hend32, hlim, hsrc, hdst⟩ hom_ok
   cases om with
   | none =>
     obtain ⟨err, herr⟩ := hom_spec
@@ -86,8 +91,8 @@ theorem v6_echo_whole_spec
       ⟨fun hno => absurd herr (hno err), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     exact ⟨s.host, q.paths, [], q.owed,
       { echo_whole_ok := hdisp
-        core := hostSameCore_refl s.host
-        limit := rfl
+        now_eq := rfl
+        ident4 := rfl
         stale := .nil
         outcome := Or.inl ⟨.discard, [], _,
             { answer := hans, upward := trivial, inv := by cases q; simpa using hinv }⟩ }⟩
@@ -100,43 +105,61 @@ theorem v6_echo_whole_spec
         unanswered_whole6 mem s.host now ⟨h40, h40_at, hle, hend_le, hend32, hlim, hsrc, hdst⟩ hom_ok asks
           hrec_or_ptb inv.unchanged6
           (inv.reports (UScalar.eq_of_val_eq clock) (aged.trans clock.symm) rfl rfl rfl hend_le hlim)
-      refine ⟨out, paths, [], q.owed, run, learned.core, by rw [learned.1], .nil,
+      refine ⟨out, paths, [], q.owed, run, by rw [learned.1], by rw [learned.1], .nil,
         Or.inl ⟨act, [], _, ⟨answer, ?_, by simpa using learned.inv hinv⟩⟩⟩
       cases act <;> first | trivial | exact up _ _ rfl
     obtain ⟨_, req, rfl⟩ := asks
     dsimp only at hmean hdisp
+    -- With room for the reply, if the host is to make one, once the messages `drops` left.
+    have reads : ∀ (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (drops rest : List StackBoundary.Frame),
+        IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest False →
+        IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := icmp' } } { q with owed := rest } →
+        ReplyRoom6 mem { s with host := { s.host with icmp := icmp' } } { q with owed := rest } (wire d.val) at_.val →
+        v6.echo_whole mem s.host now h at_ d = v6.echo mem { s.host with icmp := icmp' } h at_ req d →
+        ∃ h' paths' drops rest, V6EchoWholePost mem c e4 e6 g4 g6 s q now h at_ d h' paths' drops rest := by
+      intro icmp' drops rest stale inv room run
+      obtain ⟨h', hecho⟩ :=
+        v6_echo_spec mem c e4 e6 g4 g6 { s with host := { s.host with icmp := icmp' } } { q with owed := rest }
+          now inv aged clock h at_ req d room h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr hno_err hmean true
+      obtain ⟨act, owe, fragmented, hanswered⟩ := hecho.answered
+      refine ⟨h', q.paths, drops, rest,
+        { echo_whole_ok := run.trans hecho.echo_ok
+          now_eq := hecho.core.now_eq
+          ident4 := hecho.core.ident4
+          stale
+          outcome := .inl ⟨act, owe, fragmented, { answer := hanswered.answer, upward := ?_, inv := hanswered.inv }⟩ }⟩
+      cases act with
+      | toUpperLayer pr0 x0 => exact absurd rfl (hanswered.alone pr0 x0)
+      | _ => trivial
+    by_cases long : reply.val > min s.reasm.data_max.val 65535 + 40
+    · exact reads s.host.icmp [] q.owed .nil hinv (fun fits => by change _ ≤ min s.reasm.data_max.val 65535 at fits; omega) (hdisp.trans (ite_eq_left long))
+    rw [ite_eq_right long] at hdisp
     obtain ⟨ring, drops, rest, room⟩ :=
       IpLayerFrontFitting.echo_room_spec mem c e4 e6 g4 g6 s q now hinv clock
-    rw [room.run, bind_ok] at hdisp
-    by_cases free : ring.len < ring.most
-    swap
-    · have still : q.ring ≤ ({ q with owed := rest } : Whole.State).messages :=
-        Nat.le_of_not_lt (mt room.inv.room_iff.mp free)
-      exact ⟨{ s.host with icmp := ring }, q.paths, drops, rest,
-        { echo_whole_ok := by rw [hdisp, decide_eq_false free]; rfl
-          core := hostSameCore_with_icmp s.host ring room.count room.most
-          limit := rfl
-          stale := room.stale.frame fun no => no.elim
-          outcome := .inr ⟨still, rfl, room.stale.frame fun _ => still, room.inv⟩ }⟩
-    rw [decide_eq_true free] at hdisp
-    obtain ⟨h', hecho⟩ :=
-      v6_echo_spec mem c e4 e6 g4 g6 { s with host := { s.host with icmp := ring } } { q with owed := rest }
-        now room.inv (room.inv.room_iff.mpr free) aged clock h at_ req d h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr
-        hno_err hmean true
-    obtain ⟨act, owe, fragmented, hanswered⟩ := hecho.answered
-    refine ⟨h', q.paths, drops, rest,
-      { echo_whole_ok := hdisp.trans hecho.echo_ok
-        core := { hecho.core with
-          icmp_count := hecho.core.icmp_count.trans room.count
-          icmp_most := hecho.core.icmp_most.trans room.most
-          pmtu6 := rfl
-          has_pmtu6 := rfl }
-        limit := hecho.limit
-        stale := room.stale.frame fun no => no.elim
-        outcome := .inl ⟨act, owe, fragmented, { answer := hanswered.answer, upward := ?_, inv := hanswered.inv }⟩ }⟩
-    cases act with
-    | toUpperLayer pr0 x0 => exact absurd rfl (hanswered.alone pr0 x0)
-    | _ => trivial
+    have stale := room.stale.frame (wanting := False) fun no => no.elim
+    rcases (RoutedInv.of_ipInv room.inv).answer_room room.run (len := reply) (by omega)
+        (by simp only [room.inv.room_iff]) with ⟨still, run⟩ | ⟨place, _, _, _, run, asked⟩ <;> rw [run, bind_ok] at hdisp
+    · exact ⟨{ s.host with icmp := ring }, q.paths, drops, rest,
+        { echo_whole_ok := hdisp
+          now_eq := rfl
+          ident4 := rfl
+          stale
+          outcome := .inr (.inl ⟨still, rfl, room.stale.frame fun _ => still, room.inv⟩) }⟩
+    have inv := room.inv.asked asked
+    cases asked with
+    | room _ octets =>
+      rw [List.append_nil] at inv
+      exact reads _ drops rest stale inv (fun _ => ⟨place, by rw [← replyIs]; exact octets⟩) hdisp
+    | refused _ _ refused =>
+      have short : reply.val ≤ d.length + 48 := by
+        have : limit6 (wire d.val) ≤ d.length := hlim ▸ hend_le
+        omega
+      exact ⟨_, q.paths, drops, rest,
+        { echo_whole_ok := hdisp
+          now_eq := rfl
+          ident4 := rfl
+          stale
+          outcome := .inr (.inr ⟨_, refused.grows, refused.late.mono short, refused.may.mono (Nat.add_le_add_left short _), rfl, inv⟩) }⟩
 
 end IpLayerV6
 
@@ -157,8 +180,9 @@ theorem v6_echo_whole_moves {hd : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} 
   answer_steps
   all_goals first
     | exact .refl _
-    | exact echo_room_moves (by assumption)
+    | exact answer_room_moves (by assumption)
     | exact fun _ ran => echo_path_moves ran
-    | exact fun _ ran => .trans (echo_room_moves (by assumption)) (.of_owed (v6_echo_owed ..) ran)
+    | exact fun _ ran => .of_owed (v6_echo_owed ..) ran
+    | exact fun _ ran => .trans (answer_room_moves (by assumption)) (.of_owed (v6_echo_owed ..) ran)
 
 end IpLayerMoves

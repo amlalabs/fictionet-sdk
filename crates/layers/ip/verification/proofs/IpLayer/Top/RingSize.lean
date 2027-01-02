@@ -22,6 +22,7 @@ private theorem takenStep_ring {wide cfg : HostConfig} {q q' : Whole.State} {ev 
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
+  | refused => rw [Whole.Loses.frame hs]
   | _ => exact (step_counts (takenStep_plain rfl hs)).2
 
 private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e st') : st'.q.ring = st.q.ring := by

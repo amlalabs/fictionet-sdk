@@ -109,7 +109,7 @@ private theorem step_octets4 (began : Began4 came q) (step : Whole.Step cfg IpLa
 private theorem takenStep_octets4 (began : Began4 came q) (step : TakenStep wide cfg IpLayerHost.ipChoices q e q')
     (up : .upward (.transport protocol d) ∈ (Whole.whole H ch).up e) (other : protocol ≠ 17) (four : d.source.length = 4) :
     OctetsCame4 (came ++ (Whole.whole H ch).below e) d.source protocol d.bytes := by
-  cases plain : sendsError6 e with
+  cases plain : hasTakenRule e with
   | false => exact step_octets4 began (takenStep_plain plain step) up other four
   | true => cases e <;> cases plain <;> cases up
 
@@ -125,7 +125,7 @@ private theorem ipNativeRoutedStep_octets4 {e : IpNativeRoutedEv} (began : Began
     | normal e =>
       obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩ := step
       have steady : ¬ e.Reconfig := by cases e <;> first | exact id | cases up
-      exact step_octets4 (q := { st.q with sent4 := [] }) began ((Whole.hostStep_iff steady).1 step) up other four
+      exact takenStep_octets4 (q := { st.q with sent4 := [] }) began (step.taken steady) up other four
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       exact step_octets4 (q := { st.q with sent4 := [] }) began step up other four

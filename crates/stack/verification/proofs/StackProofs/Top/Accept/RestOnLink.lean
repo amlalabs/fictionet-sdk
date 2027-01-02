@@ -35,7 +35,7 @@ private theorem link_takes_first (step : IpNativeRoutedStep c₀ st e st') :
     | routed ev =>
       cases ev <;> try exact .inl rfl
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, -⟩, -⟩ := step
-      have queue := takenStep_out_owed (takenStep_self.2 whole)
+      have queue := takenStep_out_owed (takenStep_of_step whole)
       exact .inr ⟨_, _, rfl, queue⟩
     | taken ev =>
       cases ev <;> try exact .inl rfl

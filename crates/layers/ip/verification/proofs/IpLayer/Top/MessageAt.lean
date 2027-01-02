@@ -29,15 +29,20 @@ theorem MessageAt.split {i : Nat} (at_ : MessageAt mem q i f begun) : ∃ older 
   exact ⟨held.take i, _, held.drop (i + 1), by rwa [← List.drop_eq_getElem_cons short, List.take_append_drop],
     by rw [List.length_take]; omega, same, begun⟩
 
-theorem MessageAt.begun_run {i : Usize} (at_ : MessageAt mem q i.val f begun) (places : q.count.val + q.count.val ≤ Usize.max) :
+theorem MessageAt.begun_run {i : Usize} (at_ : MessageAt mem q i.val f begun) :
     icmp.Icmp.begun mem q i = ok begun := by
   obtain ⟨_, _, _, holds, place, -, rfl⟩ := at_.split
-  exact begun_spec place holds places
+  exact begun_spec place holds
 
-theorem MessageAt.bytes_run {i : Usize} (at_ : MessageAt mem q i.val f begun) (places : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ bytes, icmp.Icmp.bytes_at mem q i = ok bytes ∧ wire bytes.val = f.bytes ∧ bytes.length ≤ q.size.val := by
+theorem MessageAt.bytes_run {i : Usize} (at_ : MessageAt mem q i.val f begun) :
+    ∃ bytes, icmp.Icmp.bytes_at mem q i = ok bytes ∧ wire bytes.val = f.bytes := by
   obtain ⟨_, _, _, holds, place, rfl, -⟩ := at_.split
-  exact bytes_at_spec place holds places
+  exact bytes_at_spec place holds
+
+/-- It is no longer than the longest reply. -/
+theorem MessageAt.short {i : Nat} (at_ : MessageAt mem q i f begun) : f.bytes.length ≤ longest q := by
+  obtain ⟨_, m, holds, there, rfl, -⟩ := at_
+  exact holds.packed.longest _ (List.mem_map_of_mem (List.mem_of_getElem? there))
 
 /-- The host wrote it: its header is whole. -/
 theorem MessageAt.version {i : Nat} (at_ : MessageAt mem q i f begun) :

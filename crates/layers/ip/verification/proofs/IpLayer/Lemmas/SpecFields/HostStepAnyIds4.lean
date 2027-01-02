@@ -19,9 +19,9 @@ variable {H : Hosts} {ch : Choices}
 /-- Under the configuration the host has now, a step of an event that does not
 reconfigure the host is a step of `StepAnyIds4`. -/
 theorem HostStepAnyIds4.step {q q' : State} {e : Ev} (h : HostStepAnyIds4 H ch q e q')
-    (he : ¬ e.Reconfig) : StepAnyIds4 (H.now q) ch q e q' := by
+    (he : ¬ e.Reconfig) (kept : H.Keeps e := by keeps_message) : StepAnyIds4 (H.now q) ch q e q' := by
   obtain ⟨q₁, s, rfl⟩ := h
-  exact ⟨q₁.sent4, by cases q₁; exact (hostStep_iff he).1 s, rfl⟩
+  exact ⟨q₁.sent4, by cases q₁; exact (hostStep_iff he kept).1 s, rfl⟩
 
 /-- A reconfiguring event keeps the reassembly table, the held key, the
 records of what was sent, and the counts and clocks of the state. -/
@@ -38,6 +38,15 @@ theorem HostStepAnyIds4.reconfig_frame {q q' : State} {e : Ev} (h : HostStepAnyI
   change q.sent4 ++ q₁.sent4 = q.sent4
   rw [a7]
   exact List.append_nil _
+
+/-- An event that sets nothing of the host keeps the configuration it has now. -/
+theorem HostStepAnyIds4.now_eq {q q' : State} {e : Ev} (h : HostStepAnyIds4 H ch q e q') (plain : ¬ e.Reconfig)
+    (he : ¬ e.SetsHost) : H.now q' = H.now q := by
+  obtain ⟨q₁, s, rfl⟩ := h
+  obtain s | ⟨_, _, _, lost⟩ := s.step_or_loses plain
+  · exact step_now (H := H) (q := { q with sent4 := [] }) (q' := q₁) s he
+  · rw [lost.frame]
+    rfl
 
 /-- The loopback setting and IPv4 reassembly timeout after an event are those
 `HostStep` gives. -/

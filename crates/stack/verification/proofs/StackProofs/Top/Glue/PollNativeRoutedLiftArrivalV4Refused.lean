@@ -80,8 +80,7 @@ theorem routed_v4_refused_datagram
     (handed : HandedUp4 c e4 e6 st.groups4 st.groups6 s.host now (wire dg.packet.val)) :
     ∃ s' es q', (ipTakes im).refused s now why = ok s' ∧
       RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) (max (callTime now) s.host.now.val)
-        q [.handBack (wire dg.packet.val) (castOf dg.link)
-          (match which with | .Protocol => .noTransport | .Port => .noPort)] [] s' es q' := by
+        q [.handBack (wire dg.packet.val) (castOf dg.link) (handBackOf which)] [] s' es q' := by
   obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem im) s.host now
   have tickRun := tick.run
   have effVal := tick.eff_val
@@ -89,20 +88,16 @@ theorem routed_v4_refused_datagram
   have atCall : eff.val = max (callTime now) s.host.now.val := by rw [effVal, callTime]; omega
   have later : s.host.now.val ≤ eff.val := by omega
   have bounded : eff.val < U64.max := by have := ready.inv.nowBelowMax; rw [atCall, callTime]; omega
-  obtain ⟨host', owe, left, drops, refused⟩ := native_v4_refused_routed (ready.inv.with_now later bounded) eff rfl dg.link dg.packet which
+  obtain ⟨host', ev, left, drops, q₁, refused⟩ :=
+    native_v4_refused_routed (ready.inv.with_now later bounded) ready.noStale eff rfl dg.link dg.packet which
   obtain ⟨b0, ver, nonEmptyRun, first, shift, verVal⟩ := ip_refused_version_ev dg.packet nonempty
   have ipv4 : ver ≠ 6#u8 := by intro ipv6; rw [version, ipv6] at verVal; cases verVal
   have clock : host'.now.val = eff.val := congrArg (fun n : U64 => n.val) refused.now_kept
   let s' := { s with host := host' }
-  let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
   let ticked := ({ s.host with now := eff } : StackDifftest.StackHost im)
-  have step : Whole.Step (hostTaking4 c e4 e6 st.groups4 st.groups6 ticked (wire dg.packet.val)) ipChoices left
-      (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { left with owed := left.owed ++ owe } := by
-    cases which <;> exact refused.step
-  let hbEv : Whole.Ev := .handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe
-  let ev := arrivalEv4 hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
-  have ordinary : ¬ hbEv.Reconfig := by simp [hbEv, Whole.Ev.Reconfig]
-  have reads4 := arrivalEv4_reads (c₀ := c₀) hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
+  let e := arrivalEv4 ev eff (takenFor4 ticked (wire dg.packet.val)) none
+  have reads4 := arrivalEv4_reads (c₀ := c₀) ev eff (takenFor4 ticked (wire dg.packet.val)) none
+  obtain ⟨below, above, up, down, time⟩ := refused.said.reads (c₀ := c₀)
   have host := base.config (q := q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4
   have hostLeft : ({ st with q := left } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     rw [refused.retained]
@@ -112,8 +107,8 @@ theorem routed_v4_refused_datagram
     have prior := takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase])
       base.addrs4Eq base.routes4Eq (p := wire dg.packet.val) none (fun _ no => by cases no)
     exact ⟨prior.v4, prior.v6, prior.source⟩
-  have native : IpNativeRoutedStep c₀ { st with q := left } ev { st with q := { left with owed := left.owed ++ owe } } :=
-    arrivalEv4_step hostLeft ordinary (.inr rfl) takenFor4_named.2.1 taking (fun _ no => by cases no) step
+  have native : IpNativeRoutedStep c₀ { st with q := left } e { st with q := q₁ } :=
+    refused.said.step hostLeft takenFor4_named.2.1 taking
   let after := if drops = [] then hostIds s.host else hostIds ticked
   have tickIds : (hostIds s.host).Idle (hostIds ticked) := hostIds_idle rfl later
   have dropIds : (hostIds s.host).Idle after := by
@@ -131,21 +126,21 @@ theorem routed_v4_refused_datagram
     (by intro nonempty; simp [after, nonempty, ticked, hostIds])
   rw [← refused.retained] at dropped
   have one := dropped.append (RoutedV4Suffix.at_clock (st := { st with q := left }) (t := eff.val) native
-    (arrivalEv4_ids _ _ _ ((refused.ids.after handIds).of_key base.idKey)) clock
-    (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl))
-  have paths : left.paths = q.paths := by rw [refused.retained]
+    (arrivalEv4_ids _ _ _ (refused.said.ids handIds base.idKey)) clock
+    (arrivalEv4_preservesSix refused.said.ordinary _ _ _) (reads4.2.2.2.2.trans time) refused.said.rule)
+  have kept : q₁.paths = q.paths ∧ q₁.reasm = q.reasm := by rw [refused.said.kept.1, refused.said.kept.2, refused.retained]; exact ⟨rfl, rfl⟩
   obtain ⟨tail, q', suffix, tailObs, ready', aging, -⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
-    (by rw [refused.retained]; exact ready.v6_entries) (by rw [paths, refused.redirect]; exact ready.noStale)
-    (by rw [paths]; exact ready.clean6) (Or.inr clock)
-  refine ⟨s', pre ++ [ev] ++ tail, q',
+    (by rw [kept.2]; exact ready.v6_entries) (by rw [kept.1, refused.redirect]; exact ready.noStale)
+    (by rw [kept.1]; exact ready.clean6) (Or.inr clock)
+  refine ⟨s', pre ++ [e] ++ tail, q',
     ip_refused_step_ev s now eff _ host' why dg which b0 ver reads tickRun nonEmptyRun first shift
     (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready', fun past counted => ?_, fun past counted => ?_⟩
   · rw [← atCall]; exact suffix
-  · exact (dropObs.after (RoutedV4Obs.one (reads4.1.trans rfl) (reads4.2.1.trans (by cases which <;> rfl)) (reads4.2.2.1.trans rfl)
-      (reads4.2.2.2.1.trans rfl))).quiet tailObs
+  · exact (dropObs.after (RoutedV4Obs.one (reads4.1.trans below) (reads4.2.1.trans above) (reads4.2.2.1.trans up)
+      (reads4.2.2.2.1.trans down))).quiet tailObs
   · change ErrorsCounted host'.limit4 host'.now.val _
     rw [clock]
-    exact (refused.message rfl ready.noStale).counts later (errorTimes4_silent dropped.runs (List.Subset.refl _) dropObs.above)
+    exact refused.said.counts later (errorTimes4_silent dropped.runs (List.Subset.refl _) dropObs.above)
       (errorTimes4_silent suffix.runs (List.subset_append_right _ _) tailObs.above) past counted
   · intro p link why member
     have same := List.mem_singleton.mp member
@@ -156,12 +151,12 @@ theorem routed_v4_refused_datagram
       rw [refused.retained]
       exact takenFor4_state (st := { st with q := q }) (ready.inv.with_now later bounded) host (by rw [base.cfgBase])
         base.addrs4Eq base.routes4Eq (wire dg.packet.val)
-    refine ⟨pre, eff, owe, tail, left, _, rfl, ?_, dropped.answered, ?_, aging.answered, dropObs.none_back,
+    refine ⟨pre, eff, ev, tail, left, q₁, _, rfl, ?_, dropped.answered, ?_, aging.answered, dropObs.none_back,
       tailObs.none_back,
-      (refused.message rfl ready.noStale).answer (st := { st with q := left }) hostLeft base.routes4Eq base.routes6Eq taken version
+      refused.said.answer (st := { st with q := left }) hostLeft base.routes4Eq base.routes6Eq taken version
         (handed eff atCall) (counted.kept later)⟩
-    · rw [← taken, List.append_assoc]; cases which <;> rfl
-    · rw [← taken]; cases which <;> exact native
+    · rw [← taken, List.append_assoc]; rfl
+    · rw [← taken]; exact native
 
 /-- The upper layer hands a delivered ICMP error back. -/
 theorem routed_v4_refused_error

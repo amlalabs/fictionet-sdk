@@ -55,9 +55,9 @@ theorem RoutedInv.path_limit4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
 theorem RoutedInv.holds_longest4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
-    Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20 + 20 ≤ s.host.icmp.size.val := by
-  have size := inv.icmpSizeMtu
-  rw [inv.icmpSizeData] at size ⊢
+    Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20 + 20 ≤ IpLayerQueue.longest s.host.icmp := by
+  have size := inv.mtu_le_longest
+  rw [inv.icmpRoom.longest (inv.ringFrozen ▸ inv.ringPos)] at size ⊢
   rw [inv.reassemblyData4]
   show min (max _ (c.mtu.val - 20) + 20) 65535 - 20 + 20 ≤ _
   omega

@@ -1,6 +1,5 @@
 import IpLayer.Effect.Ip.Emit
 import IpLayer.Lemmas.Host.IsDirect4Loop
-import IpLayer.Top.Join.Carries6
 
 /-! # What `emit` and `unsent` leave
 
@@ -26,16 +25,6 @@ theorem emit_keeps {out out' : Slice U8}
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (tick.run.symm.trans ticked)
   rw [tick.host_eq]
   exact ⟨tick.eff_val, rfl, rfl⟩
-
-/-- `emit` leaves the sizes that the IPv6 paths take. -/
-theorem emit_sizes {out out' : Slice U8}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (after, out')) :
-    sizes6 after.host = sizes6 ip.host := by
-  obtain ⟨_, _, _, _, _, ticked, rfl⟩ := IpEffect.emit_writes ran
-  obtain ⟨_, _, tick⟩ := IpLayerHost.host_tick_val mem ip.host now
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (tick.run.symm.trans ticked)
-  rw [tick.host_eq]
-  rfl
 
 /-- **`unsent`** changes only what the host has to send. -/
 theorem unsent_keeps {why : fictionet_interface_datagrams.SendRefusal}

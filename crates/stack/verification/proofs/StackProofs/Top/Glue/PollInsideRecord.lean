@@ -189,17 +189,17 @@ private theorem IpNativeUnifiedAt.hops_ruled
 private theorem IpNativeUnifiedAt.record_back
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (quiet : EventTailFrom (IpEvQuiet True) l₀ l)
     (here : s.host.now = now) {ev : Whole.Ev} {taken : TakenAddress} {host : StackDifftest.StackHost im}
-    {owed drops : List StackBoundary.Frame} {errors6 : List Nat} {why}
+    {owed drops : List StackBoundary.Frame} {errors6 : List Nat} {refused : List Machines.Storage.Refusal} {why}
     (inside : RefusedInside (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st now ev taken host st.q.owed drops
-      { st with q := { st.q with owed, errors6 } })
-    (judged : JudgedStep c₀ st (.inHost now.val ev taken) { st with q := { st.q with owed, errors6 } })
+      { st with q := { st.q with owed, errors6, refused } })
+    (judged : JudgedStep c₀ st (.inHost now.val ev taken) { st with q := { st.q with owed, errors6, refused } })
     (kept : SameHeld s { s with host } ∧ host.limit4 = s.host.limit4) (ruled : ¬ sendsOrRoutes ev)
     (front : st.q.owed.takeWhile laterFragment = [] → owed.takeWhile laterFragment = [])
     (moves : (IpNativeRoutedEv.inHost now.val ev taken).refusedInside = false) (exempt : Exempt but (.inHost now.val ev taken))
     (tells : Tells c₀ h [.above (.refusal why)] [.inHost now.val ev taken])
     (crossed : Crossed c₀ (l ++ [.inHost now.val ev taken])) :
     OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ [.above (.refusal why)])
-      { st.q with owed, errors6 } .none but := by
+      { st.q with owed, errors6, refused } .none but := by
   obtain ⟨record, tail, onTime⟩ := atSt.on_record (s' := { s with host }) (es := [.inHost now.val ev taken]) quiet crossed
     (atSt.control.own.next judged.1 rfl (exempt rfl) front) (.one inside.step inside.ids) (.snoc (log := []) (.nil rfl) judged)
     { tells with quiet := List.forall_mem_singleton.mpr (ipEvQuiet_of_preservesSix trivial moves fun _ => trivial), quiet4 := rfl, crosses := by simp }
@@ -208,6 +208,23 @@ private theorem IpNativeUnifiedAt.record_back
     (by rw [inside.clock, ← here]; exact atSt.aged) at_inHost
     (atSt.hops_ruled judged (.inl ⟨_, rfl, ruled⟩) exempt)
   exact ⟨inside.clock, rfl, _, record, tail, at_inHost, onTime, rfl⟩
+
+/-- So is one whose error the memory refused, though it was due. -/
+private theorem IpNativeUnifiedAt.record_lost {p : List UInt8}
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st (.up now.val p) but)
+    (quiet : EventTailFrom (IpEvQuiet True) l₀ l) (here : s.host.now = now) {lacks : HandBack} {no : Machines.Storage.Refusal} {taken : TakenAddress}
+    {host : StackDifftest.StackHost im} {drops : List StackBoundary.Frame} {why}
+    (inside : RefusedInside (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st now
+      (.refused (.handedBack now.val p .unicast lacks) no) taken host st.q.owed drops
+      { st with q := { st.q with refused := st.q.refused ++ [no] } })
+    (kept : SameHeld s { s with host }) (still : host.limit4 = s.host.limit4)
+    (due : StackAccept.LossDue c₀ (fun _ _ => insideHost (hostConfigTaking (st.hostConfig c₀) taken)) (insideHost (st.hostConfig c₀)) st
+      (.handedBack now.val p .unicast lacks))
+    (tells : [.handBack p .unicast lacks] = tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)]) :
+    OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ [.above (.refusal why)])
+      { st.q with refused := st.q.refused ++ [no] } .none but :=
+  atSt.record_back quiet here inside (judged_lost_inside inside.step rfl due) ⟨kept, still⟩ id id rfl (fun _ _ made => nomatch made)
+    ⟨rfl, tells, .nil, .nil⟩ (atSt.control.crossed.next (.handedBack rfl) (by rintro - ⟨_, _, no⟩; cases no))
 
 /-- **What a packet inside the host brought a transport is handed back**, and that goes on the record. The queue of the messages
 owed has a place free or its first message fits (`RoomOrFits`), so that none has to go for the error. An ICMP error handed back
@@ -240,9 +257,20 @@ theorem IpNativeUnifiedAt.back_inside
       ⟨.of (local_reads StackDriven.ipMem_laws (.refuses run)), local_groups (.refuses run)⟩
     cases handed with
     | four alone cut answers self from_ =>
-      obtain ⟨host, owe, left, drops, run, inside, alone_, message⟩ :=
+      obtain ⟨host, left, drops, run, sent⟩ :=
         atSt.routedAt.refused_inside4 forward names (by rw [within]; exact .four alone cut answers self from_)
-      rw [within] at inside message
+      rw [within] at sent
+      obtain ⟨owe, inside, alone_, message⟩ | ⟨no, inside, still, due⟩ := sent
+      swap
+      · obtain rfl := inside.stays fits
+        refine ⟨host, _, run, atSt.record_lost quiet here inside (limits run) still ?_ tells.symm,
+          ⟨rfl, inside.free⟩, untrue⟩
+        dsimp only [StackAccept.LossDue]
+        rw [ite_eq_right (by have := answers.well_formed.2.1; unfold StackAccept.version; omega), atSt.hostConfig_eq]
+        rintro at_ same quiet
+        have none_ := noErrorBack4_of_quiet (own := true) quiet
+        rw [atSt.routes4Eq, atSt.routes6Eq] at none_
+        exact due (same ▸ none_)
       obtain rfl := inside.stays fits
       have mtu : 34 ≤ c₀.mtu.val := atSt.mtu_eq_base ▸ (by decide : 34 ≤ 68).trans (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).1
       have returns {f} (made : f ∈ owe) : st.ToSelf c₀ now.val (aimOf f.bytes) := by
@@ -258,9 +286,17 @@ theorem IpNativeUnifiedAt.back_inside
       · rw [← atSt.now_eq, here]
     | six alone cut accepted other self from_ =>
       have version := accepted.1.2.1
-      obtain ⟨host, owe, errors6, left, drops, run, inside, goes, silent, limit4⟩ :=
+      obtain ⟨host, left, drops, run, limit4, sent⟩ :=
         atSt.routedAt.refused_inside6 forward names (by rw [within]; exact .six alone cut accepted other self from_)
-      rw [within] at inside goes silent
+      rw [within] at sent
+      obtain ⟨owe, errors6, inside, goes, silent⟩ | ⟨no, inside, due⟩ := sent
+      swap
+      · obtain rfl := inside.stays fits
+        refine ⟨host, _, run, atSt.record_lost quiet here inside (limits run) limit4 ?_ tells.symm,
+          ⟨rfl, inside.free⟩, untrue⟩
+        dsimp only [StackAccept.LossDue]
+        rw [ite_eq_left (show StackAccept.version _ = 6 from version), atSt.hostConfig_eq]
+        exact mt quietError6_reasons.mpr (by rw [atSt.routes4Eq, atSt.routes6Eq]; exact due)
       obtain rfl := inside.stays fits
       refine ⟨host, _, run, atSt.record_back quiet here inside (judged_handBack6_inside version inside.step rfl ?_ ?_)
         ⟨limits run, limit4⟩ id (front_append inside.step.back6.2).1.trans rfl (fun _ f made => aims _ (by
@@ -327,7 +363,7 @@ theorem IpNativeUnifiedAt.takes_first {s : stackOn! lm im}
   obtain ⟨_, found, before, where_⟩ := first_owed_inside_reads atSt.routedAt medium apart
   cases Library.ok_inj (first.symm.trans found)
   obtain ⟨_, message, self⟩ := where_.resolve_left owed
-  obtain ⟨bytes, read, same, -⟩ := message.bytes_run atSt.inv.icmpCountHalf
+  obtain ⟨bytes, read, same⟩ := message.bytes_run
   refine ⟨bytes, read, fun {out memory} length written => ?_⟩
   rw [here] at before self
   obtain ⟨host, packet, a, next, q, leaves, arrives, one, fewer, ⟨clock, six, es, record, rest⟩, up⟩ :=

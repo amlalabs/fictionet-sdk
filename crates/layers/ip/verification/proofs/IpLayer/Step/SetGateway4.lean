@@ -49,7 +49,7 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (g : U32) (src dst : U32) (tos : U8) (set : Bool)
     (gw router : U32) (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (count : ring.count = s.host.icmp.count) (most : ring.most = s.host.icmp.most) (size : ring.size = s.host.icmp.size)
+    (same : SameQueue mem [] s.host.icmp ring)
     (routes : List RouteEntry) (owed' : List StackBoundary.Frame) (owes : Owes mem ring owed')
     (left : (owed'.map (·.bytes)).Sublist (q.owed.map (·.bytes)))
     (paths : PathsInv { c with gateway4 := g } (if set then some (src, dst, tos, gw) else none)
@@ -82,12 +82,13 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   obtain rfl := hinv.cfgEq
   refine inv_frame_cfg hinv
     [.config, .last4, .last4Until, .redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set,
-      .redirect4Gw, .redirect4Router, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.gateway4, .paths, .owed]
-    (by ip_frame_same [count, most, size]) (by ip_frame_same) ?_
+      .redirect4Gw, .redirect4Router, .icmp] [.gateway4, .paths, .owed]
+    (by ip_frame_same [same.count_eq, same.most_eq]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
   case base.ident4Key => exact hinv.ident4Key
   case base.owed => exact owes
+  case base.icmpRoom => exact hinv.icmpRoom.same same
   case base.waits => exact (taken_kept left).trans hinv.waits
   case base.owedOk => exact owedOk
   case base.paths => exact paths
@@ -158,9 +159,9 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       redirect4_set := set
       redirect4_gw := gwy
       redirect4_router := router }
-  obtain ⟨after, run4, frame4, count4, most4, size4, _, owes4⟩ :=
+  obtain ⟨after, run4, frame4, queue4, _, owes4⟩ :=
     IpLayerDropTo.native_revalidate4_answers mem hinv.memLaws kept s4 table read4 fits4 tableRead now
-      q.owed hinv.owed hinv.icmpCountHalf
+      q.owed hinv.owed
   have recheck := recheck4_gateway mem hinv.memLaws kept c g e4 e6 g4 g6 (redirOf s.host) q.paths
     hinv.paths _ paths rfl read4 fits4 same4 hinv.routes4Empty routed
     (core.cmp.impls.OrdU64.max now kept.now) q.owed
@@ -193,7 +194,7 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     rw [hnow]
     exact ⟨routes, _, chosen, recheck.1, rfl⟩
   · rw [final]
-    exact ipInv_gateway4 mem hinv g src dst tos set gwy router after.icmp count4 most4 size4 routes _ owes4
+    exact ipInv_gateway4 mem hinv g src dst tos set gwy router after.icmp queue4 routes _ owes4
       (IpLayerTop.recheckAll_bytes (by simp only [Option.map_eq_some_iff]; rintro _ f _ ⟨_, _, rfl⟩; rfl)) paths
       redirGateway redirStands recheck.2
 

@@ -116,7 +116,9 @@ theorem revalidate_owed_only_queue (mem : Mem) (host after : HostState)
     after = { host with icmp := after.icmp } := by
   unfold Host.revalidate_owed at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   have afterEq := (Library.ok_inj run).symm
   rw [afterEq]
 

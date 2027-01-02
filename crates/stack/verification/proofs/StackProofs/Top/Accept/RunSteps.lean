@@ -132,9 +132,7 @@ theorem RunStepOf.unique {p : PublicProfile} {before after : p.State} {call : Pu
   obtain rfl := order₁.unique order₂
   obtain ⟨read, wrote, refused⟩ := deviceLists_unique device₁ device₂
   obtain rfl : clock₁ = clock₂ := Result.ok_injective (now₁.symm.trans now₂)
-  obtain ⟨_, _, _, _, _, _⟩ := one
-  obtain ⟨_, _, _, _, _, _⟩ := two
-  simp_all
+  obtain ⟨_, _, _, _, _, _, _ | _, _⟩ := one <;> obtain ⟨_, _, _, _, _, _, _ | _, _⟩ := two <;> simp_all
 
 /-- The statement of the whole-stack statement for the steps of the run. -/
 def RunMeetsRfc : Prop := MeetsRfc fun _ _ _ => RunStepOf

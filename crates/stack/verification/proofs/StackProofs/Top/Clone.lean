@@ -9,11 +9,11 @@ import FictionetStack
 
 /-! # `clone` of the stack
 
-`interface_copies` and `set_clone` are about the two halves of a `Net`: the
-interface, given a clone of its link, and the socket set, on any memory. A
-clone of the interface returns and is equal to the original. A clone of the set
-is the set on the clone of its UDP sockets, so it is equal to the original when
-that is. Then the same calls give the same results on each, taken alone, the random
+`interface_clone` and `set_clone` are about the two halves of a `Net`: the
+interface, given a clone of its link and of its IP, and the socket set, on any
+memory. A clone of the interface is the interface on the clone of its IP. A
+clone of the set is the set on the clone of its UDP sockets. So each is equal to
+the original when that is. Then the same calls give the same results on each, taken alone, the random
 values drawn included.
 -/
 
@@ -25,13 +25,11 @@ variable {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory}
 
 namespace StackClone
 
-/-- A clone of the stack under an interface is the stack, when the clones of its link and its IP are what they were
-made from. -/
-theorem stack_copies {link : core.clone.Clone lm.State} {ip : core.clone.Clone im.State} (copies : Copies link)
-    (ipCopies : Copies ip) : Copies (Stack.Insts.CoreCloneClone lm.mem im.mem link ip) := by
-  intro x
+/-- A clone of the stack under an interface is the stack on the clone of its IP, when the clone of its link is the link. -/
+theorem stack_clone {link : core.clone.Clone lm.State} {ip : core.clone.Clone im.State} (copies : Copies link)
+    {x : stackOn! lm im} {copy} (hi : ip.clone x.ip = ok copy) :
+    (Stack.Insts.CoreCloneClone lm.mem im.mem link ip).clone x = ok { x with ip := copy } := by
   have hl := copies x.link
-  have hi := ipCopies x.ip
   simp [Stack.Insts.CoreCloneClone.clone, hl, hi]
 
 
@@ -53,12 +51,11 @@ theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
   dsimp only [fictionet_layer_ip.given.GivenRoutes.Insts.CoreCloneClone] at hr
   simp [iface.context.Context.Insts.CoreCloneClone.clone, EntropyProofs.clone_spec, ha, hr, lift]
 
-/-- A clone of the interface is the interface, when a clone of its stack is the stack. -/
-theorem interface_copies {stack : core.clone.Clone (stackOn! lm im)} (copies : Copies stack) :
-    Copies (iface.InterfaceOf.Insts.CoreCloneClone lm.mem im.mem stack) := by
-  intro x
+/-- A clone of the interface is the interface on the clone of its stack. -/
+theorem interface_clone {stack : core.clone.Clone (stackOn! lm im)} {x : ifaceOn! lm im} {copy}
+    (hs : stack.clone x.stack = ok copy) :
+    (iface.InterfaceOf.Insts.CoreCloneClone lm.mem im.mem stack).clone x = ok { x with stack := copy } := by
   have hc : iface.context.Context.Insts.CoreCloneClone.clone x.cx = ok x.cx := context_copies x.cx
-  have hs := copies x.stack
   simp [iface.InterfaceOf.Insts.CoreCloneClone.clone, hc, hs]
 
 variable {TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows Addresses : Type}

@@ -77,9 +77,9 @@ theorem IpNativeRoutedStep.same_host {e : IpNativeRoutedEv} (step : IpNativeRout
     cases ev with
     | normal ev =>
       obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, six⟩ := step
-      have step := (Whole.hostStep_iff (plain_event (c₀ := c₀) (st := st) quiet).2.2.2.1).1 step
-      exact .after rfl quiet six (Whole.step_loopback step :) (Whole.step_timeout4 step :) (Whole.step_gateway4 step :)
-          (Whole.step_agedAfter step :)
+      have step := step.taken (plain_event (c₀ := c₀) (st := st) quiet).2.2.2.1
+      obtain ⟨loopback, timeout⟩ := ipEvolved_takenStep_lbto step
+      exact .after rfl quiet six loopback timeout (ipEvolved_takenStep_gateway4 step :) (takenStep_agedAfter step :)
     | routed ev =>
       obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       exact .after rfl quiet (Whole.step_six step :) (Whole.step_loopback step :) (Whole.step_timeout4 step :)

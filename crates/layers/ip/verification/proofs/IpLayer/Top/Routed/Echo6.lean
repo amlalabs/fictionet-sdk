@@ -14,47 +14,6 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-/-- What `v6::message_of` reads of a message with the type octet of an Echo Request. -/
-private theorem request_reads {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize}
-    (message : Message6 p header offset) (request : byteAt (wire p.val) offset.val = 128) :
-    let m := slice (wire p.val) offset.val (limit6 (wire p.val) - offset.val)
-    let error := Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val))) m
-    (v6.message_of header offset p = ok none ∧ ∃ e, error e) ∨
-      ∃ code echo, v6.message_of header offset p = ok (some (.V6EchoRequest code echo)) ∧ (∀ e, ¬ error e) ∧
-        icmp6Meaning m = some (.echoRequest (BitVec.ofNat 8 code.val) (BitVec.ofNat 16 echo.identifier.val)
-          (BitVec.ofNat 16 echo.sequence.val) (m.drop 8)) := by
-  intro m error
-  obtain ⟨read, reads, facts⟩ := v6_message_of_spec header offset p message.long message.fits message.inside
-    message.source message.destination message.limit
-  cases read with
-  | none => exact .inl ⟨reads, facts⟩
-  | some read =>
-    obtain ⟨clean, -, means⟩ := facts
-    have type : ∀ {x}, icmp6Meaning m = some x → icmpType m = 128 := by
-      intro x means
-      have some_ : 0 < limit6 (wire p.val) - offset.val := by
-        by_contra none_
-        have : m = [] := by simp [m, slice, Nat.eq_zero_of_not_pos none_]
-        rw [this] at means
-        simp [icmp6Meaning, icmp6IsKnown, icmpType, byteAt] at means
-      simpa [m, icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop, some_] using request
-    dsimp only [m] at type
-    cases read with
-    | V6EchoRequest code echo => exact .inr ⟨code, echo, reads, clean, means⟩
-    | V6DestinationUnreachable _ | V6TimeExceeded _ | V6ParameterProblem _ _ | V6PacketTooBig _ | V6EchoReply _ =>
-      have is := type means
-      have not_ := type_of_meaning means
-      dsimp only at not_
-      omega
-    | V6Unknown kind _ =>
-      have is := type means
-      dsimp only at means
-      split at means <;>
-        (have not_ := type_of_meaning means
-         dsimp only at not_
-         omega)
-    | _ => exact absurd means (icmp6Meaning_ne_none_of_no_error _ _ _ clean)
-
 section Told
 
 variable {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
@@ -71,17 +30,16 @@ theorem Echoed6.redirect (told : Echoed6 mem h.config h.addresses4 h.addresses6 
 
 /-- The state after the reply agrees with the rules. -/
 theorem Echoed6.left (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
-      taken s st.q header offset echo p fragments host act owe fragmented) (at_ : RoutedAt mem c₀ h s st)
-    (room : st.q.messages < st.q.ring) :
+      taken s st.q header offset echo p fragments host act owe fragmented) (at_ : RoutedAt mem c₀ h s st) :
     RoutedAt mem c₀ h { s with host }
         { st with q := { st.q with owed := st.q.owed ++ owe, sent6Frag := fragmented } } := by
   have limit : (hostOwed host).1 = s.host.limit := told.limit
   have inv := at_.inv.owing (o := hostOwed host) (more := []) (by rw [limit]; exact at_.inv.limitLeNow) told.owes
-    told.count told.most told.size (congrArg _ told.core.ident4) (by rw [limit]; simpa using at_.inv.limit) (by
+    told.sameQueue (congrArg _ told.core.ident4) (by rw [limit]; simpa using at_.inv.limit) (by
       rw [show (hostOwed host).2.1 = s.host.limit4 from told.core.limit4]; exact at_.inv.limit4)
     told.counts (fun f member =>
       have ⟨fits, goes⟩ := told.sent f member
-      ⟨fits, goes.tos, goes.header⟩) ((taken_sent told.one (.inr room)).trans at_.inv.waits)
+      ⟨fits, goes.tos, goes.header⟩) ((taken_sent told.one told.place).trans at_.inv.waits)
   rw [← told.kept, List.append_nil] at inv
   exact { at_ with inv, entries4 := by rw [told.redirect]; exact at_.entries4 }
 
@@ -100,7 +58,7 @@ theorem Echoed6.goes (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.ro
 end Told
 
 /-- **An Echo Request in a whole IPv6 packet arrives.** The packet is dropped, or the event says what the reply is and
-what is owed for it, or the ring of owed messages is full. -/
+what is owed for it, or that the reply is lost, or the ring of owed messages is full. -/
 theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st)
     (now : U64) (forward : s.host.now.val ≤ (callNow now).val) (p : Slice U8) (group : Bool)
@@ -112,12 +70,13 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
       ((∃ st0 st' ev router,
           Answered6 mem c₀ h (callNow now) s st ev (st.takenFor6 c₀ (callNow now) (wire p.val)) router st0 s' st' ∧
           (ev = .recv6 (wire p.val) group .none ∨
-            ∃ act owe, ev = .icmp6 (callNow now).val (wire p.val) group .none act owe)) ∨
+            (∃ act owe, ev = .icmp6 (callNow now).val (wire p.val) group .none act owe) ∨
+            ∃ no, ev = .refused (.answer (.input (.ipv6 (wire p.val) group))) no)) ∨
         let cfg := hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ (callNow now) (wire p.val))
         ∃ st', Unanswered6 mem c₀ h (callNow now) s st s' st' (Addressed6 cfg (wire p.val) ∧ EchoRequest6 cfg (wire p.val))) := by
-  rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
+  rcases at_.arrive_message6 now forward group decode upper with ⟨s', _, st0, st', run, answered, kind⟩ |
     ⟨s1, host, q, at1, redirect, idle, message, accepted, quiet, last⟩
-  · exact ⟨s', run, .inl ⟨st0, st0, _, none, answered, .inl rfl⟩⟩
+  · exact ⟨s', run, .inl ⟨st0, st', _, none, answered, kind.imp And.left fun lost => .inr lost.2⟩⟩
   rcases request_reads message request with ⟨reads, error⟩ | ⟨code, echo, reads, clean, means⟩
   · -- A message with an error is dropped, and asks for no place in the ring.
     rcases last with ⟨time, -, -, run⟩ | ⟨asks, -⟩
@@ -130,7 +89,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
       quiet.answered (estimates := q.paths.paths) (host' := host) at1 redirect idle message accepted nofun
         (StepIcmp6Facts.step { upward := rfl, accepted, state_eq := rfl
                                answer := ⟨fun no => absurd error.choose_spec (no _), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ })
-        (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl rfl time, .inr ⟨_, _, rfl⟩⟩⟩
+        (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl rfl time, .inr (.inl ⟨_, _, rfl⟩)⟩⟩
     cases accepted.2.2.symm.trans here
     exact absurd error.choose_spec (clean _)
   rcases last with ⟨time, aged, room, run⟩ | ⟨-, full, left, late, run⟩
@@ -140,7 +99,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     exact ⟨accepted.2.1, offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩
   have at2 := quiet.left
   obtain ⟨host', act, owe, fragmented, told⟩ :=
-      v6_echo_told at2.inv (room ⟨request, clean⟩) (by rw [aged, time]) at1.takenFor6_held message.toPlaced6 accepted.2.1 clean means
+      v6_echo_told at2.inv (by rw [aged, time]) at1.takenFor6_held message.toPlaced6 (room ⟨request, clean⟩) accepted.2.1 clean means
     (hasFragmentHeader6 (wire p.val))
   have ran := told.run
   dsimp only at ran
@@ -154,8 +113,8 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
       (StepIcmp6Facts.step
         { upward := ?_, accepted := (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, state_eq := rfl
           answer := ?_ }) (fun _ => ?_) (fun f member => ?_)
-      (told.left at2 (room ⟨request, clean⟩)) told.redirect (IpLayerId4.hostIds_same told.core.ident4 told.core.now_eq)
-      (told.core.now_eq.trans time), .inr ⟨_, _, rfl⟩⟩⟩
+      (told.left at2) told.redirect (IpLayerId4.hostIds_same told.core.ident4 told.core.now_eq)
+      (told.core.now_eq.trans time), .inr (.inl ⟨_, _, rfl⟩)⟩⟩
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
   · have answer := told.answer
     dsimp only at answer

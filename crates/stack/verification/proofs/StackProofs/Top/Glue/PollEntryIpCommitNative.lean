@@ -327,7 +327,7 @@ theorem commit_native {before out : stackOn! lm im}
     exact commitOf_view post config
   obtain ⟨_, _, _, _, _, _, _, _, left⟩ := stack_configure_admission bounds.memLaws bounds.v6Len
     owed
-    bounds.icmpCountHalf stages
+    stages
   refine ⟨post, commit_fits_native post paths configured router clock, redirect, view, ?_⟩
   rw [view] at left
   exact left

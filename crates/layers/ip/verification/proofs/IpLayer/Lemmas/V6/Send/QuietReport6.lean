@@ -1,10 +1,12 @@
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
+import IpLayer.Lemmas.V6.Send.V6ReportParts
 import IpLayer.Top.Routed.FirstHop6
 import IpLayer.Top.Routed.Reasons6
 
 /-! # Why no ICMPv6 error message goes
 
-Each way in which `v6.report` leaves no message is one of the reasons of `QuietError6`. -/
+Each way in which `v6.report` leaves no message is one of the reasons of `QuietError6`. A message that it loses to the memory has none
+(`Tells6.due`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6
@@ -42,5 +44,29 @@ theorem QuietError6.of_report {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
     exact .inl (.inr (.inr (.inl never)))
   · exact .inr (by rw [inv.ringFrozen, inv.messages]; exact full)
   · exact .inl (.inr (.inl rate))
+
+/-- An error that `v6.report` had a place and a first hop for is due: with no error before it, no reason of the rules holds it back. -/
+theorem _root_.IpLayerV6.Tells6.due {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (entries : r6 ≠ [] → ∀ e ∈ q.paths.routes, e.key.ipv6 = false) {now : U64}
+    {cast : fictionet_interface_packets.LinkCast} {rep : v6.Report6} {p : List UInt8} (long : 40 ≤ p.length) {source : U128}
+    (from_ : source.val = v6Src p) {destination : Nat}
+    (tells : Tells6 e6 (router6 c r6 source now) cast rep (v6Src p) destination) {group : Bool}
+    (allowed : ¬ Icmp6ErrorForbidden ⟨p, group, (hostOf c e4 e6 g4 g6).anycast6 (source6 p), false⟩ false) :
+    ¬ NoError6 (hostOf c e4 e6 g4 g6) r4 r6 { q with errors6 := [] } now.val p group := by
+  rintro (forbidden | rate | noHop | noOwn)
+  · exact allowed forbidden
+  · exact rate fun _ _ => (List.length_filter_le ..).trans (Nat.le_add_right_of_le (show 1 ≤ 9 by decide))
+  · obtain ⟨src, value, hop⟩ := tells.hop
+    obtain rfl : src = source := UScalar.eq_of_val_eq (value.trans from_.symm)
+    obtain ⟨nh, is⟩ := Option.ne_none_iff_exists'.mp hop
+    have first := inv.paths.first_hop6 entries (selectRoute6_longest _ src now) e4 e6 r4 g4 g6 (destination6 p) 0
+    rw [is, from_, ← source6_eq p long] at first
+    exact noHop ⟨_, first⟩
+  · obtain ⟨e, held⟩ := List.exists_mem_of_ne_nil _ tells.held
+    refine noOwn ⟨e.address.bv, ?_⟩
+    show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 e.address.val) = true
+    rw [hostOf_own6]
+    simpa only [List.any_eq_true, beq_iff_eq] using ⟨e, held, rfl⟩
 
 end IpLayerTop

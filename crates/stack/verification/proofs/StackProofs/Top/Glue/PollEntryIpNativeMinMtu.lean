@@ -117,7 +117,8 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) six₀.table with
-        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val,
+        refused := _root_.Ip.Calls.refused im.mem s.stack.ip.host.icmp.bytes }
       IpNativeEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
   obtain ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hNow, hIcmpPos, hSlotsPos, hPay, hEgress,
       hInv, hV6⟩ :=
@@ -127,7 +128,8 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
   let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
     s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
     (some s.stack.ip.reasm.data_max.val) six₀.table with
-    loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+    loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val,
+        refused := _root_.Ip.Calls.refused im.mem s.stack.ip.host.icmp.bytes }
   let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], [], cfg.reassembly_timeout_ms, cfg.gateway4, [], [], 0, [], 0, six₀.places, q₀⟩
   have hInitQ : Whole.State.Initial q₀ :=
     initialWholeState_initial (pmtu4 := s.stack.ip.host.path_mtu_entries.1.val)

@@ -31,10 +31,12 @@ private theorem twenty_room : StackDifftest.ArenasSuit twenty 1500 := by
   have messages : StackDifftest.arenaMessages twenty = 20 := twenty_messages
   have data : StackDifftest.arenaData twenty = 1480 := StackEffect.sampleIp_data
   have octets : (placesOf IpMemory.owned.messageBytesRef twenty.message_bytes).length = 30400 := StackEffect.filled ..
-  refine ⟨StackEffect.sampleIp_room.room, ?_, ?_, ?_⟩ <;> rw [messages]
-  · decide
-  · scalar_tac
-  · rw [data, octets]
+  have ring : StackDifftest.ringOctets twenty = 29440 := by rw [StackDifftest.ringOctets, data, messages]; decide
+  refine ⟨StackEffect.sampleIp_room.room, ?_, ?_, ?_, ?_⟩
+  · rw [messages]; decide
+  · rw [messages]; scalar_tac
+  · rw [ite_eq_right Bool.false_ne_true, ring, octets]; decide
+  · rw [ring]; scalar_tac
 
 /-- **The premises of `keepsFour_refuted` hold together**: the network is made, and its record can be one in which four messages
 are owed. -/

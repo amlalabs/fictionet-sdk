@@ -1,8 +1,11 @@
-import IpLayer.Lemmas.V6.Reasm.V6TimedOut
-import IpLayer.Top.Join.V6TimedOutOwes
-import IpLayer.Top.PutOff
+import IpLayer.Lemmas.PrepareMoves
 import IpLayer.Top.LaterClock
-import StackProofs.Top.Glue.PollNativeOwedPrepareQueue
+import IpLayer.Top.PutOff
+import IpLayer.Top.ReasmKept
+import IpLayer.Top.Routed.Prepares
+import IpLayer.Top.Routed.SixBehind
+import StackProofs.Effect.Tx.LinkIpChain
+import StackProofs.Lemmas.Driven.IpMemory
 
 /-! # The messages IP owes while a poll writes
 
@@ -12,7 +15,7 @@ comes. `prepare` keeps this, and offers the first message there is. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
-open IpLayerQueue IpLayerTop FictionetSpec.Ip
+open IpLayerQueue IpLayerTop IpLayerWire FictionetSpec.Ip Machines
 open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
@@ -32,76 +35,74 @@ theorem GathersSix.fewer (six : GathersSix before) (count : after.reasm.count = 
     (four : ∀ i, IpLayerMoves.SlotOf (ipMem im) after.reasm.slots i .V4 → IpLayerMoves.SlotOf (ipMem im) before.reasm.slots i .V4) :
     GathersSix after := fun i inside here => six i (count ▸ inside) (four i here)
 
+/-- IP owes `rest`, and behind them only IPv6 messages. -/
+def OwesThenSix (ip : StackIp im) (rest : List StackBoundary.Frame) : Prop :=
+  ∃ owed, Owes (ipMem im) ip.host.icmp owed ∧ SixBehind rest owed
+
 structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp im) : Prop where
   quiet : ip.host.reports.len = 0#usize
-  owes : OwesThenSix (ipMem im) ip.host.icmp rest
+  owes : OwesThenSix ip rest
   gathers : GathersSix ip
   waits : NoWait ip
   clock : ip.host.now.val < U64.max
-  payload : ip.host.payload_max.1.val ≤ 65515 ∧ ip.host.payload_max.2.val ≤ 65535
-  carries : Carries6 (ipMem im) ip.host
 
 /-- IP told that it may send owes the same and still waits for nothing. -/
 theorem IpOwesFirst.unblocked (owes : IpOwesFirst rest before)
     (ran : (ipTakes im).LayerInst.unblocked before = ok after) : IpOwesFirst rest after := by
   have waits := unblocked_no_wait (mem := ipMem im) ran
   rw [unblocked_shape (mem := ipMem im) ran] at waits ⊢
-  exact ⟨owes.quiet, owes.owes, owes.gathers, waits, owes.clock, owes.payload, owes.carries⟩
+  exact ⟨owes.quiet, owes.owes, owes.gathers, waits, owes.clock⟩
 
-/-- An ended slot puts at most an IPv6 message behind. -/
-private theorem end_slot_first {at_ : Usize} {now : U64} (inside : at_ < before.reasm.count)
-    (run : Ip.end_slot (ipMem im) before at_ now = ok after)
-    (first : IpOwesFirst rest before) : IpOwesFirst rest after := by
-  obtain ⟨call, moved, slot, time, pick, read, writer, freed, same⟩ := native_ip_end_slot_writer run
-  have slots := IpLayerMoves.reasm_free_slots StackDriven.ipMem_laws freed
-  have gathers : GathersSix after := first.gathers.fewer slots.2 fun i ⟨slot, at_, busy, version⟩ =>
-    have ⟨old, was, life, live⟩ := slots.1 i slot at_
-    ⟨old, was, live busy, life.key ▸ version⟩
-  have waits : NoWait after := by rw [same]; exact first.waits
-  have clock : moved.val < U64.max := by
-    have := first.clock
-    rw [Machines.call_time_eq] at time
-    cases Library.ok_inj time
-    rw [IpLayerHost.later_clock_val pick, Machines.callNow_val]; omega
-  cases writer with
-  | none _ host => refine ⟨?_, ?_, gathers, waits, ?_, ?_, ?_⟩ <;> rw [host]; exacts [first.quiet, first.owes, clock, first.payload, first.carries]
-  | v4 gathering _ family _ =>
-    obtain ⟨_, slots, read⟩ := Library.bind_ok_inv read
-    exact (first.gathers at_.val inside ⟨slot, IpLayerMoves.slot_read slots read, by rw [gathering]; nofun, family⟩).elim
-  | v6 _ _ _ ran =>
-    have left := v6_timed_out_owes StackDriven.ipMem_laws (host := { before.host with now := moved })
-      (first.carries.kept rfl) first.owes ran
-    have kept := IpLayerMoves.v6_timed_out_owed (now := call) (ipMem im) { before.host with now := moved } before.reasm at_
-    rw [ran, bind_ok, ok.injEq] at kept
-    refine ⟨?_, left, gathers, waits, ?_, ?_, ?_⟩ <;> rw [kept]
-    exacts [first.quiet, clock, first.payload, first.carries.kept rfl]
+section Rules
+
+variable {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {now : U64}
+
+private theorem GathersSix.none_of4 (six : GathersSix before) (at_ : RoutedAt (ipMem im) c₀ h before st) : NoneOf4 st.q := by
+  intro s d protocol id r held
+  obtain ⟨_, table⟩ := at_.inv.reasm
+  obtain ⟨_, _, rows⟩ := table.wf.memSlices
+  obtain ⟨i, inside, long, active, is⟩ := (table.matchSlices _ _ rows.slots_ref rows.memory_ref).2.2 _ _ held
+  refine six i inside ⟨_, ⟨_, rows.slots_ref, List.getElem?_eq_getElem long⟩, ?_, ?_⟩
+  · intro free
+    rw [free] at active
+    cases active
+  have key := is.keyEq
+  unfold IpLayerReassemble.keyOf at key
+  split at key
+  · assumption
+  · cases key
+
+/-- What the rules do between two packets keeps the messages first. -/
+private theorem IpOwesFirst.between {st' : IpEvolvedState} {es : List IpNativeRoutedEv} {i i' : _} {t : Nat}
+    (first : IpOwesFirst rest before) (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6)
+    (at_ : RoutedAt (ipMem im) c₀ h before st) (there : RoutedAt (ipMem im) c₀ h after st')
+    (run : ReasonedRun c₀ st i es st' i') (between : ∀ e ∈ es, Between t e) : OwesThenSix after rest := by
+  obtain ⟨_, owes, six⟩ := first.owes
+  cases owes.unique at_.inv.owed
+  exact ⟨_, there.inv.owed, six.run four (first.gathers.none_of4 at_) run between⟩
 
 /-- The end of the reassemblies whose time is over keeps this. -/
-theorem IpOwesFirst.expire {now : U64} (first : IpOwesFirst rest before)
-    (ran : Ip.expire (ipMem im) before now = ok after) : IpOwesFirst rest after :=
-  have ⟨_, slots⟩ := native_ip_expire_slots ran
-  slots.keeps end_slot_first first
+theorem IpOwesFirst.expire (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) (first : IpOwesFirst rest before)
+    (at_ : RoutedAt (ipMem im) c₀ h before st)
+    (ran : Ip.expire (ipMem im) before now = ok after) : IpOwesFirst rest after := by
+  obtain ⟨_, _, _, run, ended⟩ := expire_routed at_ now (core.cmp.impls.OrdU64.max_val _ _)
+  cases Library.ok_inj (run.symm.trans ran)
+  have ⟨count, slots⟩ := expire_slots4 StackDriven.ipMem_laws ran
+  exact ⟨by rw [ended.host]; exact first.quiet, first.between four at_ ended.at_ ended.run ended.between,
+    first.gathers.fewer count slots, expire_no_wait StackDriven.ipMem_laws ran first.waits, ended.at_.inv.nowBelowMax⟩
 
 /-- IP's `prepare` keeps this. -/
-theorem IpOwesFirst.prepare {now : U64} {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}
+theorem IpOwesFirst.prepare {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}
     (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) (first : IpOwesFirst rest before)
-    (ran : (ipTakes im).LayerInst.prepare before now = ok (offer, after)) :
-    IpOwesFirst rest after := by
-  obtain ⟨_, _, settled, expired, _, _, frame, settle, _, scan, _, _, _, _, offered⟩ :=
-    native_owed_prepare_expiry_fields ran
-  obtain ⟨more, owes, six⟩ := first.owes
-  obtain ⟨gone, left, went, owes, frame'⟩ :=
-    native_prepare_settle_queue (by rw [frame.payload]; exact first.payload.2) (frame.ring ▸ owes) settle
-  have settled_ : IpOwesFirst rest { before with host := settled } := by
-    refine ⟨(congrArg _ (frame'.reports.trans frame.reports)).trans first.quiet, .after_drop went four six owes, first.gathers, first.waits, frame'.clock (frame.clock first.clock), ?_,
-      first.carries.kept (frame'.sizes.trans frame.sizes)⟩
-    change settled.payload_max.1.val ≤ _ ∧ settled.payload_max.2.val ≤ _
-    rw [frame'.payload]; exact frame.payload ▸ first.payload
-  have expired_ : IpOwesFirst rest expired := by
-    cases scan with
-    | idle | waits => exact settled_
-    | expires _ _ _ slots => exact slots.keeps end_slot_first settled_
-  obtain ⟨rfl, rfl⟩ := (offered expired_.waits.1 expired_.waits.2).2.2 expired_.clock
-  exact expired_
+    (at_ : RoutedAt (ipMem im) c₀ h before st)
+    (ran : (ipTakes im).LayerInst.prepare before now = ok (offer, after)) : IpOwesFirst rest after := by
+  obtain ⟨_, _, _, _, run, ready⟩ := at_.prepares (core.cmp.impls.OrdU64.max_val _ _)
+  cases Library.ok_inj (run.symm.trans ran)
+  have ⟨count, slots⟩ := prepare_slots4 StackDriven.ipMem_laws ran
+  exact ⟨by rw [prepare_reports StackDriven.ipMem_laws ran]; exact first.quiet,
+    first.between four at_ ready.at_ ready.run ready.between, first.gathers.fewer count slots,
+    prepare_no_wait StackDriven.ipMem_laws ran first.waits, ready.at_.inv.nowBelowMax⟩
+
+end Rules
 
 end StackGlue.Poll

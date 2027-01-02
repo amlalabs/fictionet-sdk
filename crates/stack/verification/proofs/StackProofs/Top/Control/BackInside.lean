@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollControlEnds
 /-! # A datagram handed back inside the host is a judged step
 
 A transport hands back what the host sent to itself. The error owed goes to the host itself, or there is a reason for none;
-no limit on the rate of IPv4 errors is one (`errors4`). -/
+no limit on the rate of IPv4 errors is one (`errors4`). Or it was due, and the memory refused its octets. -/
 
 open Aeneas.Std
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
@@ -54,7 +54,7 @@ theorem judged_handBack6_inside {owe : Option StackBoundary.Frame} (six : versio
       st.tried4 st.tried6 st.q.paths now.val (key6 f.bytes) f.nextHop)
     (quiet : owe = none → IpLayerTop.QuietError6 (insideHost (st.hostConfig c₀)) st.tried4 st.tried6 st.q now.val p false) :
     JudgedStep c₀ st (.inHost now.val (.handBack6 now.val p .unicast why owe) taken) st' := by
-  refine ⟨step, fun _ _ => ⟨⟨six, fun none_ => quietError6_reasons (quiet none_)⟩, fun _ more added f inside => ?_, trivial,
+  refine ⟨step, fun _ _ => ⟨⟨six, fun none_ => quietError6_reasons.mp (quiet none_)⟩, fun _ more added f inside => ?_, trivial,
     .other fun _ is_ => ?_, nofun, rfl, rfl, nofun, nofun⟩⟩
   · obtain rfl : owe.toList = more := List.append_cancel_left (owed.symm.trans added)
     obtain ⟨is6, first⟩ := goes f inside
@@ -62,5 +62,15 @@ theorem judged_handBack6_inside {owe : Option StackBoundary.Frame} (six : versio
     rw [ite_eq_left (show version f.bytes = 6 from is6)]
     exact orderedFirstHop_tried6.mp first
   · cases is_; exact id
+
+/-- **The error was due when the memory refused its octets**, over either version. -/
+theorem judged_lost_inside {no : Machines.Storage.Refusal}
+    (step : IpNativeRoutedStep c₀ st (.inHost now.val (.refused (.handedBack now.val p .unicast why) no) taken) st')
+    (owed : st'.q.owed = st.q.owed) (due : LossDue c₀ (fun _ _ => insideHost (hostConfigTaking (st.hostConfig c₀) taken))
+      (insideHost (st.hostConfig c₀)) st (.handedBack now.val p .unicast why)) :
+    JudgedStep c₀ st (.inHost now.val (.refused (.handedBack now.val p .unicast why) no) taken) st' :=
+  ⟨step, fun _ _ => ⟨due, fun _ more added f inside => (by
+      rw [List.append_right_eq_self.mp (added.symm.trans owed)] at inside
+      cases inside), trivial, .other fun _ is_ => by cases is_; exact id, nofun, rfl, rfl, nofun, nofun⟩⟩
 
 end StackGlue.Poll

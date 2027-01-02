@@ -58,7 +58,8 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
       ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst now.val (some gw.bv))
     {q : Whole.State}
     (step : TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) none router) (st.takenFor6 c₀ now p))
-      (hostConfigWithStatic (st.hostConfig c₀) none router) ipChoices st.q ev q) (stays : st.after ev q = { st with q } := by rfl) :
+      (hostConfigWithStatic (st.hostConfig c₀) none router) ipChoices st.q ev q) (stays : st.after ev q = { st with q } := by rfl)
+    (kept : router.isSome = true → ∀ lost no, ev ≠ .refused lost no := by first | exact nofun | exact fun _ _ _ => nofun) :
     IpNativeRoutedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) router) { st with q } := by
   have there : (⟨addr6 (destination6 p)⟩ : U128) = destination := by rw [to_, addr6_natBytes]
   rw [← stays]
@@ -79,16 +80,17 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     exact taken
   · rename_i free
     rw [ite_eq_right free] at clock ⊢
-    rw [hostConfigTaking_none, takenStep_self] at step
+    rw [hostConfigTaking_none] at step
     cases router with
-    | none => exact ⟨IpEvolvedStep.normal quiet q ordinary step, IpEvolvedEv.noEnd4 other⟩
-    | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q, .of_step step, rfl⟩,
+    | none => exact ⟨IpEvolvedStep.of_taken quiet q ordinary step, IpEvolvedEv.noEnd4 other⟩
+    | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q,
+        .of_step ((takenStep_self (kept rfl)).1 step), rfl⟩,
         IpEvolvedEv.noEnd4 other⟩
 
 /-- The step of the rules inside such an event, when it sends no error. -/
 theorem routedEv_own_step {address : TakenAddress} {st' : IpEvolvedState}
     (step : IpNativeRoutedStep c₀ st (routedEv ev now address router) st') (ordinary : ¬ ev.Reconfig)
-    (plain : sendsError6 ev = false := by rfl) (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (plain : hasTakenRule ev = false := by rfl) (silent : ev.readsIds4 = false := by reads_no_ids4) :
     Whole.Step (hostConfigWithStatic (hostConfigTaking (st.hostConfig c₀) (if address.v6.isSome then address else {}))
       none router) ipChoices st.q ev st'.q := by
   unfold routedEv at step
@@ -103,7 +105,7 @@ theorem routedEv_own_step {address : TakenAddress} {st' : IpEvolvedState}
     | none =>
       obtain ⟨⟨⟨_, _, went, rfl⟩, -⟩, -⟩ := step
       rw [show hostConfigWithStatic (st.hostConfig c₀) none none = st.hostConfig c₀ by simp [hostConfigWithStatic]]
-      exact (Whole.hostStep_iff ordinary).1 (went.silentHost silent)
+      exact takenStep_plain plain ((went.silentHost silent).taken ordinary)
     | some _ =>
       obtain ⟨⟨_, _, _, _, _, _, went, rfl⟩, -⟩ := step
       exact went.silentStep ordinary silent

@@ -63,8 +63,8 @@ private theorem RoutedInv.applies6 {c : Config} {e4 : List Cidr4} {e6 : Addresse
       { q with
         six := { v with held := v.assigned.take (min places s.host.address_limits.2.val) }
         paths := strip6 q.paths, owed := recheckAll check q.owed } := by
-  obtain ⟨-, frame, ⟨held, read, size, takes⟩, room, count, most, sizes, -, owes⟩ := post
-  dsimp only at frame takes room count most sizes owes ⊢
+  obtain ⟨-, frame, ⟨held, read, size, takes⟩, room, queue, -, owes⟩ := post
+  dsimp only at frame takes room queue owes ⊢
   rw [same] at owes
   have valid : ∀ e ∈ six.addresses.val.take six.len.val, e.«prefix».val ≤ 128 ∧
       e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 := by
@@ -74,7 +74,7 @@ private theorem RoutedInv.applies6 {c : Config} {e4 : List Cidr4} {e6 : Addresse
   have fits := room.trans (Nat.min_le_left ..)
   generalize s'.host.v6 = v6 at frame read
   generalize s'.host.v6_len = v6_len at frame takes fits
-  generalize s'.host.icmp = ring at frame count most sizes owes
+  generalize s'.host.icmp = ring at frame queue owes
   generalize min places s.host.address_limits.2.val = cap at *
   subst frame
   exact { inv with
@@ -92,14 +92,13 @@ private theorem RoutedInv.applies6 {c : Config} {e4 : List Cidr4} {e6 : Addresse
     redirGateway := fun set => { inv.redirGateway set with }
     routeCache := ⟨inv.routeCache.last4_empty, fun _ _ _ none_ => by cases none_⟩
     owed := owes
-    icmpCountHalf := by show ring.count.val + ring.count.val ≤ _; rw [count]; exact inv.icmpCountHalf
-    icmpSizeData := by show ring.size.val = _; rw [sizes]; exact inv.icmpSizeData
+    icmpRoom := inv.icmpRoom.same queue
     owedWire := fun f inside => by
       obtain ⟨_, a, was, -, kept⟩ := recheckAll_mem inside
       rw [(keeps _ a f kept).1, (keeps _ a f kept).2]; exact inv.owedWire a was
     paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six }) rfl rfl inv.paths
-    ringFrozen := by show q.ring = ring.most.val; rw [most]; exact inv.ringFrozen
-    placesFrozen := by show ring.count.val = _; rw [count]; exact inv.placesFrozen
+    ringFrozen := by show q.ring = ring.most.val; rw [queue.most_eq]; exact inv.ringFrozen
+    placesFrozen := by show ring.count.val = _; rw [queue.count_eq]; exact inv.placesFrozen
     waits := (taken_kept (recheckAll_bytes (check := check) fun _ a f kept => (keeps _ a f kept).1)).trans inv.waits
     sixLen := by rw [len]; exact inv.sixLen
     sixValid := valid
@@ -153,7 +152,7 @@ private theorem CallsAt.applies6 (here : CallsAt mem c₀ limits h k s st) (now 
             congr (congrArg₂ Addresses6.mk (held6_read read) (congrArg configuredCidrs same)) (congrArg duplicateCidrs same)⟩,
           ⟨rows, by rw [shape]; exact readRows, by rw [shape]; exact here.at_.routes6.trans isRows.symm⟩⟩ now6
       exact checked)
-    st.q.owed inv.owed inv.icmpCountHalf
+    st.q.owed inv.owed
   obtain ⟨held, read, size, takes⟩ := post.addresses
   rw [cap] at takes
   have inv' := inv.applies6 (check := (view (installedSix six limits.addresses6.val)).recheck .V6 now6) addresses len post

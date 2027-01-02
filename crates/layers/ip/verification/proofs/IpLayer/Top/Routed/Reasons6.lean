@@ -73,6 +73,23 @@ def QuietEnd6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Rou
     (r : Reassembly) : Prop :=
   r.zero = none ∨ r.abandoned = true ∨ ∃ z, r.zero = some z ∧ NoError6 cfg r4 r6 q now z.invoking z.linkGroup
 
+/-- The Time Exceeded about the first fragment `z` of the reassembly `k`, which ends at `now`, was due when the memory refused its
+octets: none of `NoError6`, but for the limit on the rate, is a reason against it; and for IPv4, it is about no ICMP error, and from
+no address of the host's own that the host refuses as a source. -/
+def EndDue (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6) (q : State) (now : Nat) (k : Key) (z : Zero) : Prop :=
+  if k matches .v6 .. then ¬ NoError6 cfg r4 r6 { q with errors6 := [] } now z.invoking z.linkGroup
+  else ¬ zeroNoErrorAbout4 z ∧ ¬ (cfg.rejectOwnSource4 = true ∧ cfg.local4 (source4 z.invoking) = true)
+
+/-- The packet asks the host for a message: it is an Echo Request to it, or has an error that ends its processing. -/
+def Asks6 (host : HostConfig) (p : List UInt8) : Prop :=
+  (Addressed6 host p ∧ EchoRequest6 host p) ∨ ∃ e, Stops6 host p e
+
+/-- So it is a control message. -/
+theorem Asks6.control {host : HostConfig} {p : List UInt8} (asks : Asks6 host p) (group : Bool) :
+    Whole.controlOnly host [] (.input (.ipv6 p group)) := by
+  rcases asks with ⟨addressed, position, walk, whole, -⟩ | ⟨e, error, -⟩
+  exacts [.inl ⟨position, whole, addressed, walk⟩, .inr ⟨e, error⟩]
+
 /-- What the event `e` says of a packet or of a reassembly that ends holds of it, and silence has its reason. -/
 def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   match e.rule with
@@ -90,6 +107,13 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | .reject6 now p group e' none | .completeReasmReject6 now _ p group e' none =>
         told [] ∧ (Unrecognized6 e' → QuietError6 (e.seen (st.hostConfig c₀)) st.tried4 st.tried6 st.q now p group)
+    | .refused (.answer (.input (.ipv6 p _))) _ => Asks6 cfg p
+    | .refused (.completed k) _ => ∃ r n z body code, (k, r) ∈ st.q.reasm ∧ Finished r n z ∧
+        Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+          if k matches .v6 .. then Asks6 cfg (rebuildEcn6 z body code)
+          else v4Protocol (reassembledEcn4 z.header n code ++ body) = 1 ∧ byteAt body 0 = 8
+    | .refused (.ended now k) _ => ∀ r z, (k, r) ∈ st.q.reasm → r.zero = some z →
+        EndDue (st.hostConfig c₀) st.tried4 st.tried6 st.q now k z
     | .expireReasm4 _ _ owe => ∀ f ∈ owe, address.OnlySelf4 f.bytes
     | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. | .send4 .. | .send6 .. | .out .. | .advice .. => False
     | _ => told []

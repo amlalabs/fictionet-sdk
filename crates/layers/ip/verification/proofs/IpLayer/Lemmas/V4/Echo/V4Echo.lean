@@ -35,13 +35,14 @@ structure V4EchoPost
     IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
 
 /-- IPv4 Echo replies directly to an admitted request, discards forbidden targets,
-or leaves an unrouteable reply unqueued. The ring has room, and the learned estimates are `aged` to the host's clock. -/
+or leaves an unrouteable reply unqueued. The ring has a place and room for the reply, and the learned estimates are `aged` to the host's clock. -/
 theorem v4_echo_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : q.messages < q.ring) (aged : q.aged = s.host.now.val) {h : fictionet_proto_ip.ipv4.Header}
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (place : q.messages < q.ring) (aged : q.aged = s.host.now.val) {h : fictionet_proto_ip.ipv4.Header}
     {req : fictionet_proto_ip.icmp.Echo}
     {p : Slice U8} {link : StackBoundary.LinkCast}
-    (asked : EchoAsked (hostOf c e4 e6 g4 g6) e4 (wire p.val) link h req) (t : Nat) :
+    (asked : EchoAsked (hostOf c e4 e6 g4 g6) e4 (wire p.val) link h req)
+    (room : HasRoom mem s.host.icmp q.owed (20 + (payload4 (wire p.val)).length)) (t : Nat) :
     ∃ h', V4EchoPost mem c e4 e6 g4 g6 s q (wire p.val) link t (v4.echo mem s.host h req p) h' := by
   have table := hinv.addr4
   obtain ⟨_, read, fits, same⟩ := hinv.addr4
@@ -50,19 +51,17 @@ theorem v4_echo_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
   have plain (cfg : HostConfig) : hostConfigTaking (hostConfigWithStatic cfg none none) {} = cfg :=
     hostConfigTaking_none cfg
   obtain ⟨h', run, outcome⟩ := v4_echo_answer (sel := none) (address := {}) (paths := q.paths) hinv.memLaws hinv.cfgEq
-    hinv.cfgOk.hop_limit_pos hinv.owed hinv.icmpSizeMtu routed.holds_longest4 hinv.icmpCountHalf table
-    (by rw [hostConfigTaking_none]; exact asked)
+    hinv.cfgOk.hop_limit_pos table
+    (by rw [hostConfigTaking_none]; exact asked) room
     (IpLayerSendsFrom.sends_from4_local mem s.host read fits same ((local4_hostOf_iff c e4 e6 g4 g6 _).mp asked.own))
     path least limited (next_hop4_of_inv hinv _ _) (fun none_ => by
       have first := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths h.destination h.source 0#u8
       rw [none_] at first
       rw [plain]; exact first) t
   rw [plain] at outcome
-  rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, sent, outcome⟩
+  rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, act, sent, answer⟩
   · exact ⟨_, run, rfl, rfl, _, _, answer, .undrawn (.refl _) (by simp), by simpa using hinv⟩
-  · obtain ⟨act, answer⟩ := outcome.resolve_left fun full =>
-      (Nat.lt_of_lt_of_le (hinv.room_iff.mp room) routed.most_le).ne full.2
-    exact ⟨h', run, by rw [sent.kept], by rw [sent.kept], act, owe, answer,
-      sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax, sent.ip_inv hinv (.inr room)⟩
+  · exact ⟨h', run, by rw [sent.kept], by rw [sent.kept], act, owe, answer,
+      sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax, sent.ip_inv hinv (.inr place)⟩
 
 end IpLayerV4

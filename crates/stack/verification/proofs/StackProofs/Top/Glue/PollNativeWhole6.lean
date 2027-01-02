@@ -54,19 +54,9 @@ theorem Handed6.of_same {host : HostConfig} {above : RfcFormIpReading.IpLayerUp}
     (same : ∀ p, st'.takenFor6 c₀ now p = st.takenFor6 c₀ now p) : Handed6 c₀ host st' now above :=
   ⟨handed.1, fun protocol d is_ => by rw [same]; exact handed.2 protocol d is_⟩
 
-/-- The packet asks the host for a message: it is an Echo Request to it, or has an error that ends its processing. -/
-def Asks6 (host : HostConfig) (p : List UInt8) : Prop :=
-  (Addressed6 host p ∧ EchoRequest6 host p) ∨ ∃ e, Stops6 host p e
-
-/-- So it is a control message. -/
-theorem Asks6.control {host : HostConfig} {p : List UInt8} (asks : Asks6 host p) (group : Bool) :
-    Whole.controlOnly host [] (.input (.ipv6 p group)) := by
-  rcases asks with ⟨addressed, position, walk, whole, -⟩ | ⟨e, error, -⟩
-  exacts [.inl ⟨position, whole, addressed, walk⟩, .inr ⟨e, error⟩]
-
 /-- The call takes the packet `p` in by the steps `es`, after the calls `h`, and answers `a`: it is done, or hands up
 what the steps show. The clock is that of the call; on a host with no IPv6 route it may stay, and then nothing
-changes. -/
+ages. -/
 structure Took6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.IpState im) (st : IpEvolvedState)
     (h : List IpEv) (p : Slice U8) (group : Bool)
     (a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken)
@@ -81,7 +71,7 @@ structure Took6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.I
   redirect : redirOf s'.host = redirOf s.host
   gives : a = .Done ∨ ∃ above, a = .Up above ∧
     Handed6 c₀ hosted.host st now above
-  clock : (hosted.routes6 = [] ∧ s'.host.now = s.host.now ∧ st' = st ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
+  clock : (hosted.routes6 = [] ∧ s'.host.now = s.host.now ∧ st'.q.aged = st.q.aged ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
     s'.host.now = now
 
 /-- One event of the rules takes the packet in, and shows what goes up. -/
@@ -89,7 +79,8 @@ theorem _root_.IpLayerTop.Answered6.took {router : Option U128} {taken : TakenAd
     (answered : Answered6 (ipMem im) c₀ hosted now s st ev taken router st0 s' st') (h : List IpEv)
     (takes : (∃ out, ev = .recv6 (wire p.val) group out) ∨
       (∃ out act owe, ev = .icmp6 now.val (wire p.val) group out act owe) ∨
-      ∃ e owe, ev = .reject6 now.val (wire p.val) group e owe)
+      (∃ e owe, ev = .reject6 now.val (wire p.val) group e owe) ∨
+      ∃ no, ev = .refused (.answer (.input (.ipv6 (wire p.val) group))) no)
     (told : (a = .Done ∧ ipNativeRoutedUp c₀ (.evolved (.normal ev)) = []) ∨ ∃ above up, a = .Up above ∧
       ReadUp6 above up ∧ ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [up] ∧
       Handed6 c₀ hosted.host st now above) :
@@ -100,15 +91,16 @@ theorem _root_.IpLayerTop.Answered6.took {router : Option U128} {taken : TakenAd
       ipNativeRoutedAbove c₀ (.evolved (.normal ev)) = [] ∧ ipNativeRoutedDown c₀ (.evolved (.normal ev)) = [] ∧
       (ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
         ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val) := by
-    rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
+    rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩
     · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inl rfl⟩
     · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inr rfl⟩
     · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inr rfl⟩
+    · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inl rfl⟩
   obtain ⟨below, above, up, down, time⟩ := routedEv_shows (c₀ := c₀) ev now taken router
   have shown : Shows6 c₀ now.val before [] := shows_all fun e member => (quiet e member).shows
   refine ⟨before ++ [routedEv ev now taken router], {
     run := first.snoc answered.step (routedEv_ids answered.step.1 (by
-      rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> first | exact .inl rfl | exact .inr trivial))
+      rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> first | exact .inl rfl | exact .inr trivial))
     events := fun e member => (List.mem_append.mp member).imp (quiet e) fun last =>
       ⟨ev, taken, router, ordinary, List.mem_singleton.mp last⟩
     tells := ⟨?_, ?_, ?_, ?_⟩
@@ -148,8 +140,8 @@ theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem im) c₀
   by_cases ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_
   · obtain ⟨s', actual, ⟨_, _, _, answered, kind⟩ | ⟨_, waits⟩⟩ := arrive_wrong6 at_ now forward p group decode ipsec
     · refine ⟨.Done, s', actual, .inl ((answered.took h ?_ (.inl ⟨rfl, ?_⟩)).imp fun _ took => ⟨_, took⟩)⟩ <;>
-        rcases kind with rfl | ⟨_, _, _, rfl⟩
-      exacts [.inl ⟨_, rfl⟩, .inr (.inr ⟨_, _, rfl⟩), rfl, rfl]
+        rcases kind with rfl | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩
+      exacts [.inl ⟨_, rfl⟩, .inr (.inr (.inl ⟨_, _, rfl⟩)), .inr (.inr (.inr ⟨_, rfl⟩)), rfl, rfl, rfl]
     · exact ⟨.Done, s', actual, .inr ⟨rfl, _, { waits with asks := .inr (by rw [← at_.host]; exact waits.asks) }⟩⟩
   obtain ⟨header, rfl, plain⟩ : ∃ header, decoded = .Ok header ∧ ∀ protocol at_, header.tail ≠ .Ipsec protocol at_ := by
     simpa using ipsec
@@ -173,8 +165,8 @@ theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem im) c₀
   · obtain ⟨s', actual, ⟨_, _, _, _, answered, kind⟩ | ⟨_, waits⟩⟩ :=
       arrive_echo6 at_ now forward p group decode tail request
     · refine ⟨.Done, s', actual, .inl ((answered.took h ?_ (.inl ⟨rfl, ?_⟩)).imp fun _ took => ⟨_, took⟩)⟩ <;>
-        rcases kind with rfl | ⟨_, _, rfl⟩
-      exacts [.inl ⟨_, rfl⟩, .inr (.inl ⟨_, _, _, rfl⟩), rfl, rfl]
+        rcases kind with rfl | ⟨_, _, rfl⟩ | ⟨_, rfl⟩
+      exacts [.inl ⟨_, rfl⟩, .inr (.inl ⟨_, _, _, rfl⟩), .inr (.inr (.inr ⟨_, rfl⟩)), rfl, rfl, rfl]
     · exact ⟨.Done, s', actual, .inr ⟨rfl, _, { waits with asks := .inl (by rw [← at_.host]; exact waits.asks) }⟩⟩
   obtain ⟨a, s', _, _, _, _, actual, answered, -, told⟩ := arrive_icmp6 at_ now forward p group decode tail request
   refine ⟨a, s', actual, .inl ((answered.took h ?_ ?_).imp fun _ took => ⟨_, took⟩)⟩ <;>

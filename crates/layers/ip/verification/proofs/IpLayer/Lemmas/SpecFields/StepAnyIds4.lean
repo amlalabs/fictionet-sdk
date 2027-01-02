@@ -47,15 +47,16 @@ reconfigure the host is a step of `HostStepAnyIds4`. -/
 theorem StepAnyIds4.host {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
     (h : StepAnyIds4 (H.now q) ch q e q') (he : ¬ e.Reconfig) : HostStepAnyIds4 H ch q e q' := by
   obtain ⟨s, step, eq⟩ := h
-  refine ⟨{ q' with sent4 := s }, (hostStep_iff he).2 step, ?_⟩
+  refine ⟨{ q' with sent4 := s }, step.host he, ?_⟩
   cases q'
   simp_all
 
 /-- A step of `HostStepAnyIds4` that does not reconfigure the host is one under the configuration the host has now. -/
 theorem HostStepAnyIds4.now {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
-    (h : HostStepAnyIds4 H ch q e q') (he : ¬ e.Reconfig) : StepAnyIds4 (H.now q) ch q e q' := by
+    (h : HostStepAnyIds4 H ch q e q') (he : ¬ e.Reconfig) (kept : H.Keeps e := by keeps_message) :
+    StepAnyIds4 (H.now q) ch q e q' := by
   obtain ⟨q₁, step, rfl⟩ := h
-  exact ⟨q₁.sent4, by cases q₁; exact (hostStep_iff he).1 step, rfl⟩
+  exact ⟨q₁.sent4, by cases q₁; exact (hostStep_iff he kept).1 step, rfl⟩
 
 /-- A step under `cfg` is one of `Hosts.fixed cfg`, between the two states with the held IPv6 addresses. -/
 theorem StepAnyIds4.hostFixed {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}

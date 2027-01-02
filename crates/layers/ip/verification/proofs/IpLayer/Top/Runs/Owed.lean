@@ -142,6 +142,7 @@ theorem wholeStep_owed {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {e
     obtain ⟨-, _, -, rfl⟩ := step
     simp only [owedSentBy, owedMadeBy, List.nil_append, List.append_nil]
     exact List.filter_sublist.map _
+  | refused => exact step.elim
   | _ =>
     simp only [Whole.Step, Whole.Aged, Whole.Queued6] at step
     grind [owedSentBy, owedMadeBy, Whole.State.owe]
@@ -166,7 +167,9 @@ theorem hostStep_owed {H : Whole.Hosts} {ch : Choices} {q q' : Whole.State} {ev 
         obtain ⟨_, owed', _, kept, rfl⟩ := step
         simpa [owedSentBy, owedMadeBy] using eachOwed_owedWire revalidated4_owedWire kept
       | _ => simp [Whole.Ev.Reconfig] at settings
-    · exact wholeStep_owed ((Whole.hostStep_iff settings).1 step)
+    · obtain step | ⟨_, _, rfl, lost⟩ := step.step_or_loses settings
+      · exact wholeStep_owed step
+      · rw [lost.frame]; simp [owedSentBy, owedMadeBy]
   exact kept
 
 /-- The check of a configuration keeps the octets and the service type of an owed message. -/
@@ -189,6 +192,7 @@ theorem takenStep_owed {wide cfg : HostConfig} {ch : Choices} {q q' : Whole.Stat
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
     cases owe <;> simp [owedSentBy, owedMadeBy, Whole.State.owe]
+  | refused => rw [Whole.Loses.frame step]; simp [owedSentBy, owedMadeBy]
   | _ => exact wholeStep_owed (takenStep_plain rfl step)
 
 theorem ipEvolvedStep_owed {c₀ : Config}

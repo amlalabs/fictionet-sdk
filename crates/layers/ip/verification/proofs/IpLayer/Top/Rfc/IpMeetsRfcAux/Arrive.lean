@@ -109,7 +109,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           hkept_pre => hkept, hnow_pre => hnow_eq
         have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
-        obtain ⟨hrun1C, hrun1CH⟩ := runs_snoc_nr hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) hids
+        obtain ⟨hrun1C, hrun1CH⟩ := runs_snoc_lossy hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) hids
         have hrun1 := hrun1C.runs
         have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
           intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
@@ -136,7 +136,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
             obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
               (fun k r hm _ => hinv.sound k r hm)
               { runs := hrun1C, host := hrun1CH, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
-              (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
+              (hmove_pre _ _ hinv'.agedLe (IpStep.aged_at hstep (htm.imp (·.1) (·.1)))
                 (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
             refine ⟨es_c,
               { rel := fun _ => ⟨c, e6, hc, q_c, hrel_c⟩,
@@ -148,7 +148,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
             have hrunAg := runs_append_steps hrun1C hrun1CH hag.ids
               (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1)
               (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hagio e he).2.1)
-            have hrun2 := runs_snoc_nr hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host) hids2
+            have hrun2 := runs_snoc_lossy hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host) hids2
             have hrun2C : DrawsRun H ct (counterOf c) (hostIds s'.host)
                 (l ++ ([ev] ++ ag ++ [ev2])) q2 := by
               rw [show l ++ ([ev] ++ ag ++ [ev2]) = ((l ++ [ev]) ++ ag) ++ [ev2] by simp]
@@ -220,10 +220,11 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                     cases out0 with
                     | none | transport _ _ => cases hup
                     | error _ _ =>
-                      rcases (step_recv4_facts hstep).receive with accepted | refused
+                      rcases (step_recv4_facts hstep.kept).receive with accepted | refused
                       · exact accepted.right.left
                       · cases refused.right
                   | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ => cases htn
+                  | refused => cases hup
                   | _ => cases hbel
                 · rw [hnw, hclk]; exact Nat.le_max_left _ _
               | _ => cases hru
@@ -236,7 +237,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
             (fun k r hm _ => hinv.sound k r hm)
             { runs := hrun1C, host := hrun1CH, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
-            (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
+            (hmove_pre _ _ hinv'.agedLe (IpStep.aged_at hstep (htm.imp (·.1) (·.1)))
               (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
           have hrel_core' : IpRelCore mem H c e4 e6 g4 g6 ct s' (l ++ es_c)
               (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer (.Up u)) := ⟨q_c, hrel_c⟩
@@ -326,7 +327,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
         rw [hlc_ne] at hbel
         have extend {i : Ids4} (idle : (hostIds s.host).Idle i) :=
-          runs_snoc_nr hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) (.taken6 hstep hbel idle)
+          runs_snoc_lossy hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) (.taken6 hstep hbel idle)
         have later : s.host.now.val ≤ s'.host.now.val := by
           rcases htm with ⟨-, h⟩ | ⟨-, h⟩ <;> rw [h]
           rw [hclk]; exact Nat.le_max_right _ _
@@ -353,7 +354,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
             (fun k r hm _ => hinv.sound k r hm)
             { runs := hrun1C, host := hrun1CH, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
-            (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
+            (hmove_pre _ _ hinv'.agedLe (IpStep.aged_at hstep (htm.imp (·.1) (·.1)))
               (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
           refine ⟨es_c,
             { rel := fun _ => ⟨c, e6, hc, q_c, hrel_c⟩,
@@ -408,7 +409,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                 on_time := hon_c,
                 held_then := (fun h => by cases h),
                 refused := (fun _ h => by cases h), rests := (fun h => by cases h) }⟩
-          · obtain ⟨ag', hagRuns, hagio⟩ : ∃ ag', IdsRun (hostOf c e4 e6 g4 g6) c q' i ag' qa (hostIds s'.host) ∧
+          · obtain ⟨ag', hagRuns, hagio⟩ : ∃ ag', IdsRun mem (hostOf c e4 e6 g4 g6) c q' i ag' qa (hostIds s'.host) ∧
                 ∀ e ∈ ag', Silent e :=
               ⟨es ++ ag, IpLayerExpire.runs_append turns.ids hag.ids, fun e he => (List.mem_append.mp he).elim (hquiet e)
                 fun inside => have s := hag.silent e inside; ⟨s.1, s.2.1, s.2.2.1, s.2.2.2.1, s.2.2.2.2.1⟩⟩
@@ -420,7 +421,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
             have hrunAg := runs_append_steps hrun1C hrun1CH hagRuns
               (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1)
               (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hagio e he).2.1)
-            have hrun2 := runs_snoc_nr hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host)
+            have hrun2 := runs_snoc_lossy hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host)
               (hsilent.ids (.refl _))
             have hrun2C : DrawsRun H ct (counterOf c) (hostIds s'.host)
                 (l ++ ([ev] ++ ag ++ [ev2])) q2 := by
@@ -508,10 +509,11 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                     cases out0 with
                     | none | transport _ _ => cases hup
                     | error _ _ =>
-                      rcases hstep.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
+                      rcases hstep.kept.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
                       · exact hrec
                       · cases hc
                   | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ => cases htn
+                  | refused => cases hup
                   | _ => cases hbel
                 · rw [hnw, hclk]; exact Nat.le_max_left _ _
               | _ => cases hru
@@ -524,7 +526,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
             (fun k r hm _ => hinv.sound k r hm)
             { runs := hrun1C, host := hrun1CH, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
-            (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
+            (hmove_pre _ _ hinv'.agedLe (IpStep.aged_at hstep (htm.imp (·.1) (·.1)))
               (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
           have hrel_core' : IpRelCore mem H c e4 e6 g4 g6 ct s' (l ++ es_c)
               (h ++ .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer (.Up u)) := ⟨q_c, hrel_c⟩

@@ -73,9 +73,7 @@ structure Apply6StaticTruncPost
     s'.host.v6_len.val ≤ s6'.length ∧
     s'.host.v6_len.val = (installedAssigned6 s s.host.six).length ∧
     s6'.val.take s'.host.v6_len.val = installedAssigned6 s s.host.six
-  count : s'.host.icmp.count = s.host.icmp.count
-  most : s'.host.icmp.most = s.host.icmp.most
-  size : s'.host.icmp.size = s.host.icmp.size
+  sameQueue : SameQueue (ipMem im) [] s.host.icmp s'.host.icmp
   owes : Owes (ipMem im) s'.host.icmp
     (recheckAll ((ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now)) fs)
   routes : triedRoutes6 s = r6
@@ -102,8 +100,7 @@ theorem apply6_static_trunc_spec
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
-    (howed : Owes (ipMem im) s.host.icmp fs)
-    (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
+    (howed : Owes (ipMem im) s.host.icmp fs) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' := by
   obtain ⟨s', post⟩ := apply6_answers (ipMem im) hlaws s now hsmall (places := s.host.v6.to_slice) rfl
     (fun host => (ipAdmissionView host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now))
@@ -112,7 +109,7 @@ theorem apply6_static_trunc_spec
           obtain rfl : host.v6.to_slice = held := Result.ok_injective read
           simp [ipAdmissionView]⟩,
         ⟨host.routes6.to_slice, rfl, by simp [ipAdmissionView]⟩⟩ _)
-    fs howed hcnt
+    fs howed
   have four : s.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
   rw [four] at post
   have taken : installedSix s.host.six (min 4 s.host.address_limits.2.val) = installedAssigned6 s s.host.six := by
@@ -136,7 +133,7 @@ theorem apply6_static_trunc_spec
     shape := by rw [show s'.host.six.changes = _ from changes]; exact post.frame
     addresses := ⟨held, read, fits, by
       rw [← addresses, List.length_take]; exact (Nat.min_eq_left fits).symm, addresses⟩
-    count := post.count, most := post.most, size := post.size, owes := owes, routes := hr6 }⟩
+    sameQueue := post.sameQueue, owes := owes, routes := hr6 }⟩
 
 /-- Postcondition of `Ip.apply6` when every assigned address has a place. -/
 structure Apply6StaticPost
@@ -154,10 +151,9 @@ theorem apply6_static_of_assigned_le
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
-    (howed : Owes (ipMem im) s.host.icmp fs)
-    (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
+    (howed : Owes (ipMem im) s.host.icmp fs) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by
-  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
+  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed
   exact ⟨s', post, installedAssigned6_eq_assignedFrom hFit⟩
 
 end TruncatedApply6

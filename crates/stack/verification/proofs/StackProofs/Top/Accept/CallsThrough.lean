@@ -27,7 +27,8 @@ theorem calls_through {p : PublicProfile} (s : Settings) (n : Nat) {Holds : p.So
       {call : PublicCall (p.on driver) ⟨i, device, sockets⟩ ⟨i, left, sockets'⟩} {done : List Step} {g told : Program}
       {r more : Records} {step : Step}, call.onListener = true →
       Stands codeOffsets s n i sockets g r → AtInterface i step → onListener step.call = true →
-      step.read = [] ∧ step.refused = [] ∧ step.wrote = [] → ListenerTold s n i g r step sockets sockets' told more →
+      step.read = [] ∧ step.refused = [] ∧ step.wrote = [] → (∀ no ∈ step.messagesRefused, no = []) →
+      ListenerTold s n i g r step sockets sockets' told more →
       Holds sockets done g r →
       Holds sockets' (done ++ [step]) (told.after codeOffsets s step (r.and more) more g.tcpNow) (r.and more))
     {iface last : p.Iface} {sockets final : p.Sockets} (calls : ProgramTrace p iface sockets last final) {done : List Step}
@@ -43,8 +44,8 @@ theorem calls_through {p : PublicProfile} (s : Settings) (n : Nat) {Holds : p.So
       obtain ⟨steps, g', r', listed, holds, stood⟩ := ih (next one c tells placed before) (c.stands one tells placed stands.choose)
       exact ⟨step :: steps, g', r', .cons c.ran listed, by rwa [List.append_cons], stood⟩
     | true =>
-      obtain ⟨rfl, step, _, _, ran, at_, on, device_, walk⟩ := stands.listener_ran call one
-      obtain ⟨steps, g', r', listed, holds, stood⟩ := ih (listener one stands at_ on device_ walk before) (walk.stands on device_)
+      obtain ⟨rfl, step, _, _, ran, at_, on, device_, kept, walk⟩ := stands.listener_ran call one
+      obtain ⟨steps, g', r', listed, holds, stood⟩ := ih (listener one stands at_ on device_ kept walk before) (walk.stands on device_)
       exact ⟨step :: steps, g', r', .cons ran listed, by rwa [List.append_cons], stood⟩
 
 #print axioms calls_through

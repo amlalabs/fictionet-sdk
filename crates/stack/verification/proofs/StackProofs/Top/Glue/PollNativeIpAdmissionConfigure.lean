@@ -45,11 +45,8 @@ structure NativeConfigure6Recheck (before after : StackEffect.StackIp im) (now :
 /-- The recheck writes the ring only. -/
 theorem revalidate_ring_only {host after : StackDifftest.StackHost im} {now : U64}
     {family : reasm.Version} (run : Host.revalidate_owed (ipMem im) host now family = ok after) :
-    after = { host with icmp := after.icmp } := by
-  unfold Host.revalidate_owed at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-  rw [← Library.ok_inj run]
+    after = { host with icmp := after.icmp } :=
+  IpLayerDropTo.revalidate_owed_only_queue _ _ _ _ _ run
 
 theorem native_configure6_recheck_stages {before after : StackEffect.StackIp im} {now : U64}
     {addresses : Slice Cidr6} {gateway : U128}
@@ -214,7 +211,6 @@ theorem stack_configure_admission {before out : stackOn! lm im}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem im)) (fits6 : before.ip.host.v6_len.val ≤ 4)
     {frames : List StackBoundary.Frame} (owed : Owes (ipMem im) before.ip.host.icmp frames)
-    (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     let clock := core.cmp.impls.OrdU64.max before.last_now before.ip.host.now
     ∃ routed6 : StackDifftest.StackHost im,
@@ -240,9 +236,8 @@ theorem stack_configure_admission {before out : stackOn! lm im}
     have projected := congrArg (fun host : StackDifftest.StackHost im => host.v4_len) rechecked4
     exact projected
   have reads4 := ipAdmissionView_reads stages.gw.kept fits4 (by rw [len6]; exact fits6)
-  obtain ⟨host4, run4, _, places4, _, _, _, owes4, _⟩ :=
+  obtain ⟨host4, run4, _, _, _, owes4, _⟩ :=
     reads4.recheck_run laws before.last_now .V4 (by rw [precheck]; exact owed)
-      (by rw [precheck]; exact countBound)
   obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckKept)
   rw [clock4, reading4] at owes4
   refine ⟨routed6, ⟨there.ring, there.clock, there.fits, there.count4,
@@ -270,9 +265,8 @@ theorem stack_configure_admission {before out : stackOn! lm im}
         rw [there.count4, show stages.gatewaySet.host.v4_len = _ from count4]
         exact fits4
       have reads6 := ipAdmissionView_reads routed6 four6 there.fits
-      obtain ⟨host6, run6, _, _, _, _, _, owes6, _⟩ :=
+      obtain ⟨host6, run6, _, _, _, owes6, _⟩ :=
         reads6.recheck_run laws before.last_now .V6 (by rw [there.ring]; exact owes4)
-          (by rw [there.ring, show stages.gatewaySet.host.icmp.count = _ from places4, precheck]; exact countBound)
       obtain rfl := Library.ok_inj (run6.symm.trans recheck)
       rw [clock6, show ipAdmissionView routed6 = ipAdmissionView out.ip.host by
         rw [stages.returned_layers.2.1]; exact there.reading] at owes6

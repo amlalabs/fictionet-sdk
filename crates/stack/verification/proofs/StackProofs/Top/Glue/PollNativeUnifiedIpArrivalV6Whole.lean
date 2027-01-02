@@ -26,14 +26,6 @@ variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Address
   {q' : Whole.State} {now : U64} {p : Slice U8} {group : Bool}
   {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
 
-/-- What the message asks for does not depend on the address the host takes in for it. -/
-theorem Asks6.bare {host : HostConfig} {taken : TakenAddress} {p : List UInt8}
-    (asks : Asks6 (hostConfigTaking host taken) p) : EchoRequest6 host p ∨ ∃ e, Stops6 host p e := by
-  rcases asks with ⟨-, position, walk, asks⟩ | stops
-  · rw [walked, walkFrom_taking] at walk
-    exact .inl ⟨position, walk, asks⟩
-  · exact .inr stops
-
 /-- **The call takes the packet in**, and is done or hands up what the steps show. -/
 theorem IpNativeUnifiedAt.arrives_took
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom (IpEvQuiet apart) l₀ l)
@@ -56,7 +48,7 @@ theorem IpNativeUnifiedAt.arrives_took
     took.left took.same.2.2
     (arrive_held actual) fit.limit4_eq took.redirect took.same.2.1
     admitted (at_callTime took.timed)
-    (atSt.in_time (took.clock.imp_left fun ⟨_, same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
+    (atSt.in_time (took.clock.imp_left fun ⟨_, same, still, untimed⟩ => ⟨same, still, untimed⟩))
   replace at_ := ipOwnClock_at at_
   rw [← show (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now from
     Nat.max_eq_left (atSt.now_eq ▸ admitted)] at at_ onTime
@@ -89,7 +81,7 @@ theorem IpNativeUnifiedAt.arrives_unanswered
     (.of_shows (steps_of_judged run) shown (fun e member => ipEvQuiet_of_between c₀ (between e member)) rfl rfl rfl rfl) waits.left
     waits.same.2.2.1 (arrive_held actual) fit.limit4_eq waits.redirect waits.same.2.1 admitted (at_callTime shown.timed)
     (atSt.in_time (still.elim (fun none_ => waits.clock.imp_left fun ⟨_, same⟩ =>
-      ⟨same, by subst none_; exact congrArg IpEvolvedState.q (runs_nil_eq (init := (· = st)) first.runs), none_ ▸ List.forall_mem_nil _⟩) .inr))
+      ⟨same, by subst none_; exact congrArg (·.q.aged) (runs_nil_eq (init := (· = st)) first.runs), none_ ▸ List.forall_mem_nil _⟩) .inr))
   have last (atNow : s'.host.now = callNow now) (rise : TimesRise (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) (l ++ (before ++ extra))) :
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (before ++ extra)) = (callNow now).val :=
     have ⟨_, inside, time⟩ := dated (atNow ▸ callNow_val now)
@@ -106,7 +98,7 @@ theorem IpNativeUnifiedAt.arrives_unanswered
   have full := waits.full
   rw [waits.left.inv.ringFrozen, waits.left.inv.messages] at full
   exact ⟨.Done, s', actual, trivial, .inr ⟨rfl, atSt.waiting_of_leftOwed now admitted waits.waits, _, waiting,
-    ⟨⟨_, _, _, _, _, _, here.leave6 waiting full waits.asks.bare⟩, tail⟩, at_, onTime⟩⟩
+    ⟨⟨_, _, _, _, _, _, here.leave6 waiting full (waits.asks.bare group)⟩, tail⟩, at_, onTime⟩⟩
 
 /-- **Any IPv6 packet arrives**, when a fragment does. The quiet-event tail from `l₀` is kept. -/
 theorem IpNativeUnifiedAt.arrive_v6_of_fragment_quiet

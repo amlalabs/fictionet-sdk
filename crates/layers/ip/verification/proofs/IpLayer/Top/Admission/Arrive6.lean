@@ -200,7 +200,7 @@ theorem v6_arrive_wrong {decoded : core.result.Result fictionet_proto_ip.ipv6.Pa
     v6.arrive mem ip now link p = match answer with
       | none => ok (.Done, ip)
       | some problem => (do
-          let (room, host1) ← Host.room_for_answer mem ip.host now
+          let (room, host1) ← Host.place_for_answer mem ip.host now
           if room then do
             let (now1, host2) ← Host.tick mem host1 now
             let host3 ← v6.parameter mem host2 now1 link p problem

@@ -120,8 +120,7 @@ theorem routedInv_iff :
       | last4 => exact h.last4
       | last4Redir => exact h.last4Redir
       | owed => exact h.owed
-      | icmpCountHalf => exact h.icmpCountHalf
-      | icmpSizeData => exact h.icmpSizeData
+      | icmpRoom => exact h.icmpRoom
       | limit => exact h.limit
       | limit4 => exact h.limit4
       | limitLeNow => exact h.limitLeNow
@@ -184,8 +183,7 @@ theorem routedInv_iff :
         routeCache := h .routeCache,
         reasm := h .reasm,
         owed := h (.base .owed),
-        icmpCountHalf := h (.base .icmpCountHalf),
-        icmpSizeData := h (.base .icmpSizeData),
+        icmpRoom := h (.base .icmpRoom),
         owedWire := h .owedWire,
         limit := h (.base .limit),
         limit4 := h (.base .limit4),
@@ -325,9 +323,7 @@ theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {o : icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × id4.Identifications ×
       id6.Identifications}
     {frames : List StackBoundary.Frame} {more : List Nat} (last : o.1.last.val ≤ s.host.now.val)
-    (owes : Owes mem o.2.2.1 (q.owed ++ frames)) (count : o.2.2.1.count = s.host.icmp.count)
-    (most : o.2.2.1.most = s.host.icmp.most)
-    (size : o.2.2.1.size = s.host.icmp.size) (key : o.2.2.2.1.key = s.host.ident4.key)
+    (owes : Owes mem o.2.2.1 (q.owed ++ frames)) (same : SameQueue mem [] s.host.icmp o.2.2.1) (key : o.2.2.2.1.key = s.host.ident4.key)
     (limit : LimitInv o.1 (q.errors6 ++ more))
     (limit4 : o.2.1.tokens.val ≤ 10)
     {fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
@@ -336,13 +332,14 @@ theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (places : Whole.State.taken { q with owed := q.owed ++ frames } ≤ q.slots) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := withOwed s.host o }
       { q with owed := q.owed ++ frames, errors6 := q.errors6 ++ more, sent6Frag := fragmented } :=
-  routedInv_frame h [.limit, .limit4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4, .ident6]
+  routedInv_frame h [.limit, .limit4, .icmp, .ident4, .ident6]
     [.owed, .errors6, .sent6Frag]
-    (by ip_frame_same [count, most, size]) (by ip_frame_same) (by
+    (by ip_frame_same [same.count_eq, same.most_eq]) (by ip_frame_same) (by
       routed_frame_rest
       case waits => exact places
       case limitLeNow => exact last
       case owed => exact owes
+      case icmpRoom => exact h.icmpRoom.same same
       case ident4Key => exact key.trans h.ident4Key
       case counts6 => exact counts
       case limit => exact limit

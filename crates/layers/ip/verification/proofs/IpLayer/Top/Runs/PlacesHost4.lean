@@ -154,10 +154,45 @@ private theorem otherStep_sizes {ev : Whole.Ev} (sizes : st.picked.length = st.q
   | linkMtu | linkAddress | setGateway4 => exact absurd trivial ordinary
   | setLoopback | setReassemblyTimeout => exact absurd trivial settings
   | out | outUnsent | expireReasm4 | setAnyIp | setAcquiring4 => exact may.elim
+  | refused => exact step.elim
   | _ =>
     first
     | (cases none_; done)
     | (simp only [Whole.Step, Whole.Aged] at step; grind)
+
+private theorem PathStep.places {ev : Whole.Ev} (step : PathStep asked c₀ pick st ev st') (inv : PlacedHost4 st a) :
+    PlacedHost4 st' (a.next (st.hosts c₀) ipChoices st.q ev st'.q) := by
+  obtain ⟨sizes, places⟩ := inv
+  obtain ⟨_, _, _, ⟨step, _⟩ | ⟨_, _, q', _, mended, rfl⟩⟩ := step
+  · obtain ⟨_, ordinary, _, _, q', _, _, _, _, rule, rfl, owes, clocks, _⟩ := step
+    refine ⟨by rw [owes, clocks]; simp [sizes], ?_⟩
+    rcases rule with ⟨_, one, rfl⟩ | ⟨rfl, back⟩
+    · cases error : hasTakenRule ev with
+      | false =>
+        have kept := places4_plain (H := st.hosts c₀) ordinary (.of_empty (takenStep_plain error one)) places
+        exact places4_same kept ordinary rfl rfl rfl rfl
+      | true =>
+        have owed := takenStep_error_owed error one
+        change Places4 _ _ (a.next _ _ _ _ _)
+        rw [draws4_next_error error]
+        exact places4_owe owed places
+    · cases ev with
+      | handBack6 => obtain ⟨rfl, _⟩ := back; exact places4_keep rfl places
+      | _ => exact back.elim
+  · cases ev with
+    | recv6 _ _ out | completeReasm6 _ _ _ out =>
+      cases out <;> first | exact mended.elim | (obtain ⟨rfl, _⟩ := mended; exact ⟨sizes, places⟩)
+    | icmp6 => obtain ⟨rfl, _, rfl, _⟩ := mended; exact ⟨sizes, places⟩
+    | reject6 => obtain ⟨rfl, rfl, _⟩ := mended; exact ⟨sizes, places⟩
+    | _ => exact mended.elim
+
+/-- A message that the memory refused draws no Identification. -/
+private theorem Loses.places {lost : Lost} {no : Machines.Storage.Refusal} (loses : Loses asked c₀ pick st no lost st')
+    (inv : PlacedHost4 st a) : PlacedHost4 st' (a.next (st.hosts c₀) ipChoices st.q (.refused lost no) st'.q) := by
+  cases lost with
+  | completed => obtain ⟨⟨_, rfl | rfl, went⟩, -⟩ := loses <;> exact went.places inv
+  | answer | ended => obtain ⟨-, -, -, rfl⟩ := loses; exact inv
+  | handedBack => obtain ⟨-, -, -, -, rfl⟩ := loses; exact inv
 
 /-- **Every step of the running host keeps the places.** -/
 theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (inv : PlacedHost4 st a) (way : OneWay st.q.owed) :
@@ -171,31 +206,14 @@ theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (i
     simp only [Places4, IpHost.draws4, eachWaiting_same places.length_eq.symm]
     exact moved.2
   | host ev =>
-    rcases step with ⟨_, _, _, ⟨step, _⟩ | ⟨_, _, q', _, mended, rfl⟩⟩ | step
-    · obtain ⟨_, ordinary, _, _, q', _, _, _, _, rule, rfl, owes, clocks, _⟩ := step
-      refine ⟨by rw [owes, clocks]; simp [sizes], ?_⟩
-      rcases rule with ⟨_, one, rfl⟩ | ⟨rfl, back⟩
-      · cases error : sendsError6 ev with
-        | false =>
-          have kept := places4_plain (H := st.hosts c₀) ordinary (.of_empty (takenStep_plain error one)) places
-          exact places4_same kept ordinary rfl rfl rfl rfl
-        | true =>
-          have owed := takenStep_error_owed error one
-          change Places4 _ _ (a.next _ _ _ _ _)
-          rw [draws4_next_error error]
-          exact places4_owe owed places
-      · cases ev with
-        | handBack6 => obtain ⟨rfl, _⟩ := back; exact places4_keep rfl places
-        | _ => exact back.elim
-    · cases ev with
-      | recv6 _ _ out | completeReasm6 _ _ _ out =>
-        cases out <;> first | exact mended.elim | (obtain ⟨rfl, _⟩ := mended; exact ⟨sizes, places⟩)
-      | icmp6 => obtain ⟨rfl, _, rfl, _⟩ := mended; exact ⟨sizes, places⟩
-      | reject6 => obtain ⟨rfl, rfl, _⟩ := mended; exact ⟨sizes, places⟩
-      | _ => exact mended.elim
-    · refine ⟨otherStep_sizes sizes step, ?_⟩
-      obtain ⟨_, ordinary, _, _, _, _, one, rfl⟩ := step
-      exact places4_plain ordinary (.of_step one) places
+    cases ev with
+    | refused => exact Loses.places step ⟨sizes, places⟩
+    | _ =>
+      obtain step | step := step
+      · exact step.places ⟨sizes, places⟩
+      · refine ⟨otherStep_sizes sizes step, ?_⟩
+        obtain ⟨_, ordinary, _, _, _, _, one, rfl⟩ := step
+        exact places4_plain ordinary (.of_step one) places
   | redirect k =>
     obtain ⟨_, _, _, st₁, took, rfl⟩ := step
     have same : PlacedHost4 st₁ a := by

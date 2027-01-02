@@ -47,7 +47,7 @@ structure EndSlot6Post
   count : r1.count = s.reasm.count
   data_max : r1.data_max = s.reasm.data_max
   holding : r1.holding = s.reasm.holding
-  core : HostSameCore { s.host with now := eff } h1
+  core : HostSameCore mem { s.host with now := eff } h1
   owe_size : (∀ f, owe = some f → f.bytes.length ≤ 1280)
   /-- The slot is freed and every other slot kept. -/
   slots_freed : (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
@@ -70,19 +70,18 @@ structure EndedSlot6
     { q.owe q.paths owe with
       reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
       errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
-  core : HostSameCore { s.host with now := eff } h1
+  core : HostSameCore mem { s.host with now := eff } h1
   /-- Only what the host owes changes. -/
   kept : h1 = withOwed { s.host with now := eff } (hostOwed h1)
   last : h1.limit.last.val ≤ eff.val
   owes : Owes mem h1.icmp (q.owed ++ owe.toList)
-  size : h1.icmp.size = s.host.icmp.size
   limit : LimitInv h1.limit (q.errors6 ++ (owe.map (fun _ => eff.val)).toList)
   sent : ∀ f, owe = some f → f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧
     ∃ dst, Goes6 (hop6Of (router6 c r6 dst eff) e6 dst) dst f
   quiet : owe = none → QuietEnd6 (hostOf c e4 e6 g4 g6) r4 r6 q eff.val r
 
 /-- `Ip::end_slot` on an active slot with an IPv6 key whose reassembly `r_ent` is unfinished and past its
-deadline `eff`: one `expireReasm6` step, and the slot is free. -/
+deadline `eff`: one `expireReasm6` step, or the loss of the Time Exceeded, and the slot is free. -/
 theorem end_slot6_routed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
@@ -106,20 +105,22 @@ theorem end_slot6_routed
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
     (hexp_rfc : r_ent.deadline ≤ eff.val) :
-    ∃ h1 r1 owe, EndedSlot6 mem c e4 e6 r4 r6 g4 g6 tableCfg s q atIdx eff ss hvl r_ent h1 r1 owe := by
+    ∃ h1 r1, (∃ owe, EndedSlot6 mem c e4 e6 r4 r6 g4 g6 tableCfg s q atIdx eff ss hvl r_ent h1 r1 owe) ∨
+      ∃ no z, EndLost mem (hostOf c e4 e6 g4 g6) tableCfg r4 r6 s q atIdx eff ss hvl r_ent h1 r1 no z := by
   obtain ⟨r1, freed, run⟩ := end_slot_frees table hat heff_ge heff_lt hss hvl hsl_act
   have hk6 : ∃ sv dv iv, keyOf (ss.val[atIdx.val]'hvl).key = .v6 sv dv iv := by
     unfold keyOf; rw [hv6]; exact ⟨_, _, _, rfl⟩
   by_cases first : (ss.val[atIdx.val]'hvl).phase = .Gathering ∧ 0 < (ss.val[atIdx.val]'hvl).head.val
-  · obtain ⟨h1, owe, hto⟩ :=
+  · obtain ⟨h1, ⟨owe, hto⟩ | ⟨ran, no, z, lost⟩⟩ :=
       v6_timed_out_routed mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff } } q
         (hinv.withNow heff_ge heff_lt) entries table atIdx eff rfl hat ss bs hss hbs hvl first.1 first.2 hv6 _ r_ent hmem
         hmatch hexp_rfc hunf (hinv6 _ r_ent hmem hk6).1
-    exact ⟨h1, r1, owe, { freed, hto with
-      run := run h1 (by rw [ite_eq_left first, hv6]; exact hto.run)
-      kept := kept_of_owed (IpLayerMoves.v6_timed_out_owed (now := eff) mem { s.host with now := eff } s.reasm atIdx)
-        hto.run }⟩
-  · exact ⟨{ s.host with now := eff }, r1, none, { freed with
+    · exact ⟨h1, r1, .inl ⟨owe, { freed, hto with
+        run := run h1 (by rw [ite_eq_left first, hv6]; exact hto.run)
+        kept := kept_of_owed (IpLayerMoves.v6_timed_out_owed (now := eff) mem { s.host with now := eff } s.reasm atIdx)
+          hto.run }⟩⟩
+    · exact ⟨h1, r1, .inr ⟨no, z, { freed, lost with run := run h1 (by rw [ite_eq_left first, hv6]; exact ran) }⟩⟩
+  · exact ⟨{ s.host with now := eff }, r1, .inl ⟨none, { freed with
       run := run _ (ite_eq_right first)
       step := StepExpireReasm6Facts.step (r := r_ent)
         { mem := hmem, key_v6 := hk6, timed_out := hexp_rfc, unfinished := hunf, reply := trivial
@@ -128,10 +129,9 @@ theorem end_slot6_routed
       kept := rfl
       last := Nat.le_trans hinv.limitLeNow heff_ge
       owes := by simpa using hinv.owed
-      size := rfl
       limit := by simpa using hinv.limit
       sent := fun _ no => by cases no
-      quiet := fun _ => (hmatch.no_first first).imp id .inl }⟩
+      quiet := fun _ => (hmatch.no_first first).imp id .inl }⟩⟩
 
 section Ended
 
@@ -153,7 +153,7 @@ theorem EndedSlot6.routed_inv {tableCfg : HostConfig}
         errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
   have freed := (hinv.withNow heff_ge heff_lt).ending ended.table List.filter_sublist ended.count ended.data_max
     ended.holding
-  have at_ := freed.owing (o := hostOwed h1) ended.last ended.owes ended.core.icmp_count ended.core.icmp_most ended.size
+  have at_ := freed.owing (o := hostOwed h1) ended.last ended.owes ended.core.sameQueue
     (congrArg _ ended.core.ident4) ended.limit (by show h1.limit4.tokens.val ≤ 10; rw [ended.core.limit4]; exact hinv.limit4)
     (by rw [show (hostOwed h1).2.2.2.2 = s.host.ident6 from ended.core.ident6]; exact hinv.counts6) (fun f same => by
       obtain ⟨_, fits, _, goes⟩ := ended.sent f (by simpa using same)
@@ -192,19 +192,7 @@ theorem EndedSlot6.inv
       { q.owe q.paths owe with
         reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
         errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
-  have freed : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := eff }, reasm := r1 }
-      { q with reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } :=
-    IpInvFrame.inv_frame (ipInv_with_now hinv eff heff_ge heff_lt)
-    [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
-    (by ip_frame_same [ended.count, ended.data_max, ended.holding]) (by ip_frame_same) (by
-      ip_frame_rest
-      case reasm => exact ended.table
-      case reasmV4Ok => exact fun k0 r0 member four => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp member).1 four
-      case waits => exact Nat.le_trans (taken_kept (q := q) (.refl _) (List.length_filter_le _ _)) hinv.waits
-      case sound => exact fun k0 r0 member => hinv.sound k0 r0 (List.mem_filter.mp member).1
-      case v4Live =>
-        exact fun s0 d0 p0 i0 r0 member => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp member).1)
-  exact ipInv_of_hostSameCore freed h1 ended.core rfl rfl rfl ended.owes ended.size
+  exact ipInv_of_hostSameCore ((ipInv_with_now hinv eff heff_ge heff_lt).ending ended.toFreedSlot) h1 ended.core rfl rfl rfl ended.owes
     (by
       rw [hostSameCore_redirOf ended.core]
       refine hinv.owedOk.append hinv.paths fun f new => ?_
@@ -234,11 +222,12 @@ theorem end_slot6_spec
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
     (hexp_rfc : r_ent.deadline ≤ eff.val) :
-    ∃ h1 r1 owe, EndSlot6Post mem c e4 e6 g4 g6 s q atIdx eff ss hvl h1 r1 owe := by
-  obtain ⟨h1, r1, owe, ended⟩ := end_slot6_routed mem c e4 e6 [] [] g4 g6 s q (.of_ipInv hinv)
+    ∃ h1 r1, (∃ owe, EndSlot6Post mem c e4 e6 g4 g6 s q atIdx eff ss hvl h1 r1 owe) ∨
+      ∃ no z, EndLost mem (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6) [] [] s q atIdx eff ss hvl r_ent h1 r1 no z := by
+  obtain ⟨h1, r1, ended⟩ := end_slot6_routed mem c e4 e6 [] [] g4 g6 s q (.of_ipInv hinv)
     (fun no => absurd rfl no) hinv.reasm (reasmV6Inv_stored hinv6) atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl
     hsl_act hv6 r_ent hmem hmatch hunf hexp_rfc
-  exact ⟨h1, r1, owe,
+  exact ⟨h1, r1, ended.imp_left fun ⟨owe, ended⟩ => ⟨owe,
     { end_slot_ok := ended.run
       step := ended.step
       inv := ended.inv hinv heff_ge heff_lt
@@ -247,6 +236,6 @@ theorem end_slot6_spec
       holding := ended.holding
       core := ended.core
       owe_size := fun f same => (ended.sent f same).1
-      slots_freed := ended.slots_freed }⟩
+      slots_freed := ended.slots_freed }⟩⟩
 
 end IpLayerV6

@@ -19,7 +19,7 @@ host holds, starting from none (`Hosts.fixed_now`). What `whole` reads of an eve
 `above`, `up`, `down`, `time`) is the same for every `Hosts`, so the lemmas
 about one call's events read it through these; what reads the runs (`Allowed`,
 `Recoverable`, `Finished`) reads them under the host's own `Hosts`. -/
-def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ _ => cfg, ⟨[], [], none, none⟩, none, false, 0, 1⟩
+def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ _ => cfg, ⟨[], [], none, none⟩, none, false, 0, 1, False⟩
 
 /-- Keep the held addresses for checking quotes. With no configured prefixes,
 the fixed host reads its on-link rule straight from the configuration. -/
@@ -86,7 +86,11 @@ theorem hostStep_six_det {H : Hosts} {ch : Choices} {q1 q2 q1' q2' : State} {e :
       obtain ⟨_, _, -, -, rfl⟩ := h2
       exact same
     | _ => exact absurd he id
-  · rw [step_six ((hostStep_iff he).1 h1), step_six ((hostStep_iff he).1 h2), same]
+  · have keeps {q q' : State} (step : HostStep H ch q e q') : q'.six = q.six := by
+      obtain s | ⟨_, _, _, lost⟩ := step.step_or_loses he
+      · exact step_six s
+      · rw [lost.frame]
+    rw [keeps h1, keeps h2, same]
 
 /-- The reconfiguring events have no time. -/
 theorem time_reconfig {H : Hosts} {ch : Choices} {e : Ev} (he : e.Reconfig) :

@@ -237,7 +237,7 @@ private theorem InEgress.quiet_returns {s : p.State} (live : InEgress b Holds ti
     obtain ⟨_, stands⟩ := live
     obtain ⟨_, run⟩ := UdpLayerTop.udp_wake_returns p.storage.udpLayer.rows
       stands.reached.pollTables.udp.count
-    obtain ⟨⟨_, _, _, queue⟩, -⟩ := stands.reached.ip_reached
+    obtain ⟨⟨_, _, _, queue⟩, -⟩ := stands.reached.lower.ip_reached
     obtain ⟨_, ready⟩ := IpEffect.ready_runs (now := s.ifaceState.stack.last_now) queue.inv.owed
     simp only [StackEffect.goesOn, StackEffect.owesNow, ready, Std.bind_ok]
     split

@@ -98,17 +98,17 @@ theorem ipNativeEvolvedInv_reconfig_static
     Prod.mk.inj (recheck_six_owedWire (hCheck ▸ kept))
   have howes : Owes (StackEffect.Tx.ipMem im) s'.host.icmp (recheckAll check q.owed) := hCheck ▸ post.owes
   clear hCheck
-  obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, hcount, hmost, hsize, -, -⟩, whole6⟩ := post
+  obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, same, -, -⟩, whole6⟩ := post
   have addrs : ∃ s6', (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
       s'.host.v6 = ok s6' ∧ s'.host.v6_len.val ≤ s6'.length ∧
       s6'.val.take s'.host.v6_len.val = assignedFrom six1 0 := ⟨held6, read6, fits6, take6.trans whole6⟩
   clear read6 fits6 take6
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
-  generalize hI : s'.host.icmp = I at shape hcount hmost hsize howes
+  generalize hI : s'.host.icmp = I at shape same howes
   generalize hC : s'.host.six.changes = C at shape
   subst shape
-  dsimp only at addrs hcount hmost hsize howes ⊢
+  dsimp only at addrs same howes ⊢
   have hMtuGe : (if assignedFrom six1 0 = [] then 68 else 1280) ≤ c.mtu.val := by
     split
     · exact (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1
@@ -145,12 +145,11 @@ theorem ipNativeEvolvedInv_reconfig_static
     redirGateway := fun set => { hinv.redirGateway set with }
     routeCache := ⟨hinv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
     owed := howes
-    icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf
-    icmpSizeData := by rw [hsize]; exact hinv.icmpSizeData
+    icmpRoom := hinv.icmpRoom.same same
     owedWire := hOwedWire'
     paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
-    ringFrozen := by show q.ring = I.most.val; rw [hmost]; exact hinv.ringFrozen
-    placesFrozen := by show I.count.val = q.ring + q.slots; rw [hcount]; exact hinv.placesFrozen
+    ringFrozen := by show q.ring = I.most.val; rw [same.most_eq]; exact hinv.ringFrozen
+    placesFrozen := by show I.count.val = q.ring + q.slots; rw [same.count_eq]; exact hinv.placesFrozen
     waits := (IpLayerQueue.taken_kept (IpLayerTop.recheckAll_bytes (check := check) fun _ a f kept => (hKeeps a f kept).1)).trans hinv.waits
     pmtu := by
       obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hinv.pmtu

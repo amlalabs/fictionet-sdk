@@ -38,8 +38,11 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
     exact Or.inl hm
   obtain ⟨q2, hstep, rfl⟩ := hstep
   change ∀ kr ∈ q2.reasm, _
-  replace hstep := (Whole.hostStep_iff hre).1 hstep
+  obtain hstep | ⟨_, _, _, lost⟩ := hstep.step_or_loses hre
+  swap
+  · exact fun _ inside => .inl (IpLayerRuns.loses_reasm lost inside)
   cases e with
+  | refused => exact hstep.elim
   | frag4 now p link =>
     obtain ⟨r', hf⟩ := step_frag4_facts hstep
     intro ⟨k, r⟩ hmem

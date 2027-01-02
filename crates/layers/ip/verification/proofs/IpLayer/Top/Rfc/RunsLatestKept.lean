@@ -1,7 +1,6 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.SpecFields.FragEvent4
 import IpLayer.Step.Send
-import IpLayer.Step.V4.Refused
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Lemmas.SpecFields.StepArrive
@@ -95,8 +94,11 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
       exact le_trans (ih kr hm) hle_prev
     obtain ⟨q2, hstep, rfl⟩ := hstep
     change ∀ kr ∈ q2.reasm, _
-    replace hstep := (Whole.hostStep_iff hre).1 hstep
+    obtain hstep | ⟨_, _, _, lost⟩ := hstep.step_or_loses hre
+    swap
+    · exact fun kr inside => (ih kr (IpLayerRuns.loses_reasm lost inside)).trans hle_prev
     cases e with
+    | refused => exact hstep.elim
     | frag4 now p link =>
       obtain ⟨r', hf⟩ := step_frag4_facts hstep
       intro kr hmem
@@ -249,14 +251,14 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
       obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
 
-theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
+theorem reasmV6Inv_of_step {grows : Prop} {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
-    (hstep : Whole.Step cfg ch q ev q')
+    (hstep : Whole.LossyStep grows cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
     (hnotWhole : ∀ t k p g pos fld, ev ≠ .completeReasmFrag6 t k p g pos fld)
     (hinv6 : ReasmV6Inv cfg q.reasm) :
     ReasmV6Inv cfg q'.reasm :=
-  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hnotWhole hinv6
+  IpLayerV6.reasmV6Entries_of_lossy hstep hnot6 hnotWhole hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a1 a2 : List α} {b1 b2 : List β}

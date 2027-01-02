@@ -194,7 +194,7 @@ private theorem places_one {placed : TcpSizes → sockets.layout.TcpPlaces} (eac
 private theorem needs_iff {limits : NetLimits} {need : fictionet_net.net.limits.Layout} (lengths : Lengths limits need)
     {placed : TcpSizes → sockets.layout.TcpPlaces} (each : ∀ asked, PlacesFor asked (placed asked)) {octets : Nat} :
     Needs limits octets ↔ EnoughForAll (blocksOf limits need placed) octets := by
-  obtain ⟨tcp, udp, neighbours, notices, reassembly, messages, bytes⟩ := lengths
+  obtain ⟨tcp, udp, neighbours, notices, reassembly, messages, bytes, -⟩ := lengths
   rw [blocksOf]
   constructor
   · rintro ⟨_, _, _, _, _, _, _, _, places, tcp', udp', neighbours', notices', reassembly', messages', bytes', all⟩
@@ -281,8 +281,11 @@ private theorem groups_cost {B : Type} {groups : Slice (Usize × B)} {blocks : U
 /-- It is what making the network takes of the heap. -/
 theorem Needs.cost {limits : NetLimits} {octets : Nat} {cost : ℕ∞} (needs : Needs limits octets)
     (is : NetworkCost (noHeap Unit) limits cost) : cost = octets := by
-  obtain ⟨_, placed, queued, lengths, places, queues, rfl⟩ := is
+  obtain ⟨need, octets, placed, queued, lengths, starts, places, queues, rfl⟩ := is
   have never : (noHeap Unit).LATER ≠ ok true := fun later => nomatch Library.ok_inj ((noHeap_later _).symm.trans later)
+  obtain rfl : octets = need.message_bytes :=
+    have ⟨_, _, _, _, _, _, bytes, _⟩ := lengths
+    one_number (starts.elim (absurd ·.1 never) (·.2)) bytes
   have each asked : PlacesFor asked (placed asked) := (places asked).elim (absurd ·.1 never) (·.2)
   have sized asked : queued asked = ⟨asked.datagrams, asked.bytes⟩ :=
     (queues asked).elim (absurd ·.1 never) (·.2)

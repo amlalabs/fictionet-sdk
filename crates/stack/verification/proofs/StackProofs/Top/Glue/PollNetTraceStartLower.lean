@@ -52,7 +52,7 @@ theorem made_ip_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes
     (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
       IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
-      ∀ q, ipStart q → q.ring = s.stack.ip.host.icmp.most.val ∧
+      ∃ refused, ∀ q, ipStart q → q.refused = refused ∧ q.ring = s.stack.ip.host.icmp.most.val ∧
         (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length = q.ring + 4 := by
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address sources ports ipv4Ids dev dev' now s made
@@ -66,7 +66,7 @@ theorem made_ip_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes
       rfl
     rw [← read, ← atStart.inv.cfgEq]
     exact congrArg fictionet_layer_ip.Config.loopback given
-  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact ⟨rfl, facts.ip_ring⟩⟩
+  exact ⟨caps, mtu, _, capable, mtuEq, live, _, fun q is => by rw [is]; exact ⟨rfl, rfl, facts.ip_ring⟩⟩
 
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
@@ -78,7 +78,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=
     made_link_log_pack_of_iface_new_ticks start.ifaceNew True
-  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, starts⟩ := made_ip_of_iface_new start.ifaceNew
+  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, _, starts⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive
@@ -94,7 +94,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
         simp [_root_.Link.Calls.linkLayerConfig, LinkConstants.default_unreachable]
       link := pack, linkRfc := form, linkRel := related
       ipCfg := initStackIpConfig mtu caps.loopback start.ipv4Ids.seed, ipMtu := mtuEq.symm, ipStart
-      ring := _, ipRing := fun q start => (starts q start).1
+      ring := _, ipRing := fun q start => (starts q start).2.1
+      refused := _, ipRefused := fun q start => (starts q start).1
       tcpCfg := TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
       tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer }
@@ -134,7 +135,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             latest := by
               rw [clockEq]
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
-        link := rfl, ring := fun q start => (starts q start).2, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log,
+        link := rfl, ring := fun q start => (starts q start).2.2, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log,
           udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
   · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _, rfl, tcpDials⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩

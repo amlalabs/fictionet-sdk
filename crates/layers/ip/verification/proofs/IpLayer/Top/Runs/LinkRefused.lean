@@ -26,7 +26,10 @@ theorem unsent_event {H : Whole.Hosts} {ch : Whole.Choices} {e : Whole.Ev} {req 
     (gave : .request hop bytes tos ∈ (Whole.whole H ch).down e) :
     (∃ now clock why, e = .send4Unsent now clock req why hop bytes tos) ∨
       ∃ now why, e = .send6Unsent now req why hop bytes tos := by
-  cases e <;> rcases asked with _ | ⟨_, ⟨⟩⟩ <;> rcases gave with _ | ⟨_, ⟨⟩⟩
+  cases e
+  case refused lost _ => cases lost <;> rcases gave with _ | ⟨_, ⟨⟩⟩
+  all_goals rcases asked with _ | ⟨_, ⟨⟩⟩
+  all_goals rcases gave with _ | ⟨_, ⟨⟩⟩
   · exact .inl ⟨_, _, _, rfl⟩
   · exact .inr ⟨_, _, rfl⟩
 

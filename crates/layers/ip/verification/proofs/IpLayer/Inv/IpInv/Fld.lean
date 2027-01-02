@@ -26,8 +26,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- One field of `IpInv0`. -/
 inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
-  | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
-  | icmpSizeData | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
+  | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed
+  | icmpRoom | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | ident4Key | counts6 | heldNone | anyIp | routes4Empty | routes6Empty | noReports | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen | placesFrozen | ringPos
   | waits | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
@@ -51,9 +51,8 @@ def Fld.reads : Fld → List Part
   | .last6 => [.last6]
   | .reasm => [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding, .reasmEarliest]
   | .reasmV4Ok => []
-  | .owed => [.icmpQueue, .icmpBytes, .icmpCount, .icmpMost, .icmpSize, .icmpStart, .icmpLen]
-  | .icmpCountHalf => [.icmpCount]
-  | .icmpSizeData => [.icmpSize, .reasmDataMax]
+  | .owed => [.icmp]
+  | .icmpRoom => [.icmp, .reasmDataMax]
   | .owedOk => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
   | .limit => [.limit]
   | .limit4 => [.limit4]
@@ -110,8 +109,7 @@ def Fld.specReads : Fld → List SpecPart
   | .reasm => [.reasm]
   | .reasmV4Ok => [.reasm]
   | .owed => [.owed]
-  | .icmpCountHalf => []
-  | .icmpSizeData => []
+  | .icmpRoom => [.refused]
   | .owedOk => [.owed]
   | .limit => [.errors6]
   | .limit4 => []
@@ -187,8 +185,7 @@ def Fld.holds (f : Fld)
       ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
         V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r
   | .owed => Owes mem s.host.icmp q.owed
-  | .icmpCountHalf => s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  | .icmpSizeData => s.host.icmp.size.val = s.reasm.data_max.val + 40
+  | .icmpRoom => Roomy mem s.host.icmp s.reasm.data_max.val q.refused
   | .owedOk => OwedOk c e4 e6 g4 g6 (redirOf s.host) q.owed
   | .limit => LimitInv s.host.limit q.errors6
   | .limit4 => s.host.limit4.tokens.val ≤ 10
@@ -252,8 +249,7 @@ theorem Fld.ofInv
   | reasm => exact h.reasm
   | reasmV4Ok => exact h.reasmV4Ok
   | owed => exact h.owed
-  | icmpCountHalf => exact h.icmpCountHalf
-  | icmpSizeData => exact h.icmpSizeData
+  | icmpRoom => exact h.icmpRoom
   | owedOk => exact h.owedOk
   | limit => exact h.limit
   | limit4 => exact h.limit4
@@ -399,28 +395,17 @@ theorem Fld.frame (f : Fld)
     simp only [g0]
     exact h
   | owed =>
-    have e0 : s'.host.icmp.queue = s.host.icmp.queue := ha .icmpQueue (by decide)
-    have e1 : s'.host.icmp.bytes = s.host.icmp.bytes := ha .icmpBytes (by decide)
-    have e2 : s'.host.icmp.count = s.host.icmp.count := ha .icmpCount (by decide)
-    have e3 : s'.host.icmp.most = s.host.icmp.most := ha .icmpMost (by decide)
-    have e4 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
-    have e5 : s'.host.icmp.start = s.host.icmp.start := ha .icmpStart (by decide)
-    have e6 : s'.host.icmp.len = s.host.icmp.len := ha .icmpLen (by decide)
+    have e0 : s'.host.icmp = s.host.icmp := ha .icmp (by decide)
     have g0 : q'.owed = q.owed := hq .owed (by decide)
-    have ei : s'.host.icmp = s.host.icmp := icmp_ext e0 e1 e2 e3 e4 e5 e6
     simp only [Fld.holds] at h ⊢
-    simp only [g0, ei]
+    simp only [g0, e0]
     exact h
-  | icmpCountHalf =>
-    have e0 : s'.host.icmp.count = s.host.icmp.count := ha .icmpCount (by decide)
-    simp only [Fld.holds] at h ⊢
-    simp only [e0]
-    exact h
-  | icmpSizeData =>
-    have e0 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
+  | icmpRoom =>
+    have e0 : s'.host.icmp = s.host.icmp := ha .icmp (by decide)
     have e1 : s'.reasm.data_max = s.reasm.data_max := ha .reasmDataMax (by decide)
+    have g0 : q'.refused = q.refused := hq .refused (by decide)
     simp only [Fld.holds] at h ⊢
-    simp only [e0, e1]
+    simp only [e0, e1, g0]
     exact h
   | owedOk =>
     have e0 : s'.host.redirect4_src = s.host.redirect4_src := ha .redirect4Src (by decide)

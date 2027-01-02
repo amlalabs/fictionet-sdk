@@ -26,7 +26,7 @@ structure QuietStep
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (i : Whole.Ids4) (q0 : Whole.State) (ev : Whole.Ev) (q' : Whole.State) : Prop where
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q'
+  step : IpStep mem (hostOf c e4 e6 g4 g6) q0 ev q'
   ids : IpLayerId4.IdsStep c q0 i ev q' (IpLayerId4.hostIds s'.host)
   /-- It keeps no IPv6 packet put together from fragments. -/
   not_kept : ∀ now k p group position field, ev ≠ .completeReasmFrag6 now k p group position field := by nofun

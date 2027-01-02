@@ -23,7 +23,7 @@ structure Ended (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Co
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (es : List IpNativeRoutedEv)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st' : IpEvolvedState) : Prop where
   /-- Each step has its reason: a Time Exceeded to the first hop of its own path, which draws its Identification, or why
-  none is owed. -/
+  none is owed, or that the memory refused its octets. -/
   run : ReasonedRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   at_ : RoutedAt mem c₀ h s' st'
   /-- Each step ends one reassembly, whose deadline has come. -/
@@ -35,7 +35,8 @@ structure Ended (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Co
   /-- Each end frees its slot, for one new message at most. -/
   work : 2 * activeSlots mem s' + st'.q.owed.length ≤ 2 * activeSlots mem s + st.q.owed.length
   /-- Nothing else changes in the rules, and in IP only the clock and what the host owes. -/
-  rest : st' = { st with q := { st.q with reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6 } }
+  rest : st' = { st with q := { st.q with
+    reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6, refused := st'.q.refused } }
   host : s'.host = withOwed { s.host with now := s'.host.now } (hostOwed s'.host)
   count : s'.reasm.count = s.reasm.count
   data_max : s'.reasm.data_max = s.reasm.data_max
@@ -96,7 +97,12 @@ private theorem between_of_end {t : Nat} {e : IpNativeRoutedEv} (step : IpNative
     replace step : ev.byTimeout4 = false := step.2.1
     cases ev with
     | configuredExpire4 => cases step
-    | normal ev | routed ev | taken ev => cases ev <;> cases ends <;> rfl
+    | normal ev =>
+      cases ev
+      case refused lost _ => cases lost <;> cases ends; rfl
+      all_goals cases ends
+      all_goals rfl
+    | routed ev | taken ev => cases ev <;> cases ends <;> rfl
     | _ => cases ends
 
 theorem Ended.between (ended : Ended mem c₀ h clock s st es s1 st1) : ∀ e ∈ es, Between clock.val e := by
@@ -154,10 +160,10 @@ theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice re
     (active : (slots.val[i.val]'inside).phase.isActive = true)
     {r : Reassembly} (entry : (keyOf (slots.val[i.val]'inside).key, r) ∈ st.q.reasm) (due : r.deadline ≤ clock.val)
     {e : IpNativeRoutedEv} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    {more : List StackBoundary.Frame} {errors6 : List Nat}
+    {more : List StackBoundary.Frame} {errors6 : List Nat} {refused : List Machines.Storage.Refusal}
     (after : q = { st.q with
       reasm := st.q.reasm.filter fun p => decide (p.1 ≠ keyOf (slots.val[i.val]'inside).key)
-      owed := st.q.owed ++ more, errors6 })
+      owed := st.q.owed ++ more, errors6, refused })
     (step : ReasonedStep c₀ st e { st with q })
     (ids : RoutedIds c₀ st (hostIds s.host) e { st with q } (hostIds host))
     (named : e.reasmEnd = some (clock.val, keyOf (slots.val[i.val]'inside).key))
@@ -194,6 +200,25 @@ theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice re
       four e (List.mem_singleton_self e) source destination id (by rw [named, same])
     idle := .inr ⟨List.cons_ne_nil _ _, by show host.now = _; rw [kept]⟩ }
 
+/-- So is the end of a reassembly whose Time Exceeded the memory refused. -/
+theorem Ended.lost (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.val ≤ clock.val) (small : clock.val < U64.max)
+    {i : Usize} {slots : Slice reasm.Slot} {inside : i.val < slots.val.length} (below : i.val < s.reasm.count.val)
+    (read : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok slots)
+    (active : (slots.val[i.val]'inside).phase.isActive = true) {cfg : HostConfig} (table : ReasmInv mem cfg s.reasm st.q.reasm)
+    {r : Reassembly} (entry : (keyOf (slots.val[i.val]'inside).key, r) ∈ st.q.reasm) (due : r.deadline ≤ clock.val)
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {no : Machines.Storage.Refusal} {z : Zero}
+    (lost : EndLost mem h.host cfg h.routes4 h.routes6 s st.q i clock slots inside r host r1 no z) :
+    Ended mem c₀ h clock s st [.evolved (.normal (.refused (.ended clock.val (keyOf (slots.val[i.val]'inside).key)) no))]
+      { s with host, reasm := r1 } { st with q := endLost st.q (keyOf (slots.val[i.val]'inside).key) no } := by
+  obtain ⟨_, _, _, gone⟩ := lost.lost
+  refine .one at_ lost.toFreedSlot below read active entry due (more := []) (errors6 := st.q.errors6) (refused := st.q.refused ++ [no])
+    (by simp [endLost])
+    (EndLost.routed_step at_.host (by rw [at_.routes4, at_.routes6]; exact lost) table entry due (at_.unfinished _ entry)
+      at_.inv.heldNone)
+    (.silent rfl (hostIds_idle (by rw [gone.same]) (by rw [gone.same]; exact later))) rfl (lost.routed_inv at_.inv later small)
+    nofun (Nat.zero_le _) (by rw [gone.same]) (fun _ => by rw [gone.same])
+
 /-- `Ip::end_slot` on a slot that is due. -/
 theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.val ≤ clock.val)
     (small : clock.val < U64.max) {i : Usize} (below : i.val < s.reasm.count.val) {cfg : HostConfig}
@@ -210,8 +235,11 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
   cases version : (slots.val[i.val]'inside).key.version with
   | V4 =>
     have fresh := Classical.or_iff_not_imp_left.mpr at_.entries4
-    obtain ⟨host, r1, owe, ended⟩ := end_slot4_routed at_.inv fresh table later small below found.slots_ref
+    obtain ⟨host, r1, ⟨owe, ended⟩ | ⟨no, z, lost⟩⟩ := end_slot4_routed at_.inv fresh table later small below found.slots_ref
       found.memory_ref inside active version entry.slot_matches
+    swap
+    · exact ⟨_, _, _, lost.run, .lost at_ later small below found.slots_ref active table entry.mem entry.past_timeout lost, rfl,
+        lost.slots_freed⟩
     obtain ⟨e, step, named, ids⟩ := ended.routed_step at_.inv later small fresh version entry.mem unfinished
       entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4 at_.idKey
     exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem
@@ -220,9 +248,12 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
       (by rcases ended.outcome with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ <;> simp)
       (by rw [ended.kept]) (fun _ => by rw [ended.kept]), named, ended.slots_freed⟩
   | V6 =>
-    obtain ⟨host, r1, owe, ended⟩ := end_slot6_routed mem _ _ _ _ _ _ _ s st.q at_.inv at_.entries6 table
+    obtain ⟨host, r1, ⟨owe, ended⟩ | ⟨no, z, lost⟩⟩ := end_slot6_routed mem _ _ _ _ _ _ _ s st.q at_.inv at_.entries6 table
       (reasmV6Inv_stored at_.stored) i clock later small below slots octets found.slots_ref found.memory_ref inside
       active version r entry.mem entry.slot_matches unfinished entry.past_timeout
+    swap
+    · exact ⟨_, _, _, lost.run, .lost at_ later small below found.slots_ref active table entry.mem entry.past_timeout lost, rfl,
+        lost.slots_freed⟩
     exact ⟨_, _, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem
       entry.past_timeout rfl
       (ended.routed_step at_.inv at_.entries6 entry.mem at_.host at_.routes4 at_.routes6)

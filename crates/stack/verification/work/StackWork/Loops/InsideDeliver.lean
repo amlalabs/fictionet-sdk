@@ -31,37 +31,41 @@ noncomputable def tx.deliverInsideBound (host : StackHost im) (n : Nat) : Nat :=
 variable {UpperInst} (refuses : RefusesNoMore UpperInst) (host : StackHost im) (upper : U) (now : U64) (packet : Slice U8)
 include refuses
 
-theorem tx.deliver_local_packet_work {n : Nat} (fits : packet.length ≤ n) (owes : host.icmp.len.val ≤ host.icmp.count.val) :
+theorem tx.deliver_local_packet_work {n : Nat} (fits : packet.length ≤ n)
+    (waits : icmp.Icmp.Waits (StackEffect.stackMem im) host.icmp) :
     Bounded (tx.deliver_local_packet UpperInst im.mem host upper now packet) (tx.deliverInsideBound host n) := by
-  have arrive := Host.arrive_local_work (StackEffect.stackMem im) host now packet fits owes
+  have arrive := Host.arrive_local_work now waits packet fits waits.fits
   have refuse {handed why} {told : U} {next : StackHost im} {cost : Nat}
       (arrived : (Host.arrive_local (StackEffect.stackMem im) host now packet).run = ok ((.Up handed, next), cost))
       (refused : UpperInst.arrive upper now handed = ok (some why, told)) :
       Bounded (Host.refused_local (StackEffect.stackMem im) next now why) (Host.refusedLocalBound host n host.icmp.count.val) :=
-    have sizes := HostSizes.arrive_local arrived
-    sizes.refusedLocalBound ▸ Host.refused_local_work _ next now why
-      ((refuses refused).trans ((Host.arrive_local_length arrived).trans fits)) (sizes.owed owes).2
+    have kept := Host.arrive_local_kept arrived
+    have still := kept.waits waits
+    kept.refusedLocalBound ▸ Host.refused_local_work now still why
+      ((refuses refused).trans ((Host.arrive_local_length arrived).trans fits)) (kept.queue.count ▸ still.fits)
   unfold tx.deliver_local_packet tx.answer_local_refusal tx.error_taken_local tx.deliverInsideBound
   bound_done_split
 
 omit refuses in
-/-- What it leaves the host owing has a place. -/
-theorem tx.deliver_local_packet_sizes {after : StackHost im × U} {cost : Nat}
-    (h : (tx.deliver_local_packet UpperInst im.mem host upper now packet).run = ok (after, cost)) : HostSizes host after.1 := by
+/-- It makes the host owe two more messages at most: an answer, or an error, for the packet and one for what the upper layer refuses. -/
+theorem tx.deliver_local_packet_kept {after : StackHost im × U} {cost : Nat}
+    (h : (tx.deliver_local_packet UpperInst im.mem host upper now packet).run = ok (after, cost)) : 
+    HostKept (StackEffect.stackMem im) 2 host after.1 := by
   have answered {next last : StackHost im} {refusal cost}
-      (run : (tx.answer_local_refusal im.mem next now refusal).run = ok (last, cost)) : HostSizes next last := by
+      (run : (tx.answer_local_refusal im.mem next now refusal).run = ok (last, cost)) :
+      HostKept (StackEffect.stackMem im) 1 next last := by
     unfold tx.answer_local_refusal at run
     run_walk run
-    · rw [(Counted.run_pure_value_ok run).1]; exact .refl
-    · exact .refused_local run
+    · rw [(Counted.run_pure_value_ok run).1]; exact .mono .refl (Nat.zero_le _)
+    · exact Host.refused_local_kept run
   unfold tx.deliver_local_packet tx.error_taken_local at h
   run_walk h
   all_goals
     rw [(Counted.run_pure_value_ok h).1]
     first
-    | exact HostSizes.arrive_local (by assumption)
-    | exact (HostSizes.arrive_local (by assumption)).trans (answered (by assumption))
-    | exact ((HostSizes.arrive_local (by assumption)).trans (answered (by assumption))).trans
-        (HostSizes.path_too_big_local (by assumption))
+    | exact (Host.arrive_local_kept (by assumption)).mono (Nat.le_succ _)
+    | exact (Host.arrive_local_kept (by assumption)).trans (answered (by assumption))
+    | exact ((Host.arrive_local_kept (by assumption)).trans (answered (by assumption))).trans
+        (Host.path_too_big_local_kept (by assumption))
 
 end fictionet_stack.Counted

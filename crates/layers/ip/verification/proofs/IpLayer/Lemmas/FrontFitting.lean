@@ -150,7 +150,7 @@ theorem SettleDrops.ids {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c
     {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {q q0 : Whole.State} {pre : List Whole.Ev} {ds : List StackBoundary.Frame} {ag : List Whole.Ev}
     (drops : SettleDrops mem c e4 e6 g4 g6 t s s1 q q0 pre ds ag) (late : s.host.now.val ≤ t) :
-    IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host) := by
+    IpLayerId4.IdsRun mem (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host) := by
   refine .silent drops.runs (fun e member => ?_) (IpLayerId4.hostIds_idle drops.ident4_eq ?_)
     fun none_ => by rw [drops.none_dropped none_]
   · rw [drops.pre_eq] at member
@@ -225,8 +225,7 @@ structure Settled
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
     (drops.map (Whole.Ev.outTooBig t)) q'
   inv : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := i' } } q'
-  count : i'.count = s.host.icmp.count
-  most : i'.most = s.host.icmp.most
+  sameQueue : SameQueue mem [] s.host.icmp i'
   same : drops = [] → i' = s.host.icmp
 
 /-- The first frame owed in `q`, if there is one, fits its path. -/
@@ -245,7 +244,8 @@ structure FrontFittingLoopPost
   state : Whole.State
   drops : List StackBoundary.Frame
   run : icmp.Icmp.drop_unfitting_loop mem s.host.icmp active s.host.payload_max.2 nowArg expiryArg false =
-    ok (!drops.isEmpty, ring.queue, ring.bytes, ring.count, ring.most, ring.size, ring.start, ring.len)
+    ok (!drops.isEmpty, ring.queue, ring.bytes, ring.count, ring.most, ring.kept, ring.limit, ring.start,
+      ring.len, ring.tail)
   settled : Settled mem c e4 e6 g4 g6 s q t ring state drops
   fitted : exact → FirstFits (hostOf c e4 e6 g4 g6) state
 
@@ -286,14 +286,14 @@ theorem drop_unfitting_loop_spec
       { went := drops, stateEq := rfl
         runs := drops.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun _ big _ =>
           outTooBig_step (q := { q with owed := _ }) rfl big t
-        inv := IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-          (by ip_frame_same [fitted.count, fitted.most, fitted.size]) (by ip_frame_same) (by
+        inv := IpInvFrame.inv_frame hinv [.icmp] [.owed]
+          (by ip_frame_same [fitted.count_eq, fitted.most_eq]) (by ip_frame_same) (by
             ip_frame_rest
             case owed => exact fitted.owes
+            case icmpRoom => exact hinv.icmpRoom.same fitted.toSameQueue
             case waits => exact (taken_kept (drops.suffix.sublist.map _)).trans hinv.waits
             case owedOk => exact hinv.owedOk.left drops.suffix.sublist)
-        count := fitted.count
-        most := fitted.most
+        sameQueue := fitted.toSameQueue
         same := fitted.same }
     fitted := fun here f rest same six => by
       obtain ⟨whole, version⟩ := of_decide_eq_true six

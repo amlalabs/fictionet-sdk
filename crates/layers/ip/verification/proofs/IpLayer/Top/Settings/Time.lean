@@ -34,7 +34,7 @@ structure TimePasses (c₀ : Config) (now : Nat) (st : IpEvolvedState) (i : Whol
   /-- Nothing else changes in the rules. -/
   rest : st' = { st with q := { st.q with
     pmtu4 := st'.q.pmtu4, paths := { st.q.paths with paths := st'.q.paths.paths }, aged := st'.q.aged
-    reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6 } }
+    reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6, refused := st'.q.refused } }
 
 /-- What IP does between two packets, as the rules tell it: when IP's clock moved and no event brought the rules there, the
 learned path MTUs age to it. -/

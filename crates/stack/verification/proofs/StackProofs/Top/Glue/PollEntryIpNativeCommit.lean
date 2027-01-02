@@ -152,8 +152,7 @@ theorem IpNativeEvolvedInv.commit
     routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
     reasm := by rw [aux.stable.reasm]; exact inv.reasm
     owed := owed
-    icmpCountHalf := post.bounds.icmpCountHalf
-    icmpSizeData := by rw [aux.icmpSizeEq, aux.stable.reasm]; exact inv.icmpSizeData
+    icmpRoom := by rw [aux.stable.reasm]; exact inv.icmpRoom.same aux.icmpSame
     owedWire := fun f inside => by
       obtain ⟨_, old, was, -, kept⟩ := recheckAll_mem inside
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps kept
@@ -172,8 +171,8 @@ theorem IpNativeEvolvedInv.commit
     routes6Take := rfl
     agedLe := by rw [now]; exact inv.agedLe
     slotsFrozen := by rw [aux.stable.reasm]; exact inv.slotsFrozen
-    ringFrozen := by rw [aux.icmpMostEq]; exact inv.ringFrozen
-    placesFrozen := by rw [aux.icmpCountEq]; exact inv.placesFrozen
+    ringFrozen := by rw [aux.icmpSame.most_eq]; exact inv.ringFrozen
+    placesFrozen := by rw [aux.icmpSame.count_eq]; exact inv.placesFrozen
     waits := (IpLayerQueue.taken_kept
       (by exact IpLayerTop.recheckAll_bytes fun _ _ _ kept => (IpAdmissionView.recheckBoth_keeps kept).1)).trans inv.waits
     dataRoom := by rw [aux.stable.reasm]; exact inv.dataRoom

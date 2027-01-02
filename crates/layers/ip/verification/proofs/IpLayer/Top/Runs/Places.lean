@@ -34,7 +34,9 @@ theorem hostStep_agedAfter {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.
   by_cases reconfig : ev.Reconfig
   · rw [(step.reconfig_frame reconfig).2.2.1]
     cases ev <;> first | rfl | exact absurd reconfig id
-  · exact Whole.step_agedAfter ((Whole.hostStep_iff reconfig).1 step)
+  · obtain step | ⟨_, _, rfl, lost⟩ := step.step_or_loses reconfig
+    · exact Whole.step_agedAfter step
+    · rw [lost.frame]; rfl
 
 theorem takenStep_agedAfter {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
     (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q') : q'.aged = ev.agedAfter q.aged := by
@@ -43,6 +45,7 @@ theorem takenStep_agedAfter {wide cfg : HostConfig} {q q' : Whole.State} {ev : W
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := step; cases owe <;> rfl
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step; cases owe <;> rfl
+  | refused => rw [Whole.Loses.frame step]; rfl
   | _ => exact Whole.step_agedAfter (takenStep_plain rfl step)
 
 /-- A sent packet moves neither the clock nor a place. -/

@@ -62,8 +62,8 @@ theorem trail_of_calls {p : PublicProfile} {initial : p.State} (start : PublicNe
         have early := (c.stoodAfter one shows tells placed).tcp_clock
         ⟨_, trail.step last _ _ _ _ hold shows (c.told one tells placed) does, trail.last_state,
           dials.ran trail.length last c tells early, listeners.ran trail last c early⟩)
-      (fun {_ _ _ _ _ _ _ call} _ _ _ _ _ _ one stands at_ on device ran ⟨_, trail, last, dials, listeners⟩ =>
-        ⟨_, trail.step last _ _ _ _ ran.along.hold (ran.shows stands at_ on device) (ran.tells on)
+      (fun {_ _ _ _ _ _ _ call} _ _ _ _ _ _ one stands at_ on device kept ran ⟨_, trail, last, dials, listeners⟩ =>
+        ⟨_, trail.step last _ _ _ _ ran.along.hold (ran.shows stands at_ on device kept) (ran.tells on)
             (by simp [(quiet_of_listener on).1]),
           trail.last_state, dials.listener stands call one on ran last trail.length,
           listeners.listener stands call one ran last trail⟩)

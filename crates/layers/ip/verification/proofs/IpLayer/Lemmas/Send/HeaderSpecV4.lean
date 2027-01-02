@@ -533,7 +533,8 @@ theorem header_spec_v4
                             hw4.path_mtu_entries, hw4.has_pmtu6, hw4.config]
                           exact hinv.pmtu.withPaths hcache'.2.2.1)
                 exact ⟨s', out', .send4 host_new.now.val 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
-                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], by simp [s', hw4.icmp], rfl, rfl, hinv', saved.2⟩
+                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val,
+                  by simp only [s', hw4.icmp]; exact .rfl, rfl, rfl, hinv', saved.2⟩
               · have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
                   simp [hd, addrOf, u32_to_be_bytes_wire]
                 intro t why

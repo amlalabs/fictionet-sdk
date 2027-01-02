@@ -63,7 +63,7 @@ theorem RoutedAt.reassembled6 (at_ : RoutedAt mem c₀ h s st) (again : callNow 
   · obtain ⟨free, frees⟩ := long_.frees
     have at1 := freed long_.count long_.data_max long_.holding (rest_eq ▸ frees)
     obtain ⟨es, st', last⟩ := held.dropped (p := p) (destination := ⟨addr6 (destination6 p)⟩) at1
-      (.start at1) clock aged (natBytes_destination6 long).symm six (.inl ⟨n, z, whole, over⟩)
+      at1.quiet clock aged (natBytes_destination6 long).symm six (.inl ⟨n, z, whole, over⟩)
     exact .inl ⟨_, _, es, st', long_.long frees.ok_eq, last⟩
   -- The packet has the destination of the fragments, and the host takes it in as it took them.
   have there : destination6 (wire made.val) = destination6 p := by

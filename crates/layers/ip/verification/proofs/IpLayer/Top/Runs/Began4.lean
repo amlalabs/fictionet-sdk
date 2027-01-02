@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.V4.Reasm.ReassembledHeader
 import Ip.Facts.EncodeUnique
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Top.Routed.Reasons6
@@ -124,7 +125,7 @@ theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Wh
 private theorem takenStep_began4 {wide cfg : HostConfig} {came : List Whole.Below} {q q' : Whole.State} {e : Whole.Ev}
     (h : Began4 came q) (step : TakenStep wide cfg IpLayerHost.ipChoices q e q') :
     Began4 (came ++ gathers4 e) q' := by
-  cases error : sendsError6 e with
+  cases error : hasTakenRule e with
   | false => exact wholeStep_began4 h (takenStep_plain error step)
   | true => exact h.kept (takenStep_error_reasm error step)
 
@@ -152,7 +153,7 @@ theorem ipNativeRoutedStep_began4 {c₀ : fictionet_layer_ip.Config} {came : Lis
       by_cases settings : ev.Reconfig
       · exact h.kept fun e held => by rwa [(Whole.HostStepAnyIds4.reconfig_frame host settings).1] at held
       · obtain ⟨_, one, rfl⟩ := host
-        exact (wholeStep_began4 (q := { st.q with sent4 := [] }) h ((Whole.hostStep_iff settings).1 one) :)
+        exact (takenStep_began4 (q := { st.q with sent4 := [] }) h (one.taken settings) :)
     | routed ev =>
       obtain ⟨_, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
       exact (wholeStep_began4 (q := { st.q with sent4 := [] }) h one :)
@@ -190,40 +191,6 @@ theorem ipNativeRoutedRuns_began4_below {c₀ : fictionet_layer_ip.Config} {e4�
   refine (ipNativeRoutedRuns_began4 runs).mono fun x member => ?_
   obtain ⟨e, inside, gathered⟩ := List.mem_flatMap.mp member
   exact List.mem_flatMap.mpr ⟨e, inside, gathers4_below c₀ (whole e inside) gathered⟩
-
-/-- The header of a datagram put together keeps the octets of the first fragment's header that rejoining does
-not write: the version and header length, the Identification, the protocol, the addresses and the options. -/
-theorem reassembledEcn4_octets {h : List UInt8} (long : 20 ≤ h.length) (n code : Nat) :
-    (reassembledEcn4 h n code).length = h.length ∧
-      ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → (reassembledEcn4 h n code)[i]? = h[i]? := by
-  have sums : ∀ (b v : List UInt8), 20 ≤ b.length → v.length = 2 →
-      (overwrite b 10 v).length = b.length ∧ ∀ i, i < 10 ∨ 12 ≤ i → (overwrite b 10 v)[i]? = b[i]? := by
-    intro b v fits two
-    refine ⟨by simp [overwrite]; omega, fun i away => ?_⟩
-    unfold overwrite
-    rcases away with before | after
-    · rw [List.append_assoc, List.getElem?_append_left (by simp; omega), List.getElem?_take_of_lt before]
-    · rw [List.getElem?_append_right (by simp; omega), List.getElem?_drop]
-      congr 1; simp; omega
-  have summed : ∀ (b : List UInt8), 20 ≤ b.length →
-      (withChecksum b 10).length = b.length ∧ ∀ i, i < 10 ∨ 12 ≤ i → (withChecksum b 10)[i]? = b[i]? := by
-    intro b fits
-    obtain ⟨size, same⟩ := sums b [0, 0] fits rfl
-    obtain ⟨size', same'⟩ := sums (overwrite b 10 [0, 0])
-      (natBytes 2 (Wire.internetChecksum (toWire (overwrite b 10 [0, 0])))) (by omega) (by simp [natBytes])
-    exact ⟨size'.trans size, fun i away => (same' i away).trans (same i away)⟩
-  have edited : ∀ (raw : List UInt8) (tos : UInt8), raw.length = h.length →
-      (∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → raw[i]? = h[i]?) →
-      (withChecksum ((withChecksum raw 10).set 1 tos) 10).length = h.length ∧
-        ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → (withChecksum ((withChecksum raw 10).set 1 tos) 10)[i]? = h[i]? := by
-    intro raw tos size octets
-    obtain ⟨size1, same1⟩ := summed raw (by omega)
-    obtain ⟨size2, same2⟩ := summed ((withChecksum raw 10).set 1 tos) (by rw [List.length_set]; omega)
-    refine ⟨by rw [size2, List.length_set, size1, size], fun i kept => ?_⟩
-    rw [same2 i (by omega), List.getElem?_set_ne (by omega), same1 i (by omega), octets i kept]
-  refine edited _ _ (by simp) fun i kept => ?_
-  rw [List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega),
-    List.getElem?_set_ne (by omega)]
 
 /-- Two packets with the same header, up to the fields that rejoining writes, have the same sender, the same
 Identification, the same protocol and the same options. -/

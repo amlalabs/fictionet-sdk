@@ -16,7 +16,6 @@ open NetAccept (Event Fits Grows HeapIp HeapLink HeapMemory Keeps NetLimits NewI
   RowsNumbered Taken heapOf sizesOf)
 open fictionet_block.region (Borrowed)
 open _root_.Link.Calls (LinkMemory)
-open _root_.Ip.Calls (IpMemory)
 open StackGlue.Poll
 open SameVec (thenOk)
 open Library (result_branch_ok result_branch_err result_residual_same)
@@ -28,7 +27,7 @@ namespace NetCalls
 universe u
 
 variable {A B D G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H B} {log : H → List Event}
-  {later : fictionet_net.iface.heap.Heap G B} {g : G × G}
+  {later : fictionet_net.iface.heap.Heap G B} {g : G × G × G}
   {acquire : Bool} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
   {b : fictionet_net.net.builder.Builder A acquire} {limits : NetLimits} {now : fictionet_core.Time}
 
@@ -57,9 +56,9 @@ private theorem layout_cases (capable : driver.capabilities dev = ok caps) :
 /-- `Builder::on` with new heap memory: a start of the stack's theorem on it, unless the rows cannot be numbered. -/
 private theorem on_cases (grows : Grows later) (capable : driver.capabilities dev = ok caps)
     (suits : DeviceSuits caps (macOf b.hardware)) {need : fictionet_net.net.limits.Layout}
-    (laid : Laid limits (.Ok need)) {link ip} {g : G × G} {memory : HeapMemory B G}
-    (newLink : NewLinkMemory limits link) (newIp : NewIpMemory limits ip)
-    (fresh : NewMemory later limits g memory) :
+    (laid : Laid limits (.Ok need)) {link ip} {memory : HeapMemory B G}
+    (newLink : NewLinkMemory limits link) (newIp : NewIpMemory later limits g.1 ip)
+    (fresh : NewMemory later limits g.2 memory) :
     let run := fictionet_net.net.builder.Builder.on later driver b (limits, need) (link, ip) memory dev now
     (¬ RowsNumbered limits ∧ run = ok (.Err .ArenasRefused, dev)) ∨
       (RowsNumbered limits ∧ ∃ n : NetOf (heapOf acquire driver grows), run = ok (.Ok n, dev) ∧
@@ -67,21 +66,21 @@ private theorem on_cases (grows : Grows later) (capable : driver.capabilities de
           OnSettings (p := heapOf acquire driver grows) b limits link ip memory dev now start) := by
   obtain ⟨taken, fits, tcp, udp, -⟩ := laid
   obtain ⟨valid, places, packets, messages⟩ := (taken_iff _).mp taken
-  have octets := ((fits_iff _).mp fits).2.2.2
-  rcases interface_cases (lm := .owned) (im := .owned) (arenas := link) (ipArenas := ip) capable b limits.packet_bytes now with
+  have octets : NetAccept.messageBytesFor limits < Usize.max := message_bytes_lt fits
+  rcases interface_cases (lm := .owned) (im := (messagesOn grows).owned) (arenas := link) (ipArenas := ip) capable b limits.packet_bytes now with
     ⟨refused, _⟩ | ⟨_, on, interfaced⟩
   · refine absurd ⟨new_link_memory_room newLink places, suits, packets, ?_⟩ refused
-    exact newIp.suits (by omega) octets (by unfold usedMtu StackDifftest.heldMtu; omega)
+    exact newIp.suits grows (by omega) octets (by unfold usedMtu StackDifftest.heldMtu; omega)
       (by unfold usedMtu StackDifftest.heldMtu; omega)
   obtain ⟨made, setRun, some_⟩ := set_of_answers acquire grows fresh valid tcp udp (keysOf b)
   unfold fictionet_net.net.builder.Builder.on
-  rw [← LinkMemory.owned_is_translated B, ← IpMemory.owned_is_translated B]
+  rw [← LinkMemory.owned_is_translated B, ← heap_ip_is_translated grows]
   simp only [sizes_run, interfaced, result_branch_ok, bind_ok, uncurry_apply_pair]
   cases made with
   | none => exact .inl ⟨fun rows => by simpa using some_.mpr rows, thenOk setRun rfl⟩
   | some set =>
     exact .inr ⟨some_.mp rfl, _, thenOk setRun rfl, made_is_start (p := heapOf acquire driver grows) tcp udp
-      interfaced (newIp.waiting ▸ Nat.add_le_add_right messages 4) setRun⟩
+      interfaced (newIp.waiting grows ▸ Nat.add_le_add_right messages 4) setRun⟩
 
 /-- With a number of octets it leaves when they are fewer than the limits need, and then too asks the heap nothing.
 With enough it does as without a number. -/
@@ -109,7 +108,7 @@ theorem build_sized {heap : fictionet_net.iface.heap.Heap H Borrowed} {later : f
     simp only [sizes_run, bind_ok, result_branch_ok] at size ⊢
     rw [size, bind_ok]
     cases sized with
-    | Ok needed => simp only [result_branch_ok, bind_ok]; rfl
+    | Ok needed => simp only [result_branch_ok, bind_ok]
     | Err why =>
       rw [result_branch_err, bind_ok]
       exact thenOk (a := core.result.Result.Err (.Layout why)) (thenOk (a := .Layout why) rfl rfl) rfl
@@ -118,7 +117,7 @@ theorem build_sized {heap : fictionet_net.iface.heap.Heap H Borrowed} {later : f
 checks the device, the limits and their layout in this order, and then asks the heap. When the heap refuses, it had less
 than the memory takes, and all it gave goes back. The network stands on new memory, its link's, its IP's and its sockets', which
 owns every block the heap gave, and is a start of the stack's theorem on the user's settings, at the user's time. -/
-theorem build_cases (keeps : Keeps heap log) (grows : Grows later) (g : G × G) (capable : driver.capabilities dev = ok caps)
+theorem build_cases (keeps : Keeps heap log) (grows : Grows later) (g : G × G × G) (capable : driver.capabilities dev = ok caps)
     (b : fictionet_net.net.builder.Builder A acquire) (limits : NetLimits) (now : fictionet_core.Time) (h : H) :
     let run := fictionet_net.net.builder.Builder.build_on driver heap later b limits none h g dev now
     (¬ DeviceSuits caps (macOf b.hardware) ∧ run = ok (.Err .Device, h, dev)) ∨
@@ -127,8 +126,8 @@ theorem build_cases (keeps : Keeps heap log) (grows : Grows later) (g : G × G) 
           (¬ Fits limits ∧ run = ok (.Err (.Layout .Overflow), h, dev)) ∨
           (Taken limits ∧ Fits limits ∧ ∃ cost, NetworkCost later limits cost ∧ ∃ h',
             (GaveUp heap log h h' cost ∧ run = ok (.Err .Allocation, h', dev)) ∨
-            ∃ (link : HeapLink) (ip : HeapIp) (memory : HeapMemory B G), NewLinkMemory limits link ∧
-              NewIpMemory limits ip ∧ NewMemory later limits g memory ∧
+            ∃ (link : HeapLink) (ip : HeapIp B G) (memory : HeapMemory B G), NewLinkMemory limits link ∧
+              NewIpMemory later limits g.1 ip ∧ NewMemory later limits g.2 memory ∧
               Holding heap log h h' cost ((link, ip), memory) (Owns ((link, ip), memory)) ∧
               ((¬ RowsNumbered limits ∧ run = ok (.Err .ArenasRefused, h', dev)) ∨
                 (RowsNumbered limits ∧ ∃ n : NetOf (heapOf acquire driver grows), run = ok (.Ok n, h', dev) ∧

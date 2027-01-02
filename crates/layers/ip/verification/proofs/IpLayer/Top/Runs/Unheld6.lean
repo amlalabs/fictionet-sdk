@@ -164,11 +164,11 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
           · exact eachOwed_all kept revalidated_group (groups held)
         | setGateway4 => exact absurd trivial quiet
         | _ => exact settings.elim
-      · exact (taken_group (takenStep_self.2 ((hostStep_iff settings).1 host)) (own held) (own held) (groups held) :)
+      · exact (taken_group (host.taken settings) (own held) (own held) (groups held) :)
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
       have held : st.q.six.held = [] := (congrArg (·.held) (Whole.step_six whole) :) ▸ none_
-      exact (taken_group (takenStep_self.2 whole) (own held) (own held) (groups held) :)
+      exact (taken_group (takenStep_of_step whole) (own held) (own held) (groups held) :)
     | taken =>
       obtain ⟨_, _, _, taking, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
       have held : st.q.six.held = [] := (congrArg (·.held) (takenStep_six taken) :) ▸ none_

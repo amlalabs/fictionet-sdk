@@ -117,7 +117,7 @@ theorem OneWay.filter_front (way : OneWay owed) {stays : StackBoundary.Frame →
 /-- What an event makes the host owe is one ICMP message or none. -/
 theorem takenStep_reply {wide cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {e : Ev}
     (step : TakenStep wide cfg ch { q with sent4 := [] } e q') (ordinary : ¬ e.Reconfig) : Reply4 e.owes ∨ Reply6 e.owes := by
-  cases error : sendsError6 e with
+  cases error : hasTakenRule e with
   | false =>
     obtain ⟨_, one, -⟩ := (StepAnyIds4.of_empty (takenStep_plain error step)).hostFixed ordinary
     exact owes_reply one
@@ -135,6 +135,7 @@ theorem takenStep_reply {wide cfg : HostConfig} {ch : Choices} {q q' : Whole.Sta
       obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | ⟨rfl, _⟩, _⟩ := step
       · exact .inr (reply_error6 (cfg := cfg) shape sent)
       · exact .inl (.inl rfl)
+    | refused => exact .inl (.inl rfl)
     | _ => cases error
 
 /-- **One reply goes one way**, if its fragments have the next hop of their path and a path has one. -/

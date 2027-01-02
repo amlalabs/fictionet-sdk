@@ -20,17 +20,16 @@ The ring then holds exactly the messages the host's own reading keeps, each with
 octets and its order, going to the next hop the reading gives. -/
 theorem IpAdmissionReads.recheck_run {mem : Mem} (laws : MemLaws mem)
     {host : HostState} {view : IpAdmissionView} (reads : IpAdmissionReads mem host view)
-    (now : U64) (family : reasm.Version) {frames : List StackBoundary.Frame} (owed : Owes mem host.icmp frames)
-    (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (now : U64) (family : reasm.Version) {frames : List StackBoundary.Frame} (owed : Owes mem host.icmp frames) :
     ∃ after, Host.revalidate_owed mem host now family = ok after ∧
       after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ after.icmp.size = host.icmp.size ∧
+      SameQueue mem [] host.icmp after.icmp ∧
       after.icmp.start = host.icmp.start ∧
       Owes mem after.icmp (recheckAll (view.recheck family (core.cmp.impls.OrdU64.max now host.now)) frames) ∧
       IpAdmissionReads mem after view := by
-  obtain ⟨after, run, frame, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws host
-    now family _ (reads.checks family _) _ owed countBound
-  exact ⟨after, run, frame, count, most, size, start, owes, by rw [frame]; exact reads.ring after.icmp⟩
+  obtain ⟨after, run, frame, same, start, owes⟩ := native_revalidate_owed_checked mem laws host
+    now family _ (reads.checks family _) _ owed
+  exact ⟨after, run, frame, same, start, owes, by rw [frame]; exact reads.ring after.icmp⟩
 
 open IpLayerTop.IpAdmissionView in
 /-- The IPv4 check leaves a message an IPv4 message. -/

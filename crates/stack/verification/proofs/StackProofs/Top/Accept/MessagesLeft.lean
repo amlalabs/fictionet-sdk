@@ -71,11 +71,11 @@ private theorem at_owed (owes : Owes (ipMem im) s.host.icmp owed) : st.q.owed = 
   atSt.inv.owed.unique owes
 
 /-- An Echo Request ends in IP. -/
-theorem echo_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.most.val)
+theorem echo_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.most.val) (spare : Spare owed)
     (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
     ∃ s' owed', (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Done, s') ∧
       Left s s' now p.val owed owed' := by
-  obtain ⟨host, owed', run, owes', clock, leaves⟩ := echo_call (at_base atSt) (at_ready atSt) room echo now
+  obtain ⟨host, owed', run, owes', clock, leaves⟩ := echo_call (at_base atSt) (at_ready atSt) room ((at_owed atSt owes).symm ▸ spare) echo now
   have answers : Answers4 p.val = AnswersEcho p.val := by funext f; exact ite_eq_left echo.2.1
   exact ⟨_, owed', run, ⟨clock, arrive_still echo.1 (fun _ => echo.2.2.2.1) run⟩, owes',
     IpLayerTop.reports_of_groupsRead (arrive_held run).groups, by
@@ -90,7 +90,7 @@ theorem upper_left (plain : TakenPacket (netsOf e4) p.val) (other : octet p.val 
   exact ⟨proto, dg, _, run, carries, up, q, entered, rfl⟩
 
 /-- A plain packet that goes up and that no transport takes is answered with an error. -/
-theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.most.val)
+theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.most.val) (spare : Spare owed)
     {n : Nat} (within : ErrorsWithin s.host.limit4 n) (few : n ≤ 9) (plain : PlainPacket (netsOf e4) most p.val)
     (other : octet p.val 9 ≠ 1) (now : U64) :
     ∃ proto dg up, (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Up (.Upward (.Transport proto dg)), up) ∧
@@ -100,7 +100,8 @@ theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.ic
   obtain ⟨proto, dg, up, ran, carries, hands, q, entered, moved⟩ := upper_left atSt plain.taken other now
   refine ⟨proto, dg, up, ran, carries, hands, fun why reason => ?_⟩
   have packet := (hands_plain plain.taken hands).1.trans plain.uncut
-  obtain ⟨host, owed', run, owes', clock, leaves⟩ := refusal_call entered.ready (by rw [entered.icmp]; exact room)
+  have before : q.owed = owed := entered.owed.trans (at_owed atSt owes)
+  obtain ⟨host, owed', run, owes', clock, leaves⟩ := refusal_call entered.ready (by rw [entered.icmp]; exact room) (before.symm ▸ spare)
     (by rw [entered.limit4]; exact ErrorsCounted.kept atSt.errors (atSt.now_eq ▸ entered.later))
     (by rw [entered.limit4]; exact within) few hands.cast (by rw [packet]; exact plain) (by rw [packet]; exact other) now reason
   rw [← moved] at run
@@ -109,7 +110,7 @@ theorem refused_left (owes : Owes (ipMem im) s.host.icmp owed) (room : s.host.ic
     unfold Answers4
     rw [ite_eq_right other]
     by_cases udp : octet p.val 9 = 17 <;> simp [udp, unreachableCode]
-  rw [packet, answers, show q.owed = owed from entered.owed.trans (at_owed atSt owes)] at leaves
+  rw [packet, answers, before] at leaves
   exact ⟨_, owed', run, ⟨clock.trans entered.clock,
     (refused_held4 run).trans (arrive_still plain (fun icmp => absurd icmp other) ran)⟩, owes',
     IpLayerTop.reports_of_groupsRead ((arrive_held ran).trans (refused_held run)).groups, leaves⟩

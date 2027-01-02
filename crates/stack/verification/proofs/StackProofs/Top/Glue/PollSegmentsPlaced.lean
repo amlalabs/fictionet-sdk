@@ -5,6 +5,7 @@ import RfcFormIpReading
 import RfcFormLinkReading
 import RfcFormTcpSettle.Form
 import LayerJoin.Recorded
+import StackProofs.Acceptance.LostStep
 import StackProofs.Lemmas.RefusedSends
 import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
@@ -182,9 +183,11 @@ private theorem ip_pairs {c : fictionet_layer_ip.Config} {e : IpNativeRoutedEv} 
     ((ipNativeRoutedDown c e).filterMap hopDown).length = ((ipNativeRoutedBelow c e).filterMap whyBelow).length := by
   cases e with
   | evolved e => cases e with
-    | normal e | routed e | taken e | routedWrap4 e | routedWrap6 e => cases e <;> first
-        | rfl
-        | exact congrArg List.length (no_hop _)
+    | normal e | routed e | taken e | routedWrap4 e | routedWrap6 e => cases e with
+        | refused lost => cases lost with
+          | answer b => obtain ⟨_, _, control, -⟩ := StackAccept.IpNativeRoutedStep.loses step rfl; cases b <;> first | rfl | exact control.elim
+          | _ => rfl
+        | _ => first | rfl | exact congrArg List.length (no_hop _)
     | configuredReconfig6 e =>
       obtain ⟨⟨-, -, -, -, ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩⟩, -⟩ := step <;> rfl
     | _ => rfl

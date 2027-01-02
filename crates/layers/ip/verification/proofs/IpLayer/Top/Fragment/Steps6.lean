@@ -18,9 +18,10 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The event ends an IPv6 reassembly that is finished or that the rules drop, at `now` if it has a time. -/
+/-- The event ends an IPv6 reassembly that is finished, with or without the message that it asks for, or that the rules drop, at
+`now` if it has a time. -/
 def Ends6 (now : Nat) : Whole.Ev → Prop
-  | .completeReasm6 .. | .dropReasm6 .. => True
+  | .completeReasm6 .. | .dropReasm6 .. | .refused (.completed _) _ => True
   | .completeReasmIcmp6 at_ .. | .completeReasmReject6 at_ .. => at_ = now
   | _ => False
 

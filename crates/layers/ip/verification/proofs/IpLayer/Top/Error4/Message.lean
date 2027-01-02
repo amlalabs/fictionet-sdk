@@ -44,7 +44,7 @@ theorem Written4.sound (message : Written4 d m.bytes) (four : m.nextHop.length =
       large := fun _ => large ‹_›
       undelivered := fun six => absurd (four.symm.trans six) (by decide)
       numbered
-      most := by rwa [longest, ite_eq_left four]
+      most := by rwa [OwedMessage.longest, ite_eq_left four]
       datagram := .inl ⟨four, ⟨long, version, ihl, ordered, encoded.length_eq.ge, sum⟩, clean4_of_first message.first,
         by unfold v4HeaderLen v4Ihl; rw [message.first]⟩ }
 

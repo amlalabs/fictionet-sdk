@@ -1,4 +1,6 @@
+import IpLayer.Effect.Constants
 import IpLayer.Lemmas.V4.Base.Taken
+import Ip.Facts.EncodeUnique
 
 /-! # The Echo Request an ICMPv4 message is, as native code reads it -/
 
@@ -43,5 +45,20 @@ theorem echo_request {message : Slice U8} (long : 8 ≤ (wire message.val).lengt
   unfold icmp4Meaning icmp4MinLength icmpType icmpCode
   rw [kind, identifier, sequence]
   simpa using inside
+
+/-- The octets of the reply to an Echo Request: its message behind a header without options. -/
+theorem echo_octets (p : Slice U8) : ∃ len : Usize, len.val = 20 + (payload4 (wire p.val)).length := by
+  have most : (payload4 (wire p.val)).length ≤ v4TotalLength (wire p.val) := by
+    unfold payload4 slice
+    rw [List.length_take]; omega
+  have small := Witness.be16_lt (wire p.val) 2
+  exact ⟨Usize.ofNatCore _ (by unfold v4TotalLength at most; scalar_tac), rfl⟩
+
+/-- `v4::icmp` reckons them from the message. -/
+theorem echo_reply_length {message : Slice U8} {len : Usize} (octets : len.val = 20 + message.length) :
+    v4.HEADER + Slice.len message = ok len := by
+  obtain ⟨sum, run, value⟩ := ok_of_spec (Usize.add_spec (x := v4.HEADER) (y := Slice.len message)
+    (by rw [IpEffect.v4_HEADER_eq]; change 20 + message.length ≤ _; scalar_tac))
+  rw [run, UScalar.eq_of_val_eq (value.trans (by rw [IpEffect.v4_HEADER_eq]; exact octets.symm))]
 
 end IpLayerV4

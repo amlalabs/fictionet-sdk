@@ -52,12 +52,12 @@ private theorem counted_taken {H : Hosts} {wide cfg : HostConfig} {e : Ev} {q₁
     (step : TakenStep wide cfg ipChoices { q with sent4 := [] } e q₁) (places : Places4 ipChoices q a)
     (ids : IdsStep c₀ q i e { q₁ with sent4 := q.sent4 ++ q₁.sent4 } i') (h : i.Counted clockCap (counterOf c₀) a) :
     i'.Counted clockCap (counterOf c₀) (a.next H ipChoices q e { q₁ with sent4 := q.sent4 ++ q₁.sent4 }) := by
-  cases error : sendsError6 e with
+  cases error : hasTakenRule e with
   | false => exact counted_plain ordinary (.of_empty (takenStep_plain error step)) places ids h
   | true =>
     rw [draws4_next_error error]
     cases e with
-    | reject6 | handBack6 | completeReasmReject6 => exact ids.2.2.counted ids.1 ids.2.1 (owed_of_waiting places) h
+    | reject6 | handBack6 | completeReasmReject6 | refused => exact ids.2.2.counted ids.1 ids.2.1 (owed_of_waiting places) h
     | _ => cases error
 
 /-- **Every step of the routed host keeps what the counters owe to the datagrams drawn.** -/

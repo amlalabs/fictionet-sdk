@@ -69,8 +69,8 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
     have six : ∃ s d i, _ = Key.v6 s d i := ⟨_, _, _, keyed⟩
     exact ⟨_, _, rfl, rfl, _, step, .silent (s' := { s with reasm := r' }) ⟨[], _, .dropReasm6 _, _,
       AgedRun6.nil (IpLayerFrontFitting.not_ringRefuses_drop6 stored six (unfit.reason _ _)),
-      { step := StepDropReasm6Facts.step_of (mem := stored) (key_v6 := six) (state_eq := rest_eq ▸ dropped)
-          (reason := unfit.reason _ _ _)
+      { step := .inl (StepDropReasm6Facts.step_of (mem := stored) (key_v6 := six) (state_eq := rest_eq ▸ dropped)
+          (reason := unfit.reason _ _ _))
         below := rfl, above := rfl, up := rfl, down := rfl, time := .inl rfl, inv := next.ipInv inv (next.ended sub inv.waits)
         table := ⟨next.stored, fun _ => next.stored⟩, sent4_eq := rfl }⟩⟩
   | @whole _ i k entry slots octets keyed step stored rest_eq next finished fewer =>
@@ -83,15 +83,15 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
         finished.slices.slots_ref finished.slices.memory_ref within gathers version k entry z stored matches_ known done
         bytes (wire p.val) addressed fun _ _ _ same => (Key.v6.inj (keyed.symm.trans same)).2.1 with
       ⟨a, s', post⟩ | ⟨r_made, r_free, cast, made, h, at_f, nested⟩
-    · refine ⟨a, s', v6_completed_once post.reassembled_ok, post.core.now_eq, _, step, ?_⟩
-      rw [← IpLayerId4.hostIds_same (host := s.host) (host' := s'.host) post.core.ident4 post.core.now_eq]
+    · refine ⟨a, s', v6_completed_once post.reassembled_ok, post.now_eq, _, step, ?_⟩
+      rw [← IpLayerId4.hostIds_same (host := s.host) (host' := s'.host) post.ident4 post.now_eq]
       rcases post.outcome with ⟨rfl, ⟨data⟩⟩ | ⟨rfl, ag, qa, ev, q2, aged, silent⟩
       · exact .held ⟨data, fun input => reasmV6Inv_filter (carried.2 input) _⟩ rfl
       · have no_fragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
           rintro t p group position field rfl
           exact absurd silent.below (List.cons_ne_nil _ _)
         exact .silent ⟨ag, qa, ev, q2, aged, { silent with
-          table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step no_fragment silent.not_kept
+          table := ⟨silent.table, fun input => reasmV6Entries_of_lossy silent.step no_fragment silent.not_kept
             (by rw [aged.reasm_eq]; exact carried.2 input)⟩ }⟩
     · obtain ⟨a, s', ran, clock, settled⟩ := nested.settles smaller stored kept
         (by dsimp only; rw [rest_eq]; omega) (reasmV6Carried_filter carried _)

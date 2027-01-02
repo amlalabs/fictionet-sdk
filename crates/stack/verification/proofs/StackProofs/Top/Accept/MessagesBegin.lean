@@ -56,7 +56,7 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
     rwa [U64.max_eq] at most
   have big : 18446744073709551 < U64.max - 1 := by simp [U64.max, U64.numBits]
   refine ⟨link ▸ rest.silent, by rw [link]; exact rest.limit, ?_, by rw [ip]; exact congrArg netsOf addresses,
-    by rw [ip]; exact rest.owes, by rw [ip]; exact rest.quiet, by rw [ip]; exact errors, rest.ports⟩
+    by rw [ip]; exact rest.owes, nofun, by rw [ip]; exact rest.quiet, by rw [ip]; exact errors, rest.ports⟩
   rw [ip]
   exact
     { few := by rw [← rest.given.routes]; exact (List.length_take_le' ..).trans_eq (Array.length_eq _)

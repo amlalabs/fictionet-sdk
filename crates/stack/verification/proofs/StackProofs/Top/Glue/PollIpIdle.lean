@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Emptied
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Idle
 import IpLayer.Top.OfNew
@@ -60,9 +61,9 @@ theorem NativeStackConfigureStages.ip_idle {before out : stackOn! lm im}
       rw [gw.kept_frame]
       exact { configured with }
     have same := Library.ok_inj (gw.recheck.symm.trans
-      (revalidate_empty_owed { stages.configured with host := gw.kept } before.last_now .V4 kept.owes.2))
+      (IpLayerQueue.revalidate_empty kept.owes.2 before.last_now .V4))
     rw [gw.shape, same]
-    exact kept
+    exact { kept with }
   rw [stages.returned_layers.2.1]
   exact gateway.configure6 stages.configure6
 

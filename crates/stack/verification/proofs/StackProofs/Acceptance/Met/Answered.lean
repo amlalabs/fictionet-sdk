@@ -102,7 +102,7 @@ private theorem turned : TurnedBack settings [.evolved (.normal handedBack), .ev
   exact ⟨.none, .snoc (log := [_]) (.snoc (log := []) (.nil rfl) other) other, fun _ _ _ => nofun⟩
 
 theorem answered : Recorded settings host [refused] [unreachable] :=
-  ⟨_, rested, run, turned, by decide, by simp [KeepsSettings], rfl, rfl, rfl⟩
+  ⟨_, rested, run, turned, by decide, by simp [KeepsSettings], by simp [refusalOf, wholeEvent, Whole.Ev.refusal, handedBack, goesOut], rfl, rfl, rfl⟩
 
 /-- The answer with the octet at `at_` changed. -/
 private def changed (at_ : Nat) (octet : UInt8) : StackBoundary.Frame := { unreachable with bytes := octets.set at_ octet }

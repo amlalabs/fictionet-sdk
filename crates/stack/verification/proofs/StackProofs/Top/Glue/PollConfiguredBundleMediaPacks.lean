@@ -122,10 +122,10 @@ theorem staticIpBundlePack_of_new {im : IpMemory} {ipArenas : im.Arenas} {packet
       s.cx.device_ip_mtu.val = mtu.val ∧
       pack.r₂ = IpLayerTop.ipRfcIds4 (initStackIpConfig mtu loopback ipv4Ids.seed)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] []
-          fictionet_layer_ip.reasm.SLOTS.val) ∧
+          fictionet_layer_ip.reasm.SLOTS.val ((ipMem im).MESSAGE_BYTES_GROW = ok true)) ∧
       pack.Rel₂ = IpLayerTop.IpRelHosts (ipMem im)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] []
-          fictionet_layer_ip.reasm.SLOTS.val)
+          fictionet_layer_ip.reasm.SLOTS.val ((ipMem im).MESSAGE_BYTES_GROW = ok true))
         (initStackIpConfig mtu loopback ipv4Ids.seed) [] g4 g6 (fun _ => True) := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨caps, _, _, mtu, _, limits, ip0, ipCfg,
@@ -136,7 +136,7 @@ theorem staticIpBundlePack_of_new {im : IpMemory} {ipArenas : im.Arenas} {packet
   obtain ⟨Rel, hStart, hMeets, g4, g6, hRelEq⟩ :=
     IpLayerTop.ip_meets_rfc_with_changes (ipMem im)
       hLaws.law4 hLaws.law6 hLaws.lawR4 hLaws.lawR6 hLaws.lawSl hLaws.lawRe
-      hLaws.lawM hLaws.lawB hLaws.lawP4 hLaws.lawP6
+      hLaws.lawM hLaws.lawB hLaws.growsB hLaws.lawP4 hLaws.lawP6
       (initStackIpConfig mtu caps.loopback ipv4Ids.seed) limits ipArenas
       (initEmptySlice fictionet_layer_ip.Cidr4)
       (initEmptySlice fictionet_layer_ip.Cidr6)
@@ -150,10 +150,10 @@ theorem staticIpBundlePack_of_new {im : IpMemory} {ipArenas : im.Arenas} {packet
   let pack : IpBundlePack im s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev :=
     { r₂ := IpLayerTop.ipRfcIds4 (initStackIpConfig mtu caps.loopback ipv4Ids.seed)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 caps.loopback [] [] [] []
-          fictionet_layer_ip.reasm.SLOTS.val)
+          fictionet_layer_ip.reasm.SLOTS.val ((ipMem im).MESSAGE_BYTES_GROW = ok true))
       Rel₂ := IpLayerTop.IpRelHosts (ipMem im)
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 caps.loopback [] [] [] []
-          fictionet_layer_ip.reasm.SLOTS.val)
+          fictionet_layer_ip.reasm.SLOTS.val ((ipMem im).MESSAGE_BYTES_GROW = ok true))
         (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] g4 g6 (fun _ => True)
       start₂ := hStart
       m₂ := hMeets
@@ -168,7 +168,7 @@ theorem staticIpBundlePack_of_new {im : IpMemory} {ipArenas : im.Arenas} {packet
         exact IpLayerTop.ip_v6_transport_from_below
           (Rel := IpLayerTop.IpRelHosts (ipMem im)
             (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 caps.loopback [] [] [] []
-              fictionet_layer_ip.reasm.SLOTS.val)
+              fictionet_layer_ip.reasm.SLOTS.val ((ipMem im).MESSAGE_BYTES_GROW = ok true))
             (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] g4 g6 (fun _ => True))
           (fun _ _ _ r => IpLayerTop.kept_anyIds4 (hMeets.kept r)) hrel hmem hv6 }
   exact ⟨mtu, caps.loopback, g4, g6, pack, hMtuVal, rfl, rfl⟩

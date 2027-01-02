@@ -38,19 +38,15 @@ def configureAtZero : Setters lm :=
       let s ← Stack.copied lm.mem im.mem { s with ip := ip }
       ok (accepted, s) }
 
-private theorem ring_half (ip : IpHeld IpMemory.owned) :
-    (owing ip.host).icmp.count.val + (owing ip.host).icmp.count.val ≤ Usize.max := two_fit
-
 /-- `any_ip` is turned off at `now`. -/
 private theorem any_ip_off_at (ip : IpHeld IpMemory.owned) (now : U64) :
     ∃ after, Ip.set_any_ip (ipMem IpMemory.owned) { ip with host := owing ip.host } now false = ok after ∧
       after.host.icmp.len.val = if now.val < 3000 then 1 else 0 := by
   let host := owing ip.host
-  obtain ⟨four, run4, frame4, count4, -, owes4⟩ := four_looks host now (Nat.zero_le _) ring_owes (ring_half ip)
+  obtain ⟨four, run4, frame4, -, owes4⟩ := four_looks host now (Nat.zero_le _) ring_owes
   obtain ⟨six, run6, left⟩ := six_looks four now (by rw [frame4]; rfl) (by rw [frame4]; rfl)
     (by rw [frame4]; exact (by decide : 1 ≤ 4))
     (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; exact Nat.zero_le _) owes4
-    (by rw [count4]; exact ring_half ip)
   refine ⟨{ ip with host := six, deferred_at := core.num.U64.MAX, retry := none }, ?_, left⟩
   unfold Ip.set_any_ip
   change (do
@@ -101,8 +97,7 @@ private theorem part_of {α : Type} {n : Usize} (table : Std.Array α n) {limit 
 private theorem owing_ready (ip : IpHeld IpMemory.owned) (ready : IpConfigReady ip) :
     IpConfigReady { ip with host := owing ip.host } :=
   ⟨⟨ready.bounds.memLaws, Nat.zero_le 4, (by decide : 1 ≤ 4), ready.bounds.routes4Len, (by decide : 1 ≤ 8),
-    (by decide : 1 ≤ 8), ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le,
-    two_fit⟩, _, ring_owes⟩
+    (by decide : 1 ≤ 8), ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le⟩, _, ring_owes⟩
 
 /-- What the clock step, the routes, the sizes and the IPv4 router leave: the host as it was, with the route and the
 message, and its clock not past `now`. -/
@@ -115,7 +110,6 @@ private structure Kept (host : IpHost IpMemory.owned) (now : U64) : Prop where
   limit : host.address_limits.2 = 4#usize
   begun : host.now.val ≤ now.val
   owes : Owes (ipMem IpMemory.owned) host.icmp [owed]
-  half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max
 
 private theorem kept_by (ip : IpHeld IpMemory.owned) {start host : IpHost IpMemory.owned} {sized gw : IpHeld IpMemory.owned} {now : U64}
     (moved : Host.set_now (ipMem IpMemory.owned) (owing ip.host) now = ok start)
@@ -136,9 +130,9 @@ private theorem kept_by (ip : IpHeld IpMemory.owned) {start host : IpHost IpMemo
   obtain rfl := Library.ok_inj (routes.symm.trans reads)
   obtain ⟨_, sizedRun⟩ := IpEffect.configured_to_run _ _ _ sizes
   have shape := sizedRun.outEq
-  obtain ⟨left, answers, frame4, ringCount, -, owes4⟩ := set_gateway4_keeps6 (ipMem IpMemory.owned) StackDriven.ipMem_laws sized
+  obtain ⟨left, answers, frame4, -, owes4⟩ := set_gateway4_keeps6 (ipMem IpMemory.owned) StackDriven.ipMem_laws sized
     rfl (by rw [shape]; exact Nat.zero_le _) rfl (by rw [shape]; rfl) now again.gateway4
-    (by rw [shape]; exact ring_owes) (by decide) (by rw [shape]; exact two_fit)
+    (by rw [shape]; exact ring_owes) (by decide)
   subst shape
   obtain rfl := Library.ok_inj (sets.symm.trans answers)
   have one : count6.val = 1 := size6
@@ -146,7 +140,7 @@ private theorem kept_by (ip : IpHeld IpMemory.owned) {start host : IpHost IpMemo
   exact ⟨by
     change table6.val.take count6.val = _
     rw [prefix6, one]; rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
-    begun, owes4, by rw [ringCount]; exact two_fit⟩
+    begun, owes4⟩
 
 private theorem then_ {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β} (first : x = ok a)
     (rest : f a = r) : (do let y ← x; f y) = r := by
@@ -188,7 +182,7 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
   · obtain ⟨table, sixAssigned, sixDeprecated, sixDuplicate, sixLen, sixRouter⟩ := kept.six
     obtain ⟨after, post⟩ := configure6_answers (ipMem IpMemory.owned) StackDriven.ipMem_laws gw now s6 again.gateway6
       (by rw [sixLen]; decide) (places := gw.host.v6.to_slice) (routes := gw.host.routes6.to_slice) rfl rfl [owed]
-      kept.owes kept.half
+      kept.owes
     obtain rfl := Library.ok_inj (configures.symm.trans post.run)
     obtain ⟨⟨held, read, value⟩, gateway⟩ := post.holds may
     obtain rfl := Library.ok_inj read
@@ -212,9 +206,9 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
       (by change next.host.config.any_ip = _; rw [framed (·.host.config.any_ip)]; exact kept.off)
       (by change next.host.config.gateway6 = _
           rw [gateway, sixRouter]; rfl)
-      (by change next.host.now.val ≤ _; rw [framed (·.host.now)]; exact kept.begun) kept.owes kept.half
+      (by change next.host.now.val ≤ _; rw [framed (·.host.now)]; exact kept.begun) kept.owes
     rw [← left, post.owed_as_rechecked StackDriven.ipMem_laws (table := next.host.routes6.to_slice) rfl
-      (by simpa [Array.to_slice, Slice.length] using fits) rfl kept.owes kept.half run6]
+      (by simpa [Array.to_slice, Slice.length] using fits) rfl kept.owes run6]
 
 /-- **Refused**, for the same reason, when the addresses and routes are set. -/
 theorem configureAtZero_refused (s : stackOn! lm IpMemory.owned) (ready : IpConfigReady s.ip) :

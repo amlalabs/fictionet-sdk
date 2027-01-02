@@ -46,12 +46,13 @@ theorem RoutedInv.gives_up (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (hop : fi
     ∃ s', Ip.unreachable mem s hop = ok s' ∧
       s'.host = { s.host with icmp := s'.host.icmp, redirect4_set := holdsPast s.host hop } ∧
       RoutedInv mem c e4 e6 r4 r6 g4 g6 s' (hopLost hop q) := by
-  obtain ⟨left, dropped⟩ := drop_to_spec mem h.memLaws s.host.icmp q.owed hop h.owed h.icmpCountHalf
+  obtain ⟨left, dropped⟩ := drop_to_spec mem h.memLaws s.host.icmp q.owed hop h.owed
   exact ⟨_, unreachable_run dropped.run, rfl,
-    routedInv_frame h [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
-      (by ip_frame_same [dropped.count_eq, dropped.most_eq, dropped.size_eq]) (by ip_frame_same) (by
+    routedInv_frame h [.icmp, .redirect4Set, .deferredAt] [.owed, .paths]
+      (by ip_frame_same [dropped.count_eq, dropped.most_eq]) (by ip_frame_same) (by
         routed_frame_rest
         case owed => exact dropped.owes
+        case icmpRoom => exact h.icmpRoom.same dropped.toSameQueue
         case waits => exact (taken_kept (List.filter_sublist.map _)).trans h.waits
         case last4 => exact fun d nh read => ⟨holdsPast_of_unset (h.last4 d nh read).1, (h.last4 d nh read).2⟩
         case last4Redir => exact fun held => h.last4Redir (held_of_holdsPast held)

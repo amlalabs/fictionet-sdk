@@ -388,17 +388,7 @@ theorem stack_new_initial_parts {im : IpMemory} {ipArenas : im.Arenas}
         obtain ⟨_, _, configuredEq⟩ := native_configured_readback hipConf
         have howesNone : IpEffect.OwesNone ipCfg.host := by rw [configuredEq]; exact hipIcmp
         obtain ⟨ipGw, hipGw, hconf⟩ := bindOk hconf
-        obtain ⟨gw⟩ := set_gateway4_stages hipGw
-        have hrecheck := revalidate_empty_owed { ipCfg with host := gw.kept } 0#u64 .V4
-          (by change gw.kept.icmp.len = _; rw [gw.kept_frame]; exact howesNone.2)
-        have hgwHost : ipGw.host = gw.kept := Library.ok_inj (gw.recheck.symm.trans hrecheck)
         have hunset : ipCfg.host.redirect4_set = false := by rw [configuredEq]
-        obtain ⟨_, hown, htaken⟩ | ⟨hon, _, _⟩ := take_redirect4_host_readback gw.take
-        rotate_left
-        · rw [hunset] at hon; cases hon
-        obtain keptEq | ⟨_, hr, _⟩ := keep_redirect4_host_readback gw.keep
-        rotate_left
-        · rw [hown] at hr; cases hr
         have hwritten : gatewayWritten ipCfg.host fictionet_layer_ip.given.Routing.NONE.gateway4 =
             ipCfg.host := by
           have h0 : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by
@@ -406,8 +396,9 @@ theorem stack_new_initial_parts {im : IpMemory} {ipArenas : im.Arenas}
           rw [configuredEq, h0]
           unfold gatewayWritten
           cases h : ip.host; simp only [h] at hipCfg; rw [hipCfg]; rfl
-        have hipGwEq : ipGw = ipCfg := by
-          rw [gw.shape, hgwHost, keptEq, htaken, hwritten]
+        have hipTail := ip_new_tail hipNew
+        have hipGwEq : ipGw = ipCfg := Library.ok_inj (hipGw.symm.trans
+          (set_gateway4_settled hunset howesNone.2 (by rw [configuredEq]; exact hipTail) hwritten))
         rw [hipGwEq] at hconf
         have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configuredEq]; exact hipNow
         have hcfgC : ipCfg.host.config = initStackIpConfig mtu false ipv4Ids.seed := by rw [configuredEq]; exact hipCfg

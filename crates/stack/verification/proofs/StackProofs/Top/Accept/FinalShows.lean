@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.FinalReads
 import StackProofs.Top.Accept.FinalRest
 import StackProofs.Top.Accept.LateRest
 import StackProofs.Top.Accept.RefusedCause
+import StackProofs.Top.Accept.RefusedInCall
 import StackProofs.Top.Accept.RefusedOwn
 import StackProofs.Top.Accept.MakesPlace
 import StackProofs.Top.Accept.MakesTcpPlace
@@ -127,6 +128,11 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran
     rw [← c.stood.with_.holds.medium, ← c.stood.with_.holds.mtu] at bound
     exact bound
+  lost no is := by
+    have gains := c.ran.shown.messagesRefused
+    rw [is] at gains
+    exact (List.append_cancel_left (gains.2.symm.trans
+      (c.stood.with_.reached.refused_since c.there c.ordered.valid.follows gains.1))).symm
   cause := refused_cause c.stood.with_ c.stood.cause c.ran
   arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.with_.settings.limit c.ran items
   sources := by

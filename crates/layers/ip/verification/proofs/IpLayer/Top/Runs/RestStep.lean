@@ -219,6 +219,7 @@ private theorem RestFollows.taken (rest : RestFollows last ({ q with sent4 := []
   | outUnsent => obtain ⟨_, queue, _, rfl⟩ := step; rw [queue] at rest; exact rest.gone
   | outTooBig => obtain ⟨_, queue, _, _, rfl⟩ := step; rw [queue] at rest; exact rest.gone
   | linkUnreachable => obtain ⟨way, _, -, rfl⟩ := step; exact rest.unreachable way _
+  | refused => rw [Whole.Loses.frame step]; exact rest
   | _ =>
     refine (?_ : q'.owed = _) ▸ rest.append new
     simp only [TakenStep, Whole.Step, Whole.Aged, Whole.Queued6] at step
@@ -240,7 +241,7 @@ private theorem RestFollows.host (rest : RestFollows last st.q.owed) (hops : Own
     | setGateway4 => exact absurd trivial quiet
     | _ => exact settings.elim
   · have rest : RestFollows last ({ st.q with sent4 := [] } : Whole.State).owed := rest
-    exact rest.taken (takenStep_self.2 ((hostStep_iff settings).1 step))
+    exact rest.taken (step.taken settings)
 
 private theorem Follows.ended (follows : Follows NextPart last owed)
     (whole : ∀ g ∈ last, hasMore g = false) : Follows NextPart none owed := by
@@ -320,7 +321,7 @@ theorem RestFollows.step (rest : RestFollows last st.q.owed) (hops : OwnHops st)
       exact kept
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
-      have kept := emptied.taken (takenStep_self.2 whole)
+      have kept := emptied.taken (takenStep_of_step whole)
       exact kept
     | taken =>
       obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step

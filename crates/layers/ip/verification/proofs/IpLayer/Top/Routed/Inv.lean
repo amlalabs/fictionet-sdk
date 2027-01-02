@@ -120,8 +120,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   routeCache : RoutedCache c e6 r4 r6 s.host
   reasm : ∃ cfg : HostConfig, ReasmInv mem cfg s.reasm q.reasm
   owed : Owes mem s.host.icmp q.owed
-  icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
+  icmpRoom : Roomy mem s.host.icmp s.reasm.data_max.val q.refused
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
@@ -160,12 +159,12 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   holdNone : s.reasm.holding = s.reasm.count
 
-/-- A ring slot holds a frame of the link MTU. -/
-theorem RoutedInv.icmpSizeMtu {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+/-- A message may be as long as a frame of the link MTU. -/
+theorem RoutedInv.mtu_le_longest {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
-    c.mtu.val ≤ s.host.icmp.size.val :=
-  mtu_le_place inv.cfgOk.mtu_le inv.dataRoom.1 inv.icmpSizeData
+    c.mtu.val ≤ longest s.host.icmp :=
+  inv.icmpRoom.longest (inv.ringFrozen ▸ inv.ringPos) ▸ mtu_le_place inv.cfgOk.mtu_le inv.dataRoom.1
 
 /-- The ring counts messages. -/
 theorem RoutedInv.messages {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}

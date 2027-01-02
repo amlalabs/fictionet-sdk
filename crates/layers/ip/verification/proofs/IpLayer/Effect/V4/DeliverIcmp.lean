@@ -88,7 +88,7 @@ private theorem ticked_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 
 /-- What `v4.deliver` runs on an ICMP message. A short or damaged one is dropped. An Echo Request to
 an own address needs room among the owed messages: with none left once those that no longer fit are
-dropped it is not taken. A Redirect is followed whatever is owed. -/
+dropped it is not taken. One with a reply longer than the longest one owed only moves the clock. A Redirect is followed whatever is owed. -/
 theorem deliver_icmp_eq
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
@@ -103,9 +103,16 @@ theorem deliver_icmp_eq
         if kind = 8#u8 then do
           let ours ← castOurs arrived.cast
           if ours then do
-            let (room, host1) ← Host.room_for_answer mem host now
-            if room then echoAnswered mem now h message p host1
-            else ok (fictionet_core.layer.Arrival.Done, host1)
+            let reply ← v4.HEADER + Slice.len message
+            let most ← icmp.Icmp.longest mem host.icmp
+            if reply <= most then do
+              let len ← v4.HEADER + Slice.len message
+              let (room, host1) ← Host.room_for_answer mem host now len
+              if room then echoAnswered mem now h message p host1
+              else ok (fictionet_core.layer.Arrival.Done, host1)
+            else do
+              let host1 ← ticked4 mem host now
+              ok (fictionet_core.layer.Arrival.Done, host1)
           else do
             let host1 ← ticked4 mem host now
             ok (fictionet_core.layer.Arrival.Done, host1)
@@ -130,7 +137,12 @@ theorem deliver_icmp_eq
     · simp only [echo, ↓reduceIte]
       refine bind_same _ fun ours => ?_
       cases ours with
-      | true => simp only [↓reduceIte]; rfl
+      | true =>
+        simp only [↓reduceIte]
+        refine bind_same _ fun len => bind_same _ fun most => ?_
+        split
+        · rfl
+        · exact (ticked_done mem host now).symm
       | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact (ticked_done mem host now).symm
     · simp only [echo, ↓reduceIte]
       by_cases redirect : kind = 5#u8

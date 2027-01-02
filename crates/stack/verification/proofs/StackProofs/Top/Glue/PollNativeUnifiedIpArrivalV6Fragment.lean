@@ -54,7 +54,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   · obtain ⟨extra, q, here, _, tail, at_, onTime, -⟩ := atSt.close_v6 htail run
       (post.run.mono And.left) (fun e inside => ⟨_, post.events e inside⟩) (.inr shows.came6) shows left table
       (arrive_held actual) fit.limit4_eq redirect routes admitted timed
-      (atSt.in_time (clock.imp_left fun ⟨same, untimed⟩ => ⟨same, congrArg (·.q) (post.still untimed), untimed⟩))
+      (atSt.in_time (clock.imp_left fun ⟨same, untimed⟩ => ⟨same, congrArg (·.q.aged) (post.still untimed), untimed⟩))
     exact ⟨es ++ extra, fun _ => ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, by rw [clocked]; exact ipOwnClock_at at_,
       by rw [clocked]; exact onTime, (fun no => by cases no), (fun _ no => by cases no)⟩
   · have atNow : s'.host.now = callNow now := clock.resolve_left fun ⟨_, untimed⟩ => by

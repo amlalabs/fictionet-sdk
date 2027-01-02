@@ -207,6 +207,12 @@ theorem df4_native
     · have hcond := Bool.eq_false_iff.mpr fun ht => held (hcond_iff.mp ht)
       simp only [hcond, held, Bool.false_eq_true, ↓reduceIte]
 
+/-- The path is read without the messages owed and the count of errors. -/
+theorem payload_max4_with_ring (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (limit4 : icmp.Limit) (dst : U32) :
+    Host.payload_max4 mem { host with icmp := ring, limit4 } dst = Host.payload_max4 mem host dst := by
+  rfl
+
 /-- Any successful cache lookup is bounded by the link payload ceiling. -/
 theorem payload_max4_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {dst r : U32}

@@ -29,7 +29,7 @@ theorem counted_refuses_twice (counter : BitVec 32 → BitVec 32 → Nat → Nat
   simp at between
 
 /-- A host at 192.0.2.2 with the router 192.0.2.1. -/
-def oneHost : Hosts := ⟨fun _ _ _ _ _ => gwCfg, ⟨[], [], none, none⟩, none, false, 0, 4⟩
+def oneHost : Hosts := ⟨fun _ _ _ _ _ => gwCfg, ⟨[], [], none, none⟩, none, false, 0, 4, False⟩
 
 /-- It before it sent anything. -/
 def before : State :=

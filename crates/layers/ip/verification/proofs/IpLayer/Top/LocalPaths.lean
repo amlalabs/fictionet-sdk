@@ -102,10 +102,18 @@ private theorem settle_paths (ran : Host.settle_owed mem h now = ok h') : paths6
   answer_steps
   all_goals first | rfl | (rename_i tick; have kept := tick_paths6 tick; exact kept)
 
-private theorem answer_room_paths {room : Bool} (ran : Host.room_for_answer mem h now = ok (room, h')) :
+private theorem answer_room_paths {room : Bool} {len : Usize} (ran : Host.room_for_answer mem h now len = ok (room, h')) :
     paths6 h' = paths6 h := by
   rw [IpEffect.room_for_answer_eq] at ran
-  obtain ⟨settled, run, done⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨place, placed⟩, run, ran⟩ := Library.bind_ok_inv ran
+  have same : paths6 h' = paths6 placed := by
+    cases place
+    · cases (Library.ok_pair_inj ran).2; rfl
+    · obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+      cases (Library.ok_pair_inj ran).2; rfl
+  refine same.trans ?_
+  rw [IpEffect.place_for_answer_eq] at run
+  obtain ⟨settled, run, done⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj done).2
   split at run
   · exact settle_paths run

@@ -31,27 +31,33 @@ theorem HeldAt.free (h : HeldAt k r stx sty) : sty.q.reasm.length < sty.q.slots 
   have slots : stx.q.slots = sty.q.slots := by rw [h.held.state_eq]
   exact slots ▸ fewer.trans_le h.fits
 
-/-- The events of the rules between two fragments. -/
-private def QuietEv (t : Nat) (ev : Whole.Ev) : Prop :=
-  (∃ now four six, ev = .age now four six) ∨ (∃ now f, ev = .outTooBig now f) ∨ IpLayerExpire.ExpiryAt ev t
+/-- The events of the rules between two fragments that lose no message. -/
+def QuietEv (t : Nat) (ev : Whole.Ev) : Prop :=
+  (∃ now four six, ev = .age now four six) ∨ (∃ now f, ev = .outTooBig now f) ∨
+    (∃ k owe, ev = .expireReasm4 t k owe) ∨ ∃ k owe, ev = .expireReasm6 t k owe
 
-private theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) :
-    ¬ ev.Reconfig ∧ sendsError6 ev = false ∧ ev.readsIds4 = false := by
-  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact ⟨id, rfl, rfl⟩
+theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) :
+    ¬ ev.Reconfig ∧ hasTakenRule ev = false ∧ ev.readsIds4 = false := by
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨id, rfl, rfl⟩
 
 /-- Such an event moves no default route. -/
-private theorem QuietEv.after {ev : Whole.Ev} (quiet : QuietEv t ev) {st : IpEvolvedState} {q : Whole.State} :
+theorem QuietEv.after {ev : Whole.Ev} (quiet : QuietEv t ev) {st : IpEvolvedState} {q : Whole.State} :
     st.after ev q = { st with q } := by
-  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> rfl
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
-private theorem Between.quietEv {ev : Whole.Ev} (between : Between t (.evolved (.normal ev)) ∨
-    ∃ at_ address four six, Between t (.evolved (.taken ev at_ address four six))) : QuietEv t ev := by
-  rcases between with between | ⟨_, _, _, _, between⟩ <;> cases ev <;> first
+theorem Between.quietEv {ev : Whole.Ev} {e : IpNativeRoutedEv} (between : Between t e)
+    (is : e = .evolved (.normal ev) ∨ (∃ at_ address four six, e = .evolved (.taken ev at_ address four six)) ∨
+      ∃ at_ four six, e = .evolved (.routed ev at_ four six)) :
+    QuietEv t ev ∨ ∃ k no, e = .evolved (.normal (.refused (.ended t k) no)) := by
+  rcases is with rfl | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases ev <;> first
     | exact between.elim
-    | exact .inl ⟨_, _, _, rfl⟩
-    | exact .inr (.inl ⟨_, _, rfl⟩)
-    | exact .inr (.inr (by obtain rfl := between; exact ⟨_, .inl ⟨_, rfl⟩⟩))
-    | exact .inr (.inr (by obtain rfl := between; exact ⟨_, .inr ⟨_, rfl⟩⟩))
+    | exact .inl (.inl ⟨_, _, _, rfl⟩)
+    | exact .inl (.inr (.inl ⟨_, _, rfl⟩))
+    | exact .inl (.inr (.inr (.inl (by obtain rfl := between; exact ⟨_, _, rfl⟩))))
+    | exact .inl (.inr (.inr (.inr (by obtain rfl := between; exact ⟨_, _, rfl⟩))))
+    | rename_i lost _; cases lost <;> first
+        | exact between.elim
+        | obtain rfl := between; exact .inr ⟨_, _, rfl⟩
 
 /-- What a step of the rules between two fragments does without `r`, it does with `r` held. -/
 private theorem _root_.IpLayerV6.WithHeld.quiet {cfg : HostConfig} {ch : Choices} {qx qy qy' : Whole.State}
@@ -69,16 +75,38 @@ private theorem _root_.IpLayerV6.WithHeld.quiet {cfg : HostConfig} {ch : Choices
     rw [same]
     obtain ⟨left, owed, long, over, rfl⟩ := step
     exact ⟨_, ⟨left, owed, long, over, rfl⟩, ⟨rfl, member, rest, none_⟩, le_rfl, rfl⟩
-  · exact h.expiry expiry step
+  · obtain ⟨qx', lifted, held⟩ := h.expiry (grows := False)
+      (expiry.elim (fun ⟨k, owe, is⟩ => ⟨k, .inl ⟨owe, is⟩⟩) fun ⟨k, owe, is⟩ => ⟨k, .inr (.inl ⟨owe, is⟩)⟩) (.inl step)
+    exact ⟨qx', lifted.kept (by rcases expiry with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl), held⟩
+
+/-- The Time Exceeded that the memory refused was due with `r` held too: the reassembly that ended is another one. -/
+private theorem HeldAt.due (h : HeldAt k r stx sty) {k' : Key} {no : Machines.Storage.Refusal}
+    (step : IpNativeRoutedStep c₀ sty (.evolved (.normal (.refused (.ended t k') no))) sty')
+    (reason : Reasoned6 c₀ sty (.evolved (.normal (.refused (.ended t k') no)))) :
+    Reasoned6 c₀ stx (.evolved (.normal (.refused (.ended t k') no))) := by
+  obtain ⟨⟨state, -, rest, -⟩, same, -⟩ := h
+  obtain ⟨⟨⟨-, _, went, -⟩, -⟩, -⟩ := step
+  obtain ⟨-, -, ⟨_, _, there, -⟩, -⟩ := went.silentHost rfl
+  intro r' z inside
+  rw [← rest] at there
+  have due := reason r' z (by rw [← rest]; exact List.mem_filter.mpr ⟨inside, (List.mem_filter.mp there).2⟩)
+  rw [same, state]
+  exact due
 
 /-- The reason a step has without `r` is its reason with `r` held, and its messages go by the same routes. -/
 private theorem HeldAt.reasoned (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : Between t e)
-    (reason : Reasoned6 c₀ sty e) {stx' : IpEvolvedState} (owed : stx'.q.owed = sty'.q.owed)
-    (goes : OwedByRoute c₀ sty sty' e) : Reasoned6 c₀ stx e ∧ OwedByRoute c₀ stx stx' e := by
+    (step : ReasonedStep c₀ sty e sty') {stx' : IpEvolvedState} (owed : stx'.q.owed = sty'.q.owed) :
+    Reasoned6 c₀ stx e ∧ OwedByRoute c₀ stx stx' e := by
+  obtain ⟨moved, reason, goes⟩ := step
+  have due {k' no} := h.due (c₀ := c₀) (sty' := sty') (t := t) (k' := k') (no := no)
   obtain ⟨⟨state, -, rest, -⟩, same, -⟩ := h
   have before : stx.q.owed = sty.q.owed := by rw [state]
   refine ⟨?_, fun ev address rule more made f inside => ?_⟩
-  · unfold Reasoned6 at reason ⊢
+  · by_cases loss : ∃ k' no, e = .evolved (.normal (.refused (.ended t k') no))
+    · obtain ⟨_, _, rfl⟩ := loss
+      exact due moved reason
+    clear due moved
+    unfold Reasoned6 at reason ⊢
     unfold Between at between
     rw [same, state]
     revert reason between
@@ -93,6 +121,9 @@ private theorem HeldAt.reasoned (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} 
         dsimp only [IpNativeRoutedEv.rule]
         cases ev <;> intro between reason <;> first
           | exact between.elim
+          | rename_i lost _; cases lost <;> first
+              | exact between.elim
+              | obtain rfl := between; exact (loss ⟨_, _, rfl⟩).elim
           | trivial
           | revert reason
       all_goals
@@ -111,10 +142,10 @@ private theorem HeldAt.reasoned (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} 
 /-- One step of IP's record between two fragments. -/
 theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : Between t e)
     (step : ReasonedStep c₀ sty e sty') : ∃ stx', ReasonedStep c₀ stx e stx' ∧ HeldAt k r stx' sty' := by
-  obtain ⟨moved, reason, goes⟩ := step
   suffices lifted : ∃ stx', IpNativeRoutedStep c₀ stx e stx' ∧ HeldAt k r stx' sty' by
-    obtain ⟨stx', step, held⟩ := lifted
-    exact ⟨stx', ⟨step, h.reasoned between reason (by rw [held.held.state_eq]) goes⟩, held⟩
+    obtain ⟨stx', moved, held⟩ := lifted
+    exact ⟨stx', ⟨moved, h.reasoned between step (by rw [held.held.state_eq])⟩, held⟩
+  obtain ⟨moved, -, -⟩ := step
   obtain ⟨held, same, fits⟩ := h
   cases e with
   | routedRedirect4 | inHost => exact between.elim
@@ -138,17 +169,24 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
     cases ev with
     | normal ev =>
       obtain ⟨⟨silent, q', went, rfl⟩, -⟩ := step
-      have quiet := Between.quietEv (.inl between)
+      rcases between.quietEv (.inl rfl) with quiet | ⟨k', no, is⟩
+      swap
+      · cases is
+        obtain ⟨grown, loses⟩ := went.silentHost rfl
+        obtain ⟨qx', lifted, held', fewer⟩ := held.expiry ⟨k', .inr (.inr ⟨no, rfl⟩)⟩ (.inr ⟨_, _, rfl, grown, loses⟩)
+        refine ⟨{ sty with q := qx' }, ⟨?_, untimed, trivial⟩, held', rfl, ends fewer⟩
+        have moved := IpEvolvedStep.loses (c₀ := c₀) (st := stx) (by rw [same, state] at lifted ⊢; exact lifted.loses.2)
+        rw [same] at moved; rw [same]; exact moved
       rw [quiet.after]
-      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet ((Whole.hostStep_iff quiet.ordinary.1).1
-        (went.silentHost quiet.ordinary.2.2))
+      obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet (takenStep_plain quiet.ordinary.2.1
+        ((went.silentHost quiet.ordinary.2.2).taken quiet.ordinary.1))
       refine ⟨{ sty with q := qx' }, ⟨?_, untimed, trivial⟩, held', rfl, ends fewer⟩
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent qx' quiet.ordinary.1
         (by rw [same, state] at lifted ⊢; exact lifted)
       rw [quiet.after, same] at moved; rw [same]; exact moved
     | routed ev at_ four six =>
       obtain ⟨silent, ordinary, clock, four_, six_, q', went, rfl⟩ := step
-      have quiet := Between.quietEv (.inl between)
+      have quiet := (between.quietEv (.inr (.inr ⟨_, _, _, rfl⟩))).resolve_right nofun
       rw [quiet.after]
       obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet (went.silentStep ordinary quiet.ordinary.2.2)
       refine ⟨{ sty with q := qx' }, ⟨⟨silent, ordinary, ?_, ?_, ?_, qx', ?_, ?_⟩, untimed, trivial⟩, held', rfl, ends fewer⟩
@@ -159,7 +197,7 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [quiet.after, same]
     | taken ev at_ address four six =>
       obtain ⟨silent, ordinary, clock, takes, four_, six_, q', went, rfl⟩ := step
-      have quiet := Between.quietEv (.inr ⟨_, _, _, _, between⟩)
+      have quiet := (between.quietEv (.inr (.inl ⟨_, _, _, _, rfl⟩))).resolve_right nofun
       rw [quiet.after]
       obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet
         ((went.plain quiet.ordinary.2.1).silentStep ordinary quiet.ordinary.2.2)
@@ -170,9 +208,9 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [same]; exact six_
       · rw [same, state] at lifted ⊢
         refine .of_taken ?_
-        rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact lifted
+        rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact lifted
       · rw [quiet.after, same]
-      · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> try trivial
+      · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> try trivial
         obtain ⟨time, r', z, inside, about⟩ := named
         refine ⟨time, r', z, there inside, ?_⟩
         rw [same, state]; exact about

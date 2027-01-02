@@ -6,6 +6,7 @@ import IpLayer.Top.Admission.Arrive6
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Routed.TakenHop6
 import LayerIpAcceptance.Runs.Arrive6
+import IpLayer.Lemmas.AskRoom
 import IpLayer.Lemmas.Queue.Grown
 
 /-! # The answer to an ICMPv6 Echo Request (`v6.echo`, RFC 4443 4.2), with any static routes
@@ -59,6 +60,12 @@ private theorem reply_for {cfg : HostConfig} {host : Host M A4 A6 R4 R6 Sl Re Ms
     fun many => Bool.noConfusion (unicast.symm.trans many.1),
     fun _ => ⟨from_.not_loopback, outside, fun many => Bool.noConfusion (unicast.symm.trans many.1)⟩⟩
 
+/-- There is room for the reply to the Echo Request at `offset` of `p`, unless it is longer than any reply the host owes. -/
+def ReplyRoom6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
+    (p : List UInt8) (offset : Nat) : Prop :=
+  limit6 p - offset ≤ min s.reasm.data_max.val 65535 →
+    q.messages < q.ring ∧ HasRoom mem s.host.icmp q.owed (40 + (limit6 p - offset))
+
 /-- What the reasons of `EchoDrop6` need: the headers end at the message, and a host with static routes has no IPv6 entry in
 its records. -/
 structure EchoAsked6 (cfg : HostConfig) (r6 : List routes.Route6) (q : Whole.State) (p : List UInt8) (offset : Nat) :
@@ -75,15 +82,14 @@ structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Con
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp6Action) (owe : List StackBoundary.Frame)
     (fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)) : Prop where
   run : v6.echo mem s.host header offset echo p = ok host
-  core : HostSameCore { s.host with ident6 := host.ident6 } host
+  core : HostSameCore mem { s.host with ident6 := host.ident6 } host
   kept : host = withOwed s.host (hostOwed host)
   limit : host.limit = s.host.limit
   owes : Owes mem host.icmp (q.owed ++ owe)
-  /-- The reply is one message. -/
+  /-- The reply is one message, and has a place. -/
   one : (owe.filter endsMessage).length ≤ 1
-  count : host.icmp.count = s.host.icmp.count
-  most : host.icmp.most = s.host.icmp.most
-  size : host.icmp.size = s.host.icmp.size
+  place : owe = [] ∨ q.messages < q.ring
+  sameQueue : SameQueue mem [] s.host.icmp host.icmp
   counts : IpLayerId6.Counts6 host.ident6 fragmented
   silence : owe = [] → fragmented = q.sent6Frag
   answer :
@@ -100,11 +106,12 @@ structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Con
       (owe = [] ↔ EchoDrop6 cfg q (∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths s.host.now.val
         ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩ hop) (wire p.val))
 
-/-- **An Echo Request is answered as the rules say**, or no answer goes out for a reason they list. A host that takes an
-address in has one of its own. -/
-theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.messages < q.ring)
+/-- **An Echo Request is answered as the rules say**, or no answer goes out for a reason they list. There is room for the
+reply, unless it is longer than the host answers. A host that takes an address in has one of its own. -/
+theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val) (some6 : taken.v6 ≠ none → e6.held ≠ []) {header : fictionet_proto_ip.ipv6.Packet}
     {offset : Usize} {echo : fictionet_proto_ip.icmp.Echo} {p : Slice U8} (message : Placed6 p header offset)
+    (room : ReplyRoom6 mem s q (wire p.val) offset.val)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
     (clean : ∀ e, ¬ Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
       (slice (wire p.val) offset.val (limit6 (wire p.val) - offset.val)) e) {code : BitVec 8}
@@ -157,16 +164,19 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.mes
       · exact ⟨.inr ⟨rfl, same, none_.imp_right .inr⟩, rfl⟩
       · exact ⟨.inl ⟨identification, carries, more, fun _ => counted⟩, rfl⟩
       · exact ⟨rfl, same, rfl⟩
+  -- The host may leave the request without an answer.
+  have still : v6.echo mem s.host header offset echo p = ok s.host → ∀ {act}, _ → _ → _ →
+      ∃ host act owe fragmented,
+        Echoed6 mem c e4 e6 r4 r6 g4 g6 taken s q header offset echo p fragments host act owe fragmented :=
+    fun run act answer alone silent => ⟨s.host, act, [], q.sent6Frag, {
+      run, core := hostSameCore_refl _, kept := rfl, limit := rfl, owes := by simpa using inv.owed, one := Nat.zero_le _
+      place := .inl rfl, sameQueue := .rfl, counts := inv.counts6, silence := fun _ => rfl, answer, alone, sent := by simp, silent }⟩
   have quiet : v6.echo mem s.host header offset echo p = ok s.host →
       (v6IsMulticast header.destination.val = true ∧ e6.held = []) ∨ header.source.val = 0 →
       ∃ host act owe fragmented,
         Echoed6 mem c e4 e6 r4 r6 g4 g6 taken s q header offset echo p fragments host act owe fragmented :=
     fun run why => by
-    refine ⟨s.host, .discard, [], q.sent6Frag, {
-      run, core := hostSameCore_refl _, kept := rfl, limit := rfl, owes := by simpa using inv.owed, one := Nat.zero_le _, count := rfl, most := rfl, size := rfl
-      counts := inv.counts6, silence := fun _ => rfl
-      answer := allowed (.inr ⟨rfl, rfl, rfl, why.imp_left (·.1)⟩), alone := nofun, sent := by simp
-      silent := fun asked => iff_of_true rfl ?_ }⟩
+    refine still run (act := .discard) (allowed (.inr ⟨rfl, rfl, rfl, why.imp_left (·.1)⟩)) nofun fun _ => iff_of_true rfl ?_
     rcases why with ⟨many, none_⟩ | zero
     case inr => exact .inr (.inl (by rw [from_, zero]; decide))
     refine .inr (.inr (.inr (.inr (.inl ⟨by rwa [to_, multicast6_natBytes _ (u128_lt _)], ?_⟩))))
@@ -213,17 +223,10 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.mes
     have := inv.pmax.mtu6_le
     change min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) _) = _
     omega
-  obtain ⟨data, data_, end_, run⟩ :=
-    v6_echo_sends mem s.host header offset echo p (by have := message.limit; omega) message.inside outside_ source.run
-  let empty : Slice U8 := Array.to_slice (Std.Array.empty U8)
-  have nothing : empty.length = 0 := rfl
-  obtain ⟨host, owe, sent⟩ := v6_send_spec_3 mem c (hop6Of (router6 c r6 header.source s.host.now) e6 header.source) s.host q.owed
-      inv.memLaws
-    inv.cfgEq inv.owed inv.icmpCountHalf header.source own (inv.next_hop6 _)
-    (.V6EchoReply echo) (.echoReply 0 echo.identifier.bv echo.sequence.bv (wire data.val)) data empty empty
-    (by have := message.after; have := header.end.hBounds; rw [nothing]; scalar_tac) limited (by omega)
-    (by simp [empty, Std.Array.empty, Array.to_slice]) nofun
-  have run := run host sent.send_ok
+  obtain ⟨longest, reads, is⟩ := inv.longest_spec
+  obtain ⟨data, data_, end_, silent, answers⟩ :=
+    v6_echo_sends mem s.host header offset echo p reads message.after (by have := message.limit; omega) message.inside outside_
+      source.run
   have carried : wire data.val = m.drop 8 := by
     rw [data_]
     simp only [m_, slice, List.slice, wire]
@@ -240,22 +243,41 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.mes
     rw [carried, ← same, ← same]; exact means
   have hop := fun entries => inv.paths.first_hop6 entries (selectRoute6_longest r6 header.source s.host.now) e4 e6 r4 g4 g6
     (destination6 (wire p.val)) 0
+  obtain ⟨out, pk, position, built⟩ := v6_build_echo_reply_witness c.hop_limit header.source own echo data
+    (by have := header.end.hBounds; scalar_tac) (by have := message.after; have := message.bound; simp only [U32.max, U32.numBits, UScalarTy.numBits] at this; omega)
+  have reply := reply_for source (fun _ => rfl) zero one outside means (built.encodes _) built.source
+    built.destination built.pk_source built.pk_destination built.pk_tail built.icmp_encodes
+  have room_ (cfg : HostConfig) : room6 cfg q = min s.reasm.data_max.val 65535 := by rw [room6, inv.reassemblyData4]; rfl
+  by_cases short : m.length ≤ min s.reasm.data_max.val 65535
+  swap
+  · -- A reply longer than any that the host owes answers a packet that the host need not take.
+    have link : c.mtu.val ≤ min s.reasm.data_max.val 65535 + 20 := by
+      have := (le_min (le_max_right _ _) inv.cfgOk.mtu_le).trans inv.dataRoom.1
+      have := inv.cfgOk.mtu_le
+      omega
+    have long : c.mtu.val < limit6 (wire p.val) := by have := message.after; omega
+    exact still (silent (by omega)) (act := .reply out) (allowed (.inl ⟨out, rfl, reply, .inl
+      ⟨rfl, rfl, .inr ⟨inv.pmax.mtu6_le.trans_lt long, by rw [room_]; omega⟩⟩⟩)) nofun fun asked =>
+        iff_of_true rfl (.inr (.inr (.inr (.inr (.inr ⟨long, offset.val, asked.walk, by rw [room_, ← size]; omega⟩)))))
+  obtain ⟨place, room⟩ := room (size ▸ short)
+  let empty : Slice U8 := Array.to_slice (Std.Array.empty U8)
+  have nothing : empty.length = 0 := rfl
+  have octets : 48 + data.length + empty.length + empty.length = 40 + (limit6 (wire p.val) - offset.val) := by omega
+  obtain ⟨host, owe, sent⟩ := v6_send_spec_3 mem c (hop6Of (router6 c r6 header.source s.host.now) e6 header.source) s.host q.owed
+    inv.memLaws inv.cfgEq data empty empty (by rw [octets]; exact room) header.source own (inv.next_hop6 _) (.V6EchoReply echo)
+    (.echoReply 0 echo.identifier.bv echo.sequence.bv (wire data.val)) (by omega) limited (by omega)
+    (by simp [empty, Std.Array.empty, Array.to_slice]) nofun
+  have run := answers host (by omega) sent.send_ok
   have made : ∀ {act owe fragmented}, Owes mem host.icmp (q.owed ++ owe) → _ → _ → _ → _ → _ → _ → _ →
       ∃ host act owe fragmented,
         Echoed6 mem c e4 e6 r4 r6 g4 g6 taken s q header offset echo p fragments host act owe fragmented :=
     fun {act owe fragmented} owes one counts silence answer alone sent_ silent => ⟨host, act, owe, fragmented, {
       run, core := sent.core, kept := IpLayerTop.kept_of_owed (IpLayerMoves.v6_echo_owed ..) run, limit := sent.limit
-      owes, one, count := sent.icmp_count, most := sent.icmp_most, size := sent.icmp_size, counts, silence, answer, alone, sent := sent_, silent }⟩
-  -- A reply too long for its place answers a packet that the host need not take.
-  have place := inv.icmpSizeData
-  have link : c.mtu.val ≤ s.reasm.data_max.val + 20 := (le_min (le_max_right _ _) inv.cfgOk.mtu_le).trans inv.dataRoom.1
-  have room_ (cfg : HostConfig) : room6 cfg q = min s.reasm.data_max.val 65535 := by rw [room6, inv.reassemblyData4]; rfl
+      owes, one, place := .inr place, sameQueue := sent.sameQueue, counts, silence, answer, alone, sent := sent_, silent }⟩
   cases owe with
   | some message_ =>
     have sent_ : V6SentMessage _ _ _ _ _ _ _ _ _ _ _ message_ := sent.outcome
     have frame := sent_.frame
-    have fits := sent.fits message_ rfl
-    rw [nothing] at fits
     obtain ⟨pk, packet⟩ := frame.packet
     have some_ : message_.frames ≠ [] := by
       obtain ⟨before, f, is_, -⟩ := sent_.sound.last
@@ -275,7 +297,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.mes
       have := inv.pmax.mtu6_le
       exact ⟨by omega, goes⟩
     · rintro (full | unspecified | looped | none_ | ⟨-, nobody_⟩ | ⟨-, position, at_, long⟩)
-      · exact full.not_gt room
+      · exact full.not_gt place
       · exact specified unspecified
       · rw [from_, near] at looped; cases looped
       · obtain ⟨next, found, -⟩ := frame.goes.next_hop
@@ -288,42 +310,24 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.mes
         rw [room_, ← size, count_] at long
         omega
   | none =>
-    have why := sent.outcome.2
+    have none_ := sent.outcome.2
     have owes : Owes mem host.icmp (q.owed ++ []) := by simpa using sent.owes
     have counts : IpLayerId6.Counts6 host.ident6 q.sent6Frag := by rw [sent.outcome.1]; exact inv.counts6
-    rcases why with long | none_ | full
-    case inr.inr =>
-      rw [inv.ringFrozen, inv.messages] at room
-      exact absurd (room.trans_le inv.most_le) (Nat.not_lt.mpr full.ge)
-    all_goals
-      obtain ⟨out, pk, position, built⟩ := v6_build_echo_reply_witness c.hop_limit header.source own echo data
-        (by have := header.end.hBounds; scalar_tac) (by have := message.after; have := message.bound; simp only [U32.max, U32.numBits, UScalarTy.numBits] at this; omega)
-      have reply := reply_for source (fun _ => rfl) zero one outside means (built.encodes _) built.source
-        built.destination built.pk_source built.pk_destination built.pk_tail built.icmp_encodes
-    · have long : c.mtu.val < limit6 (wire p.val) ∧ min s.reasm.data_max.val 65535 < m.length := by
-        have := message.after
-        have := inv.cfgOk.mtu_le
-        rw [nothing] at long
-        omega
-      refine made (act := .reply out) owes (Nat.zero_le _) counts (fun _ => rfl) (allowed (.inl ⟨out, rfl, reply, .inl
-        ⟨rfl, rfl, .inr ⟨inv.pmax.mtu6_le.trans_lt long.1, by rw [room_]; exact long.2⟩⟩⟩)) nofun (by simp)
-        fun asked => iff_of_true rfl (.inr (.inr (.inr (.inr (.inr
-          ⟨long.1, offset.val, asked.walk, by rw [room_, ← size]; exact long.2⟩)))))
-    · have key : Whole.key6 out = ⟨true, natBytes 16 own.val, natBytes 16 header.source.val, 0⟩ := by
-        have whole := built.length_ge
-        unfold Whole.key6
-        rw [source6_eq out (by omega), destination6_eq out (by omega), built.source, built.destination,
-          built.traffic_class]
-      have no : ¬ ∃ hop, FirstHop cfg q.paths (Whole.key6 out) hop := by
-        rw [key]
-        simp only [cfg_, firstHop6_taking (k := ⟨true, _, _, _⟩) rfl]
-        exact inv.paths.no_first_hop6 none_ e4 g4 g6 _ 0
-      refine made (act := .reply out) owes (Nat.zero_le _) counts (fun _ => rfl)
-        (allowed (.inl ⟨out, rfl, reply, .inl ⟨rfl, rfl, .inl (by simpa only [firstHop_cfg6] using no)⟩⟩))
-        nofun (by simp) fun asked => iff_of_true rfl (.inr (.inr (.inr (.inl ?_))))
-      have hop := hop asked.entries
-      rw [none_] at hop
-      rw [from_]
-      exact fun ⟨next, first⟩ => hop ⟨next, (ordered_first_hop6_taking rfl).mp first⟩
+    have key : Whole.key6 out = ⟨true, natBytes 16 own.val, natBytes 16 header.source.val, 0⟩ := by
+      have whole := built.length_ge
+      unfold Whole.key6
+      rw [source6_eq out (by omega), destination6_eq out (by omega), built.source, built.destination,
+        built.traffic_class]
+    have no : ¬ ∃ hop, FirstHop cfg q.paths (Whole.key6 out) hop := by
+      rw [key]
+      simp only [cfg_, firstHop6_taking (k := ⟨true, _, _, _⟩) rfl]
+      exact inv.paths.no_first_hop6 none_ e4 g4 g6 _ 0
+    refine made (act := .reply out) owes (Nat.zero_le _) counts (fun _ => rfl)
+      (allowed (.inl ⟨out, rfl, reply, .inl ⟨rfl, rfl, .inl (by simpa only [firstHop_cfg6] using no)⟩⟩))
+      nofun (by simp) fun asked => iff_of_true rfl (.inr (.inr (.inr (.inl ?_))))
+    have hop := hop asked.entries
+    rw [none_] at hop
+    rw [from_]
+    exact fun ⟨next, first⟩ => hop ⟨next, (ordered_first_hop6_taking rfl).mp first⟩
 
 end IpLayerTop

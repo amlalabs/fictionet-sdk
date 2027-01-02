@@ -116,7 +116,7 @@ private theorem Owes.oneWay {new : List StackBoundary.Frame} (owes : Owes c₀ p
 private theorem owes_behind {wide cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {e : Ev} {k : PathKey}
     (path : e.path = some k)
     (step : TakenStep wide cfg ch q e q') : ∃ old, old.length = q.owed.length ∧ q'.owed = old ++ e.owes := by
-  cases error : sendsError6 e with
+  cases error : hasTakenRule e with
   | true => exact ⟨_, rfl, takenStep_error_owed error step⟩
   | false =>
     have step := takenStep_plain error step
@@ -153,10 +153,31 @@ private theorem OtherStep.oneWay {e : Whole.Ev} (step : OtherStep c₀ st e st')
   | linkMtu | linkAddress | setGateway4 => exact absurd trivial ordinary
   | setLoopback | setReassemblyTimeout => exact absurd trivial settings
   | out | outUnsent | expireReasm4 | setAnyIp | setAcquiring4 => exact may.elim
+  | refused => exact step.elim
   | _ =>
     first
     | (cases none_; done)
     | (simp only [Whole.Step, Whole.Aged] at step; grind)
+
+private theorem PathStep.oneWay {e : Whole.Ev} (step : PathStep asked c₀ pick st e st') (way : OneWay st.q.owed) : OneWay st'.q.owed := by
+  obtain ⟨_, _, _, ⟨step, _⟩ | ⟨_, _, q', _, mended, rfl⟩⟩ := step
+  · exact step.oneWay way
+  · have same : q'.owed = st.q.owed := by
+      cases e with
+      | recv6 _ _ out | completeReasm6 _ _ _ out =>
+        cases out <;> first | exact mended.elim | (obtain ⟨rfl, _⟩ := mended; rfl)
+      | icmp6 => obtain ⟨rfl, -⟩ := mended; rfl
+      | reject6 => obtain ⟨rfl, -⟩ := mended; rfl
+      | _ => exact mended.elim
+    exact same ▸ way
+
+/-- A message that the memory refused is not owed. -/
+private theorem Loses.oneWay {lost : Lost} {no : Machines.Storage.Refusal} (loses : Loses asked c₀ pick st no lost st')
+    (way : OneWay st.q.owed) : OneWay st'.q.owed := by
+  cases lost with
+  | completed => obtain ⟨⟨_, -, went⟩, -⟩ := loses; exact went.oneWay way
+  | answer | ended => obtain ⟨-, -, -, rfl⟩ := loses; exact way
+  | handedBack => obtain ⟨-, -, -, -, rfl⟩ := loses; exact way
 
 /-- A Redirect moves the messages of its paths to another hop, and no octet changes. -/
 theorem redirectMoves_bytes {old : List RouteEntry} {k : PathKey} {gateway : List UInt8}
@@ -242,17 +263,9 @@ theorem oneWay_step {e : Event} (step : Step asked c₀ pick st e st') (sizes : 
   cases e with
   | clock => exact ClockMoved.oneWay step sizes way
   | host e =>
-    rcases step with ⟨_, _, _, ⟨step, _⟩ | ⟨_, _, q', _, mended, rfl⟩⟩ | step
-    · exact step.oneWay way
-    · have same : q'.owed = st.q.owed := by
-        cases e with
-        | recv6 _ _ out | completeReasm6 _ _ _ out =>
-          cases out <;> first | exact mended.elim | (obtain ⟨rfl, _⟩ := mended; rfl)
-        | icmp6 => obtain ⟨rfl, -⟩ := mended; rfl
-        | reject6 => obtain ⟨rfl, -⟩ := mended; rfl
-        | _ => exact mended.elim
-      exact same ▸ way
-    · exact step.oneWay way
+    cases e with
+    | refused => exact Loses.oneWay step way
+    | _ => exact step.elim (·.oneWay way) (·.oneWay way)
   | redirect k =>
     obtain ⟨_, _, _, _, took, rfl⟩ := step
     have kept := took.oneWay sizes way

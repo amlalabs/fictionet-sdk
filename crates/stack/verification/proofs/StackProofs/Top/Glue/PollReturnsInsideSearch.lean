@@ -30,10 +30,10 @@ theorem first_owed_inside_returns (at_ : RoutedAt (ipMem im) c₀ h s.ip st) :
     ∃ place, tx.Stack.first_owed_inside lm.mem im.mem s = ok place ∧ place ≤ s.ip.host.icmp.len := by
   have each (i : Usize) (inside : i < s.ip.host.icmp.len) : ∃ yes, tx.Stack.owed_inside lm.mem im.mem s i = ok yes := by
     obtain ⟨_, _, message⟩ := message_at at_.inv.owed (i := i.val) (by scalar_tac)
-    obtain ⟨_, read, same, -⟩ := message.bytes_run at_.inv.icmpCountHalf
+    obtain ⟨_, read, same⟩ := message.bytes_run
     obtain ⟨to_, found, -⟩ := packet_destination same message.version
     obtain ⟨home, turned⟩ := turns_back_returns at_ to_
-    simp only [tx.Stack.owed_inside, message.begun_run at_.inv.icmpCountHalf, read, found, turned, bind_ok, ← apply_ite ok]
+    simp only [tx.Stack.owed_inside, message.begun_run, read, found, turned, bind_ok, ← apply_ite ok]
     exact ⟨_, rfl⟩
   suffices search : ∀ left (i : Usize), s.ip.host.icmp.len.val - i.val = left → i ≤ s.ip.host.icmp.len →
       ∃ place, tx.Stack.first_owed_inside_loop lm.mem im.mem s i = ok place ∧ place ≤ s.ip.host.icmp.len from search _ 0#usize rfl

@@ -24,9 +24,9 @@ public section
 
 /-! # `clone` of the IP layer
 
-A clone of the IP layer is the layer itself: its addresses and routes, the
-datagrams in reassembly, the ICMP messages owed, the path MTUs and the IPv4
-identifications.
+A clone of the IP layer is the layer on the clone of the octets of its ICMP
+messages, which may grow from a heap: the same addresses and routes, datagrams
+in reassembly, messages owed, path MTUs and IPv4 identifications.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -48,12 +48,11 @@ section
 variable {M A4 A6 R4 R6 Slots Reassembly Messages Bytes P4 P6 : Type}
   (memory : memory.Memory M A4 A6 R4 R6 Slots Reassembly Messages Bytes P4 P6)
 
-theorem icmp_copies {m : core.clone.Clone M} {messages : core.clone.Clone Messages}
-    {bytes : core.clone.Clone Bytes} (hmessages : Copies messages) (hbytes : Copies bytes) :
-    Copies (icmp.Icmp.Insts.CoreCloneClone m memory messages bytes) := by
-  intro x
+theorem icmp_clone {m : core.clone.Clone M} {messages : core.clone.Clone Messages}
+    {bytes : core.clone.Clone Bytes} (hmessages : Copies messages)
+    {x : icmp.Icmp M A4 A6 R4 R6 Slots Reassembly Messages Bytes P4 P6} {copy} (hbytes : bytes.clone x.bytes = ok copy) :
+    (icmp.Icmp.Insts.CoreCloneClone m memory messages bytes).clone x = ok { x with bytes := copy } := by
   have hmessages := hmessages x.queue
-  have hbytes := hbytes x.bytes
   simp [icmp.Icmp.Insts.CoreCloneClone.clone, hmessages, hbytes, lift]
 
 theorem reassembly_copies {m : core.clone.Clone M} {octets : core.clone.Clone Reassembly}
@@ -64,15 +63,14 @@ theorem reassembly_copies {m : core.clone.Clone M} {octets : core.clone.Clone Re
   have hslots := hslots x.slots
   simp [reasm.Reassembly.Insts.CoreCloneClone.clone, hoctets, hslots, lift]
 
-theorem host_copies
+theorem host_clone
     {icmp : core.clone.Clone (icmp.Icmp M A4 A6 R4 R6 Slots Reassembly Messages Bytes P4 P6)}
     {a4 : core.clone.Clone A4} {a6 : core.clone.Clone A6} {r4 : core.clone.Clone R4}
     {r6 : core.clone.Clone R6} {p4 : core.clone.Clone P4} {p6 : core.clone.Clone P6}
-    (hicmp : Copies icmp) (ha4 : Copies a4) (ha6 : Copies a6) (hr4 : Copies r4)
-    (hr6 : Copies r6) (hp4 : Copies p4) (hp6 : Copies p6) :
-    Copies (Host.Insts.CoreCloneClone memory icmp a4 a6 r4 r6 p4 p6) := by
-  intro x
-  have hicmp := hicmp x.icmp
+    (ha4 : Copies a4) (ha6 : Copies a6) (hr4 : Copies r4)
+    (hr6 : Copies r6) (hp4 : Copies p4) (hp6 : Copies p6)
+    {x : Host M A4 A6 R4 R6 Slots Reassembly Messages Bytes P4 P6} {copy} (hicmp : icmp.clone x.icmp = ok copy) :
+    (Host.Insts.CoreCloneClone memory icmp a4 a6 r4 r6 p4 p6).clone x = ok { x with icmp := copy } := by
   have ha4 := ha4 x.v4
   have ha6 := ha6 x.v6
   have hr4 := hr4 x.routes4
@@ -86,25 +84,24 @@ theorem host_copies
     simp [id6.Identifications.Insts.CoreCloneClone.clone, key, lift]
   simp [Host.Insts.CoreCloneClone.clone, hicmp, ha4, ha6, hr4, hr6, hp4, hp6, hi, hi6]
 
-/-- A clone of the IP layer is the layer, on any memory whose own `Clone`
-copies. -/
-theorem ip_copies {m : core.clone.Clone M} {a4 : core.clone.Clone A4} {a6 : core.clone.Clone A6}
+/-- A clone of the IP layer is the layer on the clone of its messages' octets, when the `Clone` of all its other
+memory copies. -/
+theorem ip_clone {m : core.clone.Clone M} {a4 : core.clone.Clone A4} {a6 : core.clone.Clone A6}
     {r4 : core.clone.Clone R4} {r6 : core.clone.Clone R6} {slots : core.clone.Clone Slots}
     {octets : core.clone.Clone Reassembly} {messages : core.clone.Clone Messages}
     {bytes : core.clone.Clone Bytes} {p4 : core.clone.Clone P4} {p6 : core.clone.Clone P6}
     (ha4 : Copies a4) (ha6 : Copies a6) (hr4 : Copies r4) (hr6 : Copies r6)
     (hslots : Copies slots) (hoctets : Copies octets) (hmessages : Copies messages)
-    (hbytes : Copies bytes) (hp4 : Copies p4) (hp6 : Copies p6) :
-    Copies (Ip.Insts.CoreCloneClone memory
+    (hp4 : Copies p4) (hp6 : Copies p6)
+    {x : Ip M A4 A6 R4 R6 Slots Reassembly Messages Bytes P4 P6} {copy} (hbytes : bytes.clone x.host.icmp.bytes = ok copy) :
+    (Ip.Insts.CoreCloneClone memory
       (Host.Insts.CoreCloneClone memory
         (icmp.Icmp.Insts.CoreCloneClone m memory messages bytes) a4 a6 r4 r6 p4 p6)
-      (reasm.Reassembly.Insts.CoreCloneClone m memory octets slots)) := by
-  intro x
+      (reasm.Reassembly.Insts.CoreCloneClone m memory octets slots)).clone x = ok { x with host.icmp.bytes := copy } := by
   have hh : Host.Insts.CoreCloneClone.clone memory
       (icmp.Icmp.Insts.CoreCloneClone m memory messages bytes) a4 a6 r4 r6 p4 p6 x.host =
-        ok x.host :=
-    host_copies memory (icmp_copies memory (m := m) hmessages hbytes) ha4 ha6 hr4 hr6 hp4 hp6
-      x.host
+        ok { x.host with icmp.bytes := copy } :=
+    host_clone memory ha4 ha6 hr4 hr6 hp4 hp6 (icmp_clone memory (m := m) hmessages hbytes)
   have hr : reasm.Reassembly.Insts.CoreCloneClone.clone m memory octets slots x.reasm =
       ok x.reasm :=
     reassembly_copies memory (m := m) hoctets hslots x.reasm

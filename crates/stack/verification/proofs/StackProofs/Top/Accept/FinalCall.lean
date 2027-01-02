@@ -30,8 +30,8 @@ theorem callReplays (s : Settings) (n : Nat) :
     exact ⟨step, recordsSeen seen items, told, _, c.ran, hold, shows, c.told one tells placed, does,
       c.stands one tells placed stands.choose⟩
   | true =>
-    obtain ⟨rfl, step, told, more, ran, at_, on, device_, walk⟩ := stands.listener_ran call one
-    exact ⟨step, more, told, g.tcpNow, ran, walk.along.hold, walk.shows stands at_ on device_, walk.tells on,
+    obtain ⟨rfl, step, told, more, ran, at_, on, device_, kept, walk⟩ := stands.listener_ran call one
+    exact ⟨step, more, told, g.tcpNow, ran, walk.along.hold, walk.shows stands at_ on device_ kept, walk.tells on,
       by simp [(quiet_of_listener on).1], walk.stands on device_⟩
 
 end StackAccept

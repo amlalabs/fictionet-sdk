@@ -116,7 +116,7 @@ structure SilentStep6
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
+  step : IpStep mem (hostOf c e4 e6 g4 g6) q1 ev q2
   /-- What it owes, if anything, are IPv6 packets. -/
   undrawn : ev.Silent4 ∨ ev.Answers6 := by first | exact .inl rfl | exact .inr trivial
   not_kept : ∀ t k p group position field, ev ≠ .completeReasmFrag6 t k p group position field := by nofun
@@ -136,6 +136,7 @@ theorem SilentStep6.ids {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c
     {q q1 q2 : Whole.State} {tableOk : List (Key × Reassembly) → Prop} {ev : Whole.Ev} {i i' : Whole.Ids4}
     (silent : SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk q1 ev q2) (idle : i.Idle i') :
     IpLayerId4.IdsStep c q1 i ev q2 i' :=
-  silent.undrawn.elim (Whole.Ids4.Step.silent · idle) (IpLayerId4.IdsStep.six silent.step · idle)
+  silent.undrawn.elim (Whole.Ids4.Step.silent · idle) fun answers =>
+    IpLayerId4.IdsStep.six (silent.step.kept (by cases ev <;> first | rfl | exact answers.elim)) answers idle
 
 end IpLayerV6

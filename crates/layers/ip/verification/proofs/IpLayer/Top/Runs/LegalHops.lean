@@ -171,11 +171,11 @@ theorem LegalHops.step (legal : LegalHops c₀ st) (step : IpNativeRoutedStep c�
           · exact eachOwed_all kept (revalidated6_legal ·) legal
         | setGateway4 => exact absurd trivial quiet
         | _ => exact settings.elim
-      · have after := taken (takenStep_self.2 ((hostStep_iff settings).1 host)) rfl legal (made _ _ rfl)
+      · have after := taken (host.taken settings) rfl legal (made _ _ rfl)
         exact after
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
-      have after := taken (takenStep_self.2 whole) rfl legal (made _ _ rfl)
+      have after := taken (takenStep_of_step whole) rfl legal (made _ _ rfl)
       exact after
     | taken =>
       obtain ⟨_, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step

@@ -27,9 +27,7 @@ structure RevalidatedOwed6
     (fs : List StackBoundary.Frame) (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   revalidate_eq : Host.revalidate_owed mem host now .V6 = ok updated
   icmp_only : updated = { host with icmp := updated.icmp }
-  count_eq : updated.icmp.count = host.icmp.count
-  most_eq : updated.icmp.most = host.icmp.most
-  size_eq : updated.icmp.size = host.icmp.size
+  sameQueue : SameQueue mem [] host.icmp updated.icmp
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp (IpLayerTop.recheckAll (revalidate_frame6 host.config.gateway6
     ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩) fs)
@@ -41,12 +39,11 @@ theorem revalidate_owed6_spec
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
-    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
-    (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), RevalidatedOwed6 mem host now addresses fs updated := by
-  obtain ⟨updated, run, frame, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws host now .V6 _
-    (revalidate_frame6_reads mem laws host addresses addressRead addressFits noStatic _) fs owed countBound
-  exact ⟨updated, run, frame, count, most, size, start, owes⟩
+  obtain ⟨updated, run, frame, same, start, owes⟩ := native_revalidate_owed_checked mem laws host now .V6 _
+    (revalidate_frame6_reads mem laws host addresses addressRead addressFits noStatic _) fs owed
+  exact ⟨updated, run, frame, same, start, owes⟩
 
 /-- IP once the link could not resolve `hop`, but for the messages it owes: it has no Redirect through the hop and no
 wait for it, and keeps the notice of an IPv6 one. -/
@@ -81,17 +78,16 @@ theorem unreachable_spec
     ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧ s'.host.ident4 = s.host.ident4 ∧
       IpInv mem c e4 e6 g4 g6 s' (hopLost hop q) := by
   obtain ⟨i, hdropPost⟩ :=
-    drop_to_spec mem hinv.memLaws s.host.icmp q.owed hop hinv.owed hinv.icmpCountHalf
-  have hi := hdropPost.run; have hc := hdropPost.count_eq; have hsz := hdropPost.size_eq
-  have hO := hdropPost.owes
-  refine ⟨_, unreachable_run hi, rfl, rfl, ?_⟩
+    drop_to_spec mem hinv.memLaws s.host.icmp q.owed hop hinv.owed
+  refine ⟨_, unreachable_run hdropPost.run, rfl, rfl, ?_⟩
   exact
-    IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
-        (by ip_frame_same [hdropPost.count_eq, hdropPost.most_eq, hdropPost.size_eq])
+    IpInvFrame.inv_frame hinv [.icmp, .redirect4Set, .deferredAt] [.owed, .paths]
+        (by ip_frame_same [hdropPost.count_eq, hdropPost.most_eq])
         (by ip_frame_same)
         (by
           ip_frame_rest
-          case owed => exact hO
+          case owed => exact hdropPost.owes
+          case icmpRoom => exact hinv.icmpRoom.same hdropPost.toSameQueue
           case waits => exact (taken_kept (List.filter_sublist.map _)).trans hinv.waits
           case last4 =>
             exact fun d nh read => ⟨holdsPast_of_unset (hinv.last4 d nh read).1, (hinv.last4 d nh read).2⟩

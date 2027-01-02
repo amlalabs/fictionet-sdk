@@ -47,13 +47,13 @@ private theorem settle_room_frame (run : Host.settle_owed mem host now = ok afte
   · cases Library.ok_inj run
     exact ⟨rfl, le_rfl, Nat.le_max_right _ _⟩
 
-/-- Making room changes only the ring and may advance the clock. Dropping
+/-- Making a place changes only the ring and may advance the clock. Dropping
 fragments of the head can advance it while the message count stays equal. -/
-theorem room_for_answer_frame {room : Bool}
-    (run : Host.room_for_answer mem host now = ok (room, after)) :
+private theorem place_for_answer_frame {room : Bool}
+    (run : Host.place_for_answer mem host now = ok (room, after)) :
     after = { host with icmp := after.icmp, now := after.now } ∧
     host.now.val ≤ after.now.val ∧ after.now.val ≤ max (callNow now).val host.now.val := by
-  rw [IpEffect.room_for_answer_eq] at run
+  rw [IpEffect.place_for_answer_eq] at run
   simp only [IpLayerTop.ite_bind] at run
   split at run
   · obtain ⟨settled, settles, run⟩ := Library.bind_ok_inv run
@@ -63,11 +63,28 @@ theorem room_for_answer_frame {room : Bool}
     cases (Library.ok_pair_inj run).2
     exact ⟨rfl, le_rfl, Nat.le_max_right _ _⟩
 
+/-- And so does an answer that asks for room. -/
+theorem room_for_answer_frame {len : Usize} {room : Bool}
+    (run : Host.room_for_answer mem host now len = ok (room, after)) :
+    after = { host with icmp := after.icmp, now := after.now } ∧
+    host.now.val ≤ after.now.val ∧ after.now.val ≤ max (callNow now).val host.now.val := by
+  rw [IpEffect.room_for_answer_eq] at run
+  obtain ⟨⟨place, placed⟩, places, run⟩ := Library.bind_ok_inv run
+  obtain ⟨frame, clock⟩ := place_for_answer_frame places
+  simp only [Std.uncurry_apply_pair] at run
+  split at run
+  · obtain ⟨⟨_, ring⟩, _, run⟩ := Library.bind_ok_inv run
+    cases (Library.ok_pair_inj run).2
+    exact ⟨congrArg (fun placed => { placed with icmp := ring }) frame, clock⟩
+  · cases (Library.ok_pair_inj run).2
+    exact ⟨frame, clock⟩
+
 theorem room_for_answer_readback (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
-    Host.room_for_answer mem host now =
-      Std.bind (Host.room_for_answer mem host now) (fun (room, after) =>
+    Host.room_for_answer mem host now = fun len =>
+      Std.bind (Host.room_for_answer mem host now len) (fun (room, after) =>
         ok (room, { host with icmp := after.icmp, now := after.now })) := by
-  cases ran : Host.room_for_answer mem host now with
+  funext len
+  cases ran : Host.room_for_answer mem host now len with
   | ret pair =>
     obtain ⟨room, after⟩ := pair
     rw [bind_ok]
@@ -83,10 +100,11 @@ theorem room_for_answer_readback (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
 theorem room_for_answer_readback_at_clock
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (clock : (callNow now).val ≤ host.now.val) :
-    Host.room_for_answer mem host now =
-      Std.bind (Host.room_for_answer mem host now) (fun (room, after) =>
+    Host.room_for_answer mem host now = fun len =>
+      Std.bind (Host.room_for_answer mem host now len) (fun (room, after) =>
         ok (room, { host with icmp := after.icmp })) := by
-  cases ran : Host.room_for_answer mem host now with
+  funext len
+  cases ran : Host.room_for_answer mem host now len with
   | ret pair =>
     obtain ⟨room, after⟩ := pair
     obtain ⟨frame, earlier, later⟩ := room_for_answer_frame ran

@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Runs
-import IpLayer.Top.Form.Taken
+import IpLayer.Top.Form.TakenSelf
 
 /-! What a step with an address only taken in does to the reassemblies: what every step of
 the RFC host does. -/
@@ -29,17 +29,18 @@ private theorem pairwise_key_unique {l : List (Key × Reassembly)} {k : Key} {a 
     · subst same; exact absurd rfl (apart (k, a) first')
     · exact ih rest first' second'
 
-/-- The events whose ICMPv6 error is sent from the addresses held. -/
-def sendsError6 : Whole.Ev → Bool
-  | .reject6 .. | .handBack6 .. | .completeReasmReject6 .. => true
+/-- The events for which `TakenStep` has a rule of its own: an ICMPv6 error is sent from the addresses held, and a message can be
+lost. -/
+def hasTakenRule : Whole.Ev → Bool
+  | .reject6 .. | .handBack6 .. | .completeReasmReject6 .. | .refused .. => true
   | _ => false
 
 /-- Every other event is the host's step with the address as its own. -/
-theorem takenStep_plain {q q' : Whole.State} {e : Whole.Ev} (plain : sendsError6 e = false)
+theorem takenStep_plain {q q' : Whole.State} {e : Whole.Ev} (plain : hasTakenRule e = false)
     (hs : TakenStep wide cfg ch q e q') : Whole.Step wide ch q e q' := by
   cases e <;> first | exact hs | cases plain
 
-theorem takenStep_of_plain {q q' : Whole.State} {e : Whole.Ev} (plain : sendsError6 e = false)
+theorem takenStep_of_plain {q q' : Whole.State} {e : Whole.Ev} (plain : hasTakenRule e = false)
     (step : Whole.Step wide ch q e q') : TakenStep wide cfg ch q e q' := by
   cases e <;> first | exact step | cases plain
 
@@ -62,7 +63,7 @@ theorem takenStep_out_sent {q q' : Whole.State} {now : Nat} {f : StackBoundary.F
     split <;> simp
 
 /-- An event with an ICMPv6 error opens no reassembly. -/
-theorem takenStep_error_reasm {q q' : Whole.State} {e : Whole.Ev} (error : sendsError6 e = true)
+theorem takenStep_error_reasm {q q' : Whole.State} {e : Whole.Ev} (error : hasTakenRule e = true)
     (hs : TakenStep wide cfg ch q e q') : ∀ entry ∈ q'.reasm, entry ∈ q.reasm := by
   cases e with
   | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> exact fun _ held => held
@@ -70,6 +71,7 @@ theorem takenStep_error_reasm {q q' : Whole.State} {e : Whole.Ev} (error : sends
   | completeReasmReject6 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
     exact fun _ held => (List.mem_filter.mp held).1
+  | refused => exact fun _ held => IpLayerRuns.loses_reasm hs held
   | _ => cases error
 
 theorem takenStep_specInv {q q' : Whole.State} {e : Whole.Ev} (hinv : IpLayerRuns.SpecInv q)
@@ -82,6 +84,7 @@ theorem takenStep_specInv {q q' : Whole.State} {e : Whole.Ev} (hinv : IpLayerRun
   | completeReasmReject6 _ k _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
     exact IpLayerRuns.specInv_remove hinv k rfl rfl
+  | refused => exact IpLayerRuns.specInv_loses hinv hs
   | _ => exact IpLayerRuns.specInv_step hinv (takenStep_plain rfl hs)
 
 theorem step_slots {q q' : Whole.State} {e : Whole.Ev}
@@ -100,6 +103,7 @@ theorem takenStep_slots {q q' : Whole.State} {e : Whole.Ev}
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
+  | refused => rw [Whole.Loses.frame hs]
   | _ => exact step_slots (takenStep_plain rfl hs)
 
 theorem takenStep_det {wide' cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
@@ -116,6 +120,7 @@ theorem takenStep_det {wide' cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {e
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h2
     exact ⟨by simp only [hreasm], by simp only [hheld]⟩
+  | refused => exact IpLayerRuns.loses_det hreasm hheld h1 h2
   | _ => exact IpLayerRuns.step_det same hpw hreasm hheld hslots (takenStep_plain rfl h1) (takenStep_plain rfl h2)
 
 theorem takenStep_overdue {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
@@ -129,6 +134,9 @@ theorem takenStep_overdue {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
     rintro ⟨k', r, inside, open_, late⟩
     exact ⟨k', r, (List.mem_filter.mp inside).1, open_, late⟩
+  | refused =>
+    rintro ⟨k', r, inside, open_, late⟩
+    exact ⟨k', r, IpLayerRuns.loses_reasm hs inside, open_, late⟩
   | _ => exact IpLayerRuns.overdue_mono (takenStep_plain rfl hs) ht
 
 theorem takenStep_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reassembly}
@@ -148,6 +156,10 @@ theorem takenStep_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r :
     subst key
     have one := pairwise_key_unique hinv.1 hmem inside
     rw [one]; exact done
+  | refused lost _ =>
+    exact IpLayerRuns.loses_keeps_entry hinv hs hmem hun fun now _ is => by
+      subst is
+      exact hnot now rfl ⟨k, r, hmem, hun, hlate.trans_le (hfrom now rfl)⟩
   | _ => exact IpLayerRuns.step_keeps_entry hinv (takenStep_plain rfl hs) hmem hun hsound hlate hfrom hnot
 
 #print axioms takenStep_det

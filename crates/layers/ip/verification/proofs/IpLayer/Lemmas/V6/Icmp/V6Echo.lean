@@ -37,7 +37,7 @@ structure V6EchoPost
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   echo_ok : v6.echo mem s.host h at_ req p = ok h'
-  core : HostSameCore { s.host with ident6 := h'.ident6 } h'
+  core : HostSameCore mem { s.host with ident6 := h'.ident6 } h'
   limit : h'.limit = s.host.limit
   answered : ∃ act owe fragmented, V6EchoAnswered mem c e4 e6 g4 g6 s q now p at_ hadFrag h' act owe fragmented
 
@@ -45,10 +45,10 @@ theorem v6_echo_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (room : q.messages < q.ring)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (aged : q.aged = s.host.now.val) (clock : now.val = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
-    (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
+    (room : ReplyRoom6 mem s q (wire p.val) at_.val) (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
     (hlim : h.end.val = limit6 (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val))
@@ -62,22 +62,22 @@ theorem v6_echo_spec
     (hadFrag : Bool) :
     ∃ h', V6EchoPost mem c e4 e6 g4 g6 s q now h at_ req p hadFrag h' := by
   have plain : echoHost c e4 e6 [] g4 g6 {} h.source s.host.now = hostOf c e4 e6 g4 g6 := hostConfigTaking_none _
-  obtain ⟨h', act, owe, fragmented, told⟩ := v6_echo_told (taken := {}) (RoutedInv.of_ipInv hinv) room aged (by simp)
-    ⟨h40, h40_at, hle, hend_le, hend32, hlim, hsrc, hdst⟩ (by rwa [hostConfigTaking_none]) hno_err hmean hadFrag
+  obtain ⟨h', act, owe, fragmented, told⟩ := v6_echo_told (taken := {}) (RoutedInv.of_ipInv hinv) aged (by simp)
+    ⟨h40, h40_at, hle, hend_le, hend32, hlim, hsrc, hdst⟩ room (by rwa [hostConfigTaking_none]) hno_err hmean hadFrag
   have redirect := hostSameCore_redirOf told.core
   have drawn : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with ident6 := h'.ident6 } }
       { q with sent6Frag := fragmented } :=
     IpInvFrame.inv_frame hinv [.ident6] [.sent6Frag] (by ip_frame_same) (by ip_frame_same)
       (by ip_frame_rest; exact told.counts)
   have kept : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, sent6Frag := fragmented } :=
-    ipInv_of_hostSameCore drawn h' told.core rfl rfl rfl told.owes told.size
+    ipInv_of_hostSameCore drawn h' told.core rfl rfl rfl told.owes
       (by
         rw [redirect]
         refine hinv.owedOk.append hinv.paths fun f new => ?_
         obtain ⟨fits, goes⟩ := told.sent f new
         exact goes.owed_ok e4 g4 g6 _ fits)
       (by rw [told.limit]; exact hinv.limit) (by rw [told.limit, told.core.now_eq]; exact hinv.limitLeNow)
-      ((taken_sent told.one (.inr room)).trans hinv.waits)
+      ((taken_sent told.one told.place).trans hinv.waits)
   exact ⟨h', told.run, told.core, told.limit,
     ⟨act, owe, fragmented, by simpa only [plain, clock] using told.answer, told.alone, kept⟩⟩
 

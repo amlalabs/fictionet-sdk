@@ -1,6 +1,6 @@
 import CoreProofs.Lemmas.CountedBound
 import IpWork.ProtocolV4
-import IpWork.QueueFrontCalls
+import IpWork.Loops.QueueFront
 import FictionetCoreCounted.addresses_Address_v6
 import FictionetRouterCounted.header_Seen
 import FictionetRouterCounted.header_read4

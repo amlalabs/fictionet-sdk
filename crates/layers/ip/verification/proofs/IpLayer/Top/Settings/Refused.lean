@@ -48,7 +48,7 @@ theorem IpEvolvedState.Taking.refuses {clock : U64} {address : TakenAddress} {se
       ipEvolvedAbove c₀ (.normal ev) = [.request (RfcFormIpReading.ipRequestOf request)] ∧
       ipEvolvedUp c₀ (.normal ev) = [.refused why] ∧
       ipEvolvedDown c₀ (.normal ev) = asked ∧ ipEvolvedTime c₀ (.normal ev) = none)
-    (plain : sendsError6 ev = false := by rfl) (away : arrivingDatagram ev = none := by rfl)
+    (plain : hasTakenRule ev = false := by rfl) (away : arrivingDatagram ev = none := by rfl)
     (steady : ¬ ev.Reconfig := by simp [Whole.Ev.Reconfig]) (quiet : ¬ ev.SetsHost := by not_sets_host)
     (stays : st.after ev st.q = st := by rfl)
     (ids : ∀ i, RoutedIds c₀ st i (.evolved (.normal ev)) st i := by exact fun _ => .still rfl) :

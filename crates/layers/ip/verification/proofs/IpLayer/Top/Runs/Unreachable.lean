@@ -157,10 +157,10 @@ theorem ipNativeRoutedStep_unreachable (step : IpNativeRoutedStep c₀ st e st')
       obtain ⟨⟨_, _, ⟨_, host, -⟩, -⟩, -⟩ := step
       by_cases settings : ev.Reconfig
       · cases ev <;> first | exact False.elim settings | cases member
-      · exact takenStep_unreachable (takenStep_self.2 ((hostStep_iff settings).1 host)) member
+      · exact takenStep_unreachable (host.taken settings) member
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, -⟩, -⟩ := step
-      exact takenStep_unreachable (c₀ := c₀) (takenStep_self.2 whole) member
+      exact takenStep_unreachable (c₀ := c₀) (takenStep_of_step whole) member
     | taken => obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, -⟩, -⟩ := step; exact takenStep_unreachable (c₀ := c₀) taken member
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member

@@ -11,6 +11,7 @@ import IpLayer.Effect.Constants
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.ArenasFit
 import IpLayer.Lemmas.LayoutFits
+import IpLayer.Lemmas.Queue.New
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Held6
 import IpLayer.Inv.SixBuild
@@ -51,7 +52,7 @@ structure IpBuilt
         s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
         (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
       gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
-      timeout4 := config.reassembly_timeout_ms.val }
+      timeout4 := config.reassembly_timeout_ms.val, refused := Ip.Calls.refused mem s₀.host.icmp.bytes }
   v6_inv : ReasmV6Inv (hostOf config addrs4.val ⟨addrs6.val, addrs6.val, []⟩ g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
@@ -115,9 +116,6 @@ theorem ip_build_spec
   obtain ⟨halfU, hhalfU, hhalfUv⟩ := ok_of_spec
     (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
   rw [checks.halfUsizeCall, Result.ok.injEq] at hhalfU
-  have hmsg_pos : 0 < limits.messages.val := by
-    have : limits.slots.val < limits.messages.val := checks.messagesPast
-    omega
   have hmsg_half : limits.messages.val + limits.messages.val ≤ Usize.max := by
     have : limits.messages.val ≤ w.halfUsize.val := checks.messagesBound
     rw [hhalfU, hhalfUv, hmaxU, h2usize] at this; omega
@@ -136,7 +134,6 @@ theorem ip_build_spec
   obtain ⟨lw, lay⟩ := (IpEffect.layout_effect limits layout).mp checks.layoutCall
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
-  have hneed_mbytes := lay.message_bytes_val
   have hneed_dm_le : layout.data_max.val ≤ 65536 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
   -- The addresses are valid
@@ -159,49 +156,20 @@ theorem ip_build_spec
   rw [hneed] at fit icmpNew reasmNew hostEq
   subst reasmEq
   cases (IpEffect.arenas_fit_effect mem arenas layout true).mp fit with
-  | @fits s4 s6 _ _ sl re ms mb cache4 cache6 ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs refMb
+  | @fits s4 s6 _ _ sl re ms mb cache4 cache6 _ ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs _ refMb
       roomMb refCache4 roomCache4 refCache6 roomCache6 =>
   have hssl_len : layout.slots.val ≤ sl.length := by have := roomSl; scalar_tac
-  obtain ⟨hsre_len, hsmb_len⟩ := IpLayerLayoutFits.layout_fits checks.layoutCall fit refRe refMb
+  obtain ⟨hsre_len, whole, first⟩ := IpLayerLayoutFits.layout_fits checks.layoutCall fit refRe refMb
   have hsms_len : layout.messages.val ≤ ms.length := by have := roomMs; scalar_tac
   -- The ICMP ring owes nothing
   obtain ⟨wI, rI⟩ :=
     (IpEffect.icmp_new_effect mem arenas.messages arenas.message_bytes layout owed).mp icmpNew
-  obtain ⟨backMs, hmutMs, hbackMs⟩ := hlaws.mutM arenas.messages ms refMs
   have hmost : 0 < owed.most.val ∧ owed.count.val = owed.most.val + layout.slots.val := by
     have past : limits.slots.val < limits.messages.val := checks.messagesPast
-    obtain ⟨most, run, value⟩ := ok_of_spec (Usize.sub_spec (x := layout.messages) (y := layout.slots)
-      (by rw [hneed_msg, hneed_sl]; omega))
-    cases Library.ok_inj (run.symm.trans rI.mostEq)
-    rw [rI.countEq]; rw [hneed_msg, hneed_sl] at value ⊢; omega
-  have hqueue := rI.queueMut.symm.trans hmutMs
-  simp only [Result.ok.injEq, Prod.mk.injEq] at hqueue
-  obtain ⟨hqs, hqb⟩ := hqueue
-  obtain ⟨sms1, hfillMs, hsms1_len⟩ :=
-    slice_fill_len icmp.Message.Insts.CoreCloneClone (fun _ => rfl) ms icmp.NO_MESSAGE
-  have hqfill := rI.queueFill
-  rw [hqs, hfillMs, Result.ok.injEq] at hqfill
-  have howes0 : Owes mem owed [] :=
-    ⟨[], {
-      count_pos := by rw [rI.countEq, hneed_msg]; exact hmsg_pos
-      start_lt := by rw [rI.startEq, rI.countEq, hneed_msg]; exact hmsg_pos
-      len_le := by rw [rI.lenEq]; simp
-      arena_bound := by
-        rw [rI.countEq, rI.sizeEq, hneed_msg]; scalar_tac
-      size_ge := by rw [rI.sizeEq, hneed_mbytes]; scalar_tac
-      size_le := by
-        rw [rI.sizeEq, hneed_mbytes]
-        scalar_tac
-      held_len := by rw [rI.lenEq]; rfl
-      sound := by simp
-      begun := by simp
-      slices := ⟨sms1, mb,
-        { queue_ref := by rw [rI.queueEq, hqb, ← hqfill]; exact hbackMs sms1 hsms1_len
-          bytes_ref := by rw [rI.bytesEq]; exact refMb
-          message_room := by rw [rI.countEq, hsms1_len]; exact hsms_len
-          byte_room := by
-            rw [rI.countEq, rI.sizeEq, hneed_msg]; exact hsmb_len
-          slots := fun _ hi => by simp at hi }⟩ }, rfl⟩
+    have most := Library.sub_ok_val rI.mostEq
+    rw [rI.countEq]; rw [hneed_msg, hneed_sl] at most ⊢; omega
+  obtain ⟨empty, roomy⟩ := new_ring hlaws icmpNew (IpLayerTop.layout_of checks.layoutCall) checks.messagesPast hmsg_half refMs
+    (by rw [← hneed_msg]; exact hsms_len) refMb whole first
   -- The host starts with no address, route or group
   obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect mem config arenas.addresses4 arenas.addresses6
     arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) hostState).mp hostNew
@@ -467,13 +435,10 @@ theorem ip_build_spec
       last6 := fun _ _ _ h => by cases h
       reasm := by show ReasmInv mem _ ip4.reasm []; rw [hr4_eq]; exact hnew0.inv
       reasmV4Ok := fun _ _ h => nomatch h
-      owed := by show Owes mem ip4.host.icmp []; rw [hicmp_eq]; exact howes0
-      icmpCountHalf := by
-        show ip4.host.icmp.count.val + ip4.host.icmp.count.val ≤ Usize.max
-        rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_half
-      icmpSizeData := by
-        show ip4.host.icmp.size.val = ip4.reasm.data_max.val + 40
-        rw [hicmp_eq, rI.sizeEq, hneed_mbytes, hr4_eq, hnew0.data_max_eq]
+      owed := by show Owes mem ip4.host.icmp []; rw [hicmp_eq]; exact ⟨[], empty, rfl⟩
+      icmpRoom := by
+        show Roomy mem ip4.host.icmp ip4.reasm.data_max.val (Ip.Calls.refused mem ip4.host.icmp.bytes)
+        rw [hicmp_eq, hr4_eq, hnew0.data_max_eq, rI.bytesEq]; exact roomy
       owedOk := .nil
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide

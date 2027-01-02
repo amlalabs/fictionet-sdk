@@ -26,12 +26,12 @@ noncomputable def configured_ip_prepare_bound {im : IpMemory} (self : StackEffec
   1000 + self.host.icmp.len.val * icmp.Icmp.dropRound +
     (1 + fictionet_core.Counted.layer.call_time.cost +
       self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
-        (40 + octets + self.reasm.count.val + maintenanceHostBound octets self.host.icmp.size.val
+        (40 + octets + self.reasm.count.val + maintenanceHostBound octets
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
           self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val)))
 
 theorem configured_ip_prepare_work {im : IpMemory} (self : StackEffect.StackIp im) (now : U64)
-    (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
+    (waits : icmp.Icmp.Waits (configuredIpMem im) self.host.icmp) :
     Bounded (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
       (configuredIpMem im) self now) (configured_ip_prepare_bound self) := by
   obtain ⟨held, _, octets, _⟩ := im.reassemblyLaw self.reasm.memory
@@ -41,7 +41,7 @@ theorem configured_ip_prepare_work {im : IpMemory} (self : StackEffect.StackIp i
   rw [many]
   refine fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare_actual_work
     (configuredIpMem im) self now held.length
-    (fun a => ∃ s, im.reassemblyRef.as_ref a = ok s ∧ s.length = held.length) ?_ ?_ ?_ ⟨held, octets, rfl⟩ fits
+    (fun a => ∃ s, im.reassemblyRef.as_ref a = ok s ∧ s.length = held.length) ?_ ?_ ?_ ⟨held, octets, rfl⟩ waits
   · rintro a ⟨s, read, length⟩ bytes run
     rw [← Library.ok_inj (read.symm.trans run), length]
   · rintro a ⟨s, read, length⟩ bytes back run
@@ -62,7 +62,7 @@ theorem configured_ip_unsent_work {im : IpMemory} (self : StackEffect.StackIp im
 /-- IP output preparation with the stack's actual storage: the IP prepare
     and unsent bounds are the storage certificates; the Link call bounds remain premises. -/
 theorem tx.Stack.prepare_ip_configured_work {im : IpMemory} (self : stackOn! lm im) (H K W : Nat)
-    (fits : self.ip.host.icmp.len.val ≤ self.ip.host.icmp.count.val)
+    (waits : icmp.Icmp.Waits (configuredIpMem im) self.ip.host.icmp)
     (headerCost : ∀ request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         lm.mem self.link request) H)
@@ -75,7 +75,7 @@ theorem tx.Stack.prepare_ip_configured_work {im : IpMemory} (self : stackOn! lm 
       (1 + (configured_ip_prepare_bound self.ip + (H + (max (1 + K + W)
         (41 + icmp.Icmp.pop.cost) +
         Stack.sync_link_due.cost)))) :=
-  tx.Stack.prepare_ip_work self _ H K W _ (configured_ip_prepare_work self.ip self.last_now fits)
+  tx.Stack.prepare_ip_work self _ H K W _ (configured_ip_prepare_work self.ip self.last_now waits)
     headerCost knownCost wantCost (fun ip why => configured_ip_unsent_work ip self.last_now why)
 
 end fictionet_stack.Counted

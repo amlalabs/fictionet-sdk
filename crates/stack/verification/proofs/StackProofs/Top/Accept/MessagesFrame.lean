@@ -66,7 +66,7 @@ private theorem forNone_told {next : p.Sockets} {held : List (Nat × Nat)} {b : 
 theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
     (on : PublicUdpOn m set.udp.udp told) (bare : s.link.medium = .Ip)
     (fits : frame.length ≤ s.link.receive_limit.val) (owes : Owes (ipMem p.ip) s.ip.host.icmp owed)
-    (room : s.ip.host.icmp.len.val < s.ip.host.icmp.most.val)
+    (room : s.ip.host.icmp.len.val < s.ip.host.icmp.most.val) (spare : Spare owed)
     (is : PlainEcho (netsOf e4) most frame.val ∨
       ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val ∧
         ErrorsWithin s.ip.host.limit4 9)
@@ -80,7 +80,7 @@ theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e
   unfold packetCalls at made
   obtain ⟨_, first, made⟩ := StackEffect.RouteTold.of_run (above := socketUpper p.tcp p.udp) made
   rcases is with echo | ⟨none_, within⟩
-  · obtain ⟨_, owed', arrives, left⟩ := echo_left atSt owes room echo s.last_now
+  · obtain ⟨_, owed', arrives, left⟩ := echo_left atSt owes room spare echo s.last_now
     rw [arrives] at made
     simp only [bind_ok, uncurry_apply_pair] at made
     cases Library.ok_inj made
@@ -91,7 +91,7 @@ theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e
       · rw [udp.1]; decide
       · exact fun one => other (by simp [one])
     obtain ⟨_, _, _, arrives, carries, hands, answered⟩ :=
-      refused_left atSt owes room within le_rfl none_.1 other s.last_now
+      refused_left atSt owes room spare within le_rfl none_.1 other s.last_now
     obtain ⟨on, none_⟩ := first.keeps (P := fun set : p.Sockets => PublicUdpOn m set.udp.udp told ∧
       ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val) ⟨on, none_⟩
       (forNone_told on none_)

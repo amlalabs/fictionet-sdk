@@ -48,7 +48,7 @@ structure V6IcmpOut
        | .Up u => ReadUp6 u (.upward out)
        | .Held | .Refused _ => False)
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q'
-  core : AnswerCore6 s.host h'
+  core : AnswerCore6 mem s.host h'
   limit : h'.limit = s.host.limit
 
 theorem v6_icmp_spec
@@ -59,7 +59,7 @@ theorem v6_icmp_spec
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (aged : q.aged = s.host.now.val) (clock : now.val = s.host.now.val)
-    (hroom : v6.asks_echo h at_ p = ok true → q.messages < q.ring)
+    (hroom : v6.asks_echo h at_ p = ok true → IpLayerTop.ReplyRoom6 mem s q (wire p.val) at_.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
@@ -97,7 +97,7 @@ theorem v6_icmp_spec
     · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
   have room := hroom (v6_asks_echo_true h40 hle hend_le hsrc hdst hlim hb hno_err)
   obtain ⟨h', hecho⟩ :=
-    v6_echo_spec mem c e4 e6 g4 g6 s q now hinv room aged clock h at_ req p h40 h40_at hle hend_le hend32
+    v6_echo_spec mem c e4 e6 g4 g6 s q now hinv aged clock h at_ req p room h40 h40_at hle hend_le hend32
       hlim hsrc hdst haddr hno_err hmean (hasFragmentHeader6 (wire p.val))
   have hecho_ok := hecho.echo_ok
   have hcore' := hecho.core

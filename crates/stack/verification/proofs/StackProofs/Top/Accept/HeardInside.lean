@@ -200,7 +200,7 @@ theorem comes_back {c₀ : fictionet_layer_ip.Config} {e4₀ g4 g6 six₀} {log 
     cases out with
     | transport => cases act <;> first | exact got.elim | cases got
     | _ => first | exact nomatch List.mem_singleton.mp up | cases up
-  | frag4 | discardOverlap4 | reject6 | frag6 => cases up
+  | frag4 | discardOverlap4 | reject6 | frag6 | refused => cases up
   | _ =>
     first
       | cases below

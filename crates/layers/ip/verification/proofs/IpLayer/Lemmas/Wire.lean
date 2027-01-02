@@ -341,6 +341,8 @@ structure MemLaws
   lawB : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
     mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst
+  growsB : Machines.Storage.GrowsLawful mem.MESSAGE_BYTES_GROW mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+    mem.more_message_bytes
   lawP4 : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
     mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst

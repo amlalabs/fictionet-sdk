@@ -400,7 +400,7 @@ private theorem now_of_timed_ext (H : Whole.Hosts) {ch : Whole.Choices} :
     have hr : ¬ e.Reconfig := fun hr => by rw [Whole.time_reconfig hr] at hte; cases hte
     have hset : ¬ e.SetsHost := fun hs => by
       cases e <;> first | exact hs.elim | cases hte
-    rw [Whole.stepAnyIds4_now (H := H) (hs0.step hr) hset]
+    rw [hs0.now_eq hr hset]
     exact ih h h0 (fun e' he' => hext e' (by simp [he']))
 
 /-- **A related state whose reassemblies are not past their deadline at `t` can still be finished from
@@ -521,7 +521,7 @@ theorem not_overdue_of_recoverable_sound (H : Whole.Hosts)
       have hk0 := ih ⟨e :: rest, by rw [hext]; simp⟩ q0 h0
       by_cases hr : e.Reconfig
       · rw [(hs0.reconfig_frame hr).1]; exact hk0
-      · refine IpLayerRuns.stepAnyIds4_keeps_entry (IpLayerRuns.specInv_of_runs h0) (hs0.step hr)
+      · refine IpLayerRuns.hostStepAnyIds4_keeps_entry (IpLayerRuns.specInv_of_runs h0) hs0 hr
           hk0 hun (hsound k r hm hun) ?_
           (fun te hte => hfrom e (by rw [hext]; simp) te hte)
           (fun te hte hov => hlogf (l ++ ex0) e rest q0 te (by rw [hext]; simp) h0 hte hov)

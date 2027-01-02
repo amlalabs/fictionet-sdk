@@ -152,7 +152,7 @@ theorem ip_meets_rfc_aux
         have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
         obtain ⟨s', out', e, q', hwrap_ok, hout'_len, hdrop', hstep, hbel, habv, hup, hdwn, htm,
-          hnow', _, _, _, hqr', hinv', hids⟩ := hwrap_spec now (r.clock l now) out hclk hout_eq
+          hnow', _, _, hqr', hinv', hids⟩ := hwrap_spec now (r.clock l now) out hclk hout_eq
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snocAny hstep
           (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv)
           (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv) hids

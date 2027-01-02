@@ -3,6 +3,7 @@ import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.Ip.Unreachable
 import IpLayer.Effect.Router6
 import IpLayer.Lemmas.Host.StaticRouteLifetime
+import IpLayer.Lemmas.Queue.Emptied
 import IpLayer.Step.DropTo
 import IpLayer.Top.Idle
 
@@ -19,17 +20,10 @@ namespace IpLayerTop.Idle
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-private theorem drop_to_empty {owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (empty : owed.len = 0#usize)
-    (hop : fictionet_core.addresses.Address) : icmp.Icmp.drop_to mem owed hop = ok owed := by
-  unfold icmp.Icmp.drop_to
-  rw [icmp.Icmp.drop_to_loop.eq_def]
-  cases owed
-  simp_all
-
 private theorem unreachable (idle : Idle s) {hop : fictionet_core.addresses.Address}
     (run : Ip.unreachable mem s hop = ok out) : Idle out := by
   obtain ⟨_, dropped, rfl⟩ := IpLayerDropTo.unreachable_ran run
-  cases Library.ok_inj ((drop_to_empty idle.owes.2 hop).symm.trans dropped)
+  cases Library.ok_inj ((IpLayerQueue.drop_to_empty idle.owes.2 hop).symm.trans dropped)
   exact { idle with }
 
 private theorem silence (idle : Idle s) {silent : Bool} {hop : fictionet_core.addresses.Address}

@@ -31,7 +31,7 @@ theorem ipNativeRoutedStep_handsUp4 {c₀ : fictionet_layer_ip.Config} {st st' :
       cases is_
       obtain ⟨⟨_, q', host, _⟩, -⟩ := step
       have steady : ¬ ev.Reconfig := by cases ev <;> first | exact id | cases up
-      exact ⟨⟨_, q', (Whole.hostStep_iff steady).1 (host.silentHost silent)⟩, rfl⟩
+      exact ⟨⟨_, q', takenStep_plain (by cases ev <;> first | rfl | cases up) ((host.silentHost silent).taken steady)⟩, rfl⟩
     | routed ev => cases is_; obtain ⟨_, ordinary, _, _, _, q', whole, _⟩ := step; exact ⟨⟨_, q', whole.silentStep ordinary silent⟩, rfl⟩
     | taken ev =>
       cases is_

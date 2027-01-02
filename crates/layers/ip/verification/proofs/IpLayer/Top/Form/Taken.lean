@@ -156,6 +156,7 @@ def TakenStep (wide cfg : HostConfig) (ch : Whole.Choices) (q : Whole.State) :
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
           errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList,
           held := if q.held = some k then none else q.held }
+  | .refused lost no, q' => Whole.Loses wide ch q no lost q'
   | ev, q' => Whole.Step wide ch q ev q'
 
 /-- Such a step leaves the IPv6 table, as every `Whole.Step` does. -/
@@ -166,6 +167,7 @@ theorem takenStep_six {wide cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
+  | refused => rw [Whole.Loses.frame hs]
   | _ => simp only [TakenStep] at hs; exact Whole.step_six hs
 
 /-- An input that may wait while the ring of owed messages is full, at the time `t`: one that concerns

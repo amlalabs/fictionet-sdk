@@ -77,7 +77,7 @@ theorem hidden_in_def (port : U16) (s₀ : discard.Discard)
 
 /--
 error: #stack_shape DiscardAcceptance.hidden_in_def refused:
-B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
 -/
 #guard_msgs in
 #stack_shape hidden_in_def (starts := DiscardExample.discard_starts_port9)
@@ -93,7 +93,7 @@ theorem hidden_in_notation (port : U16) (s₀ : discard.Discard)
 
 /--
 error: #stack_shape DiscardAcceptance.hidden_in_notation refused:
-B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
 -/
 #guard_msgs in
 #stack_shape hidden_in_notation (starts := DiscardExample.discard_starts_port9)
@@ -107,7 +107,7 @@ theorem statement_in_def : Hidden := fun port s₀ start _ => discard_meets_rfc 
 
 /--
 error: #stack_shape DiscardAcceptance.statement_in_def refused:
-B1 (hypotheses): a names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+B1 (hypotheses): a names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
 -/
 #guard_msgs in
 #stack_shape statement_in_def (starts := DiscardExample.discard_starts_port9)
@@ -121,7 +121,7 @@ theorem on_input (port : U16) (s₀ : discard.Discard)
 
 /--
 error: #stack_shape DiscardAcceptance.on_input refused:
-B1 (hypotheses): short names [b] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: b.length ≤ 1500
+B1 (hypotheses): short names [b] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: b.length ≤ 1500
 -/
 #guard_msgs in
 #stack_shape on_input (starts := DiscardExample.discard_starts_port9)
@@ -135,7 +135,7 @@ theorem assumed_start (s₀ : discard.Discard) (fresh : s₀.discarded = 0#u64) 
 /--
 error: #stack_shape DiscardAcceptance.assumed_start refused:
 B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
-B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
+B1 (hypotheses): fresh names [s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.discarded = 0#u64
 B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port9 cannot be checked: the statement has no constructor answer
 -/
 #guard_msgs in
@@ -196,8 +196,8 @@ theorem assumed_initialized_start (port : U16) (s₀ s₁ : discard.Discard)
 /--
 error: #stack_shape DiscardAcceptance.assumed_initialized_start refused:
 B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
-B1 (hypotheses): start names [port, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: discard.Discard.new discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts port = ok (some s₀)
-B1 (hypotheses): fresh names [s₁] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₁.discarded = 0#u64
+B1 (hypotheses): start names [port, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: discard.Discard.new discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts port = ok (some s₀)
+B1 (hypotheses): fresh names [s₁] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₁.discarded = 0#u64
 B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port9 cannot be checked: the statement has no constructor answer
 -/
 #guard_msgs in
@@ -211,8 +211,8 @@ theorem proof_in_type (port : U16) (s₀ : { s : discard.Discard // s.discarded 
 /--
 error: #stack_shape DiscardAcceptance.proof_in_type refused:
 B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
-B1 (hypotheses): s₀ is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful]: { s // s.discarded = 0#u64 }
-B1 (hypotheses): start names [port, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: discard.Discard.new discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts port = ok (some ↑s₀)
+B1 (hypotheses): s₀ is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful]: { s // s.discarded = 0#u64 }
+B1 (hypotheses): start names [port, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: discard.Discard.new discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts port = ok (some ↑s₀)
 B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port9 cannot be checked: the statement has no constructor answer
 C1 (form): the first conjunct is not `Rel s₀ [] []` for the start state: Rel ↑s₀ [] []
 -/
@@ -249,7 +249,7 @@ theorem subtype_binder (port : U16) (n : { n : Nat // n > 3 }) (s₀ : discard.D
 
 /--
 error: #stack_shape DiscardAcceptance.subtype_binder refused:
-B1 (hypotheses): n is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful]: { n // n > 3 }
+B1 (hypotheses): n is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful]: { n // n > 3 }
 -/
 #guard_msgs in
 #stack_shape subtype_binder (starts := DiscardExample.discard_starts_port9)
@@ -263,7 +263,7 @@ theorem array_of_subtype (port : U16) (low : Std.Array { p : U16 // p.val < 1024
 
 /--
 error: #stack_shape DiscardAcceptance.array_of_subtype refused:
-B1 (hypotheses): low is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful]: Std.Array { p // ↑p < 1024 } 4#usize
+B1 (hypotheses): low is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful]: Std.Array { p // ↑p < 1024 } 4#usize
 -/
 #guard_msgs in
 #stack_shape array_of_subtype (starts := DiscardExample.discard_starts_port9)
@@ -283,7 +283,7 @@ theorem structure_with_proof (port : U16) (p : LowPort) (s₀ : discard.Discard)
 
 /--
 error: #stack_shape DiscardAcceptance.structure_with_proof refused:
-B1 (hypotheses): p is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful]: LowPort
+B1 (hypotheses): p is a binder whose type carries a proof, a hypothesis in its type, and is not a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, Machines.Storage.GrowsLawful, PoolProofs.Lawful]: LowPort
 -/
 #guard_msgs in
 #stack_shape structure_with_proof (starts := DiscardExample.discard_starts_port9)

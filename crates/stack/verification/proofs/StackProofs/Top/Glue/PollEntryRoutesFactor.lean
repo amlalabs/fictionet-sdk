@@ -184,10 +184,7 @@ theorem ip_configure6_keeps {im : IpMemory} {ip ip' : StackDriven.IpState im}
       h2.routes4_len = h1.routes4_len ∧ h2.routes6_len = h1.routes6_len ∧
       h2.config.gateway4 = h1.config.gateway4 := by
     split at hh2
-    · unfold Host.revalidate_owed at hh2
-      obtain ⟨_, _, hh2⟩ := Library.bind_ok_inv hh2
-      obtain ⟨⟨_, _, _, _, _, _⟩, _, hh2⟩ := Library.bind_ok_inv hh2
-      cases Result.ok_injective hh2
+    · rw [IpLayerDropTo.revalidate_owed_only_queue _ _ _ _ _ hh2]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · cases Result.ok_injective hh2
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

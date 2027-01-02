@@ -31,7 +31,7 @@ private theorem routed_step_reasm_entry
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
       exact fun _ held => Or.inl (List.mem_filter.mp held).1
   | inHost now ev taken =>
-    cases error : sendsError6 ev with
+    cases error : hasTakenRule ev with
     | true =>
       obtain ⟨_, _, move, rfl⟩ := step.inside
       exact fun _ held => .inl (takenStep_error_reasm error move.step _ held)
@@ -71,7 +71,7 @@ private theorem routed_step_v6_transport_origin
   cases ev with
   | evolved e => exact ipEvolvedStep_v6_transport_origin step.1 source made
   | inHost now ev taken =>
-    cases error : sendsError6 ev with
+    cases error : hasTakenRule ev with
     | true => cases ev <;> first | (cases error; done) | cases made
     | false =>
       obtain ⟨_, _, _, host, before, _⟩ := step.host_reassembly error
@@ -120,7 +120,7 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
     | taken e lookup address sg4 sg6 =>
       cases whole
       obtain ⟨_, nonConfig, _, _, _, _, _, took, rfl⟩ := step
-      cases error : sendsError6 ev with
+      cases error : hasTakenRule ev with
       | false =>
         obtain ⟨_, hs, -⟩ := (anyIds4_iff.1 (took.plain error)).hostFixed nonConfig
         have origin := hostStep_six_origin hs six
@@ -132,7 +132,7 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
         | completeReasmReject6 =>
           obtain ⟨r, -, -, -, -, mem, key, -⟩ := took
           exact .inr ⟨(_, r), mem, key⟩
-        | handBack6 => cases six
+        | handBack6 | refused => cases six
         | _ => cases error
     | routedWrap4 =>
       cases whole
@@ -149,7 +149,7 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
     | _ => cases whole
   | inHost now e taken =>
     cases whole
-    cases error : sendsError6 ev with
+    cases error : hasTakenRule ev with
     | false =>
       obtain ⟨_, _, _, ⟨_, host, _⟩, before, _⟩ := step.host_reassembly error
       have origin := hostStep_six_origin host six
@@ -162,7 +162,7 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
       | completeReasmReject6 =>
         obtain ⟨r, -, -, -, -, mem, key, -⟩ := move.step
         exact .inr ⟨(_, r), mem, key⟩
-      | handBack6 => cases six
+      | handBack6 | refused => cases six
       | _ => cases error
   | _ => cases whole
 

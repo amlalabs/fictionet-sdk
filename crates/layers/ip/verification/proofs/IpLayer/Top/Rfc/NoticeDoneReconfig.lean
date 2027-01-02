@@ -101,7 +101,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
           show q1.aged = s3.host.now.val
           rw [haged1, hnow3]; exact hrq.aged
         runs := hrun3C
-        host := ⟨hH3, hheld⟩
+        host := ⟨hH3, hrq.host.grows, hheld⟩
         inv := hinv3
         v6_entries := by
           show ReasmV6Entries _ q1.reasm

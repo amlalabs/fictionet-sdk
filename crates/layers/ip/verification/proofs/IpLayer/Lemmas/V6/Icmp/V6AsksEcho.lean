@@ -72,27 +72,35 @@ section Deliver
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- Only an Echo Request waits for a place. Any other ICMPv6 message is read at once. -/
+/-- Only an Echo Request waits for a place and its octets, when the host may owe its reply. Any other ICMPv6 message is read at
+once. -/
 theorem v6_deliver_icmp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (link : fictionet_interface_packets.LinkCast)
-    {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {d : Slice U8} {asks : Bool} (tail : h.tail = .Upper 58#u8 at_)
-    (short : ¬ h.end > UScalar.cast .Usize core.num.U32.MAX) (asked : v6.asks_echo h at_ d = ok asks) :
+    {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {d : Slice U8} {asks free : Bool} {reply most : Usize}
+    (tail : h.tail = .Upper 58#u8 at_)
+    (short : ¬ h.end > UScalar.cast .Usize core.num.U32.MAX) (asked : v6.asks_echo h at_ d = ok asks)
+    (replies : v6.HEADER + core.num.Usize.saturating_sub h.end at_ = ok reply)
+    (longest : icmp.Icmp.longest mem host.icmp = ok most)
+    (read : icmp.Icmp.has_room mem host.icmp host.icmp.kept reply = ok free) :
     v6.deliver mem host now h link false d =
       let reads := fun host => do
         let (now1, host1) ← Host.tick mem host now
         v6.icmp mem host1 now1 false d
-      if asks then do
-        let (room, host1) ← Host.room_for_answer mem host now
+      if asks = true ∧ reply ≤ most then do
+        let (room, host1) ← Host.room_for_answer mem host now reply
         if room then reads host1 else ok (.Done, host1)
       else reads host := by
   unfold v6.deliver
   rw [tail]
   simp only [lift, bind_ok, short, ↓reduceIte, show (58#u8 : U8) = v6.ICMP6 by
-    unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl, IpEffect.is_full_eq, asked]
+    unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl, replies, IpEffect.is_full_eq, asked, read, longest]
   by_cases full : host.icmp.len >= host.icmp.most
-  · simp only [full, decide_true, ↓reduceIte]
-  · rw [IpEffect.room_for_answer_free (not_le.mp full)]
-    simp only [full, decide_false, Bool.false_eq_true, bind_ok, Std.uncurry_apply_pair, ↓reduceIte, ite_self]
+  · cases asks <;> simp only [full, decide_true, ↓reduceIte, Bool.false_eq_true, false_and, true_and]
+  · cases free with
+    | false => cases asks <;> simp only [full, decide_false, Bool.false_eq_true, ↓reduceIte, false_and, true_and]
+    | true =>
+      rw [IpEffect.room_for_answer_free (not_le.mp full) read]
+      simp only [full, decide_false, Bool.false_eq_true, bind_ok, Std.uncurry_apply_pair, ↓reduceIte, ite_self]
 
 end Deliver
 

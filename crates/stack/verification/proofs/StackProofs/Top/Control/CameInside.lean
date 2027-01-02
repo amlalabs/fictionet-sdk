@@ -24,13 +24,17 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- An event about a datagram to the host itself that takes one from below takes nothing from above. -/
 theorem above_of_below (about : sentTo ev ≠ none ∨ cameTo ev ≠ none)
     (below : ipEvolvedBelow c₀ (.normal ev) = [came]) : ipEvolvedAbove c₀ (.normal ev) = [] := by
-  cases ev <;> first | rfl | exact absurd rfl (about.resolve_left (· rfl)) | cases below
+  cases ev with
+  | refused lost => cases lost <;> first | rfl | cases below
+  | _ => first | rfl | exact absurd rfl (about.resolve_left (· rfl)) | cases below
 
 /-- What arrives inside the host is not refused there. -/
 theorem _root_.IpLayerTop.CameInside.accepted (inside : CameInside mem c₀ h s st now came a host ev taken) :
     (IpNativeRoutedEv.inHost now.val ev taken).refusedInside = false := by
   have below := inside.below
-  cases ev <;> first | rfl | cases below
+  cases ev with
+  | refused lost => cases lost <;> rfl
+  | _ => first | rfl | cases below
 
 /-- **The arrival is a judged step.** -/
 theorem _root_.IpLayerTop.CameInside.judged (inside : CameInside mem c₀ h s st now came a host ev taken) :

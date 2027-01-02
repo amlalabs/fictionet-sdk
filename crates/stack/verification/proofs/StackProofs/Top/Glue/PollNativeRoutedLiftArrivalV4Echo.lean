@@ -22,7 +22,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- A validated Echo Request that arrived at the host `before` is answered, with room for the reply, from the address
+/-- A validated Echo Request to `asked`, which arrived at the host `before`, is answered, unless its reply is too long, from the address
 asked, to a first hop of the answer's own path; or the route that took that address in has ended, and nothing is sent.
 The path estimates are aged to the call first. -/
 theorem native_v4_deliver_echo_routed
@@ -38,9 +38,10 @@ theorem native_v4_deliver_echo_routed
     (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 before (wire p.val)) (wire p.val) (castOf link))
     (own : (hostTaking4 c e4 e6 g4 g6 before (wire p.val)).local4 (destination4 (wire p.val)) = true)
     (checks : ChecksumVerifies (payload4 (wire p.val))) (long : 8 ≤ (payload4 (wire p.val)).length)
-    (kind : byteAt (payload4 (wire p.val)) 0 = 8) (room : s.host.icmp.len.val < s.host.icmp.most.val) :
+    (kind : byteAt (payload4 (wire p.val)) 0 = 8) {asked : StackHost im} {len : Usize}
+    (reply : len.val = 20 + (payload4 (wire p.val)).length) (goes : EchoTaken (ipMem im) asked s q now len) :
     let t := max (callNow now).val s.host.now.val
-    ∃ host1 host' keep4 keep6 qa, v4.deliver (ipMem im) s.host now h { cast := .Ours, link } p = ok (.Done, host') ∧
+    ∃ host1 host' keep4 keep6 qa, v4.deliver (ipMem im) asked now h { cast := .Ours, link } p = ok (.Done, host') ∧
       host1.now.val = t ∧ host1.ident4 = s.host.ident4 ∧ host'.now = host1.now ∧ redirOf host' = redirOf s.host ∧
       (∀ cfg ch, Whole.Step cfg ch q (.age t keep4 keep6) qa) ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths }, aged := t } ∧
@@ -59,7 +60,7 @@ theorem native_v4_deliver_echo_routed
   unfold hostTaking4 at addressed own
   rw [arrived.takenFor4_eq info.source_eq info.destination_eq] at addressed own
   obtain ⟨host1, host', keep4, keep6, qa, run, clock, ages, shape, limits, same, kept, redirect, after, outcome⟩ :=
-    hinv.routed.deliver_echo4 hns now taken icmp whole checks long kind room addressed own
+    hinv.routed.deliver_echo4 hns now taken icmp whole checks long kind reply goes addressed own
   have after : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } qa :=
     .of_routed after (by rw [limits, show qa.six = q.six by rw [shape]]; exact hinv.six.held_assigned)
   refine ⟨host1, host', keep4, keep6, qa, run, clock,

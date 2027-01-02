@@ -44,9 +44,7 @@ structure Apply6Answers (mem : Mem) (before : IpState) (now : U64) (places : Nat
     held.val.take after.host.v6_len.val =
       installedSix before.host.six (min places before.host.address_limits.2.val)
   room : after.host.v6_len.val ≤ min places before.host.address_limits.2.val
-  count : after.host.icmp.count = before.host.icmp.count
-  most : after.host.icmp.most = before.host.icmp.most
-  size : after.host.icmp.size = before.host.icmp.size
+  sameQueue : SameQueue mem [] before.host.icmp after.host.icmp
   start : after.host.icmp.start = before.host.icmp.start
   owes : Owes mem after.host.icmp
     (IpLayerTop.recheckAll (check { after.host with icmp := before.host.icmp, six := before.host.six }) frames)
@@ -65,8 +63,7 @@ theorem apply6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (now 
       mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok held →
       host.v6_len.val ≤ held.length →
       NativeOwedCheckReads mem .V6 (core.cmp.impls.OrdU64.max now before.host.now) (check host) host)
-    (frames : List StackBoundary.Frame) (owed : Owes mem before.host.icmp frames)
-    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max) :
+    (frames : List StackBoundary.Frame) (owed : Owes mem before.host.icmp frames) :
     ∃ after, Apply6Answers mem before now places.length check frames after := by
   obtain ⟨v6a, na, s6a, runA, a1, a2, a3, a3b, a4⟩ := hold6_installs mem laws false
     { before.host with v6_len := 0#usize } places small arena (Nat.zero_le _)
@@ -97,17 +94,15 @@ theorem apply6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (now 
     subst none
     refine ⟨{ before with host := { routed with six := { before.host.six with
       changes := core.num.U64.wrapping_add before.host.six.changes 1#u64 } } },
-      { run := ?_, frame := rfl, addresses := ⟨s6b, b1, length, held⟩, room := b3b, count := rfl
-        most := rfl, size := rfl, start := rfl, owes := owed }⟩
+      { run := ?_, frame := rfl, addresses := ⟨s6b, b1, length, held⟩, room := b3b, sameQueue := .rfl, start := rfl, owes := owed }⟩
     exact (apply6_stages mem).mpr ⟨_, _, _, runA, runB, by rw [ite_eq_left empty]; rfl, rfl⟩
-  · obtain ⟨rechecked, recheck, same, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws
+  · obtain ⟨rechecked, recheck, same, queue, start, owes⟩ := native_revalidate_owed_checked mem laws
       routed now .V6 _ (reads routed s6b rfl b1 (by rw [length]; exact b3b.trans (Nat.min_le_left _ _)))
-      frames owed countBound
+      frames owed
     have sixSame : rechecked.six = before.host.six := by rw [same]
     refine ⟨{ before with host := { rechecked with six := { rechecked.six with
       changes := core.num.U64.wrapping_add before.host.six.changes 1#u64 } } },
-      { run := ?_, frame := ?_, addresses := ⟨s6b, ?_, length, ?_⟩, room := ?_, count := count
-        most := most, size := size, start := start, owes := ?_ }⟩
+      { run := ?_, frame := ?_, addresses := ⟨s6b, ?_, length, ?_⟩, room := ?_, sameQueue := queue, start := start, owes := ?_ }⟩
     · exact (apply6_stages mem).mpr ⟨_, _, _, runA, runB, by rw [ite_eq_right empty]; exact recheck,
         by rw [sixSame]⟩
     · generalize rechecked.icmp = ring at same
@@ -145,9 +140,7 @@ structure Configure6Answers (mem : Mem) (before : IpState) (now : U64) (addrs : 
     held.val.take after.host.v6_len.val =
       installedSix after.host.six (min places before.host.address_limits.2.val)
   room : after.host.v6_len.val ≤ min places before.host.address_limits.2.val
-  count : after.host.icmp.count = before.host.icmp.count
-  most : after.host.icmp.most = before.host.icmp.most
-  size : after.host.icmp.size = before.host.icmp.size
+  sameQueue : SameQueue mem [] before.host.icmp after.host.icmp
   start : after.host.icmp.start = before.host.icmp.start
   owes : Owes mem after.host.icmp (nativeRechecked mem { after.host with icmp := before.host.icmp } .V6
     (core.cmp.impls.OrdU64.max now before.host.now) frames)
@@ -158,8 +151,7 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
     {places : Slice Cidr6} {routes : Slice routes.Route6}
     (arena : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref before.host.v6 = ok places)
     (routesRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref before.host.routes6 = ok routes)
-    (frames : List StackBoundary.Frame) (owed : Owes mem before.host.icmp frames)
-    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max) :
+    (frames : List StackBoundary.Frame) (owed : Owes mem before.host.icmp frames) :
     ∃ after, Configure6Answers mem before now addrs gateway places.length frames after := by
   obtain ⟨six, count, loop, counted, router, changes, table⟩ := configure6_loop_table addrs before.host.six small
   obtain ⟨after, post⟩ := apply6_answers mem laws
@@ -169,8 +161,8 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
       (core.cmp.impls.OrdU64.max now before.host.now) packet).map fun hop => { packet with nextHop := addrOf hop })
     (fun host held same read fits => native_observed_hop6_reads mem host held routes read fits
       (by rw [same]; exact routesRead) _)
-    frames owed countBound
-  obtain ⟨run, frame, addresses, room, ringCount, ringMost, ringSize, ringStart, owes⟩ := post
+    frames owed
+  obtain ⟨run, frame, addresses, room, sameQueue, start, owes⟩ := post
   have run : Ip.configure6 mem before now addrs gateway = ok after :=
     (configure6_stages mem).mpr ⟨six, count, loop, run⟩
   have sixIs := congrArg (fun state : IpState => state.host.six) frame
@@ -187,8 +179,7 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
   subst frame
   exact { run, frame := rfl, kept := counted, table := ⟨table.addresses, table.assigned, table.deprecated, table.duplicate⟩
           given := rfl, router, changes := congrArg (core.num.U64.wrapping_add · 1#u64) changes
-          addresses := ⟨held, read, value⟩, room, count := ringCount, most := ringMost, size := ringSize, start := ringStart
-          owes }
+          addresses := ⟨held, read, value⟩, room, sameQueue, start, owes }
 
 /-- `Ip::configure6` leaves as many messages owed as the recheck of the IPv6 messages leaves, run on
 the host with the new addresses and router and the messages owed before. -/
@@ -200,13 +191,12 @@ theorem Configure6Answers.owed_as_rechecked {mem : Mem} (laws : MemLaws mem) {be
     (addressFits : after.host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref after.host.routes6 = ok table)
     (owed : Owes mem before.host.icmp frames)
-    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max)
     {rechecked : HostState}
     (run : Host.revalidate_owed mem { after.host with icmp := before.host.icmp } now .V6 = ok rechecked) :
     after.host.icmp.len = rechecked.icmp.len := by
-  obtain ⟨same, again, _, _, _, _, _, owes⟩ := native_revalidate6_answers mem laws
+  obtain ⟨same, again, _, _, _, owes⟩ := native_revalidate6_answers mem laws
     { after.host with icmp := before.host.icmp } addresses table addressRead addressFits tableRead now
-    frames owed countBound
+    frames owed
   obtain rfl := Library.ok_inj (run.symm.trans again)
   have clock := congrArg (fun state : IpState => state.host.now) post.frame
   refine UScalar.eq_of_val_eq ?_

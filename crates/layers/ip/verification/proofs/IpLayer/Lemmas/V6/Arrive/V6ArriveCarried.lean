@@ -27,7 +27,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- When `v6.problem_of` names a Parameter Problem for a packet addressed to this host, `v6.arrive`
-queues that report of the packet's error `e`, or finds its queue of messages full. -/
+queues that report of the packet's error `e`, finds its queue of messages full, or loses the report to the memory. -/
 theorem v6_arrive_report_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -50,142 +50,106 @@ theorem v6_arrive_report_spec
       ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s'
         (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live) := by
   have htc : t = max (min now.val (U64.max - 1)) s.host.now.val := by omega
-  -- From a host with room in its queue (`s.host` itself, or the settled one).
-  have hpar_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
-      IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
-      hx.icmp.len.val < hx.icmp.most.val →
-      s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
-      ∃ h' ev q', (do
-          let (now1, h1) ← Host.tick mem hx now
-          let h2 ← v6.parameter mem h1 now1 link p prob
-          ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) =
-          (ok (fictionet_core.layer.Arrival.Done, { s with host := h' }) : Result (fictionet_core.layer.Arrival
-            (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-              (fictionet_interface_datagrams.Errored (Slice U8)))
-            fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qx ev q' ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = t ∧
-        IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
-        q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 ∧ h'.ident4 = hx.ident4 := by
-    intro hx qx hinvx hroomx hge hle
-    let eff : U64 := if now > hx.now then now else hx.now
-    have htick : Host.tick mem hx now = ok (eff, { hx with now := eff }) := by
-      unfold Host.tick; rw [call_time_eq, bind_ok, callNow_of_lt (by omega)]; dsimp only [eff]; split_ifs <;> rfl
-    have heff_val : eff.val = t := by
-      have hle' : hx.now.val ≤ max now.val s.host.now.val := ht ▸ hle
-      rw [ht]; dsimp only [eff]; split_ifs with hg
-      · have : hx.now.val < now.val := hg; omega
-      · have : ¬ (hx.now.val < now.val) := hg; omega
-    have heff_ge : hx.now.val ≤ eff.val := by
-      dsimp only [eff]; split_ifs with hg
-      · have : hx.now.val < now.val := hg; omega
-      · exact le_refl _
-    have hinv_eff := ipInv_with_now hinvx eff heff_ge (by rw [heff_val]; exact ht_lt)
-    obtain ⟨h', hpar_ok, hcore', hpar_res⟩ :=
-      v6_parameter_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qx eff link p prob
-        e hinv_eff rfl long version to_us has small report group2
-    have retained {left : Whole.State} {drops : List StackBoundary.Frame}
-        (room : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) eff.val c.path_mtu_expiry_ms.2
-          qx drops left.owed False) (shape : left = { qx with owed := left.owed }) : left = qx := by
-      have none_ : drops = [] := by
-        by_contra some_
-        have full := room.full some_
-        rw [hinvx.ringFrozen, hinvx.messages] at full
-        exact (Nat.not_le_of_lt hroomx) full
-      have went := room.went
-      rw [none_] at went
-      exact shape.trans (by rw [← went.owed_of_nil])
-    rcases hpar_res with
-      ⟨owe, left, q', drops, room, shape, hstep_p, hinv'⟩ |
-      ⟨ring, left, drops, rfl, room, shape, full, hinv'⟩
-    · rw [retained room shape] at hstep_p
-      have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
-      have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
-        obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
-      refine ⟨h', _, q', v6_step_bind htick (v6_step_bind hpar_ok rfl), hstep_p,
-        rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow', hinv', hq_fields.1, hq_fields.2,
-        hcore'.ident4⟩
-    · exfalso
-      have same := retained (room.frame False.elim) shape
-      have length := hinv'.messages
-      have count := hinv'.ringFrozen
-      rw [same, hinvx.messages] at length
-      rw [same, hinvx.ringFrozen] at count
-      dsimp only at length count
-      omega
-  have harr_pre : ∀ (k : Result (fictionet_core.layer.Arrival
-        (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-          (fictionet_interface_datagrams.Errored (Slice U8)))
-        fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)),
-      (do
-        let (room, h) ← Host.room_for_answer mem s.host now
-        if room then do
-          let (now1, h1) ← Host.tick mem h now
-          let h2 ← v6.parameter mem h1 now1 link p prob
-          ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
-        else ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })) = k →
+  have reports {k} (from_ : (do
+      let (place, h) ← Host.place_for_answer mem s.host now
+      if place then do
+        let (now1, h1) ← Host.tick mem h now
+        let h2 ← v6.parameter mem h1 now1 link p prob
+        ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
+      else ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })) = k) :
       v6.arrive mem s now link p = k := by
-    intro k hk
-    rw [← hk]
+    rw [← from_]
     unfold v6.arrive; refine v6_step_bind decoded (v6_step_bind ends ?_)
     dsimp only; refine v6_step_bind source_ok ?_; rw [v6_if_t rfl]
     refine v6_step_bind for_us ?_; rw [v6_if_t rfl]
     refine v6_step_bind earned ?_; rfl
-  by_cases hfull : s.host.icmp.len >= s.host.icmp.most
-  · obtain ⟨settled⟩ :=
-      IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
-    have hft := settled.settled
-    have hnnil := settled.none_dropped; have hncons := settled.now_eq
-    have hinv0 := settled.inv
-    by_cases hfull1 : settled.ring.len >= settled.ring.most
-    · have harr_bail : v6.arrive mem s now link p =
-          ok (.Done, { s with host := { s.host with icmp := settled.ring, now := settled.clock } }) := by
-        apply harr_pre
-        rw [IpEffect.room_for_answer_full hfull settled.run, bind_ok, decide_eq_false (not_lt.mpr hfull1)]; rfl
-      exact ⟨.Done, _, harr_bail, trivial, _, _, _, .inr (settled.settlePre htc),
-          hinv0, by rw [hft.stateEq]; exact hinv6,
-        by rw [hft.stateEq], .inl ⟨rfl, rfl, settled.full_owes hfull1,
-          .inr ⟨e, has⟩⟩⟩
-    · have hroom1 : settled.ring.len.val < settled.ring.most.val := by
-        have : ¬ (settled.ring.most.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
-      have hn_ge : s.host.now.val ≤ settled.clock.val := by
-        by_cases hd : settled.drops = []
-        · rw [hnnil hd]
-        · rw [hncons hd]; exact Nat.le_max_right _ _
-      have hn_le : settled.clock.val ≤ t := by
-        calc
-          settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
-            by_cases hd : settled.drops = []
-            · rw [hnnil hd]; exact Nat.le_max_right _ _
-            · exact (hncons hd).le
-          _ = t := htc.symm
-      have hq0 := hft.stateEq
-      obtain ⟨h', ev, q', hk, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', hqs', hids'⟩ :=
-        hpar_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hroom1 hn_ge hn_le
-      have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
-        apply harr_pre
-        rw [IpEffect.room_for_answer_full hfull settled.run, bind_ok, decide_eq_true (not_le.mp hfull1)]
-        exact hk
-      exact ⟨.Done, { s with host := h' }, harr_par, trivial,
-        _, _, _, Or.inr (settled.settlePre htc),
-          hinv0, by rw [hq0]; exact hinv6, by rw [hq0], Or.inr ⟨ev, q', hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
-          Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr', hq0]; exact hinv6, by rw [hqs', hq0], hids'⟩⟩⟩⟩
-  · have hroom : s.host.icmp.len.val < s.host.icmp.most.val := by
-      have : ¬ (s.host.icmp.most.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
-    obtain ⟨h', ev, q', hk, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', hqs', hids'⟩ :=
-      hpar_from s.host q hinv hroom (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _)
-    have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
-      apply harr_pre
-      rw [IpEffect.room_for_answer_free hroom, bind_ok]
-      exact hk
-    exact ⟨.Done, { s with host := h' }, harr_par, trivial,
-      s, q, [], Or.inl (.refl ..), hinv, hinv6, rfl, Or.inr ⟨ev, q', hstep_p, hbel, habv, hdwn,
-        Or.inr ⟨htm, hnow'⟩,
-        Or.inl ⟨hup, Or.inl ⟨rfl, hinv', by rw [hqr']; exact hinv6, hqs', hids'⟩⟩⟩⟩
+  -- From a host with a place for the report (`s.host` itself, or the settled one).
+  have answers (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State) (gone : List StackBoundary.Frame)
+      (runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (gone.map (Whole.Ev.outTooBig t)) qx)
+      (from_ : qx = { q with owed := qx.owed }) (inv : IpInv mem c e4 e6 g4 g6 { s with host := hx } qx)
+      (free : hx.icmp.len.val < hx.icmp.most.val) (lower : s.host.now.val ≤ hx.now.val) (upper : hx.now.val ≤ t)
+      (limit : hx.limit = s.host.limit) (counters : hx.ident4 = s.host.ident4)
+      (places : Host.place_for_answer mem s.host now = ok (true, hx)) :
+      ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
+        ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s'
+          (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live) := by
+    obtain ⟨eff, _, tick⟩ := host_tick_val mem hx now
+    have ticked := tick.run
+    have value := tick.eff_val
+    obtain rfl := tick.host_eq
+    have clock : eff.val = t := by omega
+    have upto : hx.now.val ≤ eff.val := by omega
+    -- The estimates are aged to the clock first, so that the log tells the time of a report that is lost.
+    obtain ⟨_, qa, aged⟩ := IpLayerAge.ip_age (ipInv_with_now inv eff upto (by omega)) eff.val (inv.agedLe.trans upto) le_rfl
+    have same := aged.state_eq
+    have tables : qa.reasm = q.reasm ∧ qa.sent4 = q.sent4 := by rw [same, from_]; exact ⟨rfl, rfl⟩
+    obtain ⟨h', ran, ends⟩ := v6_parameter_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qa eff link p prob
+      e aged.inv rfl long version to_us has small report group2
+    have told {ev : Whole.Ev} {q' : Whole.State} (step : IpStep mem (hostOf c e4 e6 g4 g6) qa ev q')
+        (below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev =
+          [.input (.ipv6 (wire p.val) (link != .Unicast))])
+        (above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [])
+        (down : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [])
+        (up : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [])
+        (time : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
+          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some eff.val)
+        (now_eq : h'.now = eff) (inv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q')
+        (table : q'.reasm = qa.reasm ∧ q'.sent4 = qa.sent4) (ids : h'.ident4 = hx.ident4) :
+        ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
+          ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s'
+            (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live) :=
+      ⟨.Done, { s with host := h' }, reports (by rw [places, bind_ok]; exact v6_step_bind ticked (v6_step_bind ran rfl)),
+        trivial, _, qa, _, .inr (IpLayerFrontFitting.settlePre_aged runs from_ aged.step
+          ⟨aged.below_nil, aged.above_nil, aged.up_nil, aged.down_nil, clock ▸ aged.time_eq⟩ (clock ▸ same) aged.inv
+          aged.silent4 (congrArg _ limit) counters clock),
+        aged.inv, by rw [tables.1]; exact hinv6, tables.2, .inr ⟨ev, q', step, below, above, down,
+          time.imp (⟨·, now_eq⟩) fun at_ => ⟨clock ▸ at_, by rw [← clock]; exact congrArg _ now_eq⟩,
+          .inl ⟨up, .inl ⟨rfl, inv', by rw [table.1, tables.1]; exact hinv6, table.2.trans tables.2, ids⟩⟩⟩⟩
+    have retained {left : Whole.State} {drops : List StackBoundary.Frame}
+        (room : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) eff.val c.path_mtu_expiry_ms.2
+          qa drops left.owed False) (shape : left = { qa with owed := left.owed }) : left = qa := by
+      have none_ : drops = [] := by
+        by_contra some_
+        have full := room.full some_
+        rw [aged.inv.ringFrozen, aged.inv.messages] at full
+        exact (Nat.not_le_of_lt free) full
+      have went := room.went
+      rw [none_] at went
+      exact shape.trans (by rw [← went.owed_of_nil])
+    rcases ends with ⟨core, owe, left, q', drops, room, shape, step, inv'⟩ | ⟨ring, left, drops, rfl, room, shape, full, inv'⟩ |
+      ⟨no, ring, left, drops, _, len, short, lost⟩
+    · rw [retained (room.frame False.elim) shape] at step
+      exact told (.inl step) rfl rfl rfl rfl (.inr rfl) core.now_eq inv' (by obtain ⟨_, is⟩ := step; rw [is]; exact ⟨rfl, rfl⟩)
+        core.ident4
+    · exfalso
+      have length := inv'.messages
+      have count := inv'.ringFrozen
+      rw [retained (room.frame False.elim) shape, aged.inv.messages] at length
+      rw [retained (room.frame False.elim) shape, aged.inv.ringFrozen] at count
+      dsimp only at length count
+      omega
+    · obtain rfl := retained (lost.prefix_.room_made (.of_ipInv aged.inv) rfl) lost.prefix_.state
+      have asks := lost.asks (n := (wire p.val).length + 48) (by rw [wire_length]; exact short)
+      exact told (ev := .refused (.answer (.input (.ipv6 (wire p.val) (link != .Unicast)))) no)
+        (.inr ⟨_, _, rfl, (lost.asked.lost rfl).grows, .inr ⟨e, has⟩, asks.1, asks.2, rfl⟩) rfl rfl rfl rfl (.inl rfl)
+        (by rw [lost.same]) (lost.ip_inv aged.inv) ⟨rfl, rfl⟩ (by rw [lost.same])
+  by_cases full : s.host.icmp.len >= s.host.icmp.most
+  · obtain ⟨settled⟩ := IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
+    have places := IpEffect.place_for_answer_full full settled.run
+    by_cases still : settled.ring.len >= settled.ring.most
+    · rw [decide_eq_false (not_lt.mpr still)] at places
+      exact ⟨.Done, _, reports (by rw [places, bind_ok]; rfl), trivial, _, _, _, .inr (settled.settlePre htc), settled.inv,
+        by rw [settled.settled.stateEq]; exact hinv6, by rw [settled.settled.stateEq],
+        .inl ⟨rfl, rfl, settled.full_owes still, .inr ⟨e, has⟩⟩⟩
+    · rw [decide_eq_true (not_le.mp still)] at places
+      have between : s.host.now.val ≤ settled.clock.val ∧ settled.clock.val ≤ t := by
+        by_cases none_ : settled.drops = []
+        · rw [settled.none_dropped none_]; omega
+        · rw [settled.now_eq none_]; omega
+      exact answers _ settled.state settled.drops settled.settled.runs settled.settled.stateEq settled.inv
+        (Nat.lt_of_not_le still) between.1 between.2 rfl rfl places
+  · exact answers s.host q [] (.nil rfl) rfl hinv (Nat.lt_of_not_le full) le_rfl (by omega) rfl rfl
+      (IpEffect.place_for_answer_free (not_le.mp full))
 
 /-- Actual IPv6 arrival with stored fragment facts and a conditional live remainder:
 - Non-ICMP transport packets NEVER bail out on `icmp.len >= icmp.most`!
@@ -212,7 +176,7 @@ theorem v6_arrive_carried_spec
         ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s'
           (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live) := fun hstep harr =>
     ⟨.Done, s, harr, trivial, s, q, [], Or.inl (.refl ..), hinv, hinv6, rfl,
-      Or.inr ⟨.recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl,
+      Or.inr ⟨.recv6 (wire p.val) (link != .Unicast) .none, q, .inl hstep, rfl, rfl, rfl,
       Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, Or.inl ⟨rfl, hinv, hinv6, rfl, rfl⟩⟩⟩⟩
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   obtain ⟨answer, hearned, said⟩ := ok_of_spec (problemOf_report c e4 e6 g4 g6 p dec hdec_ok)
@@ -291,11 +255,11 @@ theorem v6_arrive_carried_spec
       rcases hbody with ⟨rfl, hs_eq, hst⟩ | taken
       · subst hs_eq
         exact ⟨.Done, s', harr_ok, trivial,
-          s', q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, Or.inr ⟨.recv6 (wire p.val) (link != .Unicast) .none, q0, hst,
+          s', q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, Or.inr ⟨.recv6 (wire p.val) (link != .Unicast) .none, q0, .inl hst,
             rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, Or.inl ⟨rfl, hinv1, hinv6_1, hs4x, rfl⟩⟩⟩⟩
       · obtain ⟨q1, i, hst1, idle, settled⟩ := taken.next
         exact ⟨a, s', harr_ok, by rcases settled.answers with rfl | rfl <;> trivial,
-          s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, Or.inr ⟨_, q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, taken.clock⟩,
+          s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, Or.inr ⟨_, q1, .inl hst1, rfl, rfl, rfl, Or.inr ⟨rfl, taken.clock⟩,
             Or.inl ⟨rfl, Or.inr ⟨taken.clock, i, idle, settled.since hs4x⟩⟩⟩⟩
     | Upper _ _ | Ipsec _ _ | NoNext _ =>
       obtain ⟨a, h', hdel⟩ :=

@@ -52,18 +52,33 @@ theorem RoutedAt.arrive6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.
       exact front
     · rw [ite_eq_left (by simpa using none_), run, bind_ok]
 
-/-- `q` is `q0` but for the learned path MTUs and the clock. -/
-abbrev OnlyAged (q0 q : Whole.State) : Prop :=
-  q = { q0 with pmtu4 := q.pmtu4, paths := { q0.paths with paths := q.paths.paths }, aged := q.aged }
-
 /-- Why the packet `p` is dropped, or that nothing drops it, when `out` goes up. -/
 def Reason6 (cfg : HostConfig) (q : Whole.State) (p : List UInt8) : Host.Upward → Prop
   | .none => Silent6 cfg q p ∨ SmallSlot6 cfg q p
   | _ => ¬ Dropped6 cfg q.loopback p
 
+/-- When the host takes in the destination of `p`, the learned path MTUs age first, so that the state of the rules has the time at
+which the routes gave it. -/
+theorem RoutedAt.ages_for (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] ∨ s.host.now = now) {p : List UInt8}
+    {destination : U128} (to_ : destination6 p = natBytes 16 destination.val) :
+    ∃ before q, ReasonedRun c₀ st (hostIds s.host) before { st with q } (hostIds s.host) ∧ (∀ e ∈ before, Between now.val e) ∧
+      (before = [] ∧ q = st.q ∨ s.host.now = now) ∧ OnlyAged st.q q ∧
+      ((st.takenFor6 c₀ now p).v6.isSome = true → now.val = q.aged) ∧ RoutedAt mem c₀ h s { st with q } := by
+  by_cases taken : (st.takenFor6 c₀ now p).v6.isSome = true
+  · have routes : h.routes6 ≠ [] := by
+      intro none_
+      rw [at_.taken6 clock to_] at taken
+      obtain ⟨_, named⟩ := Option.isSome_iff_exists.mp taken
+      have takes := (IpAdmissionView.taken_v6 named).2.1
+      simp [IpAdmissionView.takes6, IpAdmissionView.tried6, hostView, none_, triedOrder_nil, selectRoute6_nil] at takes
+    have clocked := clock.resolve_left routes
+    obtain ⟨e, q, ages, still, between, here, same⟩ := at_.ages
+    exact ⟨[e], q, .one ages (still _), by simpa [clocked] using between, .inr clocked, by rw [same],
+      fun _ => by rw [same, clocked], here⟩
+  · exact ⟨[], st.q, .nil, List.forall_mem_nil _, .inl ⟨rfl, rfl⟩, rfl, fun some_ => absurd some_ taken, at_⟩
+
 /-- **The packet is received**: it is dropped, for a reason that the state has whatever its learned path MTUs and its clock
-are, or it goes up. When the host takes its destination in, the learned path MTUs age first, so that the state of the
-rules has the time at which the routes gave it. -/
+are, or it goes up. -/
 theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] ∨ s.host.now = now)
     {p : List UInt8} {destination : U128} (group : Bool) (to_ : destination6 p = natBytes 16 destination.val)
     {out : Host.Upward}
@@ -77,35 +92,20 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
       RoutedAt mem c₀ h s st0 ∧
       st0 = { st with q := st0.q } ∧ st0.q.paths.routes = st.q.paths.routes ∧ st0.q.six = st.q.six ∧
       st0.q.reasm = st.q.reasm := by
-  have last : ∀ {q}, RoutedAt mem c₀ h s { st with q } → OnlyAged st.q q → ((st.takenFor6 c₀ now p).v6.isSome = true → now.val = q.aged) →
-      ReasonedStep c₀ { st with q } (routedEv (.recv6 p group out) now (st.takenFor6 c₀ now p) none) { st with q } := by
-    intro q here later aged
-    have same : ({ st with q } : IpEvolvedState).takenFor6 c₀ now p = st.takenFor6 c₀ now p :=
-      takenFor6_same (here.host.trans at_.host.symm) rfl rfl (by rw [later]) rfl now
-    have moved := routedEv_step (c₀ := c₀) (st := { st with q }) (router := none) (ev := .recv6 p group out) to_
-      (by not_sets_host) id rfl (by rw [same]; rintro (taken | no); exacts [.inl (aged taken), by cases no]) nofun
-      (q := q) (by rw [same, here.host]; exact step q later)
-    rw [same] at moved
-    refine ⟨moved, ?_, .of_no_more le_rfl⟩
-    unfold Reasoned6
-    rw [← same, routedEv_rule, same, here.host]
-    simp only [routedEv_seen]
-    have reason := reason q later
-    cases out <;> exact reason
-  by_cases taken : (st.takenFor6 c₀ now p).v6.isSome = true
-  · have routes : h.routes6 ≠ [] := by
-      intro none_
-      rw [at_.taken6 clock to_] at taken
-      obtain ⟨_, named⟩ := Option.isSome_iff_exists.mp taken
-      have takes := (IpAdmissionView.taken_v6 named).2.1
-      simp [IpAdmissionView.takes6, IpAdmissionView.tried6, hostView, none_, triedOrder_nil, selectRoute6_nil] at takes
-    have clocked := clock.resolve_left routes
-    obtain ⟨e, q, ages, still, between, here, same⟩ := at_.ages
-    refine ⟨[e], { st with q }, .one ages (still _), by simpa [clocked] using between, .inr clocked,
-      last here (by rw [same]) fun _ => by rw [same, clocked], here, rfl, ?_, ?_, ?_⟩ <;>
-      rw [same]
-  · exact ⟨[], st, .nil, List.forall_mem_nil _, .inl ⟨rfl, rfl⟩, last (q := st.q) at_ rfl fun some_ =>
-      absurd some_ taken, at_, rfl, rfl, rfl, rfl⟩
+  obtain ⟨before, q, run, between, still, later, aged, here⟩ := at_.ages_for (p := p) clock to_
+  have same : ({ st with q } : IpEvolvedState).takenFor6 c₀ now p = st.takenFor6 c₀ now p :=
+    takenFor6_same (here.host.trans at_.host.symm) rfl rfl (by rw [later]) rfl now
+  have moved := routedEv_step (c₀ := c₀) (st := { st with q }) (router := none) (ev := .recv6 p group out) to_
+    (by not_sets_host) id rfl (by rw [same]; rintro (taken | no); exacts [.inl (aged taken), by cases no]) nofun
+    (q := q) (by rw [same, here.host]; exact step q later)
+  rw [same] at moved
+  refine ⟨before, { st with q }, run, between, still.imp_left fun ⟨none_, is⟩ => ⟨none_, by rw [is]⟩,
+    ⟨moved, ?_, .of_no_more le_rfl⟩, here, rfl, by rw [later], by rw [later], by rw [later]⟩
+  unfold Reasoned6
+  rw [← same, routedEv_rule, same, here.host]
+  simp only [routedEv_seen]
+  have reason := reason q later
+  cases out <;> exact reason
 
 /-- What the call leaves is `Answered6`. -/
 theorem RoutedAt.answers_recv6 (at_ : RoutedAt mem c₀ h s' st)

@@ -31,8 +31,8 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨⟨_, _, any, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
     · rw [(Whole.HostStepAnyIds4.reconfig_frame any hr).1]; exact hmem
-    · obtain ⟨q', hst, rfl⟩ := any
-      exact (step untimed ((Whole.hostStep_iff hr).1 hst) :)
+    · exact IpLayerRuns.hostStepAnyIds4_keeps_entry (t := r.deadline + 1) hinv any hr hmem hun hsound (Nat.lt_succ_self _)
+        (fun _ timed => by cases untimed.symm.trans timed) fun _ timed => by cases untimed.symm.trans timed
   | routed ev _ _ _ =>
     obtain ⟨_, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
     exact (step untimed hst :)

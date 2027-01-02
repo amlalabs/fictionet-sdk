@@ -37,9 +37,7 @@ structure Apply6Post (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   addresses : ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s'.host.v6 = ok s6' ∧
     s'.host.v6_len.val ≤ s6'.length ∧ s6'.val.take s'.host.v6_len.val = assignedFrom s.host.six 0 ∧
     ∀ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 → s6'.length = s6.length
-  count : s'.host.icmp.count = s.host.icmp.count
-  most : s'.host.icmp.most = s.host.icmp.most
-  size : s'.host.icmp.size = s.host.icmp.size
+  sameQueue : SameQueue mem [] s.host.icmp s'.host.icmp
   owes : Owes mem s'.host.icmp (IpLayerTop.recheckAll (revalidate_frame6 (gatewayOf s.host.six)
       ⟨assignedFrom s.host.six 0, configuredCidrs s.host.six, duplicateCidrs s.host.six⟩) fs)
 
@@ -48,8 +46,7 @@ theorem apply6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws
     (fit : SixFit mem s.host) (s6 : Slice Cidr6)
     (hs6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6)
     (noStatic : s.host.routes6_len = 0#usize)
-    (fs : List StackBoundary.Frame) (owed : Owes mem s.host.icmp fs)
-    (countBound : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
+    (fs : List StackBoundary.Frame) (owed : Owes mem s.host.icmp fs) :
     ∃ s', Apply6Post mem s now fs s' := by
   have hlens := assignedFrom_length_le s.host.six small
   obtain ⟨v6a, na, s6a, loopA, a1, a2, a3, a4⟩ := hold6_spec mem hlaws false
@@ -85,13 +82,13 @@ theorem apply6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws
     refine ⟨{ s with host := { hA with six := { hA.six with
       changes := core.num.U64.wrapping_add s.host.six.changes 1#u64 } } },
       { run := ?_, shape := rfl, addresses := ⟨s6', r1, r3, r4, fun s6x hx => by
-          rw [hs6, Result.ok.injEq] at hx; subst hx; exact r2⟩, count := rfl, most := rfl, size := rfl,
+          rw [hs6, Result.ok.injEq] at hx; subst hx; exact r2⟩, sameQueue := .rfl,
         owes := owed }⟩
     exact (apply6_stages mem).mpr ⟨_, _, _, loopA, loopB, by rw [ite_eq_left hz]; rfl, rfl⟩
-  · obtain ⟨updated, R⟩ := revalidate_owed6_spec mem hlaws hA now s6' r1 r3 noStatic fs owed countBound
+  · obtain ⟨updated, R⟩ := revalidate_owed6_spec mem hlaws hA now s6' r1 r3 noStatic fs owed
     refine ⟨{ s with host := { updated with six := { updated.six with
       changes := core.num.U64.wrapping_add s.host.six.changes 1#u64 } } },
-      { run := ?_, shape := ?_, addresses := ?_, count := R.count_eq, most := R.most_eq, size := R.size_eq,
+      { run := ?_, shape := ?_, addresses := ?_, sameQueue := R.sameQueue,
         owes := by rw [← r4]; exact R.owes }⟩
     · have h6 : updated.six = s.host.six := by rw [R.icmp_only]
       exact (apply6_stages mem).mpr ⟨_, _, _, loopA, loopB, by rw [ite_eq_right hz]; exact R.revalidate_eq,

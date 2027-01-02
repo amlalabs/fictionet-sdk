@@ -38,9 +38,9 @@ theorem IpRelPre.snoc_sets_host
     (inv' : IpInv mem c' e4 e6 g4 g6 s' q') (same : s'.host.ident4 = s.host.ident4) (clock : s'.host.now = s.host.now)
     (silent : e.Silent4 := by rfl) (key : counterOf c' = counterOf c := by rfl) :
     DrawsRun H ct (counterOf c') (hostIds s'.host) (l ++ [e]) q' ∧
-      HostIs H q' (hostOf c' e4 e6 g4 g6) :=
+      HostIs mem H q' (hostOf c' e4 e6 g4 g6) :=
   ⟨key ▸ r.runs.snoc (Whole.StepAnyIds4.host (.of_step (by rw [r.host.now]; exact st)) hr) (IdsStep.kept silent same clock),
-    hostsOf_now hH hc' inv'.six inv'.gateway4 inv'.loopback inv'.timeout4,
+    hostsOf_now hH hc' inv'.six inv'.gateway4 inv'.loopback inv'.timeout4, r.host.grows,
     (IpLayerOwedSource.step_owedSource st r.host.owed : ∀ f ∈ q'.owed,
       IpLayerOwedSource.OwedSourceHeld (hostOf c e4 e6 g4 g6) f)⟩
 

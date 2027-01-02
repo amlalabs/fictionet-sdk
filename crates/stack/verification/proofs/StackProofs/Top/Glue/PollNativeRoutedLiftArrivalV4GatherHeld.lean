@@ -101,34 +101,21 @@ theorem v4_held_routed_held
   simp only [hge_f, ↓reduceIte, hss', bind_ok, hsl_ok, hunit']
   rw [hsl_eq, hv4, hcast]; exact hd.heldOk
 
-/-- Native `Holds.release` on `V4HeldRouted`, with the actual native refusal of
-the held datagram when the transport layer hands it back. -/
-theorem v4_held_routed_release
+/-- The release of the held reassembly leaves the relation without it. What the host says of the datagram first is `told`. -/
+private theorem v4_held_release_run
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State}
-    (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (refused : Option (Option Refused)) :
-    let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
-    ∃ s' owe left drops,
-      (ipTakes im).HoldsInst.release s now refused = ok s' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { left with owed := left.owed ++ owe } ∧
-      left = { qRel with owed := left.owed } ∧
-      IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) s'.host.now.val c.path_mtu_expiry_ms.2
-        qRel drops left.owed False ∧
-      s'.host.limit.last = s.host.limit.last ∧ redirOf s'.host = redirOf s.host ∧
-      ((refused = none ∨ refused = some none) → s'.host = s.host ∧ owe = [] ∧ left = qRel ∧ drops = []) ∧
-      (∀ which, refused = some (some which) →
-        s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-        Whole.Step (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) ipChoices left
-          (.handBack4 s'.host.now.val (wire hd.unit.val) (castOf hd.cast)
-            (match which with | .Protocol => .noTransport | .Port => .noPort) owe)
-          { left with owed := left.owed ++ owe } ∧
-        IpLayerId4.IdsOwe c left.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds s'.host) ∧
-        (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths →
-          RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 left
-            s'.host.now.val (wire hd.unit.val) (castOf hd.cast) false s.host.limit4 s'.host.limit4 owe)) := by
-  intro qRel
+    (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
+    ∃ r', IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r' }
+        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none } ∧
+      ∀ (refused : Option (Option Refused)) (host : StackHost im),
+        (match refused with
+          | none | some none => ok s.host
+          | some (some which) => do
+            let (now1, h1) ← Host.tick (ipMem im) s.host now
+            v4.refused (ipMem im) h1 now1 hd.cast false hd.unit which) = ok host →
+        (ipTakes im).HoldsInst.release s now refused = ok { s with host, reasm := r' } := by
   let mem := ipMem im
   obtain ⟨ss, _, hsl⟩ := hd.heldInv.wf.memSlices
   obtain ⟨hvl, hv4, hcast⟩ := hd.slotV4 ss hsl.slots_ref
@@ -137,67 +124,63 @@ theorem v4_held_routed_release
   have hunit' : reasm.Reassembly.unit mem s.reasm hd.idx = ok hd.unit := hd.unitOk
   obtain ⟨r', hrel_post⟩ := reasm_release_spec mem hd.rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ hd.k))) hd.idx hd.k hd.heldInv
-  have hinv_rel : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r' } qRel :=
-    hd.invAfterRelease r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
-  have hrel_run : ∀ (h_out : StackHost im),
-      (match refused with
-       | none => ok s.host
-       | some o => match o with
-         | none => ok s.host
-         | some which => do
-             let (now1, h1) ← Host.tick mem s.host now
-             v4.refused mem h1 now1 hd.cast false hd.unit which) = ok h_out →
-      (ipTakes im).HoldsInst.release s now refused = ok { s with host := h_out, reasm := r' } := by
-    intro h_out hmatch
-    change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now refused = _
-    unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-    rw [hd.holdingEq]; simp only [hlt_idx, ↓reduceIte, hslot_ok, bind_ok, hunit']
-    cases refused with
-    | none =>
-      simp only [Result.ok.injEq] at hmatch; subst hmatch
-      simp only [hrel_post.ok_eq, bind_ok]
-    | some o =>
-      cases o with
-      | none =>
-        simp only [Result.ok.injEq] at hmatch; subst hmatch
-        simp only [hrel_post.ok_eq, bind_ok]
-      | some which =>
-        have hv4_s : (ss.val[hd.idx.val]'hvl_s).key.version = .V4 := hv4
-        have hcast_s : (ss.val[hd.idx.val]'hvl_s).cast = hd.cast := hcast
-        simp only [hv4_s, hcast_s]
-        simp only at hmatch
-        rw [hmatch, bind_ok, hrel_post.ok_eq, bind_ok]
-  cases refused with
-  | none =>
-    exact ⟨{ s with reasm := r' }, [], qRel, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, IpLayerFrontFitting.RoomMade.nil, rfl, rfl,
-      fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ h => by cases h⟩
-  | some o =>
-    cases o with
-    | none =>
-      exact ⟨{ s with reasm := r' }, [], qRel, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, IpLayerFrontFitting.RoomMade.nil, rfl, rfl,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ h => by cases h⟩
-    | some which =>
-      obtain ⟨eff, h1, htp⟩ := host_tick_val mem s.host now
-      have hh1_eq := htp.host_eq; subst hh1_eq
-      have heff_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [htp.eff_val]; exact Nat.max_comm _ _
-      have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact le_max_right _ _
-      have hnbm : s.host.now.val < U64.max := hinv_rel.nowBelowMax
-      have heff_lt : eff.val < U64.max := by rw [heff_val]; omega
-      have hinv_t : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r' } qRel :=
-        hinv_rel.with_now heff_ge heff_lt
-      obtain ⟨h', owe, left, drops, href⟩ := native_v4_refused_routed hinv_t eff rfl hd.cast hd.unit which
-      have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast false hd.unit which) = ok h' := by
-        rw [htp.run, bind_ok]; exact href.run
-      have hnow_h' : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [href.now_kept]; exact heff_val
-      refine ⟨{ s with host := h', reasm := r' }, owe, left, drops, hrel_run h' hmatch, href.inv, href.retained,
-        by rw [href.now_kept]; exact href.room, href.limit_last, href.redirect,
-        (fun h => by rcases h with h | h <;> cases h), fun w hw => ?_⟩
-      injection hw with hw; injection hw with hw; subst hw
-      exact ⟨hnow_h', by rw [href.now_kept]; cases which <;> exact href.step,
-        href.ids.after (IpLayerId4.hostIds_idle rfl heff_ge),
-        fun noStale => by rw [href.now_kept]; exact href.message rfl noStale⟩
+  refine ⟨r', hd.invAfterRelease r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count,
+    fun refused host told => ?_⟩
+  change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now refused = _
+  unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
+  rw [hd.holdingEq]; simp only [hlt_idx, ↓reduceIte, hslot_ok, bind_ok, hunit']
+  rcases refused with _ | _ | which
+  · obtain rfl := Library.ok_inj told
+    simp only [hrel_post.ok_eq, bind_ok]
+  · obtain rfl := Library.ok_inj told
+    simp only [hrel_post.ok_eq, bind_ok]
+  · have hv4_s : (ss.val[hd.idx.val]'hvl_s).key.version = .V4 := hv4
+    have hcast_s : (ss.val[hd.idx.val]'hvl_s).cast = hd.cast := hcast
+    simp only [hv4_s, hcast_s]
+    simp only at told
+    rw [told, bind_ok, hrel_post.ok_eq, bind_ok]
 
-#print axioms v4_held_routed_held
-#print axioms v4_held_routed_release
+/-- The upper layer took the held record, or hands back an ICMP error: the host is as it was. -/
+theorem v4_held_routed_release
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState im} {q : Whole.State}
+    (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) {refused : Option (Option Refused)} (took : refused = none ∨ refused = some none) :
+    ∃ s', (ipTakes im).HoldsInst.release s now refused = ok s' ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none } ∧
+      s'.host = s.host := by
+  obtain ⟨r', inv, run⟩ := v4_held_release_run hd now
+  exact ⟨_, run refused s.host (by rcases took with rfl | rfl <;> rfl), inv, rfl⟩
+
+/-- The upper layer hands the held datagram back. -/
+theorem v4_held_routed_refused
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState im} {q : Whole.State}
+    (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
+    (now : U64) (which : Refused) :
+    let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
+    ∃ s' ev left drops q',
+      (ipTakes im).HoldsInst.release s now (some (some which)) = ok s' ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ left = { qRel with owed := left.owed } ∧
+      IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) s'.host.now.val c.path_mtu_expiry_ms.2 qRel drops left.owed False ∧
+      redirOf s'.host = redirOf s.host ∧ s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
+      SaysBack4 c (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 left s'.host.now.val
+        (wire hd.unit.val) (castOf hd.cast) (handBackOf which) s.host.limit4 s'.host.limit4 (IpLayerId4.hostIds { s.host with now := s'.host.now })
+        (IpLayerId4.hostIds s'.host) ev q' := by
+  intro qRel
+  obtain ⟨r', inv, run⟩ := v4_held_release_run hd now
+  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem im) s.host now
+  obtain rfl := tick.host_eq
+  have clock : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [tick.eff_val]; exact Nat.max_comm _ _
+  have later : s.host.now.val ≤ eff.val := by rw [clock]; exact le_max_right _ _
+  have below : eff.val < U64.max := by have : s.host.now.val < U64.max := inv.nowBelowMax; rw [clock]; omega
+  obtain ⟨host, ev, left, drops, q', refused⟩ := native_v4_refused_routed
+    (inv.with_now (now' := eff) later below) noStale eff rfl hd.cast hd.unit which
+  refine ⟨_, ev, left, drops, q', run _ host (by simp only [tick.run, bind_ok]; exact refused.run), refused.inv, refused.retained,
+    by rw [refused.now_kept]; exact refused.room, refused.redirect, by rw [refused.now_kept]; exact clock, ?_⟩
+  rw [refused.now_kept]
+  exact refused.said
 
 end StackGlue.Poll

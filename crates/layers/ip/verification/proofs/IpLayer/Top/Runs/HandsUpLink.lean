@@ -38,6 +38,7 @@ private theorem inHost_held {now : Nat} {ev : Whole.Ev} {taken : TakenAddress}
   | completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
     exact fewer _
+  | refused => obtain held | held := IpLayerRuns.loses_held step <;> simp [held]
   | _ => exact plain (takenStep_plain rfl step)
 
 /-- **What went up to a transport came in packets of the link**, one each, among the events `more` that a log goes on with from a

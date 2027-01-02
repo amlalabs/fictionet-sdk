@@ -43,7 +43,7 @@ private theorem LowerAtRest.first_leaves (rest : LowerAtRest state t) (reached :
     ∀ address ∈ frameDestinations f, ¬ st.Keeps m.base.ipCfg (state.ifaceState.stack.link.medium = .Ip) u.val address := by
   intro address named keeps
   obtain ⟨fresh, rfl⟩ := at_.owed_self_fresh (owed ▸ List.mem_cons_self) named keeps.2
-  obtain ⟨to_, is, leaves⟩ := owed_leaves at_.inv.owed at_.inv.icmpCountHalf (rest.none_inside reached) f
+  obtain ⟨to_, is, leaves⟩ := owed_leaves at_.inv.owed (rest.none_inside reached) f
       (by rw [owed]; simp [fresh])
   exact rest.leaves reached at_ now early leaves (is ▸ keeps)
 

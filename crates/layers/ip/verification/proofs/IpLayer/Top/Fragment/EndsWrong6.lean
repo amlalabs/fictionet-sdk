@@ -4,7 +4,7 @@ import IpLayer.Top.Routed.ReportPrefixRun
 
 /-! # The packet put together from fragments has an error in its headers
 
-As in `arrive_wrong6`, a Parameter Problem is owed for it, or it is dropped, or the ring of owed messages is full. -/
+As in `arrive_wrong6`, a Parameter Problem is owed for it, or lost, or it is dropped, or the ring of owed messages is full. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4 IpLayerFrontFitting
@@ -53,24 +53,24 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
   obtain ⟨err, has, code, report, groups, named, -⟩ := said
   have stops := stops6_of_decode (cfg := hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val)))
     named has report
-  rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ sty.q now cast made problem err at_.inv
-      (congrArg _ clock.symm) long version addressed has code report groups with
-    ⟨host, owe, left, drops, told⟩ | ⟨ring, left, drops, run, prefix_, full, -⟩
-  swap
-  · have quiet := reportQuiet at_ clock prefix_
-    have at_now : left.aged = now.val := by rw [prefix_.state]; exact aged
-    obtain ⟨-, -, -, -, key, -⟩ := id done
+  obtain ⟨host, ring, left, drops, ends⟩ := v6_parameter_routed mem _ _ _ _ _ _ _ _ sty.q now cast made problem err at_.inv
+      (congrArg _ clock.symm) long version addressed has code report groups
+  have prefix_ : ReportPrefix mem h.host s.host sty.q now now.val ring left drops :=
+    ends.elim (fun ⟨_, told⟩ => told.prefix_) (·.elim (·.2.2.1) fun ⟨_, _, _, _, lost⟩ => lost.prefix_)
+  have quiet := reportQuiet at_ clock prefix_
+  have at_now : left.aged = now.val := by rw [prefix_.state]; exact aged
+  rcases ends with ⟨owe, told⟩ | ⟨run, rfl, -, full, -⟩ | ⟨no, run, len, short, lost⟩
+  rotate_left
+  · obtain ⟨-, -, -, -, key, -⟩ := id done
     refine ⟨_, run, held.dropped at_ quiet clock at_now to_ key
       (.inr ⟨_, _, done, addressed, ?_, .inr ⟨err, stops⟩⟩)⟩
     rw [quiet.left.inv.ringFrozen, quiet.left.inv.messages]
     exact full
-  obtain ⟨ring, prefix_⟩ := told.prefix_
-  have quiet := reportQuiet at_ clock prefix_
-  have at_now : left.aged = now.val := by rw [prefix_.state]; exact aged
+  · exact ⟨host, run, held.lost at_ quiet clock at_now to_ done (.inr ⟨err, stops⟩) (by simpa [wire_length] using short)
+      lost.after_room⟩
   have redirect := hostSameCore_redirOf told.core
   have ids : hostIds host = hostIds s.host := hostIds_same told.core.ident4 told.core.now_eq
-  have owing := told.toOwing6.settled prefix_
-  have related := owing.at_ (s := s) (host := { s.host with icmp := ring }) told.wrote quiet.left clock
+  have related := told.toOwing6.at_ (s := s) (host := { s.host with icmp := ring }) told.wrote quiet.left clock
   by_cases over : OverPadded6 (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val)
   · obtain rfl : owe = none := reject6_unowed told.step.1
       (unknownOption6 (decode6_error (c := h.config) (e4 := h.addresses4) (e6 := h.addresses6) (g4 := h.groups4)
@@ -105,6 +105,6 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     · exact ⟨wrong, fun _ => by rw [at_.routes4, at_.routes6]; exact told.quiet rfl⟩
     · exact wrong
   · cases List.append_cancel_left owed
-    exact owing.goes quiet.left
+    exact told.toOwing6.goes quiet.left
 
 end IpLayerTop

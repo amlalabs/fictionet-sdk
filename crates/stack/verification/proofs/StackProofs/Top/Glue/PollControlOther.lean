@@ -26,7 +26,7 @@ def plainEvent : Whole.Ev → Bool
   | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
   | .completeReasmFrag6 .. | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 .. => false
   | .handBack4 .. | .handBack6 .. => false
-  | .icmp4 .. | .completeReasmIcmp4 .. | .expireReasm4 .. => false
+  | .icmp4 .. | .completeReasmIcmp4 .. | .expireReasm4 .. | .refused .. => false
   | _ => true
 
 /-- An event that is about no packet to be judged is accounted for. -/

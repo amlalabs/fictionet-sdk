@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollBareSilent
 import StackProofs.Top.Glue.PollEgressBareLinkKept
 import StackProofs.Top.Glue.PollKept
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderModel
+import StackProofs.Top.Glue.PollReturnsEgressDrain
 import StackProofs.Top.Glue.WaitsKept
 
 /-! # A poll on bare IP sends the messages IP owes, in order
@@ -57,24 +58,28 @@ private theorem RefusedNext.after {left : List StackBoundary.Frame} (a : List (P
   rw [refusedIn_append]
   exact List.mem_append_right _ here
 
+variable {p : PublicProfile} {start out : p.State}
+
 /-- The first drain. When the loop goes on after it, nothing is owed any more. -/
-private theorem owed_drain {s s' : stackOn! lm im} {dev dev' : D} {continues : Bool}
-    (run : StackGlue.LowerDrain driver now s dev before s' dev' continues changed) (owes : BareOwes rest s) :
-    ∃ calls left, Asked driver dev calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
+private theorem owed_drain {isIp : Bool} {i : p.Iface} {set : p.Sockets} {s s' : stackOn! p.link p.ip} {dev dev' : p.D}
+    {continues : Bool} (run : StackGlue.LowerDrain p.driver now s dev before s' dev' continues changed)
+    (here : PublicLowerState p isIp ⟨{ i with stack := s }, dev, set⟩) (owes : BareOwes rest s) :
+    ∃ calls left, Asked p.driver dev calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       RefusedNext calls left ∧ (continues = true → left = []) := by
+  have reached {s dev} : PublicLowerState p isIp ⟨{ i with stack := s }, dev, set⟩ → IpReached s.ip s.last_now :=
+    fun ⟨⟨_, at_, _⟩, _⟩ => at_.lower.ip_reached
   induction run generalizing rest with
   | idle step | retry step =>
-    obtain ⟨_, calls, left, order, sends, owes, done⟩ := owed_lower_step owes step
+    obtain ⟨_, calls, left, order, sends, owes, done⟩ := owed_lower_step owes (reached here) step
     exact ⟨calls, left, ⟨_, order⟩, sends, owes, .inl done, fun _ => done⟩
   | blocked step =>
-    obtain ⟨_, calls, left, order, sends, owes, refused⟩ := owed_lower_step owes step
+    obtain ⟨_, calls, left, order, sends, owes, refused⟩ := owed_lower_step owes (reached here) step
     exact ⟨calls, left, ⟨_, order⟩, sends, owes, refused, nofun⟩
   | sent step _ ih | dropped step _ _ ih =>
-    obtain ⟨_, calls, left, order, sends, owes, -⟩ := owed_lower_step owes step
-    obtain ⟨more, last, order', sends', owes, refused, done⟩ := ih owes
+    obtain ⟨_, calls, left, order, sends, owes, -⟩ := owed_lower_step owes (reached here) step
+    obtain ⟨more, last, order', sends', owes, refused, done⟩ :=
+      ih (here.lower_step (public_poll_step_laws p) (s := { i with stack := _ }) step) owes
     exact ⟨_, last, .append ⟨_, order⟩ order', sends.append sends', owes, refused.after calls, done⟩
-
-variable {p : PublicProfile} {start out : p.State}
 
 /-- Nothing is owed, and what the device was asked since `dev₀` wrote no ICMPv4 packet. -/
 private def Silent (dev₀ : p.D) (s : p.State) : Prop :=
@@ -82,9 +87,9 @@ private def Silent (dev₀ : p.D) (s : p.State) : Prop :=
 
 private theorem silent_kept (dev₀ : p.D) : PhaseKept p .Ip LowerRest (Silent dev₀) where
   rest := lower_rest_kept
-  lower _ _ held ran := by
+  lower _ reached held ran := by
     obtain ⟨owes, _, asked, none_⟩ := held
-    obtain ⟨_, _, _, order, ⟨_, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
+    obtain ⟨_, _, _, order, ⟨_, all, wrote⟩, owes, -⟩ := owed_lower_step owes reached.ip_reached ran
     obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp all.symm
     exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append (List.map_eq_nil_iff.mp wrote)⟩
   tcp here _ held ran := by
@@ -93,7 +98,7 @@ private theorem silent_kept (dev₀ : p.D) : PhaseKept p .Ip LowerRest (Silent d
     obtain rfl := turn.medium.trans (congrArg isIpMediumBool (at_.lower.medium.symm.trans owes.link.medium))
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _, _, _, _, _, _, _, native⟩ :=
       (public_poll_step_laws p).tcpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
-    obtain ⟨_, _, order, quiet⟩ := owed_tcp_step owes ran
+    obtain ⟨_, _, order, quiet⟩ := owed_tcp_step owes at_.ipRead ran
     exact ⟨owes.turned turn.ready.settled native there (tcp_step_bare_link ran) fun keep =>
         (tcp_step_keeps_ip_property keep _ _ _ _ ran).1,
       _, asked.append ⟨_, order⟩, none_.append quiet⟩
@@ -103,7 +108,7 @@ private theorem silent_kept (dev₀ : p.D) : PhaseKept p .Ip LowerRest (Silent d
     obtain rfl := turn.medium.trans (congrArg isIpMediumBool (at_.lower.medium.symm.trans owes.link.medium))
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _, _, _, _, _, _, _, native⟩ :=
       (public_poll_step_laws p).udpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
-    obtain ⟨_, _, order, quiet⟩ := owed_udp_step owes ran
+    obtain ⟨_, _, order, quiet⟩ := owed_udp_step owes at_.ipRead ran
     exact ⟨owes.turned turn.ready.settled native there (udp_step_bare_link ran) fun keep =>
         (udp_step_keeps_ip_property keep _ _ _ _ ran).1,
       _, asked.append ⟨_, order⟩, none_.append quiet⟩
@@ -135,12 +140,12 @@ private theorem owed_phase {tcpIdle resume noFull : Bool}
   have laws := public_poll_step_laws p
   cases phase with
   | full inside lower settled =>
-    obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower (owes.settles here goes inside)
+    obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower (here.inside laws inside) (owes.settles here goes inside)
     rw [EgressEnd.settle_dev settled]
     exact .inl ⟨rfl, calls, left, by cases inside; exact asked, sends, refused⟩
   | ready inside lower turns settled =>
     have begun := here.inside laws inside
-    obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower (owes.settles here goes inside)
+    obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower begun (owes.settles here goes inside)
     cases done rfl
     obtain ⟨there, silent, -⟩ := rounds_kept laws ((silent_carried _).phase udpEmpty tcpIdle) turns (begun.drained laws lower)
       ⟨⟨owes, [], ⟨_, .done _⟩, rfl⟩, drained_rests lower_rest_kept laws lower rfl begun⟩

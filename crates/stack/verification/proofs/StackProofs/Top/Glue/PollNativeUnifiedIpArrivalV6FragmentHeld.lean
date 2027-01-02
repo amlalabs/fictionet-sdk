@@ -50,7 +50,7 @@ theorem IpNativeUnifiedAt.refused6
   obtain ⟨extra, _, here, -, tail, at_, onTime, -⟩ := atSt.close_v6 quiet took.run took.ids
     (fun e inside => ⟨_, took.events e inside⟩) (.inr came.grow) shows took.left took.same.2.2
     (refused_held run) limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
-    (atSt.in_time (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
+    (atSt.in_time (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q.aged) still, untimed⟩))
   exact ⟨s'', es' ++ extra, run, ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, ipOwnClock_at at_, onTime⟩
 
 /-- **IP holds the packet put together**, and the layer above does with it what the form allows. -/

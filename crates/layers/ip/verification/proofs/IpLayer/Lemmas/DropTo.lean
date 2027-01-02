@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Queue.Compact
+import IpLayer.Lemmas.Queue.Octets
 import IpLayer.Lemmas.Queue.Rehop
 import FictionetLayerIp.Groups.icmp_Icmp_drop_to_loop
 import AddressOctets
@@ -76,77 +77,71 @@ theorem same_hop_spec (a b : fictionet_core.addresses.Address) :
         have hxy : x = y := (Std.Array.eq_iff x y).mpr hv
         rw [hxy]
 
-/-- The loop of `Icmp::drop_to`, from message `i` on, the `kept` messages before it kept. -/
-theorem drop_to_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (hop : fictionet_core.addresses.Address) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pre post : List OwedMessage)
-    (kept i : Usize) (length : kept.val = pre.length) (part : Part mem q i.val pre post)
-    (twice : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ queue bytes len, icmp.Icmp.drop_to_loop mem q hop kept i = ok (queue, bytes, q.count, q.most, q.size, q.start, len) ∧
-      Holds mem { q with queue := queue, bytes := bytes, len := len }
-        (pre ++ post.filter fun m => Keep hop m.toFrame) := by
-  have before := part.pre_le
-  have last := part.cursor_end
-  have room := part.len_le
-  induction post generalizing q pre kept i with
+/-- The loop of `Icmp::drop_to`, from message `i` on. -/
+theorem drop_to_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem)
+    (hop : fictionet_core.addresses.Address) : ∀ (rest : List OwedMessage) {kept : List OwedMessage}
+    {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {stop count i : Usize}, count.val = kept.length → kept.length ≤ i.val →
+    Compacts mem q i.val stop.val kept rest → ∃ queue bytes stop' count',
+      icmp.Icmp.drop_to_loop mem q hop stop count i =
+          ok (queue, bytes, q.count, q.most, q.kept, q.limit, q.start, q.len, q.tail, stop', count') ∧ Written mem q.bytes bytes ∧
+        count'.val = (kept ++ rest.filter fun m => Keep hop m.toFrame).length ∧
+        Compacts mem { q with queue, bytes } q.len.val stop'.val (kept ++ rest.filter fun m => Keep hop m.toFrame) [] := by
+  intro rest
+  induction rest with
   | nil =>
-    have over : ¬ i < q.len := by simp only [List.length_nil] at last; scalar_tac
-    refine ⟨q.queue, q.bytes, kept, ?_, by simpa using part.done length⟩
-    rw [icmp.Icmp.drop_to_loop]
-    simp only [over, ↓reduceIte]
-  | cons m post ih =>
-    simp only [List.length_cons] at last
-    have inside : i < q.len := by scalar_tac
-    obtain ⟨ms, bs, place, r, next⟩ := part.next twice
+    intro kept q stop count i length _ loop
+    have all := loop.all
+    simp only [List.length_nil, Nat.add_zero] at all
+    exact ⟨q.queue, q.bytes, stop, count, by rw [icmp.Icmp.drop_to_loop, ite_eq_right (by scalar_tac)], .rfl, by simpa using length,
+      by simpa [← all] using loop⟩
+  | cons m rest more =>
+    intro kept q stop count i length behind loop
+    have all := loop.all
+    have room := loop.len_le
+    simp only [List.length_cons] at all
+    obtain ⟨_, _, source, r, from_, fromAt, entry⟩ := loop.next rfl
     obtain ⟨i', step, value⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
     have value : i'.val = i.val + 1 := value
-    have same : m.nextHop = addrOf r.hop := by rw [next.message]; rfl
+    have same : m.nextHop = addrOf r.hop := by rw [entry.message]; rfl
+    rw [icmp.Icmp.drop_to_loop, ite_eq_left (show i < q.len by scalar_tac)]
     by_cases drop : addrOf r.hop = addrOf hop
-    · obtain ⟨queue, bytes, len, run, holds⟩ := ih q pre kept i' length (value ▸ part.skip) twice (by omega) (by omega) room
-      refine ⟨queue, bytes, len, ?_, by simpa [List.filter_cons, Keep, same, drop] using holds⟩
-      rw [icmp.Icmp.drop_to_loop]
-      simp only [inside, ↓reduceIte, next.run, bind_ok, next.queue, next.read, same_hop_spec, drop, decide_true, step,
-        uncurry_apply_pair, run]
-    · obtain ⟨target, targetRun, at_⟩ := place_spec mem q kept part.start_lt (by omega) twice
-      obtain ⟨moved, octets, move, part⟩ :=
-        compact_front_spec mem laws q pre m post kept i place target length part next.at_ at_
-      obtain ⟨kept', more, count⟩ := ok_of_spec (Usize.add_spec (x := kept) (y := 1#usize) (by scalar_tac))
-      have count : kept'.val = kept.val + 1 := count
-      obtain ⟨queue, bytes, len, run, holds⟩ := ih { q with queue := moved, bytes := octets } (pre ++ [m]) kept' i'
-        (by simp; omega) (value ▸ part) twice (by simp; omega) (by show i'.val + _ = q.len.val; omega) room
-      refine ⟨queue, bytes, len, ?_, by simpa [List.filter_cons, Keep, same, drop] using holds⟩
-      rw [icmp.Icmp.drop_to_loop]
-      simp only [inside, ↓reduceIte, next.run, bind_ok, next.queue, next.read, same_hop_spec, drop, decide_false,
-        Bool.false_eq_true, targetRun, move, more, step, uncurry_apply_pair, run]
+    · obtain ⟨queue, bytes, stop', count', run, written, last, loop'⟩ := more length (by omega) (value ▸ loop.skip)
+      refine ⟨queue, bytes, stop', count', ?_, written, by simpa [List.filter_cons, Keep, same, drop] using last,
+        by simpa [List.filter_cons, Keep, same, drop] using loop'⟩
+      simp only [from_, bind_ok, entry.queue, entry.read, same_hop_spec, drop, decide_true, ↓reduceIte, step, uncurry_apply_pair, run]
+    · obtain ⟨target, to_, toAt⟩ := place_spec mem q count loop.start_lt (by omega) loop.count_twice
+      obtain ⟨end_, queue, bytes, moved, written, loop'⟩ := loop.move laws fromAt (length ▸ toAt) rfl
+      obtain ⟨count₁, add, countIs⟩ := ok_of_spec (Usize.add_spec (x := count) (y := 1#usize) (by scalar_tac))
+      have countIs : count₁.val = count.val + 1 := countIs
+      obtain ⟨queue', bytes', stop', count', run, written', last, loop'⟩ := more (kept := kept ++ [m]) (count := count₁) (i := i')
+        (by simp; omega) (by simp; omega) (value ▸ loop')
+      refine ⟨queue', bytes', stop', count', ?_, written.trans written', by simpa [List.filter_cons, Keep, same, drop] using last,
+        by simpa [List.filter_cons, Keep, same, drop] using loop'⟩
+      simp only [from_, bind_ok, entry.queue, entry.read, same_hop_spec, drop, decide_false, Bool.false_eq_true, ↓reduceIte, to_,
+        moved, add, step, uncurry_apply_pair, run]
 
-/-- What `Icmp::drop_to hop` leaves: the ring `q'` with the same `count` and `size` owes the
-frames whose next hop is not `hop`. -/
+/-- What `Icmp::drop_to hop` leaves: the ring `q'` owes the frames whose next hop is not `hop`. -/
 structure DropToPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
-    (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
+    (hop : fictionet_core.addresses.Address) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop extends SameQueue mem [] q q' where
   run : icmp.Icmp.drop_to mem q hop = ok q'
-  count_eq : q'.count = q.count
-  most_eq : q'.most = q.most
-  size_eq : q'.size = q.size
   owes : Owes mem q' (fs.filter (Keep hop))
 
-/-- `Icmp::drop_to hop`: the ring owes the frames whose next hop is not `hop`, in the same order,
-in the same places' arenas. -/
+/-- `Icmp::drop_to hop`: the ring owes the frames whose next hop is not `hop`, in the same order. -/
 theorem drop_to_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
-    (hop : fictionet_core.addresses.Address) (hO : Owes mem q fs)
-    (hadd : q.count.val + q.count.val ≤ Usize.max) :
+    (hop : fictionet_core.addresses.Address) (hO : Owes mem q fs) :
     ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, DropToPost mem q fs hop q' := by
   obtain ⟨held, holds, rfl⟩ := hO
-  obtain ⟨queue, bytes, len, loop, kept⟩ :=
-    drop_to_loop_spec mem ml hop q [] held 0#usize 0#usize rfl holds.part hadd
-  refine ⟨{ q with queue := queue, bytes := bytes, len := len },
-      { run := ?_, count_eq := rfl, most_eq := rfl, size_eq := rfl,
-        owes := ⟨_, kept, OwedMessage.frames_filter (fun _ _ => rfl) holds.sound⟩ }⟩
-  unfold icmp.Icmp.drop_to
-  rw [loop]
-  simp only [bind_ok, uncurry_apply_pair]
+  obtain ⟨_, _, front, slices⟩ := holds.slices
+  obtain ⟨head, first, at_⟩ := head_spec holds slices
+  obtain ⟨queue, bytes, stop, count, run, written, last, loop⟩ := drop_to_loop_spec ml hop held (kept := []) (stop := head)
+    (count := 0#usize) (i := 0#usize) rfl (Nat.le_refl 0) (at_ ▸ holds.compacts slices)
+  obtain ⟨len, tail, keeps, holds'⟩ := loop.keep last rfl
+  refine ⟨{ q with queue, bytes, len, tail }, ⟨rfl, rfl, rfl, rfl, written.later⟩, ?_, _, holds', OwedMessage.frames_filter (fun _ _ => rfl) holds.sound⟩
+  simp only [icmp.Icmp.drop_to, first, bind_ok, run, uncurry_apply_pair]
+  exact keeps
 
 end IpLayerDropTo

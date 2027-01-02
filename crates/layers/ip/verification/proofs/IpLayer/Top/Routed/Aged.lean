@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Id4.IdsOwe
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Top.Routed.At
 import IpLayer.Top.Routed.Event6
@@ -16,6 +17,10 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
+
+/-- `q` is `q0` but for the learned path MTUs and the clock. -/
+abbrev OnlyAged (q0 q : Whole.State) : Prop :=
+  q = { q0 with pmtu4 := q.pmtu4, paths := { q0.paths with paths := q.paths.paths }, aged := q.aged }
 
 /-- One silent `age` event at `t`, no later than the host's clock, forgets the estimates that have expired by then, and
 changes nothing else. No configuration of the host has a part in it. -/

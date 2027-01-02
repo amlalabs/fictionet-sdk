@@ -1,6 +1,6 @@
 import FictionetLayerIpCounted.Ip_pass_default
 import FictionetLayerIpCounted.Ip_unreachable
-import IpWork.ClockCapacityFrame
+import IpWork.HostKept
 import IpWork.Loops.DefaultRoute
 
 /-! # Work of passing over a silent default router -/
@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {self : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem Ip.pass_default.work (hop : fictionet_core.addresses.Address) :
@@ -39,7 +39,7 @@ theorem silent_routes {hop : fictionet_core.addresses.Address} {left : Ip M A4 A
         split at waits <;> cases Library.ok_inj waits <;> exact ⟨rfl, rfl⟩
     split at gave <;> obtain ⟨_, -, gave⟩ := Library.bind_ok_inv gave <;> (try split at gave) <;>
       cases Library.ok_inj gave <;> exact same
-  obtain ⟨-, -, -, four, -, -, six, -⟩ := Host.set_now_capacity_sizes mem left.host now clocked
-  exact ⟨four.trans kept.1, six.trans kept.2⟩
+  have timed := Host.set_now_clocked clocked
+  exact ⟨timed.routes4.trans kept.1, timed.routes6.trans kept.2⟩
 
 end fictionet_layer_ip.Counted

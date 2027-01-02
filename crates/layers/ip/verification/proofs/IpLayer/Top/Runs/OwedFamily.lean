@@ -152,6 +152,7 @@ theorem takenStep_each {P : StackBoundary.Frame → Prop} (step : TakenStep wide
     obtain ⟨_, queue, _, _, rfl⟩ := step
     exact fun f inside => owed f (queue ▸ .tail _ ((List.dropWhile_sublist _).subset inside))
   | linkUnreachable => obtain ⟨-, _, -, rfl⟩ := step; exact fun f inside => owed f (List.mem_filter.mp inside).1
+  | refused => rw [Whole.Loses.frame step]; exact owed
   | _ =>
     simp only [TakenStep, Whole.Step, Whole.Aged, Whole.Queued6] at step
     grind [owedMadeBy, Whole.State.owe]

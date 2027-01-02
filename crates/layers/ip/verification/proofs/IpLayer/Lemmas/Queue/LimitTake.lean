@@ -3,7 +3,7 @@ import IpLayer.Effect.Constants
 
 /-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
 
-This file: `limit_take_spec`, `icmp_new_spec`. -/
+This file: `limit_take_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -222,54 +222,5 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
   exact ⟨allowed, lim',
     { run := hok, last_tick := kept.last_tick, allowed_true := kept.allowed_true,
       allowed_false := kept.allowed_false }⟩
-
-/-- What `icmp.Icmp.new` builds: a ring `q` that owes nothing, with the layout's `count` and
-`size`. -/
-structure IcmpNewPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  run : icmp.Icmp.new mem queue bytes layout = ok q
-  owes : Owes mem q []
-  count_eq : q.count = layout.messages
-  /-- One place fewer for each slot of reassembly. -/
-  most_eq : q.most.val = layout.messages.val - layout.slots.val
-  size_eq : q.size = layout.message_bytes
-
-/-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
-validated `memory.Layout` bounds. -/
-theorem icmp_new_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hlaws : MemLaws mem)
-    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (hcnt_pos : 0 < layout.messages.val) (slots : layout.slots.val ≤ layout.messages.val)
-    (hsize : 40 ≤ layout.message_bytes.val ∧ layout.message_bytes.val ≤ 65576)
-    (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
-    (hms_fit : ∀ ms, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok ms →
-      layout.messages.val ≤ ms.length)
-    (hbs_fit : ∀ bs, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs →
-      layout.messages.val * layout.message_bytes.val ≤ bs.length) :
-    ∃ q, IcmpNewPost mem queue bytes layout q := by
-  obtain ⟨ms0, hms0⟩ := hlaws.refM queue
-  obtain ⟨bs0, hbs0⟩ := hlaws.refB bytes
-  obtain ⟨back, hmut, hback⟩ := hlaws.mutM queue ms0 hms0
-  have hclone : icmp.Message.Insts.CoreCloneClone.clone icmp.NO_MESSAGE ⦃ v => v = icmp.NO_MESSAGE ⦄ := by
-    unfold icmp.Message.Insts.CoreCloneClone.clone; simp only [WP.spec_ok]
-  obtain ⟨ms1, hfill, hms1_len, _⟩ :=
-    ok_of_spec (core.slice.Slice.fill.spec icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE hclone)
-  have href1 := hback ms1 hms1_len
-  obtain ⟨most, hmost, most_val⟩ := ok_of_spec (Usize.sub_spec (x := layout.messages) (y := layout.slots) slots)
-  refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages, most := most
-            size := layout.message_bytes, start := 0#usize, len := 0#usize },
-    { run := ?_, owes := ?_, count_eq := rfl, most_eq := most_val.1, size_eq := rfl }⟩
-  · unfold icmp.Icmp.new
-    rw [hmost, bind_ok, hmut, bind_ok]
-    show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
-    rw [hfill, bind_ok]
-  · exact ⟨[], { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,
-                            len_le := by scalar_tac, arena_bound := hmul, size_ge := hsize.1, size_le := hsize.2, held_len := rfl, sound := by simp, begun := by simp,
-                            slices := ⟨ms1, bs0, { queue_ref := href1, bytes_ref := hbs0,
-                                                   message_room := by rw [hms1_len]; exact hms_fit ms0 hms0, byte_room := hbs_fit bs0 hbs0,
-                                                   slots := fun i hi => by simp at hi }⟩ }, rfl⟩
 
 end IpLayerQueue

@@ -32,7 +32,6 @@ def InsideSettled (s : stackOn! lm im) : Prop :=
 
 /-- When the search finds no message for the host itself, every message that has not begun to leave leaves it. -/
 theorem owed_leaves {s : stackOn! lm im} {owed : List StackBoundary.Frame} (owes : Owes (ipMem im) s.ip.host.icmp owed)
-    (half : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (none_ : tx.Stack.first_owed_inside lm.mem im.mem s = ok s.ip.host.icmp.len) :
     ∀ f ∈ owed.dropWhile laterFragment, Leaves s f := by
   refine owed_destinations owes (P := fun aim => ∃ to_, addrOf to_ = aim ∧ tx.Stack.turns_back lm.mem im.mem s to_ = ok false) ?_
@@ -56,9 +55,9 @@ theorem owed_leaves {s : stackOn! lm im} {owed : List StackBoundary.Frame} (owes
       cases Library.ok_inj (add.symm.trans add')
       have one : next.val = i.val + 1 := value
       obtain rfl | later : i.val = j ∨ next.val ≤ j := by omega
-      · obtain ⟨bytes, read, same, -⟩ := message.bytes_run half
+      · obtain ⟨bytes, read, same⟩ := message.bytes_run
         obtain ⟨to_, found, is⟩ := packet_destination same message.version
-        exact ⟨to_, is, by simpa [tx.Stack.owed_inside, message.begun_run half, read, found] using asked⟩
+        exact ⟨to_, is, by simpa [tx.Stack.owed_inside, message.begun_run, read, found] using asked⟩
       · exact ih next (by omega) run j later below f message
 
 variable {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32}
@@ -79,7 +78,7 @@ theorem InsideSettled.of_first {l h} (at_ : IpNativeUnifiedRel c₀ e4₀ g4 g6 
     (none_ : tx.Stack.first_owed_inside lm.mem im.mem a = ok a.ip.host.icmp.len) : InsideSettled a := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := at_
   exact ⟨_, ⟨at_.inv.owed, clock ▸ le_rfl, fun _ _ => clock ▸ rfl, at_.inv.pmax.payload6 ▸ Nat.min_le_right .., later⟩,
-    owed_leaves at_.inv.owed at_.inv.icmpCountHalf none_⟩
+    owed_leaves at_.inv.owed none_⟩
 
 /-- IP owes nothing. -/
 theorem InsideSettled.of_empty {l h} (at_ : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor a.ip l h)

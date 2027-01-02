@@ -70,9 +70,9 @@ theorem on_heap_write_heap {t : OnHeap T A G} {i : Usize} {old : Option T} {back
 
 /-- One more value, while there is a place. -/
 theorem table_push {t : Table T A} (place : t.written.len < t.size) (value : T) :
-    ∃ t', Table.push t value = ok (.Ok (), t') ∧ t'.written.slice.val = t.written.slice.val ++ [value] := by
+    ∃ t', Table.push t value = ok (.Ok (), t') ∧ t'.written.slice.val = t.written.slice.val ++ [value] ∧ t'.size = t.size := by
   obtain ⟨written, run, is⟩ := Library.ok_of_spec (alloc.vec.Vec.push_spec t.written value (by scalar_tac))
-  refine ⟨{ t with written }, ?_, is⟩
+  refine ⟨{ t with written }, ?_, is, rfl⟩
   unfold Table.push fictionet_block.room.Room.push
   exact thenOk ((ite_eq_left place).trans (thenOk run rfl)) rfl
 

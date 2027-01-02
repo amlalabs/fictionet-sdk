@@ -92,6 +92,7 @@ theorem Crossed.left_of_up (crossed : Crossed c₀ l was) {ev : Whole.Ev} {taken
       cases is
       cases back with
       | handBack4 | handBack6 => cases up
+      | refused lost => cases lost <;> cases same; cases up
       | _ => cases same
 
 end StackGlue.Poll

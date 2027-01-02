@@ -44,10 +44,7 @@ structure IpConfigAuxPreserved (a b : StackDriven.IpState im) : Prop where
   linkMtu6Eq : b.host.link_mtu6 = a.host.link_mtu6 := by rfl
   addressLimitsEq : b.host.address_limits = a.host.address_limits := by rfl
   routeLimitsEq : b.host.route_limits = a.host.route_limits := by rfl
-  icmpCountEq : b.host.icmp.count = a.host.icmp.count := by rfl
-  icmpMostEq : b.host.icmp.most = a.host.icmp.most := by rfl
-  icmpSizeEq : b.host.icmp.size = a.host.icmp.size := by rfl
-  icmpStartEq : b.host.icmp.start = a.host.icmp.start := by rfl
+  icmpSame : SameQueue im.mem [] a.host.icmp b.host.icmp := by exact .rfl
   sixRouterEq : b.host.six.router = a.host.six.router := by rfl
 
 theorem IpConfigAuxPreserved.refl (a : StackDriven.IpState im) :
@@ -69,8 +66,7 @@ theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState im}
     h2.pmtu6Eq.trans h1.pmtu6Eq, h2.pathMtuEntriesEq.trans h1.pathMtuEntriesEq,
     h2.hasPmtu6Eq.trans h1.hasPmtu6Eq, h2.linkMtu6Eq.trans h1.linkMtu6Eq,
     h2.addressLimitsEq.trans h1.addressLimitsEq, h2.routeLimitsEq.trans h1.routeLimitsEq,
-    h2.icmpCountEq.trans h1.icmpCountEq, h2.icmpMostEq.trans h1.icmpMostEq, h2.icmpSizeEq.trans h1.icmpSizeEq,
-    h2.icmpStartEq.trans h1.icmpStartEq, h2.sixRouterEq.trans h1.sixRouterEq⟩
+    h1.icmpSame.trans h2.icmpSame, h2.sixRouterEq.trans h1.sixRouterEq⟩
 
 theorem IpConfigAuxPreserved.configEq_of_gateways {a b : StackDriven.IpState im}
     (h : IpConfigAuxPreserved a b) :
@@ -123,14 +119,13 @@ theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.
     ip'.host.pmtu4 = ip.host.pmtu4 ∧
     ip'.host.payload_max = ip.host.payload_max := by
   obtain ⟨after, post⟩ := configure6_answers (StackEffect.Tx.ipMem im) hb.memLaws ip now addrs6 router6
-    hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed hb.icmpCountHalf
+    hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed
   obtain rfl : after = ip' := Result.ok_injective (post.run.symm.trans hrun)
   have frame := post.frame
-  have kept := And.intro post.count (And.intro post.most (And.intro post.size (And.intro post.start post.router)))
+  have kept := And.intro post.sameQueue post.router
   generalize after.host.v6 = v6, after.host.v6_len = v6Len, after.host.icmp = ring, after.host.six = six at frame kept
   subst frame
-  exact ⟨{ stable := ⟨rfl, rfl, rfl, rfl⟩, icmpCountEq := kept.1, icmpMostEq := kept.2.1, icmpSizeEq := kept.2.2.1
-           icmpStartEq := kept.2.2.2.1, sixRouterEq := kept.2.2.2.2 }, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨{ stable := ⟨rfl, rfl, rfl, rfl⟩, icmpSame := kept.1, sixRouterEq := kept.2 }, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Every constructor of `applyIpRoutesCall` preserves `IpConfigAuxPreserved`
 unconditionally (reusing the exact native specs across all 6 stages). -/
@@ -161,11 +156,11 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     unfold applyIpRoutesCall at hrun
     obtain ⟨after, recheck, hrun⟩ := Library.bind_ok_inv hrun
     cases Result.ok_injective hrun
-    obtain ⟨frame, count, most, size, start, _⟩ :=
-      IpLayerDropTo.native_revalidate_owed_of_run hb.memLaws howed hb.icmpCountHalf recheck
-    generalize after.icmp = ring at frame count most size start
+    obtain ⟨same, frame, _⟩ :=
+      IpLayerDropTo.native_revalidate_owed_of_run hb.memLaws howed recheck
+    generalize after.icmp = ring at frame same
     subst frame
-    exact { stable := ⟨rfl, rfl, rfl, rfl⟩, icmpCountEq := count, icmpMostEq := most, icmpSizeEq := size, icmpStartEq := start }
+    exact { stable := ⟨rfl, rfl, rfl, rfl⟩, icmpSame := same }
   | clearAddrs4 =>
     cases Result.ok_injective hrun
     exact { stable := ⟨rfl, rfl, rfl, rfl⟩ }

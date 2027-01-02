@@ -10,10 +10,11 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
 
-theorem IpLayerId4.IdsRun.queue_drops {cfg : HostConfig} {c : Config} {q left : Whole.State}
+theorem IpLayerId4.IdsRun.queue_drops {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {c : Config} {q left : Whole.State}
     {ids : Whole.Ids4} {t : Nat} {drops : List StackBoundary.Frame}
     (run : Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) (drops.map (Whole.Ev.outTooBig t)) left) :
-    IdsRun cfg c q ids (drops.map (Whole.Ev.outTooBig t)) left ids :=
+    IdsRun mem cfg c q ids (drops.map (Whole.Ev.outTooBig t)) left ids :=
   .silent run (fun _ member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl) (.refl _) (fun _ => rfl)
 
 namespace IpLayerFrontFitting

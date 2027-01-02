@@ -59,6 +59,14 @@ theorem FirstPart4.words {z : Zero} {source destination : U32}
   · show (BitVec.ofNat 32 (v4Dst z.invoking)).toNat = _
     rw [BitVec.toNat_ofNat, ← kept.destination_val, Nat.mod_eq_of_lt (u32_lt destination)]
 
+/-- The Time Exceeded about the fragment that `cut` quotes, when there is room for it. -/
+def told4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (from_ to_ : U32)
+    (cut : Slice U8) : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) := do
+  let head ← v4.HEADER + 8#usize
+  let len ← head + Slice.len cut
+  let (room, ring) ← icmp.Icmp.make_room mem host.icmp 0#usize len
+  if room then v4.send mem { host with icmp := ring } (from_, to_) (.V4TimeExceeded 1#u8) cut else ok { host with icmp := ring }
+
 /-- **`v4::timed_out`.** The slot `at_` holds the start of the first fragment `z`. A fragment that came by a link
 multicast or broadcast gets no error. Any other one gets the Time Exceeded that quotes it, from the address
 `source_for_error4` picks, when it was for an address of the host, its source is one host's, and it is no ICMP error. -/
@@ -80,7 +88,7 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
               ¬ zeroNoErrorAbout4 z then do
             let from_ ← v4.source_for_error4 mem host destination source
             let cut ← v4.cut_to_fit mem host source datagram
-            v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
+            told4 mem host from_ source cut
           else ok host := by
   obtain ⟨_, slotRun⟩ := reasm_slot_spec mem r at_ wf below slots hss
   set sl := slots.val[at_.val]'inside with slIs
@@ -184,11 +192,11 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
             else do
               let from_ ← v4.source_for_error4 mem host destination source
               let cut ← v4.cut_to_fit mem host source datagram
-              v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
+              told4 mem host from_ source cut
           else do
             let from_ ← v4.source_for_error4 mem host destination source
             let cut ← v4.cut_to_fit mem host source datagram
-            v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
+            told4 mem host from_ source cut
         else ok host := by
       unfold v4.timed_out
       refine step_bind slotRun ?_

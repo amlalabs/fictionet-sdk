@@ -35,6 +35,7 @@ import FictionetLayerIp.Groups.v4_ICMP
 import FictionetLayerIp.Groups.LINK_LOCAL_BROADCAST
 import IpLayer.Top.HeaderSizes
 import FictionetLayerIp.Groups.v6_ICMP6
+import FictionetLayerIp.Groups.v4_ERROR_MAX
 import FictionetLayerIp.Groups.v6_MTU_MIN
 import Ipv4Encode.Constants
 import Ipv6Walk.Constants
@@ -118,6 +119,8 @@ theorem reasm_SLOTS_eq : reasm.SLOTS = 4#usize := by unfold reasm.SLOTS; rfl
 theorem icmp_QUEUE_eq : icmp.QUEUE = 16#usize := by unfold icmp.QUEUE; rfl
 
 theorem v4_ICMP_eq : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+
+theorem v4_ERROR_MAX_eq : v4.ERROR_MAX = 576#usize := by unfold v4.ERROR_MAX; rfl
 
 theorem v6_MTU_MIN_eq : v6.MTU_MIN = 1280#usize := by unfold v6.MTU_MIN; rfl
 

@@ -62,6 +62,7 @@ private structure FreshBareIpStack (s : stackOn! lm im) : Prop where
   config : s.ip.host.config = initStackIpConfig 1500#usize true s.ip.host.config.ipv4_id_key
   linkMtu6 : s.ip.host.link_mtu6 = 0#u32
   owesNone : IpEffect.OwesNone s.ip.host
+  tail : s.ip.host.icmp.tail = 0#usize
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
   firstDefaults : s.ip.host.default4 = 0#usize ∧ s.ip.host.default6 = 0#usize
@@ -170,6 +171,7 @@ private theorem bare_ip_loopback_fresh (s : ifaceOn! lm im)
     config := initStackIpConfig_own cfgEq
     linkMtu6 := mtu6
     owesNone := quietIcmp
+    tail := by rw [ipEq, configured.outEq]; exact (ip_new_tail ipNew :)
     routes4Empty := r4
     routes6Empty := r6
     firstDefaults := by rw [ipEq, configured.outEq]; exact (ip_new_first_defaults ipNew :)
@@ -348,7 +350,8 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact fresh.owesNone.2) written)
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact fresh.owesNone.2)
+        (by rw [applyConfig.outEq]; exact fresh.tail) written)
       (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   · dsimp only [next]; split <;> exact source4
   · dsimp only [next]; split <;> (change out.link.medium = _; rw [copyLink]; exact fresh.medium)

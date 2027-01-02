@@ -23,6 +23,7 @@ theorem ipMem_laws : IpLayerWire.MemLaws (ipMem im) where
   lawRe := im.reassemblyLaw
   lawM := im.messagesLaw
   lawB := im.messageBytesLaw
+  growsB := ⟨im.grows, rfl, im.answers⟩
   lawP4 := Machines.Storage.sliceLawful_array _ _
   lawP6 := Machines.Storage.sliceLawful_array _ _
 

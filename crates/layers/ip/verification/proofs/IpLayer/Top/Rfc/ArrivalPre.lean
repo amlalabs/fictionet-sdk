@@ -109,7 +109,7 @@ theorem pre_facts
     (hkept : Machines.Calls.Kept (Whole.wholeAnyIds4 H ipChoices) RfcFormIpReading.ipReading l h)
     (hnow : s.host.now.val = (Whole.wholeAnyIds4 H ipChoices).latest l)
     (ht : t = max (min now.val (U64.max - 1)) s.host.now.val)
-    (hrun_pre : IpLayerRuns.Runs H ipChoices (l ++ pre) q0) (hH0 : HostIs H q0 (hostOf c e4 e6 g4 g6))
+    (hrun_pre : IpLayerRuns.Runs H ipChoices (l ++ pre) q0) (hH0 : HostIs mem H q0 (hostOf c e4 e6 g4 g6))
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q0)
     (hio : ∀ e ∈ pre,
       (Whole.wholeAnyIds4 H ipChoices).below e = [] ∧
@@ -147,7 +147,7 @@ theorem steps_before_arrival
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (late : s.host.now.val ≤ t) :
-    IdsRun (hostOf c e4 e6 g4 g6) c q (hostIds s.host) pre q0 (hostIds s1.host) ∧
+    IdsRun mem (hostOf c e4 e6 g4 g6) c q (hostIds s.host) pre q0 (hostIds s1.host) ∧
     (∀ e ∈ pre,
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
@@ -180,10 +180,10 @@ theorem pre_of_arrival
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (late : s.host.now.val ≤ t)
-    {H : Whole.Hosts} (hH : HostIs H q (hostOf c e4 e6 g4 g6))
+    {H : Whole.Hosts} (hH : HostIs mem H q (hostOf c e4 e6 g4 g6))
     (hrun : DrawsRun H ct (counterOf c) (hostIds s.host) l q) :
     DrawsRun H ct (counterOf c) (hostIds s1.host) (l ++ pre) q0 ∧
-    HostIs H q0 (hostOf c e4 e6 g4 g6) ∧
+    HostIs mem H q0 (hostOf c e4 e6 g4 g6) ∧
     (∀ e ∈ pre,
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧

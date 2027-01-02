@@ -25,8 +25,10 @@ theorem RoutedInv.refused_local4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {
     {p : Slice U8}
     (why : Refused) {d : U32} (to_ : d.val = v4Dst (wire p.val))
     (own : IsLocal4 e4 d ∨ (hostView c e4 e6 r4 r6 s.host).takes4 d = true ∧ bcast4 e4 d = false) :
-    ∃ host owe left drops, Refused4 mem c e4 e6 r4 r6 g4 g6 s q
-      (insideHost (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenInside4 e4 d))) now .Unicast true p why host owe left drops := by
+    let cfg := insideHost (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenInside4 e4 d))
+    (∃ host owe left drops, Refused4 mem c e4 e6 r4 r6 g4 g6 s q cfg now .Unicast true p why host owe left drops) ∨
+      ∃ host no left drops, RefusedLost4 mem c e4 e6 r4 r6 g4 g6 s q cfg now .Unicast true p why host no left drops := by
+  intro cfg
   have valid := inv.cfgOk.at1280 (any := false)
   have single : SingleHost4 e4 d := own.elim (.of_local valid) fun ⟨takes, quiet⟩ => .of_unicast (by
     simp only [IpAdmissionView.takes4, Bool.and_eq_true] at takes; exact takes.1.2) quiet
@@ -36,8 +38,7 @@ theorem RoutedInv.refused_local4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {
     (broadcast4_hostOf_iff c e4 e6 g4 g6) fun key four => ?_
   · obtain rfl := same read
     rw [Bool.true_or]
-    have mine : (insideHost (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenInside4 e4 h.destination))).local4
-        (destination4 (wire p.val)) = true := by
+    have mine : cfg.local4 (destination4 (wire p.val)) = true := by
       rw [show destination4 (wire p.val) = _ from
         slice4_word (by have := read.well_formed.1; omega) read.destination_eq]
       exact local4_takenInside4
@@ -47,6 +48,6 @@ theorem RoutedInv.refused_local4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {
     rw [hostOf_heldInside4] at there
     exact there.elim (fun ⟨addressed, class_⟩ => ⟨_, class_, iff_of_true rfl ⟨addressed, mine, nofun⟩⟩)
       fun ⟨foreign, class_⟩ => ⟨_, class_, iff_of_false nofun fun both => foreign both.1⟩
-  · simp [HostPaths.sendLimit, discovers, four, insideHost, hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf]
+  · simp [HostPaths.sendLimit, discovers, four, cfg, insideHost, hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf]
 
 end IpLayerTop

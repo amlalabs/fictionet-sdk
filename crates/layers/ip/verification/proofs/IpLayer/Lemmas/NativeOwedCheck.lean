@@ -30,21 +30,20 @@ theorem native_revalidate_owed_checked (mem : Mem) (laws : MemLaws mem) (host : 
     (now : U64) (family : reasm.Version)
     (check : Bool → StackBoundary.Frame → Option StackBoundary.Frame)
     (reads : NativeOwedCheckReads mem family (core.cmp.impls.OrdU64.max now host.now) check host)
-    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
-    (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs) :
     ∃ after, Host.revalidate_owed mem host now family = ok after ∧
       after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ after.icmp.size = host.icmp.size ∧
+      SameQueue mem [] host.icmp after.icmp ∧
       after.icmp.start = host.icmp.start ∧ Owes mem after.icmp (IpLayerTop.recheckAll check fs) := by
   have read (begun : Bool) : ∀ f ∈ fs, ∃ chosen,
       nativeOwedFrameDecision mem host family begun (core.cmp.impls.OrdU64.max now host.now) f = some (ok chosen) ∧
       chosen.map (fun hop => { f with nextHop := addrOf hop }) = check begun f := fun f there => by
     obtain ⟨hop, packet, rfl⟩ := owed_frame_form owed there
     exact reads begun hop packet
-  obtain ⟨returns, ran⟩ := native_revalidate_owed_decides mem laws host now family owed countBound
+  obtain ⟨returns, ran⟩ := native_revalidate_owed_decides mem laws host now family owed
   obtain ⟨after, run⟩ := returns fun begun f there => (read begun f there).imp fun _ made => made.1
   have left := ran after run
-  refine ⟨after, run, left.frame, left.count_eq, left.most_eq, left.size_eq, left.start_eq, ?_⟩
+  refine ⟨after, run, left.frame, left.toSameQueue, left.start_eq, ?_⟩
   rw [← IpLayerTop.recheckAll_congr fun begun f there => ?_]
   · exact left.owes
   · obtain ⟨chosen, decided, agrees⟩ := read begun f there

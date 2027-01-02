@@ -45,8 +45,8 @@ theorem request_fits (four : Four st) (step : IpNativeRoutedStep c st e st') {re
     cases e with
     | normal e =>
       obtain ⟨⟨-, _, ⟨_, step, -⟩, -⟩, -⟩ := step
-      have ordinary : ¬ e.Reconfig := by rcases unsent_event asked gave with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact id
-      exact step_fits (q := before) routers asked gave ((Whole.hostStep_iff ordinary).1 step) four.named
+      rcases unsent_event asked gave with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        exact step_fits (q := before) routers asked gave ((Whole.hostStep_iff id).1 step) four.named
     | routed e _ sg4 sg6 =>
       obtain ⟨-, -, -, -, -, _, ⟨_, step, -⟩, -⟩ := step
       exact step_fits (q := before) (static_four routers sg4 sg6) asked gave step four.named

@@ -126,7 +126,7 @@ theorem RoutedAt.owed_inside (laws : MemLaws mem) (at_ : RoutedAt mem c₀ h s s
   obtain ⟨older, m, newer, holds, place, rfl, start⟩ := message.split
   replace start : m.gone = 0 := by simpa using start
   have queue := at_.inv.owed.unique ⟨_, holds, rfl⟩
-  obtain ⟨gone, packet, emitted, leaves⟩ := emit_icmp_at_leaves laws place holds at_.inv.icmpCountHalf forward length
+  obtain ⟨gone, packet, emitted, leaves⟩ := emit_icmp_at_leaves laws place holds forward length
   obtain ⟨taken, sent4, sent6, goes, ids, a, host, ev, address, arrived, came, brings⟩ :=
     at_.leaves_arrives forward holds queue (fun o there fresh => by
       obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem there

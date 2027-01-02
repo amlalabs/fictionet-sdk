@@ -32,10 +32,9 @@ theorem apply6_static_spec
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
-    (howed : Owes (StackEffect.Tx.ipMem im) s.host.icmp fs)
-    (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
+    (howed : Owes (StackEffect.Tx.ipMem im) s.host.icmp fs) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by
-  refine apply6_static_of_assigned_le s now r6 hlaws hsmall ?_ hvalid hr6 fs howed hcnt
+  refine apply6_static_of_assigned_le s now r6 hlaws hsmall ?_ hvalid hr6 fs howed
   have held := assignedFrom_length_le s.host.six hsmall
   have room := hfit.limit
   have arena := hfit.arena

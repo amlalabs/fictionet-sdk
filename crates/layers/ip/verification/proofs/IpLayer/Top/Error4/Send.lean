@@ -8,8 +8,8 @@ import IpLayer.Top.Routed.Frame
 
 /-! # What `v4::send` sends, given the next hop
 
-`v4_reply_to_hop`: `v4.reply_to` queues one ICMPv4 message to the next hop it is given, whole or to leave in fragments when it
-is longer than its path. It queues nothing when the queue is full, or the message is longer than a place of the queue.
+`v4_reply_to_hop`: `v4.reply_to` queues one ICMPv4 message that has room (`HasRoom`) to the next hop it is given, whole or to
+leave in fragments when it is longer than its path.
 `v4_send_hop`: `v4.send` does so with the next hop `hop` of the host, and queues nothing when there is none. They read no
 invariant, so they serve a host with static routes and one without. The message draws an Identification (`Sent4.ids`).
 `Sent4.routed_inv` is the invariant after it. -/
@@ -158,24 +158,19 @@ structure Sent4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
     (hop : Option U32) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : List StackBoundary.Frame) : Prop where
   kept : h' = { host with icmp := h'.icmp, ident4 := h'.ident4 }
   owes : Owes mem h'.icmp (owed ++ owe)
-  count : h'.icmp.count = host.icmp.count
-  most : h'.icmp.most = host.icmp.most
-  size : h'.icmp.size = host.icmp.size
+  sameQueue : SameQueue mem [] host.icmp h'.icmp
   within : 20 + path ≤ c.mtu.val
   outcome :
-    (owe = [] ∧ h'.ident4 = host.ident4 ∧
-      (hop = none ∨ host.icmp.len.val = host.icmp.count.val ∨ host.icmp.size.val < 28 + data.length)) ∨
+    (owe = [] ∧ h'.ident4 = host.ident4 ∧ hop = none) ∨
     ∃ nh m out, owe = m.frames ∧ hop = some nh ∧ SentMessage4 c from_ to_ meaning whole data path nh m out ∧
       Drew host h' from_ to_ out
 
-/-- `v4.reply_to` for the next hop `nh`, of an Echo Reply, a Destination Unreachable and a Time Exceeded. -/
+/-- `v4.reply_to` for the next hop `nh`, with room for the message: an Echo Reply, a Destination Unreachable and a Time Exceeded. -/
 theorem v4_reply_to_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem) {c : Config}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (cfg : host.config = c)
     (hmtu_lo : 28 ≤ c.mtu.val) {owed : List StackBoundary.Frame}
-    (owes : Owes mem host.icmp owed)
-    (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) {whole data : Slice U8}
-    (sent : QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
+    (room : HasRoom mem host.icmp owed (28 + data.length)) (sent : QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
     (message : Says4 msg whole meaning) (quotable : Quotes4 msg whole)
     (short : 28 + data.length ≤ 65535) {most : U32} (path : Host.payload_max4 mem host to_ = ok most)
     (least : most.val < 8 + data.length → 48 ≤ most.val) (within : 20 + most.val ≤ c.mtu.val) (nh : U32) :
@@ -224,187 +219,138 @@ theorem v4_reply_to_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (l
     step_bind hstep_len (step_bind hadd_len (step_bind path (step_bind rfl (step_bind hpay (step_bind hpiece
       rest)))))
   obtain ⟨life, lifetime, alive⟩ := identification_lifetime_spec mem host
-  by_cases hfull : host.icmp.len.val = host.icmp.count.val
-  · obtain ⟨back, hslot, hback_eq⟩ := slot_full mem host.icmp owed owes half hfull
-    exact ⟨{ host with icmp := back none }, [], by
-        unfold v4.reply_to; dsimp only
-        exact begins (step_bind lifetime (step_bind hslot rfl)), {
-      kept := rfl
-      owes := by simpa [hback_eq] using owes
-      count := by simp [hback_eq]
-      most := by simp [hback_eq]
-      size := by simp [hback_eq]
-      within
-      outcome := .inl ⟨rfl, rfl, .inr (.inl hfull)⟩ }⟩
-  · have hlt_c : host.icmp.len.val < host.icmp.count.val := by have := owes.len_le; omega
-    obtain ⟨place, back, hslotPost⟩ := slot_push mem laws host.icmp owed owes half hlt_c
-    have hslot := hslotPost.run; have hplen := hslotPost.slot_length; have hback_all := hslotPost.write_back
-    have hplace_len : (Slice.len place).val = host.icmp.size.val := by simpa [Slice.len, Slice.length] using hplen
-    by_cases hbig : host.icmp.size.val < 28 + data.length
-    · have same := hback_all place hplen
-      exact ⟨{ host with icmp := back (some place) }, [], by
-          unfold v4.reply_to; dsimp only
-          exact begins (step_bind lifetime (step_bind hslot
-            (ite_eq_left (show (Slice.len place).val < lenU.val by omega)))), {
-        kept := rfl
-        owes := by simpa using same.owes
-        count := same.count_eq
-        most := same.most_eq
-        size := same.size_eq
-        within
-        outcome := .inl ⟨rfl, rfl, .inr (.inr hbig)⟩ }⟩
-    · have hfit_sz : 28 + data.length ≤ host.icmp.size.val := Nat.le_of_not_lt hbig
-      have hlen_le_pl : lenU.val ≤ place.length := by rw [hplen]; simpa [hlenU_val] using hfit_sz
-      obtain ⟨out0, back0, hidx0, hwin_out0⟩ := slice_to_mut_ok place { «end» := lenU } (by dsimp only; scalar_tac)
-      have hout0_len := hwin_out0.length_eq; have hback0 := hwin_out0.back_eq
-      obtain ⟨s_d, back1, hidx1, hwin_s_d⟩ := slice_from_mut_ok out0 { start := 28#usize } (by dsimp only; scalar_tac)
-      have hsd_len := hwin_s_d.length_eq; have hback1 := hwin_s_d.back_eq
-      have hsd_eq_d : s_d.length = data.length := by
-        have h28 : ({ start := 28#usize } : core.ops.range.RangeFrom Usize).start.val = 28 := rfl
-        rw [hsd_len, h28, hout0_len, hlenU_val]; omega
-      obtain ⟨sd1, hcopy, hsd1_eq⟩ := ok_of_spec (show
-          core.slice.Slice.copy_from_slice core.marker.CopyU8 s_d data ⦃ s' => s'.val = data.val ⦄ by
-        step as ⟨s', hs'⟩; rw [hs'])
-      let out1 := back1 sd1
-      have hout1_len : out1.length = 28 + data.length := by
-        have : out1.val.length = out0.val.length := by simp [out1, hback1, hsd1_eq, List.length_setSlice!]
-        simpa [Slice.length, hout0_len, hlenU_val] using this
-      have hout1_drop28 : out1.val.drop 28 = data.val := by
-        rw [show out1.val = out0.val.setSlice! 28 data.val by simp [out1, hback1, hsd1_eq]]
-        have hl0 : out0.val.length = 28 + data.val.length := by simpa [Slice.length, hlenU_val] using hout0_len
-        rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
-      obtain ⟨s2, back2, hidx2, hwin_s2⟩ := slice_from_mut_ok out1 { start := 20#usize } (by dsimp only; scalar_tac)
-      have hs2_eq := hwin_s2.val_eq; have hs2_len := hwin_s2.length_eq; have hback2 := hwin_s2.back_eq
-      have hs2_len_eq : s2.length = 8 + data.length := by
-        have h20 : ({ start := 20#usize } : core.ops.range.RangeFrom Usize).start.val = 20 := rfl
-        rw [hs2_len, h20, hout1_len]; omega
-      have hs2_drop8 : s2.val.drop 8 = data.val := by rw [hs2_eq, List.drop_drop]; simpa using hout1_drop28
-      obtain ⟨s3, hw_icmp⟩ := v4_icmp_write_ok msg s2 (by omega) (by
-        cases msg with
-        | V4EchoReply _ => trivial
-        | V4DestinationUnreachable _ mtu =>
-          cases mtu with
-          | Unused => exact message.1
-          | Mtu _ => exact message
-        | V4TimeExceeded _ => exact message.1
-        | _ => exact message)
-      obtain ⟨_, _, _, hwr_i⟩ := IcmpWrite.written _ s2 hw_icmp
-      have hlen3_s2 : s3.length = s2.length := hwr_i.length_eq
-      have hlen3_eq : s3.length = 8 + data.length := hlen3_s2.trans hs2_len_eq
-      obtain ⟨ok_s, s6, hseal, _⟩ := IcmpChecksum.sealed4 s3
-      have hlen6 := (IpLayerTop.seal4_answers hseal).1.trans hlen3_s2
-      let out2 := back2 s3
-      have hout2_len : out2.length = 28 + data.length := by
-        have : out2.val.length = out1.val.length := by simp [out2, hback2, List.length_setSlice!]
-        simpa [Slice.length, hout1_len] using this
-      obtain ⟨s5, back3, hidx3, hwin_s5⟩ := slice_from_mut_ok out2 { start := 20#usize } (by dsimp only; scalar_tac)
-      have hs5_eq := hwin_s5.val_eq; have hback3 := hwin_s5.back_eq
-      have hs5_is_s3 : s5 = s3 := by
-        apply Slice.ext
-        have h20 : ({ start := 20#usize } : core.ops.range.RangeFrom Usize).start.val = 20 := rfl
-        rw [hs5_eq, h20, show out2.val = out1.val.setSlice! 20 s3.val by simp [out2, hback2]]
-        have h1 : s3.val.length = 8 + data.length := by simpa [Slice.length] using hlen3_eq
-        have h2 : out1.val.length = 28 + data.length := by simpa [Slice.length] using hout1_len
-        rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
-      have hseal5 : fictionet_proto_ip.icmp.seal4 s5 = ok (ok_s, s6) := hs5_is_s3 ▸ hseal
-      let out3 := back3 s6
-      have hout3_len : out3.length = 28 + data.length := by
-        have : out3.val.length = out2.val.length := by simp [out3, hback3, List.length_setSlice!]
-        simpa [Slice.length, hout2_len] using this
-      have hout3_drop20 : out3.val.drop 20 = s6.val := by
-        rw [show out3.val = out2.val.setSlice! 20 s6.val by simp [out3, hback3]]
-        have h1 : s6.val.length = 8 + data.length := by simpa [Slice.length] using hlen6.trans hs2_len_eq
-        have h2 : out2.val.length = 28 + data.length := by simpa [Slice.length] using hout2_len
-        rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
-      obtain ⟨id, ident4, take, issue⟩ :=
-        IpLayerId4.take_issue host.ident4 ⟨from_, to_, 1#u8⟩ host.now life (host.icmp.len > 0#usize)
-      let og4 : fictionet_proto_ip.ipv4.Outgoing :=
-        { tos := 0#u8, identification := id, dont_fragment := false,
-          ttl := c.hop_limit, protocol := 1#u8, source := from_, destination := to_ }
-      obtain ⟨out4, dg, hw4, hwr4⟩ := Ipv4Write.header_written out3 og4 (by omega) (by omega)
-      obtain ⟨full, hmeaning, hhead, htotal, hcarry⟩ := IpLayerTop.sent_error_whole (by omega) sent message quotable
-        hs2_drop8 hs2_len_eq hw_icmp hseal hout3_drop20 hw4 hwr4.encodes
-      let place1 := back0 out4
-      have hplace1_len : place1.length = host.icmp.size.val := by
-        have : place1.val.length = place.val.length := by simp [place1, hback0, List.length_setSlice!]
-        simpa [Slice.length, hplen] using this
-      have hplace1_take : place1.val.take lenU.val = out4.val := by
-        rw [show place1.val = place.val.setSlice! 0 out4.val by simp [place1, hback0]]
-        have hl4 : out4.val.length = lenU.val := by simpa [Slice.length, hlenU_val] using hwr4.length_eq.trans hout3_len
-        unfold List.setSlice!
-        simp only [Nat.zero_add, Nat.sub_zero, List.take_zero, List.nil_append, hl4, Nat.min_eq_left hlen_le_pl]
-        rw [List.take_append_of_le_length (by simp [hl4]), List.take_take, Nat.min_self,
-          List.take_of_length_le (by rw [hl4])]
-      let hopU : fictionet_core.addresses.Address := .V4 (core.num.U32.to_be_bytes nh)
-      let m : OwedMessage := written place1 lenU hopU piece 0#u32
-      have hm : m.toFrame = ⟨natBytes 4 nh.val, wire out4.val, 0⟩ := by
-        simp [m, written, hopU, addrOf, u32_to_be_bytes_wire, hplace1_take]
-      obtain ⟨hcarry, huncut⟩ := hcarry ⟨natBytes 4 nh.val, wire out4.val, 0⟩ ⟨hwr4.encodes, hwr4.tos_eq.symm⟩
-      have message : SentMessage4 c from_ to_ meaning whole data most.val nh m full := {
-        frame := by
-          rw [hm]
-          exact {
-            next_hop := rfl
-            length_eq := (wire_length _).trans (hwr4.length_eq.trans hout3_len)
-            tos := rfl
-            carries := hcarry
-            uncut := huncut
-            unfragmented := ⟨(congrArg (·.fragmentOffset.toNat) hhead).trans hwr4.offset_zero,
-              (congrArg (·.mf) hhead).trans hwr4.mf_clear⟩
-            dont_fragment := (congrArg (·.df) hhead).trans hwr4.df_eq
-            tos_zero := (congrArg (·.tos.toNat) hhead).trans hwr4.tos_eq
-            ttl_eq := (congrArg (·.ttl.toNat) hhead).trans hwr4.ttl_eq
-            protocol_icmp := (congrArg (·.protocol.toNat) hhead).trans hwr4.protocol_eq
-            src_eq := (congrArg (·.src) hhead).trans (BitVec.eq_of_toNat_eq hwr4.src_eq)
-            dst_eq := (congrArg (·.dst) hhead).trans (BitVec.eq_of_toNat_eq hwr4.dst_eq)
-            payload_encodes := hmeaning
-            own := message.own hmeaning.2.1
-            ihl_eq := (congrArg (·.ihl.toNat) hhead).trans hwr4.ihl_eq
-            total_length_eq := htotal }
-        start := rfl
-        piece := hpiece_val
-        least
-        numbered := (by norm_num : 0 < 2 ^ 32) }
-      obtain ⟨icmp', hpushed⟩ := (hback_all place1 hplace1_len).push_fragmented lenU hopU piece 0#u32
-        (by simpa [hlenU_val] using hfit_sz) message.sound
-      refine ⟨{ host with icmp := icmp', ident4 }, m.frames, ?_, {
-        kept := rfl
-        owes := hpushed.owes
-        count := hpushed.count_eq
-        most := hpushed.most_eq
-        size := hpushed.size_eq
-        within
-        outcome := .inr ⟨nh, m, full, rfl, rfl, message,
-          life, id, by omega, (congrArg (·.identification.toNat) hhead).trans hwr4.identification_eq, issue⟩ }⟩
-      unfold v4.reply_to; dsimp only
-      refine begins ?_
-      refine step_bind lifetime ?_
-      refine step_bind hslot ?_
-      refine Eq.trans (ite_eq_right (show ¬ (Slice.len place).val < lenU.val by omega)) ?_
-      refine step_bind hidx0 ?_
-      refine step_bind hidx1 ?_
-      refine step_bind hcopy ?_
-      refine step_bind (by rw [hhdr4]; exact hidx2) ?_
-      refine step_bind hw_icmp ?_
-      refine step_bind (a := (true, s3)) (by
-        change (do let b1 ← (match (8#usize).val with | 8 => ok true | _ => ok false); ok (b1, s3)) = ok (true, s3)
-        exact bind_ok true _) ?_
-      refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
-      refine step_bind (by rw [hhdr4]; exact hidx3) ?_
-      refine step_bind hseal5 ?_
-      refine step_bind (by unfold v4.ICMP; exact take) ?_
-      refine step_bind (by rw [cfg]; unfold v4.ICMP; exact hw4) ?_
-      refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
-      exact step_bind hpushed.run rfl
+  obtain ⟨out0, back, hslot, hout0_len, pushes⟩ := slot_push laws (len := lenU) (by rw [hlenU_val]; exact room)
+  obtain ⟨s_d, back1, hidx1, hwin_s_d⟩ := slice_from_mut_ok out0 { start := 28#usize } (by dsimp only; scalar_tac)
+  have hsd_len := hwin_s_d.length_eq; have hback1 := hwin_s_d.back_eq
+  have hsd_eq_d : s_d.length = data.length := by
+    have h28 : ({ start := 28#usize } : core.ops.range.RangeFrom Usize).start.val = 28 := rfl
+    rw [hsd_len, h28, hout0_len, hlenU_val]; omega
+  obtain ⟨sd1, hcopy, hsd1_eq⟩ := ok_of_spec (show
+      core.slice.Slice.copy_from_slice core.marker.CopyU8 s_d data ⦃ s' => s'.val = data.val ⦄ by
+    step as ⟨s', hs'⟩; rw [hs'])
+  let out1 := back1 sd1
+  have hout1_len : out1.length = 28 + data.length := by
+    have : out1.val.length = out0.val.length := by simp [out1, hback1, hsd1_eq, List.length_setSlice!]
+    simpa [Slice.length, hout0_len, hlenU_val] using this
+  have hout1_drop28 : out1.val.drop 28 = data.val := by
+    rw [show out1.val = out0.val.setSlice! 28 data.val by simp [out1, hback1, hsd1_eq]]
+    have hl0 : out0.val.length = 28 + data.val.length := by simpa [Slice.length, hlenU_val] using hout0_len
+    rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
+  obtain ⟨s2, back2, hidx2, hwin_s2⟩ := slice_from_mut_ok out1 { start := 20#usize } (by dsimp only; scalar_tac)
+  have hs2_eq := hwin_s2.val_eq; have hs2_len := hwin_s2.length_eq; have hback2 := hwin_s2.back_eq
+  have hs2_len_eq : s2.length = 8 + data.length := by
+    have h20 : ({ start := 20#usize } : core.ops.range.RangeFrom Usize).start.val = 20 := rfl
+    rw [hs2_len, h20, hout1_len]; omega
+  have hs2_drop8 : s2.val.drop 8 = data.val := by rw [hs2_eq, List.drop_drop]; simpa using hout1_drop28
+  obtain ⟨s3, hw_icmp⟩ := v4_icmp_write_ok msg s2 (by omega) (by
+    cases msg with
+    | V4EchoReply _ => trivial
+    | V4DestinationUnreachable _ mtu =>
+      cases mtu with
+      | Unused => exact message.1
+      | Mtu _ => exact message
+    | V4TimeExceeded _ => exact message.1
+    | _ => exact message)
+  obtain ⟨_, _, _, hwr_i⟩ := IcmpWrite.written _ s2 hw_icmp
+  have hlen3_s2 : s3.length = s2.length := hwr_i.length_eq
+  have hlen3_eq : s3.length = 8 + data.length := hlen3_s2.trans hs2_len_eq
+  obtain ⟨ok_s, s6, hseal, _⟩ := IcmpChecksum.sealed4 s3
+  have hlen6 := (IpLayerTop.seal4_answers hseal).1.trans hlen3_s2
+  let out2 := back2 s3
+  have hout2_len : out2.length = 28 + data.length := by
+    have : out2.val.length = out1.val.length := by simp [out2, hback2, List.length_setSlice!]
+    simpa [Slice.length, hout1_len] using this
+  obtain ⟨s5, back3, hidx3, hwin_s5⟩ := slice_from_mut_ok out2 { start := 20#usize } (by dsimp only; scalar_tac)
+  have hs5_eq := hwin_s5.val_eq; have hback3 := hwin_s5.back_eq
+  have hs5_is_s3 : s5 = s3 := by
+    apply Slice.ext
+    have h20 : ({ start := 20#usize } : core.ops.range.RangeFrom Usize).start.val = 20 := rfl
+    rw [hs5_eq, h20, show out2.val = out1.val.setSlice! 20 s3.val by simp [out2, hback2]]
+    have h1 : s3.val.length = 8 + data.length := by simpa [Slice.length] using hlen3_eq
+    have h2 : out1.val.length = 28 + data.length := by simpa [Slice.length] using hout1_len
+    rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
+  have hseal5 : fictionet_proto_ip.icmp.seal4 s5 = ok (ok_s, s6) := hs5_is_s3 ▸ hseal
+  let out3 := back3 s6
+  have hout3_len : out3.length = 28 + data.length := by
+    have : out3.val.length = out2.val.length := by simp [out3, hback3, List.length_setSlice!]
+    simpa [Slice.length, hout2_len] using this
+  have hout3_drop20 : out3.val.drop 20 = s6.val := by
+    rw [show out3.val = out2.val.setSlice! 20 s6.val by simp [out3, hback3]]
+    have h1 : s6.val.length = 8 + data.length := by simpa [Slice.length] using hlen6.trans hs2_len_eq
+    have h2 : out2.val.length = 28 + data.length := by simpa [Slice.length] using hout2_len
+    rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
+  obtain ⟨id, ident4, take, issue⟩ :=
+    IpLayerId4.take_issue host.ident4 ⟨from_, to_, 1#u8⟩ host.now life (host.icmp.len > 0#usize)
+  let og4 : fictionet_proto_ip.ipv4.Outgoing :=
+    { tos := 0#u8, identification := id, dont_fragment := false,
+      ttl := c.hop_limit, protocol := 1#u8, source := from_, destination := to_ }
+  obtain ⟨out4, dg, hw4, hwr4⟩ := Ipv4Write.header_written out3 og4 (by omega) (by omega)
+  obtain ⟨full, hmeaning, hhead, htotal, hcarry⟩ := IpLayerTop.sent_error_whole (by omega) sent message quotable
+    hs2_drop8 hs2_len_eq hw_icmp hseal hout3_drop20 hw4 hwr4.encodes
+  have hout4_len : out4.length = lenU.val := hwr4.length_eq.trans (hout3_len.trans hlenU_val.symm)
+  let hopU : fictionet_core.addresses.Address := .V4 (core.num.U32.to_be_bytes nh)
+  let m : OwedMessage := written out4 lenU hopU piece 0#u32
+  have hm : m.toFrame = ⟨natBytes 4 nh.val, wire out4.val, 0⟩ := by
+    simp [m, written, hopU, addrOf, u32_to_be_bytes_wire, List.take_of_length_le hout4_len.le]
+  obtain ⟨hcarry, huncut⟩ := hcarry ⟨natBytes 4 nh.val, wire out4.val, 0⟩ ⟨hwr4.encodes, hwr4.tos_eq.symm⟩
+  have message : SentMessage4 c from_ to_ meaning whole data most.val nh m full := {
+    frame := by
+      rw [hm]
+      exact {
+        next_hop := rfl
+        length_eq := (wire_length _).trans (hwr4.length_eq.trans hout3_len)
+        tos := rfl
+        carries := hcarry
+        uncut := huncut
+        unfragmented := ⟨(congrArg (·.fragmentOffset.toNat) hhead).trans hwr4.offset_zero,
+          (congrArg (·.mf) hhead).trans hwr4.mf_clear⟩
+        dont_fragment := (congrArg (·.df) hhead).trans hwr4.df_eq
+        tos_zero := (congrArg (·.tos.toNat) hhead).trans hwr4.tos_eq
+        ttl_eq := (congrArg (·.ttl.toNat) hhead).trans hwr4.ttl_eq
+        protocol_icmp := (congrArg (·.protocol.toNat) hhead).trans hwr4.protocol_eq
+        src_eq := (congrArg (·.src) hhead).trans (BitVec.eq_of_toNat_eq hwr4.src_eq)
+        dst_eq := (congrArg (·.dst) hhead).trans (BitVec.eq_of_toNat_eq hwr4.dst_eq)
+        payload_encodes := hmeaning
+        own := message.own hmeaning.2.1
+        ihl_eq := (congrArg (·.ihl.toNat) hhead).trans hwr4.ihl_eq
+        total_length_eq := htotal }
+    start := rfl
+    piece := hpiece_val
+    least
+    numbered := (by norm_num : 0 < 2 ^ 32) }
+  obtain ⟨icmp', pushed, owes, same⟩ := pushes out4 hout4_len hopU piece 0#u32 message.sound
+  refine ⟨{ host with icmp := icmp', ident4 }, m.frames, ?_, {
+    kept := rfl
+    owes
+    sameQueue := same
+    within
+    outcome := .inr ⟨nh, m, full, rfl, rfl, message,
+      life, id, by omega, (congrArg (·.identification.toNat) hhead).trans hwr4.identification_eq, issue⟩ }⟩
+  unfold v4.reply_to; dsimp only
+  refine begins ?_
+  refine step_bind lifetime ?_
+  refine step_bind hslot ?_
+  refine step_bind hidx1 ?_
+  refine step_bind hcopy ?_
+  refine step_bind (by rw [hhdr4]; exact hidx2) ?_
+  refine step_bind hw_icmp ?_
+  refine step_bind (a := (true, s3)) (by
+    change (do let b1 ← (match (8#usize).val with | 8 => ok true | _ => ok false); ok (b1, s3)) = ok (true, s3)
+    exact bind_ok true _) ?_
+  refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
+  refine step_bind (by rw [hhdr4]; exact hidx3) ?_
+  refine step_bind hseal5 ?_
+  refine step_bind (by unfold v4.ICMP; exact take) ?_
+  refine step_bind (by rw [cfg]; unfold v4.ICMP; exact hw4) ?_
+  refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
+  exact step_bind pushed rfl
 
 /-- `v4.send` for an Echo Reply, a Destination Unreachable and a Time Exceeded. -/
 theorem v4_send_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem) {c : Config}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (cfg : host.config = c)
     (hmtu_lo : 28 ≤ c.mtu.val) {owed : List StackBoundary.Frame}
-    (owes : Owes mem host.icmp owed)
-    (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) {whole data : Slice U8}
-    (sent : QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
+    (room : HasRoom mem host.icmp owed (28 + data.length)) (sent : QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
     (message : Says4 msg whole meaning) (quotable : Quotes4 msg whole)
     (short : 28 + data.length ≤ 65535) {most : U32} (path : Host.payload_max4 mem host to_ = ok most)
     (least : most.val < 8 + data.length → 48 ≤ most.val) (within : 20 + most.val ≤ c.mtu.val) {hop : Option U32}
@@ -418,14 +364,12 @@ theorem v4_send_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws 
   | none =>
     exact ⟨host, [], rfl, {
       kept := rfl
-      owes := by simpa using owes
-      count := rfl
-      most := rfl
-      size := rfl
+      owes := by simpa using room.owes
+      sameQueue := .rfl
       within
-      outcome := .inl ⟨rfl, rfl, .inl rfl⟩ }⟩
+      outcome := .inl ⟨rfl, rfl, rfl⟩ }⟩
   | some nh =>
-    exact v4_reply_to_hop laws cfg hmtu_lo owes half from_ to_ msg sent meaning message quotable short path least within nh
+    exact v4_reply_to_hop laws cfg hmtu_lo from_ to_ msg room sent meaning message quotable short path least within nh
 
 section Sent
 
@@ -442,15 +386,13 @@ theorem Sent4.part (sent : Sent4 mem c host owed from_ to_ meaning whole data mo
   · exact absurd there List.not_mem_nil
   · exact ⟨nh, found, message.part f there⟩
 
-/-- A message that fits its path and a place of the queue goes whole. -/
+/-- A message that fits its path goes whole. -/
 theorem Sent4.one (sent : Sent4 mem c host owed from_ to_ meaning whole data most hop h' owe)
-    (fits : 8 + data.length ≤ most) (room : 28 + data.length ≤ host.icmp.size.val) :
-    (owe = [] ∧ (hop = none ∨ host.icmp.len.val = host.icmp.count.val)) ∨
+    (fits : 8 + data.length ≤ most) :
+    (owe = [] ∧ hop = none) ∨
       ∃ nh f out, owe = [f] ∧ hop = some nh ∧ SentFrame4 c from_ to_ meaning whole data nh f out := by
-  rcases sent.outcome with ⟨none_, _, lost | full | big⟩ | ⟨nh, m, out, rfl, found, message, _⟩
-  · exact .inl ⟨none_, .inl lost⟩
-  · exact .inl ⟨none_, .inr full⟩
-  · omega
+  rcases sent.outcome with ⟨none_, _, lost⟩ | ⟨nh, m, out, rfl, found, message, _⟩
+  · exact .inl ⟨none_, lost⟩
   · exact .inr ⟨nh, _, out, OwedMessage.frames_whole (message.piece.trans (ite_eq_right (by omega))), found,
       message.frame⟩
 
@@ -503,7 +445,7 @@ theorem Sent4.room (sent : Sent4 mem c host owed from_ to_ meaning whole data mo
   have before := owes.messages
   have after := sent.owes.messages
   have within := sent.owes.len_le
-  have count := congrArg UScalar.val sent.count
+  have count := congrArg UScalar.val sent.sameQueue.count_eq
   rw [List.filter_append, List.length_append] at after
   rcases sent.outcome with ⟨none_, _⟩ | ⟨_, _, _, rfl, _, message, _⟩
   · exact absurd none_ some_
@@ -516,15 +458,14 @@ theorem RoutedInv.owing4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ident4 : id4.Identifications} {owe : List StackBoundary.Frame}
-    (owes : Owes mem icmp (q.owed ++ owe)) (count : icmp.count = s.host.icmp.count)
-    (most : icmp.most = s.host.icmp.most) (size : icmp.size = s.host.icmp.size)
+    (owes : Owes mem icmp (q.owed ++ owe)) (same : SameQueue mem [] s.host.icmp icmp)
     (key : ident4.key = s.host.ident4.key)
     (wire : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes)
     (places : State.taken { q with owed := q.owed ++ owe } ≤ q.slots) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp, ident4 } }
         { q with owed := q.owed ++ owe } := by
   simpa [withOwed] using inv.owing (o := (s.host.limit, s.host.limit4, icmp, ident4, s.host.ident6)) (more := [])
-    inv.limitLeNow owes count most size key (by simpa using inv.limit) inv.limit4 inv.counts6 wire places
+    inv.limitLeNow owes same key (by simpa using inv.limit) inv.limit4 inv.counts6 wire places
 
 /-- `v4.send` keeps the invariant of a host with static routes. -/
 theorem Sent4.routed_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
@@ -536,7 +477,7 @@ theorem Sent4.routed_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : owe = [] ∨ q.messages < q.ring) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
   rw [sent.kept]
-  exact inv.owing4 sent.owes sent.count sent.most sent.size sent.key (fun f member => by
+  exact inv.owing4 sent.owes sent.sameQueue sent.key (fun f member => by
     obtain ⟨_, _, part⟩ := sent.part f member
     exact ⟨part.length.trans sent.within, part.tos, part.header⟩)
     ((taken_sent sent.ends_le room).trans inv.waits)

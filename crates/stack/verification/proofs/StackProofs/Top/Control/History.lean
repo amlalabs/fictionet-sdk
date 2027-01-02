@@ -28,11 +28,16 @@ theorem unjudged_of_request {e : IpNativeRoutedEv} {rq : Whole.SendRequest}
   | evolved e =>
     cases e with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev | configuredReconfig6 ev =>
-      cases ev <;> first | rfl | cases above
+      cases ev with
+      | refused lost => cases lost <;> cases above
+      | _ => first | rfl | cases above
     | commit _ => cases above
     | setting ev => cases ev <;> cases above
     | _ => rfl
-  | inHost _ ev => cases ev <;> first | rfl | cases above
+  | inHost _ ev =>
+    cases ev with
+    | refused lost => cases lost <;> cases above
+    | _ => first | rfl | cases above
   | _ => rfl
 
 /-- A record in which every event is explained stays one behind events about no packet to be judged. -/

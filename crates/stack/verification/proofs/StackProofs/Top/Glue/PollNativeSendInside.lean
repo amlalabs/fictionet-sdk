@@ -81,10 +81,12 @@ private theorem arrivedBy_up {t : Nat} {ev : Whole.Ev} {f : StackBoundary.Frame}
   · cases ev with
     | recv6 _ _ out | icmp6 _ _ _ out => cases below; cases out <;> first | rfl | cases up
     | frag6 | reject6 => cases below; cases up
+    | refused => cases up
     | _ => cases below
   · cases ev with
     | recv4 _ _ out | icmp4 _ _ _ out => cases below; cases out <;> first | rfl | cases up
     | frag4 | discardOverlap4 => cases below; cases up
+    | refused => cases up
     | _ => cases below
 
 /-- **A datagram to an address of the host itself is written and taken in**, and both are on the record. When a transport hands it

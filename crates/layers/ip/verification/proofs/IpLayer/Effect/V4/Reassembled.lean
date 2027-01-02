@@ -88,7 +88,8 @@ theorem reassembled_eq
                     let i10 ← Slice.index_usize message 6#usize
                     let i11 ← Slice.index_usize message 7#usize
                     let i12 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11]))
-                    let (room, h2) ← Host.room_for_answer mem s.host now
+                    let len ← v4.HEADER + i4
+                    let (room, h2) ← Host.room_for_answer mem s.host now len
                     if room then v4.echo mem h2 h1 { identifier := i9, sequence := i12 } unit1 else ok h2
                   else if kind = 5#u8 then v4.handle_redirect mem s.host h1.source message
                   else ok s.host
@@ -169,8 +170,8 @@ theorem v4_reassembled_moves (laws : MemLaws mem) {i : Usize} {version : reasm.V
       answer_steps
       all_goals first
         | exact .refl _
-        | exact fun _ ran => .trans (echo_room_moves (by assumption)) (.of_owed (v4_echo_owed ..) ran)
-        | exact (echo_room_moves (by assumption)).imp fun _ => trivial
+        | exact fun _ ran => .trans (answer_room_moves (by assumption)) (.of_owed (v4_echo_owed ..) ran)
+        | exact (answer_room_moves (by assumption)).imp fun _ => trivial
         | exact fun _ ran => (v4_handle_redirect_moves ran).imp fun _ => trivial
   · obtain ⟨_, free, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran

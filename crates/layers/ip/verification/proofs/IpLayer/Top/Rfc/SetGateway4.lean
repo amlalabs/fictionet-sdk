@@ -69,8 +69,8 @@ theorem ipRelHosts_set_gateway4
   have runs : DrawsRun hosts ct (IpLayerId4.counterOf c) (IpLayerId4.hostIds written.host)
       (log ++ [.setGateway4 (ipGateway4 g) ((learned.map redirect4Fields).map ipTakenRedirect)]) q' :=
     live.runs.snoc (Whole.hostStepAnyIds4_of_hostStep post.step) (IpLayerId4.IdsStep.kept rfl post.ident4_eq post.clock)
-  have host : HostIs hosts q' (hostOf { c with gateway4 := g } e4 e6 g4 g6) :=
-    ⟨hostsOf_now configured gw' post.inv.six post.inv.gateway4 post.inv.loopback post.inv.timeout4,
+  have host : HostIs mem hosts q' (hostOf { c with gateway4 := g } e4 e6 g4 g6) :=
+    ⟨hostsOf_now configured gw' post.inv.six post.inv.gateway4 post.inv.loopback post.inv.timeout4, live.host.grows,
       by rw [next]; exact eachOwed_all revalidated revalidated4_owedSource live.host.owed⟩
   have kept := kept_step
     (xs := [.above (.call (.gateway4 g (learned.map redirect4Fields)))])

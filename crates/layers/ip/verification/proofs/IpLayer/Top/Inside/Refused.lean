@@ -7,7 +7,8 @@ import FictionetLayerIp.Groups.Host_refused_local
 /-! # The layer above hands back what the host sent to itself
 
 `Host::refused_local` answers a datagram that arrived inside the host, for a protocol or a port the host does not have.
-The error owed for it is for the host itself. Before it the messages go that make room for the error (`RefusedInside`). -/
+The error owed for it is for the host itself, or lost when the memory refuses its octets (`RoutedAt.lost_inside`). Before it the
+messages go that make room for the error (`RefusedInside`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerId4 IpLayerV4 IpLayerV6 IpLayerSend IpLayerFrontFitting
@@ -24,11 +25,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
       (fictionet_interface_datagrams.Errored (Slice U8)))
     (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))}
   {d : fictionet_interface_datagrams.Datagram (Slice U8)} {which : Refused}
-
-/-- What the transport lacks. -/
-def handBackOf : Refused → HandBack
-  | .Protocol => .noTransport
-  | .Port => .noPort
 
 /-- The call at `now` left `host`. Of the messages owed the first ones, `drops`, went to make room, each too long for its path
 and with the rest of its datagram, and `left` stay. None goes when the queue has a place free or its first message fits. Then
@@ -80,17 +76,50 @@ private theorem first_hop_inside4 {cfg : HostConfig} {r4 : List routes.Route4} {
   | cached _ remote | static4 _ _ remote | byDefault _ remote => cases here.symm.trans remote
   | static6 _ six => cases six
 
+/-- The memory refused by `no` the octets of the error about the datagram `p` to an address of the host. -/
+private theorem RoutedAt.lost_inside (at_ : RoutedAt mem c₀ h s st) (at1 : RoutedAt mem c₀ h { s with host := { s.host with now } } st)
+    (forward : s.host.now.val ≤ now.val) {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {no : Machines.Storage.Refusal}
+    {left drops : List StackBoundary.Frame} {p : List UInt8}
+    (room : RoomMade h.host now.val h.config.path_mtu_expiry_ms.2 st.q drops left False)
+    (none_ : RoomOrFits mem { s.host with now } st.q.owed → drops = [])
+    (asks : ({ st.q with owed := left } : Whole.State).Asks (longestError p) ∧ ({ st.q with owed := left } : Whole.State).MayAsk
+      (({ st.q with owed := left } : Whole.State).kept + longestError p) no)
+    (inv : RoutedInv mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 { s with host }
+      { st.q with owed := left, refused := st.q.refused ++ [no] })
+    (kept : host = { s.host with now, icmp := host.icmp }) {lacks : HandBack}
+    {taken : TakenAddress} {address : List UInt8} (takes : st.Taking c₀ now taken none) (self : st.ToSelf c₀ now.val address)
+    (came : cameTo (.refused (.handedBack now.val p .unicast lacks) no) = some address)
+    (own : (hostConfigTaking (st.hostConfig c₀) taken).local4 address = true ∨
+      (hostConfigTaking (st.hostConfig c₀) taken).own6 address = true) :
+    RefusedInside mem c₀ h s st now (.refused (.handedBack now.val p .unicast lacks) no) taken host left drops
+      { st with q := { st.q with owed := left, refused := st.q.refused ++ [no] } } where
+  at_ := { at1 with inv, entries4 := by rw [kept]; exact at1.entries4 }
+  redirect := by rw [kept]; rfl
+  clock := by rw [kept]
+  before := at_.drops_run (room.run _) _
+  went := room.went
+  none_
+  free := .inl rfl
+  step := inHost_step (st := { st with q := { st.q with owed := left } }) at1.inv.agedLe (fun _ same => (Option.some.inj same).symm)
+    ⟨takes.v4, takes.v6, takes.source⟩ self came own ⟨asks.1, asks.2, rfl⟩
+  ids := .silent rfl (by rw [kept]; exact hostIds_idle rfl forward)
+
 /-- **An IPv4 datagram that the host sent to itself is handed back.** -/
 theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
     (names : refusal_of why = ok (some (d, which))) {p : List UInt8}
     (handed : HandedInside c₀ h st (callNow now) d (.input (.ipv4 p .unicast))) :
     let taken := takenInside4 h.addresses4 (wireDestination4 (wire d.packet.val))
-    ∃ host owe left drops, Host.refused_local mem s.host now why = ok host ∧
-      RefusedInside mem c₀ h s st (callNow now)
-        (.handBack4 (callNow now).val (wire d.packet.val) .unicast (handBackOf which) owe) taken host left drops
-        { st with q := { st.q with owed := left ++ owe } } ∧ (∀ f ∈ owe, taken.OnlySelf4 f.bytes) ∧
-      RefusedMessage4 (insideHost (hostConfigTaking h.host taken)) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
-        (wire d.packet.val) .unicast true s.host.limit4 host.limit4 owe := by
+    ∃ host left drops, Host.refused_local mem s.host now why = ok host ∧
+      ((∃ owe, RefusedInside mem c₀ h s st (callNow now)
+          (.handBack4 (callNow now).val (wire d.packet.val) .unicast (handBackOf which) owe) taken host left drops
+          { st with q := { st.q with owed := left ++ owe } } ∧ (∀ f ∈ owe, taken.OnlySelf4 f.bytes) ∧
+        RefusedMessage4 (insideHost (hostConfigTaking h.host taken)) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
+          (wire d.packet.val) .unicast true s.host.limit4 host.limit4 owe) ∨
+      ∃ no, RefusedInside mem c₀ h s st (callNow now)
+          (.refused (.handedBack (callNow now).val (wire d.packet.val) .unicast (handBackOf which)) no) taken host left drops
+          { st with q := { st.q with owed := left, refused := st.q.refused ++ [no] } } ∧ host.limit4 = s.host.limit4 ∧
+        ¬ NoErrorBack4 (insideHost (hostConfigTaking h.host taken)) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
+          (wire d.packet.val) .unicast true []) := by
   cases handed with
   | four alone packet handed self _ =>
   obtain ⟨long', four, -⟩ := handed.well_formed
@@ -101,12 +130,25 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
   have to_ : destination4 (wire d.packet.val) = natBytes 4 (wireDestination4 (wire d.packet.val)).val :=
     slice4_word (by omega) (wireDestination4_val _)
   obtain ⟨own, takes, named⟩ := at1.own_inside4 (.inr rfl) (to_ ▸ self)
-  obtain ⟨host, owe, left, drops, refused⟩ := at1.inv.refused_local4 rfl which (wireDestination4_val _) own
-  have message := refused.message fun h' read _ hop => by
+  have hops : HopsBack4 h.config h.addresses4 h.addresses6 h.routes4 h.routes6
+      { s with host := { s.host with now := callNow now } } st.q
+      (insideHost (hostConfigTaking h.host (takenInside4 h.addresses4 (wireDestination4 (wire d.packet.val))))) (callNow now) true
+      d.packet := fun h' read _ hop => by
     rw [first_hop_inside4 (by rw [at_.host] at named; rw [to_]; exact named),
       show source4 (wire d.packet.val) = natBytes 4 _ from slice4_word (by omega) read.source_eq]
     simp [errorHop4]
-  refine ⟨host, owe, left, drops, ?_, {
+  have called {host} (run : v4.refused mem { s.host with now := callNow now } (callNow now) .Unicast true d.packet which = ok host) :
+      Host.refused_local mem s.host now why = ok host := by
+    rw [refused_local_run names (by omega) tick.run, ite_eq_right (by omega), alone]
+    exact run
+  obtain ⟨host, owe, left, drops, refused⟩ | ⟨host, no, left, drops, refused⟩ :=
+    at1.inv.refused_local4 rfl which (wireDestination4_val _) own
+  swap
+  · exact ⟨host, left, drops, called refused.run, .inr ⟨no,
+      at_.lost_inside at1 forward refused.room refused.has_room refused.asks refused.inv refused.kept ⟨takes.v4, takes.v6, takes.source⟩ self
+      (by simp only [cameTo]; rw [ite_eq_right (by omega)]) (.inl (to_ ▸ named)), by rw [refused.kept], refused.due hops⟩⟩
+  have message := refused.message hops
+  refine ⟨host, left, drops, called refused.run, .inl ⟨owe, {
     at_ := at1.with_host refused.inv (by rw [refused.kept]; rfl)
     redirect := by rw [refused.kept]; rfl
     clock := by rw [refused.kept]
@@ -117,11 +159,9 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
     step := inHost_step at1.inv.agedLe (fun _ same => (Option.some.inj same).symm) ⟨takes.v4, takes.v6, takes.source⟩ self rfl
         (.inl (to_ ▸ named)) ?_
     ids := (refused.ids.of_key at_.idKey).after (hostIds_idle rfl forward) },
-    fun f inside => ?_, message⟩
-  · rw [refused_local_run names (by omega) tick.run, ite_eq_right (by omega), alone]
-    exact refused.run
+    fun f inside => ?_, message⟩⟩
   · rw [show ({ st with q := { st.q with owed := left } } : IpEvolvedState).hostConfig c₀ = h.host from at_.host]
-    exact ⟨by cases which <;> exact refused.back, rfl⟩
+    exact ⟨refused.back, rfl⟩
   · unfold takenInside4 TakenAddress.OnlySelf4 TakenAddress.names4
     rw [(message.from_ f inside).1, to_]
     split <;> simp
@@ -130,17 +170,22 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
 theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
     (names : refusal_of why = ok (some (d, which))) {p : List UInt8}
     (handed : HandedInside c₀ h st (callNow now) d (.input (.ipv6 p false))) :
-    ∃ host owe errors6 left drops, Host.refused_local mem s.host now why = ok host ∧
-      RefusedInside mem c₀ h s st (callNow now)
-        (.handBack6 (callNow now).val (wire d.packet.val) .unicast (handBackOf which) owe)
-        (st.takenFor6 c₀ (callNow now) (wire d.packet.val)) host left drops
-        { st with q := { st.q with owed := left ++ owe.toList, errors6 } } ∧
-      (∀ f ∈ owe.toList, byteAt f.bytes 0 / 16 = 6 ∧ OrderedFirstHopWithStatic
-        (hostConfigTaking h.host (st.takenFor6 c₀ (callNow now) (wire d.packet.val))) h.routes4 h.routes6 st.q.paths
-        (callNow now).val (key6 f.bytes) f.nextHop) ∧
-      (owe = none → QuietError6 (insideHost h.host) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
-        (wire d.packet.val) false) ∧
-      host.limit4 = s.host.limit4 := by
+    ∃ host left drops, Host.refused_local mem s.host now why = ok host ∧ host.limit4 = s.host.limit4 ∧
+      ((∃ owe errors6, RefusedInside mem c₀ h s st (callNow now)
+          (.handBack6 (callNow now).val (wire d.packet.val) .unicast (handBackOf which) owe)
+          (st.takenFor6 c₀ (callNow now) (wire d.packet.val)) host left drops
+          { st with q := { st.q with owed := left ++ owe.toList, errors6 } } ∧
+        (∀ f ∈ owe.toList, byteAt f.bytes 0 / 16 = 6 ∧ OrderedFirstHopWithStatic
+          (hostConfigTaking h.host (st.takenFor6 c₀ (callNow now) (wire d.packet.val))) h.routes4 h.routes6 st.q.paths
+          (callNow now).val (key6 f.bytes) f.nextHop) ∧
+        (owe = none → QuietError6 (insideHost h.host) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
+          (wire d.packet.val) false)) ∨
+      ∃ no, RefusedInside mem c₀ h s st (callNow now)
+          (.refused (.handedBack (callNow now).val (wire d.packet.val) .unicast (handBackOf which)) no)
+          (st.takenFor6 c₀ (callNow now) (wire d.packet.val)) host left drops
+          { st with q := { st.q with owed := left, refused := st.q.refused ++ [no] } } ∧
+        ¬ QuietError6 (insideHost h.host) h.routes4 h.routes6 { st.q with owed := left, errors6 := [] } (callNow now).val
+          (wire d.packet.val) false) := by
   cases handed with
   | six alone _ accepted other self from_ =>
   obtain ⟨long, version, -⟩ := id accepted.1
@@ -154,14 +199,33 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
     exact congrArg (natBytes 16) (Nat.mod_eq_of_lt (beNat_lt (wire d.packet.val) offset 16)).symm
   obtain ⟨to_, isTo⟩ := word 24 (by omega)
   obtain ⟨own, takes⟩ := at1.own_inside6 isTo self
-  obtain ⟨host, owe, q, drops, back⟩ := v6_refused_routed at1.inv rfl d.link d.packet which takenFor6_unicast accepted
-  obtain ⟨_, prefix_⟩ := back.prefix_
+  have called {host} (run : v6.refused mem { s.host with now := callNow now } (callNow now) d.link d.packet which = ok host) :
+      Host.refused_local mem s.host now why = ok host := by
+    rw [refused_local_run names (by rw [wire_length] at long; exact Nat.lt_of_lt_of_le (by decide) long) tick.run,
+      ite_eq_left version]
+    exact run
+  obtain ⟨host, ring, q, drops, ⟨owe, back⟩ | ⟨no, gone⟩⟩ :=
+    v6_refused_routed at1.inv at1.entries6 rfl d.link d.packet which takenFor6_unicast accepted
+  swap
+  · obtain ⟨len, short, lost⟩ := gone.lost
+    have due := gone.due
+    have place := lost.place at1.inv
+    have asks := lost.asks short
+    have inv := lost.routed_inv at1.inv
+    rw [lost.prefix_.state] at due place asks inv
+    rw [alone] at due
+    refine ⟨host, q.owed, drops, called gone.run, by rw [lost.same], .inr ⟨no, at_.lost_inside at1 forward (lost.prefix_.room_made at1.inv rfl)
+      (lost.prefix_.none_went at1.inv rfl) asks inv (by rw [lost.same])
+      ⟨takes.v4, takes.v6, takes.source⟩ self (by simp only [cameTo]; rw [ite_eq_left version]) (.inr own), fun quiet => ?_⟩⟩
+    exact quiet.elim (fun none_ => due (none_.imp id (.imp id (.imp
+      (absurd ⟨_, .onLink (by simp [direct, direct6, onLinkTo6, insideHost])⟩ ·) id)))) (Nat.not_le.mpr place)
+  have prefix_ := back.prefix_
   obtain ⟨left, rfl⟩ : ∃ left, q = { st.q with owed := left } := ⟨_, prefix_.state⟩
   have settled := at1.with_host (prefix_.routed_inv at1.inv) rfl
-  have owing := back.owing prefix_
+  have owing := back.toOwing6
   have wrote := kept_of_owed (v6_refused_owed (clock := by rw [callNow_val]; exact Nat.min_le_left _ _) ..) back.run
   have after := owing.at_ (by exact wrote) settled rfl
-  refine ⟨host, owe, st.q.errors6 ++ (owe.map fun _ => (callNow now).val).toList, left, drops, ?_, {
+  refine ⟨host, left, drops, called back.run, back.core.limit4, .inl ⟨owe, st.q.errors6 ++ (owe.map fun _ => (callNow now).val).toList, {
     at_ := after
     redirect := by exact (hostSameCore_redirOf back.core).trans rfl
     clock := back.core.now_eq
@@ -176,10 +240,7 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
       (hostIds_idle back.core.ident4 (congrArg _ back.core.now_eq).ge) fun f inside =>
         have ⟨_, _, _, goes⟩ := back.sent f (by simpa using inside)
         ite_eq_left (decide_eq_true ⟨goes.length_ge, goes.version⟩)).after (hostIds_idle rfl forward) },
-    fun f inside => ?_, fun none_ => ?_, back.core.limit4⟩
-  · rw [refused_local_run names (by rw [wire_length] at long; exact Nat.lt_of_lt_of_le (by decide) long) tick.run,
-      ite_eq_left version]
-    exact back.run
+    fun f inside => ?_, fun none_ => ?_⟩⟩
   · rw [show ({ st with q := { st.q with owed := left } } : IpEvolvedState).hostConfig c₀ = h.host from at_.host]
     have answer := handBack6From_inside.mpr back.answer
     rw [alone] at answer

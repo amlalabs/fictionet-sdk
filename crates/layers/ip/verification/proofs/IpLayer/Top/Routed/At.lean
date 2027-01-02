@@ -59,9 +59,9 @@ theorem RoutedAt.marked_duplicate {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
   rw [at_.inv.six.configured, IpLayerSend.configuredOf_duplicates, ← at_.inv.six.duplicates]
 
 /-- An event at `now` that shows nothing and takes nothing in: the learned path MTUs age, a message owed no longer
-fits its path, or a reassembly ends at its deadline. -/
+fits its path, or a reassembly ends at its deadline, with its message lost or not. -/
 def Between (now : Nat) : IpNativeRoutedEv → Prop
-  | .orderedExpire4 at_ .. => at_ = now
+  | .orderedExpire4 at_ .. | .evolved (.normal (.refused (.ended at_ _) _)) => at_ = now
   | .evolved (.configuredReconfig6 ..) | .inHost .. => False
   | e => match e.rule with
     | some (.age at_ .., _) | some (.outTooBig at_ _, _) | some (.expireReasm4 at_ .., _)
@@ -70,7 +70,7 @@ def Between (now : Nat) : IpNativeRoutedEv → Prop
 
 /-- The time and the datagram of an event that ends a reassembly at its deadline. -/
 def IpEvolvedEv.reasmEnd : IpEvolvedEv → Option (Nat × Key)
-  | .configuredExpire4 now k _ => some (now, k)
+  | .configuredExpire4 now k _ | .normal (.refused (.ended now k) _) => some (now, k)
   | .normal (.expireReasm4 now k _) | .normal (.expireReasm6 now k _) | .routed (.expireReasm4 now k _) ..
   | .routed (.expireReasm6 now k _) .. | .taken (.expireReasm4 now k _) .. | .taken (.expireReasm6 now k _) .. =>
       some (now, k)

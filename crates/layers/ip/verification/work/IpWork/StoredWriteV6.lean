@@ -1,15 +1,13 @@
-import IpWork.FixedMessageFrame
-import IpWork.RouteCalls
-import IpWork.QueueSlotLength
 import FictionetLayerIpCounted.v4_ICMP
 import FictionetLayerIpCounted.v6_send
+import IpWork.FixedMessageFrame
+import IpWork.FixedMessageWork
+import IpWork.RouteCalls
 import IpWork.SendCalls
+import IpWork.SendKept
 import IpWork.TableViews
 
-/-! # Work of storage-backed fixed writes
-
-The successful slot view has the configured size. Its subview and
-back-function length facts bound all copying and folding costs. -/
+/-! # Work of an IPv6 message from the host -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -17,124 +15,86 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-theorem v6.send.work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (ends : (Std.U128 × Std.U128)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice Std.U8) 3#usize) :
-    Bounded (v6.send memoryMemoryInst host ends message data)
-      (5000 + 500 * (host.icmp.size.val + data.length) +
-        40 * (host.v6_len.val + host.routes6_len.val)) := by
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+/-- The three runs of octets that a message is made of. -/
+private theorem runs_length {data : Array (Slice U8) 3#usize} {a b c : Slice U8} (first : data.index_usize 0#usize = ok a)
+    (second : data.index_usize 1#usize = ok b) (third : data.index_usize 2#usize = ok c) :
+    (data.val.map (·.length)).sum = a.length + b.length + c.length := by
+  match data, first, second, third with
+  | ⟨.cons _ (.cons _ (.cons _ .nil))⟩, first, second, third =>
+    cases Library.ok_inj first
+    cases Library.ok_inj second
+    cases Library.ok_inj third
+    exact (Nat.add_assoc _ _ _).symm
+
+theorem v6.send_work (waits : icmp.Icmp.Waits mem host.icmp) (ends : U128 × U128) (message : fictionet_proto_ip.icmp.Message)
+    (data : Array (Slice U8) 3#usize) {n : Nat} (fits : (data.val.map (·.length)).sum ≤ n) :
+    Bounded (v6.send mem host ends message data)
+      (30000 + 1000 * n + icmp.Icmp.slotBound host.icmp.len.val + 40 * (host.v6_len.val + host.routes6_len.val)) := by
   unfold v6.send
-  apply Bounded.bind_tick_sub
-  · iterate 7 apply Bounded.bind_lift; intro _ _
+  apply Bounded.bind_tick_sub _ (by omega)
+  apply Bounded.bind_lift; intro head zero
+  apply Bounded.bind_lift; intro a first
+  apply Bounded.bind_lift; intro _ one
+  apply Bounded.bind_lift; intro b second
+  apply Bounded.bind_lift; intro _ two
+  apply Bounded.bind_lift; intro c third
+  apply Bounded.bind_lift; intro len three
+  rw [runs_length first second third] at fits
+  have size : len.val ≤ 48 + n := by
+    have := Counted.uscalar_add_ok zero
+    have := Counted.uscalar_add_ok one
+    have := Counted.uscalar_add_ok two
+    have := Counted.uscalar_add_ok three
+    have : v6.HEADER.val = 40 := by simp [v6.HEADER, fictionet_proto_ip.ipv6.HEADER]
+    scalar_tac
+  apply Bounded.bind_sub (K₁ := 1000 + 40 * (host.v6_len.val + host.routes6_len.val))
+    ((Host.next_hop6.work mem host _).mono (by bound_prep; omega)) _ (by omega)
+  rintro hop _ -
+  cases hop with
+  | none => exact Bounded.pure_le _ _
+  | some hop =>
+  apply Bounded.bind_sub (icmp.Icmp.slot.work waits len) _ (by omega)
+  rintro ⟨view, back⟩ _ run
+  cases view with
+  | none => exact Bounded.pure_le _ _
+  | some out =>
+  have sized := (icmp.Icmp.slot_keeps run).1 out rfl
+  dsimp only
+  apply Bounded.bind_lift; intro _ _
+  apply Bounded.bind_lift; rintro ⟨_, back₁⟩ run₁
+  apply Bounded.bind_sub (Bounded.copy_from_slice _ _ _) _ (by omega)
+  intro _ _ _
+  apply Bounded.bind_lift; intro _ _
+  apply Bounded.bind_lift; intro _ _
+  apply Bounded.bind_lift; rintro ⟨_, back₂⟩ run₂
+  apply Bounded.bind_sub (Bounded.copy_from_slice _ _ _) _ (by omega)
+  intro _ _ _
+  apply Bounded.bind_lift; intro _ _
+  apply Bounded.bind_lift; rintro ⟨_, back₃⟩ run₃
+  apply Bounded.bind_sub (Bounded.copy_from_slice _ _ _) _ (by omega)
+  intro _ _ _
+  apply Bounded.bind_lift; rintro ⟨_, back₄⟩ run₄
+  apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.write.work _ _) _ (by omega)
+  rintro ⟨status, _⟩ _ _
+  cases status with
+  | Err _ => exact Bounded.pure_le _ _
+  | Ok n =>
+  dsimp only
+  split
+  · apply Bounded.bind_lift; rintro ⟨view, back₅⟩ run₅
     dsimp only
-    apply Bounded.bind_sub (Host.next_hop6.work memoryMemoryInst host _)
-    · intro hop _ _
-      cases hop with
-      | none => exact Bounded.pure_le _ _
-      | some hop =>
-        apply Bounded.bind_sub (icmp.Icmp.slot.bounded memoryMemoryInst host.icmp)
-        · intro slot cost hslot
-          rcases slot with ⟨view, restore⟩
-          dsimp only
-          cases view with
-          | none => exact Bounded.pure_le _ _
-          | some place =>
-            dsimp only
-            have hSize := icmp.Icmp.slot_length memoryMemoryInst host.icmp place restore cost hslot
-            split
-            · exact Bounded.pure_le _ _
-            · apply Bounded.bind_lift
-              intro outPair hOut
-              rcases outPair with ⟨out, outBack⟩
-              dsimp only
-              have hout := Counted.len_le_index_mut_range_to hOut
-              apply Bounded.bind_lift
-              intro k hk
-              apply Bounded.bind_lift
-              intro copyPair hCopy
-              rcases copyPair with ⟨copyView, copyBack⟩
-              dsimp only
-              have hcopy := Counted.len_le_index_mut_range hCopy
-              have hcopyBack := (Counted.len_index_mut_range hCopy).2.2
-              apply Bounded.bind_sub (Bounded.copy_from_slice_dst core.marker.CopyU8 copyView _)
-              · intro copied _ _
-                apply Bounded.bind_lift
-                intro k1 hk1
-                apply Bounded.bind_lift
-                intro k2 hk2
-                apply Bounded.bind_lift
-                intro copyPair2 hCopy2
-                rcases copyPair2 with ⟨copyView2, copyBack2⟩
-                dsimp only
-                have hcopy2 := Counted.len_le_index_mut_range hCopy2
-                have hcopyBack2 := (Counted.len_index_mut_range hCopy2).2.2
-                rw [hcopyBack] at hcopy2
-                apply Bounded.bind_sub (Bounded.copy_from_slice_dst core.marker.CopyU8 copyView2 _)
-                · intro copied2 _ _
-                  apply Bounded.bind_lift
-                  intro k3 hk3
-                  apply Bounded.bind_lift
-                  intro copyPair3 hCopy3
-                  rcases copyPair3 with ⟨copyView3, copyBack3⟩
-                  dsimp only
-                  have hcopy3 := Counted.len_le_index_mut_range_from hCopy3
-                  have hcopyBack3 := (Counted.len_index_mut_range_from hCopy3).2
-                  rw [hcopyBack2, hcopyBack] at hcopy3
-                  apply Bounded.bind_sub (Bounded.copy_from_slice_dst core.marker.CopyU8 copyView3 _)
-                  · intro copied3 _ _
-                    apply Bounded.bind_lift
-                    intro writePair hWrite
-                    rcases writePair with ⟨writeView, writeBack⟩
-                    dsimp only
-                    have hwriteBack := (Counted.len_index_mut_range_from hWrite).2
-                    apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.write.work _ writeView)
-                    · intro writeResult _ _
-                      rcases writeResult with ⟨status, bytes⟩
-                      dsimp only
-                      cases status with
-                      | Ok n =>
-                        dsimp only
-                        split
-                        · apply Bounded.bind_lift
-                          intro sealPair hSeal
-                          rcases sealPair with ⟨sealView, sealBack⟩
-                          dsimp only
-                          have hSealLen := Counted.len_le_index_mut_range_from hSeal
-                          rw [hwriteBack, hcopyBack3, hcopyBack2, hcopyBack] at hSealLen
-                          have hSealSize : sealView.length ≤ host.icmp.size.val := by omega
-                          apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.seal6.work _ _ sealView)
-                          · intro sealed _ _
-                            rcases sealed with ⟨_, sealedBytes⟩
-                            dsimp only
-                            apply Bounded.bind_sub (fictionet_proto_ip.Counted.ipv6.write.work _ _)
-                            · intro written _ _
-                              rcases written with ⟨okFlag, writtenBytes⟩
-                              dsimp only
-                              split
-                              · refine Bounded.mono (K := 100) (by bound_walk; bound_prep; all_goals decide)
-                                  (by (try cost_norm); omega)
-                              · exact Bounded.pure_le _ _
-                            · (try cost_norm); omega
-                          · (try cost_norm); omega
-                        · exact Bounded.pure_le _ _
-                      | Err _ => exact Bounded.pure_le _ _
-                    · (try cost_norm); omega
-                  · (try cost_norm); omega
-                · (try cost_norm); omega
-              · (try cost_norm); omega
-        · (try cost_norm); omega
-    · (try cost_norm); omega
-  · omega
+    have whole : view.length ≤ out.length := by
+      have := Counted.len_le_index_mut_range_from run₅
+      rwa [back_length run₄, back_length run₃, back_length' run₂, back_length' run₁] at this
+    apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.seal6.work _ _ _) _ (by omega)
+    rintro ⟨_, _⟩ _ -
+    apply Bounded.bind_sub (fictionet_proto_ip.Counted.ipv6.write.work _ _) _ (by omega)
+    rintro ⟨_, _⟩ _ -
+    refine Bounded.mono (K := 100) (by bound_walk; bound_prep; all_goals decide) ?_
+    omega
+  · exact Bounded.pure_le _ _
 
 end fictionet_layer_ip.Counted

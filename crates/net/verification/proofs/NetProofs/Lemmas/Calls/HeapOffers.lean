@@ -168,8 +168,8 @@ theorem tables_grow {R E : Type} (grows : Grows heap) {make : G → Result (Opti
         have more := ((told counts).1.trans (told' counts).1).trans_lt (told'' counts)
         ⟨more.le, fun _ => .inr (.inr more)⟩⟩
   obtain rfl := is row rfl
-  obtain ⟨rows', pushed, one⟩ := table_push (stays ▸ place rfl) row
-  obtain ⟨entries', pushed', one'⟩ := table_push (stays' ▸ place' rfl) empty
+  obtain ⟨rows', pushed, one, -⟩ := table_push (stays ▸ place rfl) row
+  obtain ⟨entries', pushed', one', -⟩ := table_push (stays' ▸ place' rfl) empty
   exact ⟨true, ⟨rows', g''⟩, entries', thenOk ran (thenOk ran' (thenOk made (both _ pushed pushed'))), by simp [one, stays], by simp [one', stays'],
       fun counts => ⟨((told counts).1.trans (told' counts).1).trans (told'' counts), nofun⟩⟩
 

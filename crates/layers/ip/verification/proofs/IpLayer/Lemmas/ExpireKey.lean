@@ -5,7 +5,7 @@ import IpLayer.Lemmas.Expire
 `Ip::expire_key` runs before a fragment is taken. When the fragment's key has a reassembly, that one ends if
 its deadline has come. When it has none, every reassembly whose deadline has come ends, as at a pull
 (`Ip::expire`), so none is given up without the Time Exceeded it owes (RFC 792, RFC 8200 section 4.5).
-Every ending is one silent `expireReasm4` or `expireReasm6`. -/
+Every ending is one silent expiry (`ExpiryAt`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble IpLayerSend IpLayerV4 IpLayerV6
@@ -23,7 +23,7 @@ structure ArrivalPre
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop where
   /-- The events run, and draw the Identifications of what they owe. -/
-  ids : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host)
+  ids : IpLayerId4.IdsRun mem (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host)
   /-- Every event is the end of one reassembly, with what it owes. -/
   expiries : ∀ e ∈ pre, ExpiryAt e t
   /-- With nothing logged, nothing changes. -/
@@ -38,7 +38,7 @@ structure ArrivalPre
 theorem ArrivalPre.runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {q q0 : Whole.State} {pre : List Whole.Ev} (before : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre) :
-    Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0 :=
+    Machines.Rfc.Runs (· = q) (IpStep mem (hostOf c e4 e6 g4 g6)) pre q0 :=
   before.ids.runs
 
 /-- An arrival that ends no reassembly logs nothing ahead of its own event. -/
@@ -60,34 +60,38 @@ theorem ArrivalPre.io
 
 /-- What the end of the reassembly of `k` does to the reassemblies: there was one, past its deadline and not
 complete, and those of every other key stay. -/
-theorem ExpiryOf.step {cfg : HostConfig} {ch : Choices} {e : Whole.Ev} {t : Nat} {k : Key} {q q' : Whole.State}
-    (h : ExpiryOf e t k) (hs : Whole.Step cfg ch q e q') :
+theorem ExpiryOf.step {grows : Prop} {cfg : HostConfig} {ch : Choices} {e : Whole.Ev} {t : Nat} {k : Key} {q q' : Whole.State}
+    (h : ExpiryOf e t k) (hs : Whole.LossyStep grows cfg ch q e q') :
     (∃ r, (k, r) ∈ q.reasm ∧ r.deadline ≤ t ∧ ¬ ∃ n z, Finished r n z) ∧
       q'.reasm = q.reasm.filter (fun p => decide (p.1 ≠ k)) := by
-  rcases h with ⟨owe, rfl⟩ | ⟨owe, rfl⟩ <;>
-    obtain ⟨r, hm, _, hd, hf, _, rfl⟩ := hs <;> exact ⟨⟨r, hm, hd, hf⟩, rfl⟩
+  rcases h with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · obtain ⟨r, hm, _, hd, hf, _, rfl⟩ := hs.kept; exact ⟨⟨r, hm, hd, hf⟩, rfl⟩
+  · obtain ⟨r, hm, _, hd, hf, _, rfl⟩ := hs.kept; exact ⟨⟨r, hm, hd, hf⟩, rfl⟩
+  · obtain ⟨_, _, ⟨r, _, hm, hd, hf, _⟩, rfl⟩ := hs.loses; exact ⟨⟨r, hm, hd, hf⟩, rfl⟩
 
 /-- An event ends the reassembly of one key. -/
 theorem ExpiryOf.key_unique {e : Whole.Ev} {t : Nat} {k k' : Key} (h : ExpiryOf e t k) (h' : ExpiryOf e t k') :
     k = k' := by
-  rcases h with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rcases h' with ⟨_, same⟩ | ⟨_, same⟩ <;> cases same <;> rfl
+  rcases h with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rcases h' with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, same⟩ <;> cases same <;> rfl
 
 /-- Expiry does not change how many reassemblies the host has room for. -/
-theorem expiries_slots {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole.State} {pre : List Whole.Ev}
-    (runs : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) pre q0) (expiries : ∀ e ∈ pre, ExpiryAt e t) :
+theorem expiries_slots {grows : Prop} {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole.State} {pre : List Whole.Ev}
+    (runs : Machines.Rfc.Runs (· = q) (Whole.LossyStep grows cfg ch) pre q0) (expiries : ∀ e ∈ pre, ExpiryAt e t) :
     q0.slots = q.slots := by
   induction runs with
   | nil start => rw [start]
   | snoc _ step ih =>
     rw [← ih fun e inside => expiries e (List.mem_append_left _ inside)]
-    obtain ⟨k, ⟨owe, rfl⟩ | ⟨owe, rfl⟩⟩ := expiries _ (List.mem_append_right _ List.mem_cons_self) <;>
-      obtain ⟨_, _, _, _, _, _, rfl⟩ := step <;> rfl
+    obtain ⟨k, ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := expiries _ (List.mem_append_right _ List.mem_cons_self)
+    · obtain ⟨_, _, _, _, _, _, rfl⟩ := step.kept; rfl
+    · obtain ⟨_, _, _, _, _, _, rfl⟩ := step.kept; rfl
+    · rw [step.loses.2.frame]
 
 /-- A run of ends of reassemblies at `t` from `q` to `q0`: `q0` holds some of the reassemblies of `q`, each
 one that is gone has its own event, and each event is of one that was there, past its deadline and not
 complete, and is gone. -/
-theorem expiries_reasm {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole.State} {pre : List Whole.Ev}
-    (hr : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) pre q0) (hx : ∀ e ∈ pre, ExpiryAt e t) :
+theorem expiries_reasm {grows : Prop} {cfg : HostConfig} {ch : Choices} {t : Nat} {q q0 : Whole.State} {pre : List Whole.Ev}
+    (hr : Machines.Rfc.Runs (· = q) (Whole.LossyStep grows cfg ch) pre q0) (hx : ∀ e ∈ pre, ExpiryAt e t) :
     (∀ kr ∈ q0.reasm, kr ∈ q.reasm) ∧
     (∀ kr ∈ q.reasm, kr ∈ q0.reasm ∨ ∃ e ∈ pre, ExpiryOf e t kr.1) ∧
     (∀ e ∈ pre, ∀ k, ExpiryOf e t k →
@@ -204,7 +208,7 @@ theorem reasm_length_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c
   exact this.trans (Nat.min_le_left _ _)
 
 /-- `Ip::expire_key`: afterwards no reassembly of `key` is past its deadline at `eff`, and when `key` had
-none before, no reassembly at all is; each one ended is one `expireReasm4` or `expireReasm6`. -/
+none before, no reassembly at all is; each one ended is one expiry. -/
 theorem expire_key_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)

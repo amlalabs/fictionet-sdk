@@ -1,12 +1,13 @@
 import IpLayer.Top.ErrorRate
 import StackProofs.Top.Accept.MessagesHop
 import StackProofs.Top.Accept.MessagesRefusal
+import StackProofs.Top.Accept.MessagesSpare
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Refused
 
 /-! # What the call that gives IP a refused plain packet back leaves owed
 
-`refusal_call` runs `Ip::refused` for a packet that no transport took. While at most nine errors were counted before and the
-ring of owed messages has room, the error goes at its end, or it has no first hop and the ring is as it was. -/
+`refusal_call` runs `Ip::refused` for a packet that no transport took. While at most nine errors were counted before and
+IP owes few messages, the error goes at its end, or it has no first hop and the ring is as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -67,9 +68,10 @@ def unreachableCode : Refused → Nat
   | .Protocol => 2
   | .Port => 3
 
-/-- IP answers at once for a plain packet that no transport took, while its ring of owed messages has room and it
+/-- IP answers at once for a plain packet that no transport took, while it has a place for the error and the octets to `Spare`, and it
 counted at most nine errors before. -/
 theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.host.icmp.len.val < s.host.icmp.most.val)
+    (spare : Spare q.owed)
     {past : List Nat} (counted : ErrorsCounted s.host.limit4 s.host.now.val past)
     {n : Nat} (within : ErrorsWithin s.host.limit4 n) (few : n ≤ 9)
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (unicast : dg.link = .Unicast)
@@ -85,7 +87,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   have later : s.host.now.val ≤ at_.val := by omega
   have ticked := ready.inv.with_now later (by have := ready.inv.nowBelowMax; rw [atCall, callTime]; omega)
   have ok_ := ticked.cfgOk
-  obtain ⟨host', owe, left, drops, refused⟩ := native_v4_refused_routed ticked at_ rfl .Unicast dg.packet which
+  obtain ⟨host', _, left, drops, _, refused⟩ := native_v4_refused_routed ticked ready.noStale at_ rfl .Unicast dg.packet which
   have leftEq : left = q := by
     have went := refused.room.went
     rw [refused.has_room room] at went
@@ -93,6 +95,9 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   subst left
   have four : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
     rw [show wire dg.packet.val = ipWire dg.packet.val from rfl, byteAt_ipWire, plain.1]
+  obtain @⟨owe, step, -, message⟩ | ⟨asks, -, -, -⟩ := refused.said
+  swap
+  · exact absurd asks.1 (spare.asks (by rw [longestError, ite_eq_left four]; exact Nat.min_le_right _ _))
   obtain ⟨b0, version, some_, first, shift, value⟩ := ip_refused_version_ev dg.packet
     (by have := plain.2.2.2.1; simp only [Slice.length]; omega)
   have run := ip_refused_step_ev s now at_ _ host' why dg which b0 version reads tick.run some_ first shift (by
@@ -101,8 +106,6 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
     (hostTaking4_plain ticked plain.taken).2
   have stale : r4 = [] ∨ NoStaleRoute4 (redirOf host') q.paths := by
     rw [refused.redirect]; exact ready.noStale
-  have message := refused.message rfl ready.noStale
-  have step := refused.step
   have hops := message.routed
   have clock : host'.now = at_ := refused.now_kept
   rw [cfg, ← clock] at hops

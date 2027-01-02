@@ -29,7 +29,7 @@ structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
     (ctor : Whole.State → Prop) (ip : StackDriven.IpState im)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
   runs : DrawsRun hosts ctor (IpLayerId4.counterOf cfg) (IpLayerId4.hostIds ip.host) log q
-  host : IpLayerTop.HostIs hosts q (hostOf cfg v4 v6 g4 g6)
+  host : IpLayerTop.HostIs (StackEffect.stackMem im) hosts q (hostOf cfg v4 v6 g4 g6)
   inv : IpInv (StackEffect.stackMem im) cfg v4 v6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf cfg v4 v6 g4 g6) q.reasm
   kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls

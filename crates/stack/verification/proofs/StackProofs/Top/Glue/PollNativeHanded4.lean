@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNativeArrivalKinds4
 
 `HandedUp4` says that a datagram for an address of the host is still sound, not of ICMP and from a
 source the host takes datagrams from when the transport hands it back in the same call.
-`RefusalAnswer4` reads the answer on the state of the rules. -/
+`RefusalAnswer4` reads the answer on the state of the rules, and `BackSaid4` the event that says it, or that the memory refused it. -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -146,18 +146,29 @@ theorem _root_.IpLayerTop.RefusedMessage4.answer {host : StackDifftest.StackHost
     exact (message.silent none_ (handed own) past counted).imp id
       (.imp id (.imp id (.imp And.right id)))
 
+/-- What the event `ev` says at `at_` of the refused datagram `p`: it owes what the rules' host owes, or the memory refused the error,
+which was due. -/
+inductive BackSaid4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat) (at_ : U64) (p : List UInt8) (link : StackBoundary.LinkCast)
+    (why : HandBack) : Whole.Ev → Whole.State → Prop
+  | owes {owe : List StackBoundary.Frame} (answer : RefusalAnswer4 c₀ st past at_ p link owe) :
+      BackSaid4 c₀ st past at_ p link why (.handBack4 at_.val p link why owe) { st.q with owed := st.q.owed ++ owe }
+  | lost {no : Machines.Storage.Refusal} (version : byteAt p 0 / 16 = 4)
+      (due : ¬ NoErrorBack4 (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.tried6 st.q at_.val p link false []) :
+      BackSaid4 c₀ st past at_ p link why (.refused (.handedBack at_.val p link why) no)
+        { st.q with refused := st.q.refused ++ [no] }
+
 /-- A datagram that the events `es` from `st` to the state with `q'` hand back is handed back by one of
 them, and answered so at the state it is handed back at. The others hand none back. -/
 def RefusalsAnswered4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat) (above : List Whole.FromTransport)
     (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop :=
   ∀ p link why, .handBack p link why ∈ above → ∃ (pre : List IpNativeRoutedEv) (at_ : U64)
-      (owe : List StackBoundary.Frame) (tail : List IpNativeRoutedEv) (q1 : Whole.State) (e : IpNativeRoutedEv),
-    e = arrivalEv4 (.handBack4 at_.val p link why owe) at_ (({ st with q := q1 } : IpEvolvedState).takenFor4 at_ p) none ∧
+      (ev : Whole.Ev) (tail : List IpNativeRoutedEv) (q1 q2 : Whole.State) (e : IpNativeRoutedEv),
+    e = arrivalEv4 ev at_ (({ st with q := q1 } : IpEvolvedState).takenFor4 at_ p) none ∧
     es = pre ++ e :: tail ∧
     RunsAnswered4 c₀ st pre { st with q := q1 } ∧
-    IpNativeRoutedStep c₀ { st with q := q1 } e { st with q := { q1 with owed := q1.owed ++ owe } } ∧
-    RunsAnswered4 c₀ { st with q := { q1 with owed := q1.owed ++ owe } } tail { st with q := q' } ∧
+    IpNativeRoutedStep c₀ { st with q := q1 } e { st with q := q2 } ∧
+    RunsAnswered4 c₀ { st with q := q2 } tail { st with q := q' } ∧
     (∀ x ∈ pre, HandsNoneBack c₀ x) ∧ (∀ x ∈ tail, HandsNoneBack c₀ x) ∧
-    RefusalAnswer4 c₀ { st with q := q1 } past at_ p link owe
+    BackSaid4 c₀ { st with q := q1 } past at_ p link why ev q2
 
 end StackGlue.Poll

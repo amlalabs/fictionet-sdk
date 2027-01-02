@@ -673,7 +673,7 @@ theorem v4_fragment_spec
               idle := IpLayerId4.hostIds_idle rfl heff_ge
               after := Or.inr ⟨[], _, .dropReasm4 k, { q with reasm := qrRest },
                 .nil (IpLayerFrontFitting.not_ringRefuses_drop4 hin hk_v4 fun _ => ⟨.conflictingEcn hno_ecn⟩), {
-                step := hdrop_lift _ hdrop_ev
+                step := .inl (hdrop_lift _ hdrop_ev)
                 ids := .still rfl
                 below_nil := rfl
                 above_nil := rfl

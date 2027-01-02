@@ -58,6 +58,7 @@ private theorem refusal_shape {st st' : IpEvolvedState} (step : IpNativeRoutedSt
       | completeReasm4 _ _ _ out | completeReasmIcmp4 _ _ _ _ out | completeReasm6 _ _ _ out | completeReasmIcmp6 _ _ _ _ out =>
         cases out <;> exact .inl ⟨rfl, rfl, rfl⟩
       | setReassemblyTimeout _ ok => cases ok <;> exact .inl ⟨rfl, rfl, rfl⟩
+      | refused lost => cases lost <;> exact .inl ⟨rfl, rfl, rfl⟩
       | _ => exact .inl ⟨rfl, rfl, rfl⟩
     | setting set => cases set with
       | timeout _ ok => cases ok <;> exact .inl ⟨rfl, rfl, rfl⟩
@@ -74,6 +75,7 @@ private theorem refusal_shape {st st' : IpEvolvedState} (step : IpNativeRoutedSt
     | completeReasm6 _ _ _ out | completeReasmIcmp6 _ _ _ _ out =>
         cases out <;> exact .inl ⟨rfl, rfl, rfl⟩
     | setReassemblyTimeout _ ok => cases ok <;> exact .inl ⟨rfl, rfl, rfl⟩
+    | refused lost => cases lost <;> exact .inl ⟨rfl, rfl, rfl⟩
     | _ => exact .inl ⟨rfl, rfl, rfl⟩
   | _ => exact .inl ⟨rfl, rfl, rfl⟩
 
@@ -82,12 +84,12 @@ private theorem asked_le {st st' : IpEvolvedState} (step : IpNativeRoutedStep c 
     ((ipNativeRoutedAbove c e).filterMap askedOf).length ≤ ((ipNativeRoutedUp c e).filterMap whyOf).length := by
   cases e with
   | evolved e => cases e with
-    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | exact Nat.zero_le _ |
-        exact Nat.le_refl _
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> (try cases ‹Lost›) <;>
+        first | exact Nat.zero_le _ | exact Nat.le_refl _
     | configuredReconfig6 => obtain ⟨⟨-, -, -, -, ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩⟩, -⟩ := step <;> exact Nat.zero_le _
     | setting set => cases set <;> exact Nat.zero_le _
     | _ => exact Nat.zero_le _
-  | inHost _ ev => cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl _
+  | inHost _ ev => cases ev <;> (try cases ‹Lost›) <;> first | exact Nat.zero_le _ | exact Nat.le_refl _
   | _ => exact Nat.zero_le _
 
 private theorem same_each {α β γ : Type} {f : α → List β} {g : α → List γ} : ∀ {l : List α},

@@ -1,6 +1,5 @@
 import StackProofs.Top.Accept.OwedDrained
 import IpLayer.Lemmas.Queue.FramesOwed
-import IpLayer.Top.Join.Carries6
 
 /-! # The messages IP owes when a poll starts to write are the ICMPv4 packets it writes
 
@@ -45,7 +44,8 @@ theorem owed_messages_written {now : fictionet_core.Time} {udpEmpty before chang
       | _ => rfl
     obtain ⟨_, held, -⟩ := (reasm.matchSlices _ _ read rows.memory_ref).2.1 j inside long active
     exact (closed _ _ held ⟨_, _, _, _, by unfold IpLayerReassemble.keyOf; rw [version]⟩).elim
-  have start : BareOwes owed mid.ifaceState.stack := .of_reached reached bare silent gathers waits quiet (.same owes) icmp
+  have start : BareOwes owed mid.ifaceState.stack :=
+    .of_reached reached bare silent gathers waits quiet ⟨_, owes, [], (List.append_nil _).symm, nofun⟩ icmp
   obtain ⟨entries, calls, order, again, left, ⟨sent, rfl, wrote⟩, refused⟩ := owed_loop run reached synced start goes
   refine ⟨entries, calls, order, again, sent.length, by simp, by simpa using wrote, ?_⟩
   rcases refused with rfl | ⟨f, first, here⟩

@@ -255,11 +255,11 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
       obtain ⟨⟨quiet, _, ⟨_, host, rfl⟩, rfl⟩, same⟩ := step
       by_cases settings : ev.Reconfig
       · exact { emptied.reported host same settings quiet with }
-      · exact { emptied.taken (takenStep_self.2 ((hostStep_iff settings).1 host)) hops.gateways
+      · exact { emptied.taken (host.taken settings) hops.gateways
                 (routed4 _ _ rfl) (routed6 _ _ rfl) with }
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
-      exact { emptied.taken (takenStep_self.2 whole) (hops.gateways.static _ _) (routed4 _ _ rfl)
+      exact { emptied.taken (takenStep_of_step whole) (hops.gateways.static _ _) (routed4 _ _ rfl)
                 (routed6 _ _ rfl) with }
     | taken _ _ _ sg4 sg6 =>
       obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step

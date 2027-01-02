@@ -26,7 +26,7 @@ namespace StackGlue.Poll
 def _root_.FictionetSpec.Ip.Host.Whole.Ev.AtArrival4 : Whole.Ev → Prop
   | .recv4 .. | .icmp4 .. | .frag4 .. | .discardOverlap4 .. | .dropReasm4 ..
   | .completeReasm4 .. | .completeReasmIcmp4 .. | .releaseHeld ..
-  | .handBack4 .. | .errorBack .. | .age .. | .outTooBig .. => True
+  | .handBack4 .. | .errorBack .. | .age .. | .outTooBig .. | .refused .. => True
   | _ => False
 
 /-- The host's answer to an ICMPv4 message. -/
@@ -34,13 +34,22 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
   | .icmp4 _ _ _ _ _ owe | .completeReasmIcmp4 _ _ _ _ _ _ owe => owe
   | _ => []
 
-/-- The event is one an IPv4 packet makes, or takes a Redirect. It answers as `PlainAnswer4` says, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
+/-- The answer to a packet that was put together was due when the memory refused its octets: it is an Echo Request. A message about a
+reassembly that ended waits for no packet, and no IPv6 packet has a part here. -/
+def LostDue4 (q : Whole.State) : Whole.Ev → Prop
+  | .refused (.completed k) _ => (k matches .v4 ..) ∧ ∃ r n z body code, (k, r) ∈ q.reasm ∧ Finished r n z ∧
+      Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧ v4Protocol (reassembledEcn4 z.header n code ++ body) = 1 ∧
+      byteAt body 0 = 8
+  | .refused (.ended ..) _ | .refused (.answer (.input (.ipv6 ..))) _ => False
+  | _ => True
+
+/-- The event is one an IPv4 packet makes, or takes a Redirect. It answers as `PlainAnswer4` says, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. One that the memory refused was due. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   (StackAccept.insideOnly e = false ∧ e.settingClock = none ∧ (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e)) ∧
     ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ PlainAnswer4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
       RoutedOwe4 (st.hostConfig c₀) address st.tried4 st.tried6 st.q.paths now (answer4 ev)) ∧
-    (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)
+    (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev) ∧ LostDue4 st.q ev
 
 /-- The event asks nothing, or the messages it makes are there to see. -/
 macro "keeps_owed4" : tactic =>
@@ -63,22 +72,22 @@ private theorem arrivalEv4_unset {ev : Whole.Ev} {t : U64} {address : TakenAddre
 /-- An event with no answer. -/
 theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32}
     (kind : ev.AtArrival4) (none_ : answer4 ev = [])
-    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
+    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
   refine ⟨⟨arrivalEv4_outside, arrivalEv4_unset, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' _ is => ?_⟩
   have same : ev' = ev := by
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
   subst same
-  refine ⟨kind, ?_, absurd none_, kept⟩
+  refine ⟨kind, ?_, absurd none_, kept, due⟩
   cases ev' with
   | completeReasmIcmp4 | icmp4 => cases none_; trivial
   | _ => trivial
 
 theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answer4 ev = [])
-    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
+    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
     AnswerRule4 c₀ st (.evolved (.normal ev)) st' :=
-  answerRule4_quiet (t := 0#u64) (address := {}) (sg4 := none) kind none_ kept
+  answerRule4_quiet (t := 0#u64) (address := {}) (sg4 := none) kind none_ kept due
 
 /-- A Redirect that came whole. -/
 theorem answerRule4_redirect {t : Nat} {selected4 : Option U32} {p : List UInt8} {link : StackBoundary.LinkCast}
@@ -92,7 +101,7 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
     (routed : RoutedOwe4 (st.hostConfig c₀) address st.tried4 st.tried6 st.q.paths now
       (answer4 ev)) (first : PlainAnswer4 st.q ev)
-    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
+    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
   refine ⟨⟨arrivalEv4_outside, arrivalEv4_unset, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' address' is => ?_⟩
   have same : (ev', address') = (ev, address) := by
@@ -101,7 +110,7 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     | some d => rw [named] at is; exact (Option.some.inj is).symm
     | none => rw [named] at is; rw [empty named]; cases sg4 <;> exact (Option.some.inj is).symm
   cases same
-  exact ⟨kind, first, fun _ => ⟨now, (arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock, routed⟩, kept⟩
+  exact ⟨kind, first, fun _ => ⟨now, (arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock, routed⟩, kept, due⟩
 
 /-- A step of an IPv4 arrival: the end of a reassembly whose time is over, with all that the text asks, or one the
 packet makes, with `AnswerRule4`. -/

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
-import StackProofs.Top.Glue.PollNativeOwedExpireSlots
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves

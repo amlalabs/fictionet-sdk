@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
+import IpLayer.Top.HostSettings
 import RfcFormIpHost
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Lemmas.SpecFields.StepReasm4
@@ -124,6 +125,7 @@ theorem step_frame {q q' : Whole.State} {e : Whole.Ev}
     (hs : Whole.Step cfg ch q e q') (hne : ¬ TouchesReasm e) :
     q'.reasm = q.reasm ∧ q'.held = q.held := by
   cases e <;> try exact absurd trivial hne
+  case refused => exact hs.elim
   all_goals
     simp only [Whole.Step, Whole.State.owe, Whole.Aged] at hs
     aesop
@@ -172,8 +174,8 @@ theorem step_aged_at {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     · exact Or.inr (Option.some.inj h).symm
 
 /-- Events each untimed or at `t` leave when the estimates were aged as it was, or at `t`. -/
-theorem runs_aged_at {q q' : Whole.State} {es : List Whole.Ev} {t : Nat}
-    (runs : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) es q')
+theorem runs_aged_at {grows : Prop} {q q' : Whole.State} {es : List Whole.Ev} {t : Nat}
+    (runs : Machines.Rfc.Runs (· = q) (Whole.LossyStep grows cfg ch) es q')
     (ht : ∀ e ∈ es, (Whole.wholeAnyIds4 (.fixed cfg) ch).time e = none ∨ (Whole.wholeAnyIds4 (.fixed cfg) ch).time e = some t) :
     q'.aged = q.aged ∨ q'.aged = t := by
   revert ht
@@ -184,20 +186,21 @@ theorem runs_aged_at {q q' : Whole.State} {es : List Whole.Ev} {t : Nat}
   | snoc _ hs ih =>
     intro ht
     have h1 := ih (fun e he => ht e (List.mem_append_left _ he))
-    have h2 := step_aged_at hs (ht _ (List.mem_append_right _ (List.mem_singleton_self _)))
-    omega
+    obtain step | ⟨_, _, rfl, -, loses⟩ := hs
+    · have h2 := step_aged_at step (ht _ (List.mem_append_right _ (List.mem_singleton_self _)))
+      omega
+    · rwa [Whole.Loses.frame loses]
 
-theorem runs_linkMtu_frame {start last : Whole.State} {events : List Whole.Ev}
-    (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last)
+theorem runs_linkMtu_frame {grows : Prop} {start last : Whole.State} {events : List Whole.Ev}
+    (runs : Machines.Rfc.Runs (· = start) (Whole.LossyStep grows cfg ch) events last)
     (other : ∀ mtu, .linkMtu mtu ∉ events) : last.linkMtu6 = start.linkMtu6 := by
   induction runs with
   | nil initial => exact congrArg Whole.State.linkMtu6 initial
   | @snoc before current event next previous step ih =>
-    refine (step_linkMtu_frame step ?_).trans (ih ?_)
-    · intro mtu e
-      exact other mtu (by simp [e])
-    · intro mtu h
-      exact other mtu (List.mem_append.mpr (Or.inl h))
+    refine .trans ?_ (ih fun mtu h => other mtu (List.mem_append_left _ h))
+    obtain step | ⟨_, _, rfl, -, loses⟩ := step
+    · exact step_linkMtu_frame step fun mtu e => other mtu (by simp [e])
+    · rw [Whole.Loses.frame loses]
 
 /-- A call never changes the configured length of the IPv6 cache. -/
 theorem step_pmtu6Slots_frame {q q' : Whole.State} {e : Whole.Ev}
@@ -209,12 +212,16 @@ theorem step_pmtu6Slots_frame {q q' : Whole.State} {e : Whole.Ev}
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
 
-theorem runs_pmtu6Slots_frame {start last : Whole.State} {events : List Whole.Ev}
-    (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last) :
+theorem runs_pmtu6Slots_frame {grows : Prop} {start last : Whole.State} {events : List Whole.Ev}
+    (runs : Machines.Rfc.Runs (· = start) (Whole.LossyStep grows cfg ch) events last) :
     last.pmtu6Slots = start.pmtu6Slots := by
   induction runs with
   | nil initial => exact congrArg Whole.State.pmtu6Slots initial
-  | snoc _ step ih => exact (step_pmtu6Slots_frame step).trans ih
+  | snoc _ step ih =>
+    refine .trans ?_ ih
+    obtain step | ⟨_, _, rfl, -, loses⟩ := step
+    · exact step_pmtu6Slots_frame step
+    · rw [Whole.Loses.frame loses]
 
 /-- The key a removal event ends. -/
 def removes : Whole.Ev → Option Key
@@ -242,6 +249,51 @@ theorem step_remove {q q' : Whole.State} {e : Whole.Ev} {k : Key}
     repeat' (obtain ⟨_, hs⟩ := hs)
     refine ⟨?_, ?_, _, by assumption⟩
     all_goals first | rfl | simp_all
+
+/-- The key of the reassembly that ends with the loss of a message. -/
+def lostKey : Whole.Lost → Option Key
+  | .completed k | .ended _ k => some k
+  | .answer _ | .handedBack .. => none
+
+/-- The loss of a message leaves the reassembly table, or ends the reassembly that the message is about. -/
+theorem loses_table {q q' : Whole.State} {no : Machines.Storage.Refusal} {lost : Whole.Lost}
+    (loses : Whole.Loses cfg ch q no lost q') :
+    match lostKey lost with
+    | none => q'.reasm = q.reasm ∧ q'.held = q.held
+    | some k => q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ k)) ∧ q'.held = (if q.held = some k then none else q.held) := by
+  cases lost with
+  | answer => obtain ⟨_, _, _, rfl⟩ := loses; exact ⟨rfl, rfl⟩
+  | handedBack => obtain ⟨_, _, rfl⟩ := loses; exact ⟨rfl, rfl⟩
+  | ended => obtain ⟨_, _, rfl⟩ := loses; exact ⟨rfl, rfl⟩
+  | completed =>
+    obtain ⟨dropped | dropped, _⟩ := loses <;>
+    · obtain ⟨reasm, held, _⟩ := step_remove dropped rfl
+      exact ⟨reasm, held⟩
+
+/-- The loss of a message opens no reassembly. -/
+theorem loses_reasm {q q' : Whole.State} {no : Machines.Storage.Refusal} {lost : Whole.Lost}
+    (loses : Whole.Loses cfg ch q no lost q') : q'.reasm ⊆ q.reasm := by
+  have table := loses_table loses
+  cases key : lostKey lost <;> rw [key] at table <;> rw [table.1]
+  exact List.filter_sublist.subset
+
+theorem loses_held {q q' : Whole.State} {no : Machines.Storage.Refusal} {lost : Whole.Lost}
+    (loses : Whole.Loses cfg ch q no lost q') : q'.held = q.held ∨ q'.held = none := by
+  have table := loses_table loses
+  cases key : lostKey lost <;> rw [key] at table <;> rw [table.2]
+  · exact .inl rfl
+  · split
+    · exact .inr rfl
+    · exact .inl rfl
+
+/-- It does the same to the same table. -/
+theorem loses_det {cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {no : Machines.Storage.Refusal} {lost : Whole.Lost}
+    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held)
+    (h1 : Whole.Loses cfg ch q1 no lost q1') (h2 : Whole.Loses cfg' ch q2 no lost q2') :
+    q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
+  have t1 := loses_table h1
+  have t2 := loses_table h2
+  cases key : lostKey lost <;> rw [key] at t1 t2 <;> simp only [t1, t2, hreasm, hheld, and_self]
 
 /-- The three IPv4 events that end a reassembly by taking the datagram out of it are the same from a state with
 nothing held and from the one where that reassembly is the held one: `held` only ever ends up cleared. -/
@@ -410,12 +462,21 @@ theorem specInv_step {q q' : Whole.State} {e : Whole.Ev}
   · obtain ⟨h1, h2⟩ := step_frame hs ht
     exact specInv_frame hinv h1 h2
 
+theorem specInv_loses {q q' : Whole.State} {no : Machines.Storage.Refusal} {lost : Whole.Lost}
+    (hinv : SpecInv q) (loses : Whole.Loses cfg ch q no lost q') : SpecInv q' := by
+  have table := loses_table loses
+  cases key : lostKey lost with
+  | none => rw [key] at table; exact specInv_frame hinv table.1 table.2
+  | some k => rw [key] at table; exact specInv_remove hinv k table.1 table.2
+
 theorem specInv_hostStep {q q' : Whole.State} {e : Whole.Ev}
     (hinv : SpecInv q) (hs : Whole.HostStep H ch q e q') : SpecInv q' := by
   by_cases he : e.Reconfig
   · obtain ⟨h1, h2, _⟩ := hs.reconfig_frame he
     exact specInv_frame hinv h1 h2
-  · exact specInv_step hinv ((Whole.hostStep_iff he).1 hs)
+  · obtain s | ⟨_, _, _, loses⟩ := hs.step_or_loses he
+    · exact specInv_step hinv s
+    · exact specInv_loses hinv loses
 
 theorem specInv_hostStepAnyIds4 {q q' : Whole.State} {e : Whole.Ev}
     (hinv : SpecInv q) (hs : Whole.HostStepAnyIds4 H ch q e q') : SpecInv q' := by
@@ -443,7 +504,9 @@ private theorem hostStep_slots {q q' : Whole.State} {e : Whole.Ev}
     (step : Whole.HostStep H ch q e q') : q'.slots = q.slots := by
   by_cases he : e.Reconfig
   · exact (step.reconfig_frame he).2.2.2.1
-  · exact step_slots ((Whole.hostStep_iff he).1 step)
+  · obtain s | ⟨_, _, _, loses⟩ := step.step_or_loses he
+    · exact step_slots s
+    · rw [loses.frame]
 
 private theorem hostStepAnyIds4_slots {q q' : Whole.State} {e : Whole.Ev}
     (step : Whole.HostStepAnyIds4 H ch q e q') : q'.slots = q.slots := by
@@ -554,12 +617,13 @@ theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     · obtain ⟨a1, a2, _⟩ := h1.reconfig_frame he
       obtain ⟨b1, b2, _⟩ := h2.reconfig_frame he
       first | rw [a1, b1, hreasm] | rw [a2, b2, hheld]
-    · have s1 := (Whole.hostStep_iff he).1 h1
-      have s2 := (Whole.hostStep_iff he).1 h2
-      have hnow : H.now q1 = H.now q2 := by simp only [Whole.Hosts.now, hsix, hlb, hto, hgw]
-      rw [hnow] at s1
-      first | exact (step_det (fun _ => rfl) hpw hreasm hheld hslots s1 s2).1 |
-          exact (step_det (fun _ => rfl) hpw hreasm hheld hslots s1 s2).2
+    · obtain s1 | ⟨lost, no, rfl, loses⟩ := h1.step_or_loses he
+      · have s2 := (Whole.hostStep_iff he fun _ _ _ is => by subst is; exact s1).1 h2
+        have hnow : H.now q1 = H.now q2 := by simp only [Whole.Hosts.now, hsix, hlb, hto, hgw]
+        rw [hnow] at s1
+        first | exact (step_det (fun _ => rfl) hpw hreasm hheld hslots s1 s2).1 |
+            exact (step_det (fun _ => rfl) hpw hreasm hheld hslots s1 s2).2
+      · first | exact (loses_det hreasm hheld loses h2.2).1 | exact (loses_det hreasm hheld loses h2.2).2
 
 theorem hostStepAnyIds4_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
@@ -616,6 +680,11 @@ theorem overdue_congr {q q' : Whole.State} {t : Nat} (h : q.reasm = q'.reasm) :
   unfold Whole.State.Overdue
   rw [h]
   exact id
+
+/-- With no reassembly more no other is overdue. -/
+theorem overdue_subset {q q' : Whole.State} {t : Nat} (fewer : q'.reasm ⊆ q.reasm) (over : q'.Overdue t) : q.Overdue t := by
+  obtain ⟨k, r, inside, over⟩ := over
+  exact ⟨k, r, fewer inside, over⟩
 
 /-- Two states the same log runs to are overdue at the same times. -/
 theorem overdue_runs {l : List Whole.Ev} {q q' : Whole.State} {t : Nat}
@@ -727,10 +796,7 @@ theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
   by_cases htouch : TouchesReasm e
   · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩ |
       ⟨now, k1, p, g, pos, fld, rfl⟩
-    · obtain ⟨h1, _, _⟩ := step_remove hs hk0
-      rw [h1] at hm
-      exact Whole.State.OverdueFields.spec (k := k) (r := r)
-        { mem := (List.mem_filter.mp hm).1, unfinished := hun, past_deadline := hlate }
+    · exact overdue_subset (by rw [(step_remove hs hk0).1]; exact List.filter_sublist.subset) hov.spec
     · have hnow : now = t := by
         rcases ht with h | h
         · simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at h
@@ -838,18 +904,35 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
   · rw [(step_frame hs htouch).1]
     exact hmem
 
-/-- `step_keeps_entry` without the IPv4 Identification rule: it reads no
-datagram sent. -/
-theorem stepAnyIds4_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reassembly} {t : Nat}
-    (hinv : SpecInv q) (hs : Whole.StepAnyIds4 cfg ch q e q')
+/-- So does the loss of a message, but for that of the Time Exceeded of a reassembly past its deadline. -/
+theorem loses_keeps_entry {q q' : Whole.State} {no : Machines.Storage.Refusal} {lost : Whole.Lost} {k : Key} {r : Reassembly}
+    (hinv : SpecInv q) (loses : Whole.Loses cfg ch q no lost q') (hmem : (k, r) ∈ q.reasm) (hun : ¬ ∃ n z, Finished r n z)
+    (early : ∀ now k', lost ≠ .ended now k') : (k, r) ∈ q'.reasm := by
+  have table := loses_table loses
+  cases lost with
+  | answer | handedBack => exact table.1 ▸ hmem
+  | completed =>
+    obtain ⟨-, -, ⟨_, n, z, there, done, -⟩, -⟩ := loses
+    refine table.1 ▸ List.mem_filter.mpr ⟨hmem, decide_eq_true fun is => hun ⟨n, z, ?_⟩⟩
+    cases is
+    exact pairwise_unique_val hinv.1 hmem there ▸ done
+  | ended => exact absurd rfl (early _ _)
+
+/-- `step_keeps_entry` for a step of the host, without the IPv4 Identification rule. -/
+theorem hostStepAnyIds4_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reassembly} {t : Nat}
+    (hinv : SpecInv q) (hs : Whole.HostStepAnyIds4 H ch q e q') (plain : ¬ e.Reconfig)
     (hmem : (k, r) ∈ q.reasm) (hun : ¬ ∃ n z, Finished r n z) (hsound : Sound r)
     (hlate : r.deadline < t)
-    (hfrom : ∀ te, (Whole.wholeAnyIds4 (.fixed cfg) ch).time e = some te → t ≤ te)
-    (hnot : ∀ te, (Whole.wholeAnyIds4 (.fixed cfg) ch).time e = some te → ¬ q.Overdue te) :
+    (hfrom : ∀ te, (Whole.wholeAnyIds4 H ch).time e = some te → t ≤ te)
+    (hnot : ∀ te, (Whole.wholeAnyIds4 H ch).time e = some te → ¬ q.Overdue te) :
     (k, r) ∈ q'.reasm := by
-  obtain ⟨sent, step, -⟩ := hs
+  obtain ⟨q₁, step, rfl⟩ := hs
   have emptied : SpecInv { q with sent4 := [] } := hinv
-  exact step_keeps_entry (q' := { q' with sent4 := sent }) emptied step hmem hun hsound hlate hfrom fun te hte over => hnot te hte over
+  obtain step | ⟨_, _, rfl, loses⟩ := step.step_or_loses plain
+  · exact step_keeps_entry (q' := q₁) emptied step hmem hun hsound hlate hfrom fun te hte over => hnot te hte over
+  · exact loses_keeps_entry (q' := q₁) emptied loses hmem hun fun now _ is => by
+      subst is
+      exact hnot now rfl ⟨k, r, hmem, hun, hlate.trans_le (hfrom now rfl)⟩
 
 /-- Events untimed or timed at `c`, run from a state with no slot overdue at `c`, keep the log on time and
 leave no slot overdue at `c`. -/
@@ -873,8 +956,11 @@ theorem onTime_extend {c : Nat} {l es : List Whole.Ev} {q0 q : Whole.State}
       · obtain ⟨hre, -⟩ := hs1.reconfig_frame hr
         exact overdue_congr hre h
       · obtain ⟨q₂, s, rfl⟩ := hs1
-        have before := overdue_mono ((Whole.hostStep_iff hr).1 s) he h
-        exact before
+        obtain s | ⟨_, _, _, loses⟩ := s.step_or_loses hr
+        · have before := overdue_mono s he h
+          exact before
+        · have fewer := loses_reasm loses
+          exact overdue_subset fewer h
     refine ⟨?_, fun h => hno1 (hmono h)⟩
     rw [← List.append_assoc]
     refine onTimeLog_snoc hlog1 h1 ?_

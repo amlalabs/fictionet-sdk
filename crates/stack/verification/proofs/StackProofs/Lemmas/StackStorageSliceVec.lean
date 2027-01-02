@@ -114,6 +114,8 @@ def borrowIpMemory :
     core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _)
   coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst :=
     core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)
+  MESSAGE_BYTES_GROW := ok false
+  more_message_bytes octets _ := ok octets
 
 /-- Borrowed `&mut [T]` TCP layer `memory.Memory` matching `BorrowTcp<'a>`. -/
 def borrowTcpMemory :
@@ -293,6 +295,8 @@ def vecIpMemory :
   coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
   coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst := alloc.vec.Vec.Insts.CoreConvertAsRefSlice _
   coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
+  MESSAGE_BYTES_GROW := ok false
+  more_message_bytes octets _ := ok octets
 
 /-- Owned `Vec<T>` TCP layer `memory.Memory` matching `OwnedTcp`. -/
 def vecTcpMemory :

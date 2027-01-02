@@ -155,6 +155,7 @@ theorem takenStep_left4 (leaves : touchesHops4 ev = false) (step : TakenStep wid
     rw [← List.takeWhile_append_dropWhile (p := laterFragment) (l := q.owed), List.filter_append, List.takeWhile_append_dropWhile]
     exact .of_parts (List.filter_sublist.map _) fun f inside _ => (List.mem_filter.mp inside).1
   | icmp4 | completeReasmIcmp4 | handBack4 | expireReasm4 | setGateway4 => cases leaves
+  | refused => rw [Whole.Loses.frame step]; exact fun _ inside _ => inside
   | _ =>
     have same : q'.owed = q.owed := by
       have step := takenStep_plain rfl step
@@ -210,20 +211,20 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
           · exact .of_revalidated6 kept
         | setGateway4 => cases leaves
         | _ => exact settings.elim
-      · exact (takenStep_left4 leaves (takenStep_self.2 ((hostStep_iff settings).1 host)) :)
+      · exact (takenStep_left4 leaves (host.taken settings) :)
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
-      exact ⟨.after, (takenStep_left4 leaves (takenStep_self.2 whole) :)⟩
+      exact ⟨.after, (takenStep_left4 leaves (takenStep_of_step whole) :)⟩
     | taken =>
       obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
       exact ⟨.after, (takenStep_left4 leaves taken :)⟩
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨_, whole, rfl⟩, rfl⟩, rfl⟩ := step
-      have left := takenStep_left4 leaves (takenStep_self.2 whole)
+      have left := takenStep_left4 leaves (takenStep_of_step whole)
       exact ⟨.of_q, left⟩
     | routedWrap6 =>
       obtain ⟨_, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
-      have left := takenStep_left4 leaves (takenStep_self.2 whole)
+      have left := takenStep_left4 leaves (takenStep_of_step whole)
       exact ⟨.of_q, left⟩
     | setting ev =>
       cases ev with

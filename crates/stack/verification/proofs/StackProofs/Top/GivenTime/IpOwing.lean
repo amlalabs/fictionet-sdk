@@ -40,8 +40,6 @@ theorem octets_fit : octets.length ≤ Usize.max := by
   rw [show octets.length = 50 from rfl]
   scalar_tac
 
-theorem two_fit : 1 + 1 ≤ Usize.max := by scalar_tac
-
 /-- The router `fe80::aa`. -/
 def router : Array U8 16#usize :=
   .make 16#usize [0xfe#u8, 0x80#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0xaa#u8]
@@ -57,32 +55,36 @@ def ring :
     icmp.Icmp IpMemory.owned.M (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
       (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) IpMemory.owned.Reassembly IpMemory.owned.Messages
       IpMemory.owned.MessageBytes (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) where
-  queue := ⟨.from [⟨50#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩] (by scalar_tac)⟩
+  queue := ⟨.from [⟨0#usize, 50#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩] (by scalar_tac)⟩
   bytes := ⟨.from octets octets_fit⟩
   count := 1#usize
   most := 1#usize
-  size := 50#usize
+  kept := 0#usize
+  limit := 50#usize
   start := 0#usize
   len := 1#usize
+  tail := 50#usize
 
 theorem ring_owes : Owes (ipMem IpMemory.owned) ring [owed] := by
   refine ⟨[{ owed with piece := 0, gone := 0, identification := 0 }], ?_, by simp [OwedMessage.frames_whole]⟩
   exact {
-    count_pos := (by decide : 0 < 1)
     start_lt := (by decide : 0 < 1)
     len_le := (by decide : 1 ≤ 1)
-    arena_bound := by simp only [ring]; scalar_tac
-    size_ge := (by decide : 40 ≤ 50)
-    size_le := (by decide : 50 ≤ 65576)
+    count_twice := (by scalar_tac : 1 + 1 ≤ Usize.max)
     held_len := rfl
     begun := nofun
     sound := List.forall_mem_singleton.mpr ⟨⟨by decide, rfl⟩, rfl, octets_reply⟩
-    slices := by
-      refine ⟨ring.queue.slice, ring.bytes.slice, rfl, rfl, (by decide : 1 ≤ 1), (by decide : 1 * 50 ≤ 50), fun i inside => ?_⟩
-      obtain rfl : i = 0 := by simpa using inside
-      refine ⟨⟨50#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩, rfl, le_refl _, ?_⟩
-      simp only [messageAt, frameAt, ring, owed, Slice.from_val, List.getElem_cons_zero]
-      rfl }
+    slices := ⟨ring.queue.slice, ring.bytes.slice, 0, {
+      queue_ref := rfl
+      bytes_ref := rfl
+      message_room := (by decide : 1 ≤ 1)
+      row := ⟨⟨0#usize, 50#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩, rfl, rfl, (by decide : 0 + 50 ≤ 50), rfl, trivial⟩
+      tail := rfl
+      empty := nofun }⟩
+    packed := by
+      rw [IpLayerWire.size_eq (mem := ipMem IpMemory.owned) (s := ring.bytes.slice) rfl]
+      exact (Packed.nil (Nat.zero_le _)).reply (by decide : 0 < 1) (by decide : 50 ≤ 50) (by decide)
+    longest_le := (by decide : 50 ≤ 65576) }
 
 /-- `host`, holding `own`, which the link found unique, with the route alone, and owing the message. -/
 def owing (host : IpHost IpMemory.owned) : IpHost IpMemory.owned :=
@@ -134,11 +136,11 @@ theorem stays_owed_until (now : U64) (dups : List U128) :
 
 /-- The recheck of the IPv4 messages leaves it as it is. -/
 theorem four_looks (host : IpHost im) (now : U64) (fits : host.v4_len.val ≤ 4)
-    (owes : Owes (ipMem im) host.icmp [owed]) (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (owes : Owes (ipMem im) host.icmp [owed]) :
     ∃ after, Host.revalidate_owed (ipMem im) host now .V4 = ok after ∧ after = { host with icmp := after.icmp } ∧
-      after.icmp.count = host.icmp.count ∧ after.icmp.most = host.icmp.most ∧ Owes (ipMem im) after.icmp [owed] :=
+      SameQueue (ipMem im) [] host.icmp after.icmp ∧ Owes (ipMem im) after.icmp [owed] :=
   revalidate_owed4_keeps6 (ipMem im) StackDriven.ipMem_laws host (addresses := host.v4.to_slice)
-    (table := host.routes4.to_slice) rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl now owes (by decide) half
+    (table := host.routes4.to_slice) rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl now owes (by decide)
 
 /-- The recheck of the IPv6 messages at `now`, on a host that holds `own` and has the route alone:
 the message stays until the route ends, and goes no more after. -/
@@ -146,12 +148,12 @@ theorem six_looks (host : IpHost im) (now : U64) (holds : host.v6.val.take host.
     (given : IpLayerHost.configuredCidrs host.six = [⟨own, 128#u8⟩])
     (fits : host.v6_len.val ≤ 4) (routed : host.routes6.val.take host.routes6_len.val = [route])
     (off : host.config.any_ip = false) (direct : host.config.gateway6 = 0#u128) (begun : host.now.val ≤ now.val)
-    (owes : Owes (ipMem im) host.icmp [owed]) (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    (owes : Owes (ipMem im) host.icmp [owed]) :
     ∃ after, Host.revalidate_owed (ipMem im) host now .V6 = ok after ∧
       after.icmp.len.val = if now.val < 3000 then 1 else 0 := by
-  obtain ⟨after, run, _, _, _, _, _, left⟩ := revalidate_owed6_static_spec (ipMem im) StackDriven.ipMem_laws host
+  obtain ⟨after, run, _, _, _, left⟩ := revalidate_owed6_static_spec (ipMem im) StackDriven.ipMem_laws host
     now host.v6.to_slice host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl off
-    [owed] owes half
+    [owed] owes
   refine ⟨after, run, ?_⟩
   rw [← left.messages, Array.val_to_slice, Array.val_to_slice, holds, given, routed, triedOrder_no_default (by decide),
     direct, stays_owed_until]

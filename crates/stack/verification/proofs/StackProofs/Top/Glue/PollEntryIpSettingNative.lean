@@ -26,9 +26,7 @@ structure AnyIpKept (before out : stackOn! lm im) (on : Bool) : Prop where
   ip : out.ip = { before.ip with
     host := { before.ip.host with config := { before.ip.host.config with any_ip := on }, icmp := out.ip.host.icmp }
     deferred_at := core.num.U64.MAX, retry := none }
-  count : out.ip.host.icmp.count = before.ip.host.icmp.count
-  most : out.ip.host.icmp.most = before.ip.host.icmp.most
-  size : out.ip.host.icmp.size = before.ip.host.icmp.size
+  sameQueue : SameQueue (ipMem im) [] before.ip.host.icmp out.ip.host.icmp
   clock : out.last_now = before.last_now
 
 theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor : Nat}
@@ -38,11 +36,10 @@ theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor :
   let host : StackDifftest.StackHost im :=
     { before.ip.host with config := { before.ip.host.config with any_ip := on } }
   have reads := ipAdmissionView_reads host bounds.v4Len bounds.v6Len
-  obtain ⟨host4, run4, frame4, count4, most4, size4, _, owes4, reads4⟩ :=
-    reads.recheck_run bounds.memLaws before.last_now .V4 owed bounds.icmpCountHalf
-  obtain ⟨host6, run6, frame6, count6, most6, size6, _, _, _⟩ :=
+  obtain ⟨host4, run4, frame4, same4, _, owes4, reads4⟩ :=
+    reads.recheck_run bounds.memLaws before.last_now .V4 owed
+  obtain ⟨host6, run6, frame6, same6, _⟩ :=
     reads4.recheck_run bounds.memLaws before.last_now .V6 owes4
-      (by rw [count4]; exact bounds.icmpCountHalf)
   rw [StackEffect.set_any_ip_eq] at run
   unfold fictionet_layer_ip.Ip.set_any_ip at run
   obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
@@ -60,14 +57,12 @@ theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor :
     exact ⟨rfl, rfl⟩
   have same : host6 = { host with icmp := host6.icmp } := by
     conv_lhs => rw [frame6, frame4]
-  refine ⟨?_, ?_, ?_, ?_, kept.2⟩
+  refine ⟨?_, ?_, kept.2⟩
   · rw [kept.1]
     show ({ before.ip with host := host6, deferred_at := core.num.U64.MAX, retry := none } : StackDriven.IpState im) =
       { before.ip with host := { host with icmp := host6.icmp }, deferred_at := core.num.U64.MAX, retry := none }
     rw [← same]
-  · rw [kept.1]; exact count6.trans count4
-  · rw [kept.1]; exact most6.trans most4
-  · rw [kept.1]; exact size6.trans size4
+  · rw [kept.1]; exact same4.trans same6
 
 #print axioms stack_set_any_ip_kept
 

@@ -48,10 +48,12 @@ theorem sampleIp_data : StackDifftest.arenaData sampleIp = 1480 := by
 theorem sampleIp_room : StackDifftest.ArenasSuit sampleIp 1500 := by
   have replies : (placesOf IpMemory.owned.messageBytesRef sampleIp.message_bytes).length = 24320 := filled ..
   have messages : StackDifftest.arenaMessages sampleIp = 16 := sampleIp_messages
-  refine ⟨?_, ?_, ?_, ?_⟩
+  have ring : StackDifftest.ringOctets sampleIp = 23360 := by rw [StackDifftest.ringOctets, sampleIp_data, messages]; decide
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [sampleIp_data]; constructor <;> decide
   · rw [messages]; decide
   · rw [messages]; scalar_tac
-  · rw [sampleIp_data, messages, replies]
+  · rw [ite_eq_right Bool.false_ne_true, ring, replies]; decide
+  · rw [ring]; scalar_tac
 
 end StackEffect

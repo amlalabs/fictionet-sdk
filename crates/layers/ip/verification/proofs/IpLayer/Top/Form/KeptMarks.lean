@@ -58,6 +58,14 @@ private theorem commit_marks {change : IpCommit} {gateway4 : U32} {q : Whole.Sta
     rw [found] at flags
     exact flags.trans (marked.marked old (List.mem_of_find?_eq_some found) (by simpa using List.find?_some found))
 
+/-- A message is lost about a packet or a datagram, not about a report of the link. -/
+private theorem loses_report {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {lost : Whole.Lost} {no : Machines.Storage.Refusal}
+    (loses : Whole.Loses cfg ch q no lost q') (report : StackBoundary.AddressReport) :
+    .linkAddress report ∉ ipNativeRoutedBelow c₀ (.evolved (.normal (.refused lost no))) := by
+  cases lost with
+  | answer => exact fun inside => by cases List.mem_singleton.mp inside; exact loses.1
+  | _ => exact nofun
+
 /-- A step that is no configuration leaves the table's entries as they were, or as the one report it takes has them. -/
 private theorem step_table {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
     (other : ∀ change, e ≠ .evolved (.commit change)) :
@@ -85,6 +93,7 @@ private theorem step_table {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c�
         rcases host with ⟨still, rfl⟩ | ⟨differs, _, -, rfl⟩
         · exact still.symm
         · exact absurd (congrArg Whole.Six.configured same) differs
+      | refused => exact .inl ⟨congrArg _ same, loses_report host.2⟩
       | _ => exact .inl ⟨congrArg _ same, nofun⟩
     | configuredReconfig6 ev =>
       obtain ⟨⟨-, made⟩, _, _, _, moved⟩ := step
@@ -93,7 +102,11 @@ private theorem step_table {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c�
       · exact .inr ⟨report, rfl, by rw [made]; rfl⟩
     | routed ev | taken ev =>
       refine .inl ⟨congrArg _ ((IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)).1, ?_⟩
-      cases ev <;> first | exact absurd trivial step.2.1 | exact nofun
+      cases ev <;> first
+        | exact absurd trivial step.2.1
+        | (obtain ⟨-, -, -, -, -, _, ⟨_, one, -⟩, -⟩ := step; exact one.elim)
+        | (obtain ⟨-, -, -, -, -, -, _, ⟨_, one, -⟩, -⟩ := step; exact loses_report one)
+        | exact nofun
     | routedWrap4 | routedWrap6 =>
       refine .inl ⟨congrArg _ ((IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)).1, ?_⟩
       first

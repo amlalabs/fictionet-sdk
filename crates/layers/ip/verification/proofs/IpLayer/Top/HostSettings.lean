@@ -20,10 +20,58 @@ def Ev.Reconfig : Ev → Prop
   | .linkMtu _ | .linkAddress _ | .setGateway4 .. => True
   | _ => False
 
+/-- The event is not the loss of a message, which only a host whose memory grows has. -/
+abbrev Hosts.Keeps (H : Hosts) (e : Ev) : Prop := H.grows₀ → ∀ lost no, e ≠ .refused lost no
+
+/-- Closes `Hosts.Keeps` for a host whose memory does not grow, and for an event that is plainly another one. -/
+macro "keeps_message" : tactic => `(tactic| first | exact False.elim | exact fun _ _ _ => nofun)
+
 /-- Any other event is a `Step` under the configuration the host has now. -/
-theorem hostStep_iff {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (he : ¬ e.Reconfig) :
-    HostStep H ch q e q' ↔ Step (H.now q) ch q e q' := by
-  cases e <;> first | exact absurd trivial he | exact Iff.rfl
+theorem hostStep_iff {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (he : ¬ e.Reconfig)
+    (kept : H.Keeps e := by keeps_message) : HostStep H ch q e q' ↔ Step (H.now q) ch q e q' := by
+  cases e with
+  | refused lost no => exact iff_of_false (fun step => kept step.1 lost no rfl) id
+  | _ => first | exact absurd trivial he | exact Iff.rfl
+
+/-- No `Step` loses a message, so one is a step of the host whatever its memory. -/
+theorem Step.host {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (step : Step (H.now q) ch q e q') (he : ¬ e.Reconfig) :
+    HostStep H ch q e q' :=
+  (hostStep_iff he fun _ lost no is => by subst is; exact step).2 step
+
+/-- A step by any other event is such a `Step`, or the loss of a message. -/
+theorem HostStep.step_or_loses {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (step : HostStep H ch q e q')
+    (he : ¬ e.Reconfig) : Step (H.now q) ch q e q' ∨ ∃ lost no, e = .refused lost no ∧ Loses (H.now q) ch q no lost q' := by
+  cases e with
+  | refused lost no => exact .inr ⟨lost, no, rfl, step.2⟩
+  | _ => exact .inl ((hostStep_iff he).1 step)
+
+/-- A step under one configuration of a host whose memory grows if `grows`: a `Step`, or the loss of a message. -/
+def LossyStep (grows : Prop) (cfg : HostConfig) (ch : Choices) (q : State) (e : Ev) (q' : State) : Prop :=
+  Step cfg ch q e q' ∨ ∃ lost no, e = .refused lost no ∧ grows ∧ Loses cfg ch q no lost q'
+
+section Lossy
+
+variable {grows : Prop} {cfg : HostConfig} {ch : Choices} {q q' : State}
+
+theorem LossyStep.host {H : Hosts} {e : Ev} (step : LossyStep grows (H.now q) ch q e q') (may : grows → H.grows₀)
+    (he : ¬ e.Reconfig) : HostStep H ch q e q' := by
+  obtain step | ⟨_, _, rfl, grown, loses⟩ := step
+  · exact step.host he
+  · exact ⟨may grown, loses⟩
+
+/-- An event that loses no message is one of `Step`. -/
+theorem LossyStep.kept {e : Ev} (step : LossyStep grows cfg ch q e q') (plain : e.refusal = none := by rfl) : Step cfg ch q e q' := by
+  obtain step | ⟨_, _, rfl, _⟩ := step
+  · exact step
+  · cases plain
+
+theorem LossyStep.loses {lost : Lost} {no : Machines.Storage.Refusal} (step : LossyStep grows cfg ch q (.refused lost no) q') :
+    grows ∧ Loses cfg ch q no lost q' := by
+  obtain step | ⟨_, _, ⟨⟩, loses⟩ := step
+  · exact step.elim
+  · exact loses
+
+end Lossy
 
 /-- A `Step` keeps the IPv6 addresses and router the host holds. -/
 theorem step_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
@@ -45,6 +93,7 @@ theorem step_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
   subst same
   dsimp only at held
   cases e
+  case refused => exact step
   all_goals
     simp [held, Step, State.owe, State.cfg6, room6, Aged, FragDrop4, FragDrop6, Queued6, PathReported, HeldReleased,
       HeldReleasedCache4] at step ⊢
@@ -149,6 +198,21 @@ theorem reconfigured_eq {H : Hosts} {q q' : State} {v : Six} (h : Reconfigured H
   obtain ⟨owed', -, rfl⟩ := h
   exact ⟨owed', rfl⟩
 
+/-- The loss of a message is on record, and changes the reassemblies at most. -/
+theorem Loses.frame {cfg : HostConfig} {ch : Choices} {q q' : State} {no : Machines.Storage.Refusal} {lost : Lost}
+    (h : Loses cfg ch q no lost q') :
+    q' = { q with reasm := q'.reasm, held := q'.held, refused := q.refused ++ [no] } := by
+  cases lost with
+  | answer => obtain ⟨_, _, _, rfl⟩ := h; rfl
+  | handedBack => obtain ⟨_, _, rfl⟩ := h; rfl
+  | ended => obtain ⟨_, _, rfl⟩ := h; rfl
+  | completed =>
+    obtain ⟨⟨_, _, _, _, dropped⟩ | ⟨_, _, _, _, dropped⟩, ring, -, recorded⟩ := h <;>
+    · cases q
+      cases q'
+      simp only [State.full, State.mk.injEq] at dropped ring recorded ⊢
+      simp [dropped, ring, recorded]
+
 /-- Any event sets the loopback setting and IPv4 reassembly timeout as a
 `Step` does; the reconfiguring events keep them. -/
 theorem HostStep.loopback_timeout4 {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
@@ -170,8 +234,10 @@ theorem HostStep.loopback_timeout4 {H : Hosts} {ch : Choices} {q q' : State} {e 
       obtain ⟨_, _, -, -, rfl⟩ := step
       exact ⟨rfl, rfl⟩
     | _ => exact absurd he id
-  · have s := (hostStep_iff he).1 step
-    exact ⟨step_loopback s, step_timeout4 s⟩
+  · obtain s | ⟨_, _, rfl, lost⟩ := step.step_or_loses he
+    · exact ⟨step_loopback s, step_timeout4 s⟩
+    · rw [lost.frame]
+      exact ⟨rfl, rfl⟩
 
 /-- The IPv4 default gateway after an event: the one it sets, or the one before. -/
 def Ev.gateway4After : Ev → Option (List UInt8) → Option (List UInt8)
@@ -197,9 +263,11 @@ theorem HostStep.gateway4 {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
       obtain ⟨_, _, -, -, rfl⟩ := step
       rfl
     | _ => exact absurd he id
-  · have s := (hostStep_iff he).1 step
-    rw [step_gateway4 s]
-    cases e <;> first | rfl | exact absurd trivial he
+  · obtain s | ⟨_, _, rfl, lost⟩ := step.step_or_loses he
+    · rw [step_gateway4 s]
+      cases e <;> first | rfl | exact absurd trivial he
+    · rw [lost.frame]
+      rfl
 
 /-- An event that takes nothing from above sets none of the loopback setting,
 the IPv4 reassembly timeout and the IPv4 default gateway. -/

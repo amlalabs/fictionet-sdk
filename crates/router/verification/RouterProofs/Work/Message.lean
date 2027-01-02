@@ -1,7 +1,7 @@
 import CoreProofs.Lemmas.CountedBound
 import IpWork.FixedWrites
 import IpWork.FixedMessageWork
-import IpWork.QueueFrontCalls
+import IpWork.Loops.QueueFront
 import Ipv4Write
 import Ipv6Write
 import Library

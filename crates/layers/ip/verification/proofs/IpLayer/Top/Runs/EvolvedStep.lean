@@ -195,12 +195,13 @@ theorem ipEvolved_takenStep_lbto {wide cfg : HostConfig} {q q' : Whole.State} {e
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> exact ⟨rfl, rfl⟩
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> exact ⟨rfl, rfl⟩
+  | refused => rw [Whole.Loses.frame hs]; exact ⟨rfl, rfl⟩
   | _ =>
     have step := takenStep_plain rfl hs
     exact ⟨Whole.step_loopback step, Whole.step_timeout4 step⟩
 
 /-- A step for an address only taken in is one of the wider host, unless it sends an ICMPv6 error. -/
-theorem AnyIds4.plain {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (plain : sendsError6 ev = false)
+theorem AnyIds4.plain {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (plain : hasTakenRule ev = false)
     (step : AnyIds4 (TakenStep wide cfg ipChoices) q ev q') : AnyIds4 (Whole.Step wide ipChoices) q ev q' := by
   obtain ⟨q₁, one, same⟩ := step
   exact ⟨q₁, takenStep_plain plain one, same⟩
@@ -225,6 +226,7 @@ theorem ipEvolved_takenStep_gateway4 {wide cfg : HostConfig} {q q' : Whole.State
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
   | completeReasmReject6 _ _ _ _ _ owe =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
+  | refused => rw [Whole.Loses.frame hs]
   | _ => exact Whole.step_gateway4 (takenStep_plain rfl hs)
 
 /-- Steps of the same event from states with the same reassemblies and settings lead to such states. -/
@@ -244,12 +246,11 @@ theorem ipEvolved_takenStep_det {wide wide' cfg cfg' : HostConfig} {q1 q2 q1' q2
 
 /-- `HostStep` reads of the hosts only the configuration each holding gives (`hostAt`). -/
 private theorem ipEvolved_hostStep_of_hostAt {H H' : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
-    (same : H.hostAt = H'.hostAt) (hs : Whole.HostStep H ipChoices q ev q') :
+    (same : H.hostAt = H'.hostAt) (hs : Whole.HostStep H ipChoices q ev q') (grows : H.grows₀ = H'.grows₀ := by rfl) :
     Whole.HostStep H' ipChoices q ev q' := by
-  obtain ⟨f, a, b, c, d, e⟩ := H
-  obtain ⟨f', a', b', c', d', e'⟩ := H'
-  dsimp only at same
-  subst same
+  cases H; cases H'
+  dsimp only at same grows
+  subst same grows
   cases ev <;> exact hs
 
 /-- Every evolved step preserves the reassembly slot count `q.slots`. -/
@@ -260,7 +261,7 @@ theorem ipEvolvedStep_slots {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨⟨_, _, ⟨_, hst, rfl⟩, rfl⟩, -⟩ := hs
     by_cases hre : ev.Reconfig
     · exact (hst.reconfig_frame hre).2.2.2.1
-    · simpa using step_slots ((Whole.hostStep_iff hre).1 hst)
+    · simpa using takenStep_slots (hst.taken hre)
   | routed ev _ _ _ =>
     obtain ⟨_, _, _, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
     simpa using step_slots hst

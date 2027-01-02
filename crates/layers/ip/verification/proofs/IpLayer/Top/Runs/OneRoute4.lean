@@ -168,7 +168,7 @@ private theorem SameRoute4.taken {cfg' : HostConfig} (same : SameRoute4 p.paths 
     (told : ∀ f, ev ≠ .linkFailure f) (one : TakenStep wide cfg ipChoices p ev p')
     (two : TakenStep wide cfg' ipChoices q ev q') :
     SameRoute4 p'.paths q'.paths := by
-  cases error : sendsError6 ev with
+  cases error : hasTakenRule ev with
   | false => exact same.whole quiet told (takenStep_plain error one) (takenStep_plain error two)
   | true => exact same.of_same (takenStep_error_routing error one) (takenStep_error_routing error two)
 
@@ -260,10 +260,10 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     · obtain ⟨route, keeps, keeps'⟩ := same
       exact ⟨route, (keeps.host (q := { s.q with sent4 := [] }) settings silent one :),
         (keeps'.host (q := { t.q with sent4 := [] }) settings silent two :)⟩
-    · have two : Whole.Step (t.hostConfig c₀) _ { t.q with sent4 := [] } _ _ := (hostStep_iff settings).1 two
+    · have two : TakenStep (t.hostConfig c₀) (t.hostConfig c₀) _ { t.q with sent4 := [] } _ _ := two.taken settings
       rw [← host.host] at two
-      exact (SameRoute4.whole (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] }) same quiet
-        (not_failure (e := .normal) told) ((hostStep_iff settings).1 one) two :)
+      exact (SameRoute4.taken (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] }) same quiet
+        (not_failure (e := .normal) told) (one.taken settings) two :)
   | routed =>
     obtain ⟨_, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := one
     obtain ⟨_, _, _, _, _, _, ⟨_, two, rfl⟩, rfl⟩ := two

@@ -2,6 +2,7 @@ import Ip.Facts.Machines
 import IpLayer.Effect.Identification4
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Lemmas.Id4.IdsStep
+import IpLayer.Top.HostSettings
 
 /-! # The counters of IPv4 Identifications the host `Host` keeps
 
@@ -55,25 +56,30 @@ abbrev IdsOwe (c : Config) (owed : List StackBoundary.Frame) (i : Whole.Ids4) (o
     (i' : Whole.Ids4) : Prop :=
   i.now ≤ i'.now ∧ i'.left = i.left ∧ i.Owes clockCap (counterOf c) ipChoices (owed ≠ []) i' owe
 
+/-- A step of IP with the memory `mem` under the configuration `cfg`. Only one that grows loses a message. -/
+abbrev _root_.IpLayerHost.IpStep (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig) :
+    Whole.State → Whole.Ev → Whole.State → Prop :=
+  Whole.LossyStep (mem.MESSAGE_BYTES_GROW = ok true) cfg ipChoices
+
 /-- The events `es` run from `q` to `q'` under the configuration `cfg`, and take the counters from `i` to `i'`. -/
-def IdsRun (cfg : HostConfig) (c : Config) (q : Whole.State) (i : Whole.Ids4) (es : List Whole.Ev) (q' : Whole.State)
+def IdsRun (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig) (c : Config) (q : Whole.State) (i : Whole.Ids4) (es : List Whole.Ev) (q' : Whole.State)
     (i' : Whole.Ids4) : Prop :=
   Machines.Rfc.Runs (· = (q, i))
-    (fun p e p' => Whole.Step cfg ipChoices p.1 e p'.1 ∧ IdsStep c p.1 p.2 e p'.1 p'.2) es (q', i')
+    (fun p e p' => IpStep mem cfg p.1 e p'.1 ∧ IdsStep c p.1 p.2 e p'.1 p'.2) es (q', i')
 
-variable {cfg : HostConfig} {c : Config} {q q₁ q' : Whole.State} {i i₁ i' : Whole.Ids4} {es : List Whole.Ev}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {c : Config} {q q₁ q' : Whole.State} {i i₁ i' : Whole.Ids4} {es : List Whole.Ev}
 
 /-- No event. -/
-theorem IdsRun.nil : IdsRun cfg c q i [] q i := Machines.Rfc.Runs.nil rfl
+theorem IdsRun.nil : IdsRun mem cfg c q i [] q i := Machines.Rfc.Runs.nil rfl
 
 /-- One more event. -/
-theorem IdsRun.snoc {e : Whole.Ev} (run : IdsRun cfg c q i es q₁ i₁) (step : Whole.Step cfg ipChoices q₁ e q')
-    (ids : IdsStep c q₁ i₁ e q' i') : IdsRun cfg c q i (es ++ [e]) q' i' :=
+theorem IdsRun.snoc {e : Whole.Ev} (run : IdsRun mem cfg c q i es q₁ i₁) (step : IpStep mem cfg q₁ e q')
+    (ids : IdsStep c q₁ i₁ e q' i') : IdsRun mem cfg c q i (es ++ [e]) q' i' :=
   Machines.Rfc.Runs.snoc run ⟨step, ids⟩
 
 /-- The run without the counters. -/
-theorem IdsRun.runs (run : IdsRun cfg c q i es q' i') :
-    Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) es q' := by
+theorem IdsRun.runs (run : IdsRun mem cfg c q i es q' i') :
+    Machines.Rfc.Runs (· = q) (IpStep mem cfg) es q' := by
   unfold IdsRun at run
   generalize last : (q', i') = p at run
   obtain rfl : p.1 = q' := last ▸ rfl
@@ -84,17 +90,17 @@ theorem IdsRun.runs (run : IdsRun cfg c q i es q' i') :
 
 /-- A run of events that owe no message and let none leave keeps the counters. -/
 theorem IdsRun.silent (run : Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) es q')
-    (silent : ∀ e ∈ es, e.Silent4) (idle : i.Idle i') (none_ : es = [] → i' = i) : IdsRun cfg c q i es q' i' := by
+    (silent : ∀ e ∈ es, e.Silent4) (idle : i.Idle i') (none_ : es = [] → i' = i) : IdsRun mem cfg c q i es q' i' := by
   cases run with
   | nil start => rw [start, none_ rfl]; exact .nil
   | snoc before step =>
-    refine .snoc (i₁ := i) ?_ step (.silent (silent _ (List.mem_append_right _ List.mem_cons_self)) idle)
+    refine .snoc (i₁ := i) ?_ (.inl step) (.silent (silent _ (List.mem_append_right _ List.mem_cons_self)) idle)
     replace silent := fun e m => silent e (List.mem_append_left _ m)
     clear step none_
     induction before with
     | nil start => rw [start]; exact .nil
     | snoc _ step ih =>
-      exact .snoc (ih fun e m => silent e (List.mem_append_left _ m)) step
+      exact .snoc (ih fun e m => silent e (List.mem_append_left _ m)) (.inl step)
         (.silent (silent _ (List.mem_append_right _ List.mem_cons_self)) (.refl _))
 
 /-- The counter the rules read for `d` is the one its tuple draws from. -/

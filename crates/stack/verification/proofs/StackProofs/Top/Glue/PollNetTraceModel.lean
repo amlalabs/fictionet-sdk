@@ -47,6 +47,9 @@ structure PublicBase (p : PublicProfile) where
   /-- The places IP has for its replies and errors. -/
   ring : Nat
   ipRing : ∀ q, ipStart q → q.ring = ring
+  /-- What the memory of its messages had refused by then. -/
+  refused : List Machines.Storage.Refusal
+  ipRefused : ∀ q, ipStart q → q.refused = refused
   tcpCfg : TcpProtoSpec.HostCalls.TcpHostConfig
   tcpKey : Std.Array U8 32#usize
   cookieKey : Option TcpCookieKey

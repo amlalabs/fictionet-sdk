@@ -3,6 +3,7 @@ import IpLayer.Lemmas.SpecFields.FragEvent4
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V6.TooBig
+import IpLayer.Top.HostSettings
 
 /-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
 
@@ -242,6 +243,7 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     rw [(step_recv4_facts hstep).state_eq]
     exact hinv6
   | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | refused => exact hstep.elim
   | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Refused _ _ _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send6Unsent _ _ _ _ _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
@@ -274,6 +276,22 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | age _ _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+
+/-- So does the loss of a message. -/
+theorem reasmV6Entries_of_lossy {zeroOk : FictionetSpec.Ip.Host.Zero → Prop} {grows : Prop}
+    {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
+    (step : Whole.LossyStep grows cfg ch q ev q') (fragment : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
+    (whole : ∀ t k p g pos fld, ev ≠ .completeReasmFrag6 t k p g pos fld) (entries : ReasmV6Entries zeroOk q.reasm) :
+    ReasmV6Entries zeroOk q'.reasm := by
+  obtain step | ⟨lost, _, rfl, -, loses⟩ := step
+  · exact reasmV6Entries_of_step step fragment whole entries
+  · cases lost with
+    | answer => rw [loses.2.2.2]; exact entries
+    | handedBack => rw [loses.2.2]; exact entries
+    | completed =>
+      obtain step | step := loses.1
+      all_goals exact (reasmV6Entries_of_step (q := q.full) step nofun nofun entries :)
+    | ended => rw [loses.2.2]; exact reasmV6Entries_filter entries _
 
 
 /-- Saving the per-fragment header changes no destination octet. -/

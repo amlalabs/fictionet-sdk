@@ -84,7 +84,7 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
   obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv1.memLaws
     { s with host := { host2 with six := { host2.six with router := p_.router } } } (callNow now)
     hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
-    s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
+    s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed
   have hr6 : Ip.router6 mem { s with host := host2 } (callNow now) p_.router = ok s2 :=
     (IpLayerSix.router6_new hne).trans post.run
   have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by

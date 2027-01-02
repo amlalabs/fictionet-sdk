@@ -1,5 +1,6 @@
 import IpLayer.Top.Admission.Takes
-import IpLayer.Top.Form.Taken
+import IpLayer.Top.Form.EvolvedStep
+import IpLayer.Top.Form.TakenSelf
 
 /-! The RFC host for one step with an address the host only takes in.
 
@@ -67,38 +68,13 @@ theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView
   rw [anyIp, routes, dups address]
   simp only [names]
 
-theorem errorAddresses6_self (cfg : HostConfig) : errorAddresses6 cfg cfg = nodeAddresses cfg := by
-  have same : (fun a : BitVec 128 => cfg.anycast6 (natBytes 16 a.toNat) = true ∨
-      (cfg.own6 (natBytes 16 a.toNat) = true ∧ cfg.own6 (natBytes 16 a.toNat) = false)) =
-      fun a => cfg.anycast6 (natBytes 16 a.toNat) = true := by
-    funext a
-    cases cfg.own6 (natBytes 16 a.toNat) <;> simp
-  unfold errorAddresses6
-  rw [same]
-  rfl
-
-theorem reject6From_self {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {past : List Nat}
-    {p : List UInt8} {group : Bool} {e : Ipv6Error} {owe : Option StackBoundary.Frame} :
-    Reject6From cfg cfg ch now past p group e owe ↔ Whole.Reject6 cfg ch now past p group e owe :=
-  Iff.rfl
-
-theorem handBack6From_self {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {past : List Nat}
-    {p : List UInt8} {group : Bool} {why : Whole.HandBack} {owe : Option StackBoundary.Frame} :
-    HandBack6From cfg cfg ch now past p group why owe ↔
-      Whole.HandBack6 cfg ch now past p group why owe := by
-  unfold HandBack6From
-  rw [errorAddresses6_self]
-  exact Iff.rfl
-
-/-- With nothing taken in it is the step there is. -/
-theorem takenStep_self {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State}
-    {ev : Whole.Ev} : TakenStep cfg cfg ch q ev q' ↔ Whole.Step cfg ch q ev q' := by
-  cases ev with
-  | handBack6 _ _ _ _ _ =>
-    unfold TakenStep
-    simp only [handBack6From_self]
-    exact Iff.rfl
-  | _ => exact Iff.rfl
+/-- Such a step is one of the form, with the settings of the moment. -/
+theorem IpEvolvedStep.of_taken {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev} (quiet : ¬ ev.SetsHost)
+    (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
+    (step : TakenStep (st.hostConfig c₀) (st.hostConfig c₀) ipChoices st.q ev q') :
+    IpEvolvedStep c₀ st (.normal ev) (st.after ev q') := by
+  have kept := takenStep_six step
+  exact ⟨⟨quiet, q', .of_host (.of_taken trivial ordinary step), rfl⟩, kept⟩
 
 theorem IpEvolvedState.controlOnlyAt_held {c₀ : Config} {st : IpEvolvedState} {t : Nat}
     {b : Whole.Below} (control : Whole.controlOnly (st.hostConfig c₀) [] b) :

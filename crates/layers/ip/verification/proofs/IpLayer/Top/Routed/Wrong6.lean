@@ -3,6 +3,7 @@ import IpLayer.Lemmas.V6.Send.V6Parameter
 import IpLayer.Top.OverPadded
 import IpLayer.Top.OverPaddedReport
 import IpLayer.Top.Refused6
+import IpLayer.Top.Routed.AnswerLost6
 import IpLayer.Top.Routed.Arrival6
 import IpLayer.Top.Routed.Owing6
 import IpLayer.Top.Routed.Room6
@@ -11,7 +12,7 @@ import IpLayer.Top.Unreported6
 
 /-! # An IPv6 packet with an error in its headers arrives
 
-`arrive_wrong6`: a Parameter Problem is owed for it, or it is dropped, or the ring of owed messages has no room. An AH or
+`arrive_wrong6`: a Parameter Problem is owed for it, or lost, or it is dropped, or the ring of owed messages has no room. An AH or
 ESP header is such an error: this host does not recognize it. -/
 
 open Aeneas Aeneas.Std Result
@@ -103,8 +104,8 @@ variable {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_i
 /-- The call writes the messages owed and the limits on errors. -/
 theorem _root_.IpLayerV6.Parameter6.wrote {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {wide : HostConfig} {q left : Whole.State}
-    {drops : List StackBoundary.Frame}
-    (made : Parameter6 mem c e4 e6 r4 r6 g4 g6 wide { s with host } q now cast p problem err host' owe left drops) :
+    {drops : List StackBoundary.Frame} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (made : Parameter6 mem c e4 e6 r4 r6 g4 g6 wide { s with host } q now cast p problem err host' owe ring left drops) :
     host' = withOwed host (hostOwed host') := by
   have frame : v6.parameter mem host now cast p problem =
       Std.bind (v6.parameter mem host now cast p problem) (fun r => ok (withOwedSameLimit4 { host with now := r.now } r)) := by
@@ -116,10 +117,12 @@ theorem _root_.IpLayerV6.Parameter6.wrote {c : Config} {e4 : List Cidr4} {e6 : A
 
 /-- The host reports the error, or has a reason to owe no message, by one event of the rules. -/
 private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {destination : U128}
-    {drops : List StackBoundary.Frame} (at_ : RoutedAt mem c₀ h { s1 with host } st) (clock : host.now = now) (redirect : redirOf host = redirOf s.host)
+    {drops : List StackBoundary.Frame} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (at_ : RoutedAt mem c₀ h { s1 with host := { host with icmp := ring } } st) (clock : host.now = now) (redirect : redirOf host = redirOf s.host)
     (idle : (hostIds s.host).Idle (hostIds host)) (to_ : destination6 (wire p.val) = natBytes 16 destination.val)
     (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
-      (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) { s1 with host } st.q now cast p problem err host' owe st.q drops)
+      (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) { s1 with host } st.q now cast p problem err host' owe
+        ring st.q drops)
     (refused : Refused6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) err) :
     ∃ st', Answered6 mem c₀ h now s st (.reject6 now.val (wire p.val) (cast != .Unicast) err owe)
       (st.takenFor6 c₀ now (wire p.val)) none st { s1 with host := host' } st' := by
@@ -146,7 +149,7 @@ theorem OverPadded6.unread {cfg : HostConfig} {b : List UInt8} (over : OverPadde
     rcases unread with ⟨_, _, _, other⟩ | other <;> cases walk.symm.trans other
 
 /-- **An IPv6 packet with an error in its headers arrives.** The error is the packet's own, and the event says what is
-owed for it; or the packet is dropped, with a reason of the rules; or the ring of owed messages has no room. -/
+owed for it, or that the message about it is lost; or the packet is dropped, with a reason of the rules; or the ring of owed messages has no room. -/
 theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     (now : U64) (forward : s.host.now.val ≤ (callNow now).val) (p : Slice U8) (group : Bool)
     {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
@@ -157,8 +160,9 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
       let taken := st.takenFor6 c₀ (callNow now) (wire p.val)
       ((∃ st0 st' ev, Answered6 mem c₀ h (callNow now) s st ev taken none st0 s' st' ∧
           (ev = .recv6 (wire p.val) group .none ∨
-            ∃ err owe, Ipv6HasError (protocolConfig6 (st.hostConfig c₀)) (wire p.val) err ∧
-              ev = .reject6 (callNow now).val (wire p.val) group err owe)) ∨
+            (∃ err owe, Ipv6HasError (protocolConfig6 (st.hostConfig c₀)) (wire p.val) err ∧
+              ev = .reject6 (callNow now).val (wire p.val) group err owe) ∨
+            ∃ no, ev = .refused (.answer (.input (.ipv6 (wire p.val) group))) no)) ∨
         ∃ st', Unanswered6 mem c₀ h (callNow now) s st s' st'
           (∃ err, Stops6 (hostConfigTaking (st.hostConfig c₀) taken) (wire p.val) err)) := by
   have again : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val, callNow_val]; omega)
@@ -213,10 +217,10 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   | some problem =>
   obtain ⟨err, has, code, report, groups, named, -⟩ := said
   have stops := stops6_of_decode (cfg := hostConfigTaking h.host (st.takenFor6 c₀ (callNow now) (wire p.val))) named has report
-  rcases at1.makes_room again reached True (fun host => ok (fictionet_core.layer.Arrival.Done, { s1 with host })) (fun time host => do
+  rcases at1.makes_room again reached (fun host => ok (fictionet_core.layer.Arrival.Done, { s1 with host })) (fun time host => do
       let host' ← v6.parameter mem host time (if group then .Multicast else .Unicast) p problem
       ok (fictionet_core.layer.Arrival.Done, { s1 with host := host' })) with
-    ⟨host, q, quiet, time, -, room, run⟩ | ⟨host, q, quiet, -, full, still, late, run⟩
+    ⟨host, q, quiet, time, aged, room, run⟩ | ⟨host, q, quiet, full, still, late, run⟩
   case inr =>
     exact ⟨_, run, .inr ⟨_, quiet.waits redirect idle
       (late.elim (fun same => clock.imp (fun stays => ⟨stays.1, same.trans stays.2⟩) same.trans) .inr) full (waits still)
@@ -225,7 +229,6 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   have taken : ({ st with q } : IpEvolvedState).takenFor6 c₀ (callNow now) (wire p.val) =
       st.takenFor6 c₀ (callNow now) (wire p.val) :=
     quiet.taken at1 _ _
-  rw [← taken] at addressed stops ⊢
   have retained {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State}
       {drops : List StackBoundary.Frame}
       (prefix_ : ReportPrefix mem h.host host q (callNow now) (callNow now).val ring left drops) :
@@ -233,45 +236,48 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     have checked := prefix_.room_made at2.inv time.symm
     have empty : drops = [] := by
       by_contra some_
-      exact (Nat.not_le_of_lt (room trivial)) (checked.full some_)
+      exact (Nat.not_le_of_lt room) (checked.full some_)
     have order := prefix_.went
     rw [empty] at order
     replace order := order.owed_of_nil
     exact ⟨prefix_.state.trans (by rw [← order]), empty⟩
-  rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ q (callNow now) (if group then .Multicast else .Unicast) p problem err
-      at2.inv (congrArg _ time.symm) (by simpa [wire_length] using long) version addressed has code report
-      groups with ⟨host', owe, left, drops, made⟩ | ⟨ring, left, drops, _, prefix_, full, -⟩
-  swap
+  obtain ⟨host', ring, left, drops, ends⟩ := v6_parameter_routed mem _ _ _ _ _ _ _ _ q (callNow now)
+      (if group then .Multicast else .Unicast) p problem err at2.inv (congrArg _ time.symm) (by simpa [wire_length] using long) version
+      addressed has code report groups
+  rcases ends with ⟨owe, made⟩ | ⟨_, _, prefix_, full, -⟩ | ⟨no, called, _, short, lost⟩
+  · -- The memory had the octets, or none were asked for.
+    obtain ⟨same, none_⟩ := retained made.prefix_
+    subst left
+    subst drops
+    replace at2 : RoutedAt mem c₀ h { s1 with host := { host with icmp := ring } } { st with q } :=
+      { at2 with inv := made.prefix_.routed_inv at2.inv }
+    rw [← taken] at made addressed stops ⊢
+    refine ⟨_, run.trans (by rw [made.run, bind_ok]), .inl ?_⟩
+    by_cases over : OverPadded6 (hostConfigTaking h.host (IpEvolvedState.takenFor6 c₀ { st with q } (callNow now) (wire p.val)))
+        (wire p.val)
+    · -- The rules drop it in silence, and the host owes no message about its unknown option.
+      obtain rfl : owe = none := reject6_unowed made.step.1
+        (unknownOption6 (decode6_error (c := h.config) (e4 := h.addresses4) (e6 := h.addresses6) (g4 := h.groups4)
+          (g6 := h.groups6) decode ipsec named).2.1 stops over)
+        fun _ _ same => by cases report.symm.trans same; exact UScalar.hBounds _
+      have at3 : RoutedAt mem c₀ h { s1 with host := host' } { st with q } := by
+        simpa [Whole.State.owe] using made.toOwing6.at_ (s := s1) (host := { host with icmp := ring }) made.wrote at2 time
+      obtain ⟨st0, answered⟩ := at3.silent6 (s := { s1 with host }) (.inr (made.core.now_eq.trans time))
+        (hostSameCore_redirOf made.core :) (hostIds_idle made.core.ident4 (congrArg _ made.core.now_eq).ge) group there
+        (fun _ => recv6_silent (OverPadded6.unread over).1 fun _ fragment => absurd fragment
+          ((OverPadded6.unread over).2 _))
+        (.inl (.inr (.inr (.inr (.inl over)))))
+      exact ⟨st0, st0, _, quiet.then_answered answered (made.core.now_eq.trans time) redirect idle, .inl rfl⟩
+    · obtain ⟨st', answered⟩ := made.answered (s := { s1 with host }) at2 time rfl (.refl _) there
+        (refused6_of_stops decode ipsec named stops addressed over)
+      rw [cast] at answered
+      exact ⟨_, st', _, quiet.then_answered answered (made.core.now_eq.trans time) redirect idle,
+        .inr (.inl ⟨err, owe, by rw [at_.host]; exact has, rfl⟩)⟩
   · have inv := prefix_.routed_inv at2.inv
     rw [(retained prefix_).1] at inv
-    have read := inv.messages
-    have count := inv.ringFrozen
-    dsimp only at read count
-    exact ((Nat.not_le_of_lt (room trivial)) (count.trans_le (full.trans_eq read.symm))).elim
-  obtain ⟨ring, prefix_⟩ := made.prefix_
-  obtain ⟨sameLeft, noDrops⟩ := retained prefix_
-  subst left
-  subst drops
-  refine ⟨_, run.trans (by rw [made.run, bind_ok]), .inl ?_⟩
-  by_cases over : OverPadded6 (hostConfigTaking h.host (IpEvolvedState.takenFor6 c₀ { st with q } (callNow now) (wire p.val)))
-      (wire p.val)
-  · -- The rules drop it in silence, and the host owes no message about its unknown option.
-    obtain rfl : owe = none := reject6_unowed made.step.1
-      (unknownOption6 (decode6_error (c := h.config) (e4 := h.addresses4) (e6 := h.addresses6) (g4 := h.groups4)
-        (g6 := h.groups6) decode ipsec named).2.1 stops over)
-      fun _ _ same => by cases report.symm.trans same; exact UScalar.hBounds _
-    have at3 : RoutedAt mem c₀ h { s1 with host := host' } { st with q } := by
-      simpa [Whole.State.owe] using made.at_ made.wrote at2 time
-    obtain ⟨st0, answered⟩ := at3.silent6 (s := { s1 with host }) (.inr (made.core.now_eq.trans time))
-      (hostSameCore_redirOf made.core) (hostIds_idle made.core.ident4 (congrArg _ made.core.now_eq).ge) group there
-      (fun _ => recv6_silent (OverPadded6.unread over).1 fun _ fragment => absurd fragment
-        ((OverPadded6.unread over).2 _))
-      (.inl (.inr (.inr (.inr (.inl over)))))
-    exact ⟨st0, st0, _, quiet.then_answered answered (made.core.now_eq.trans time) redirect idle, .inl rfl⟩
-  · obtain ⟨st', answered⟩ := made.answered (s := { s1 with host }) at2 time rfl (.refl _) there
-      (refused6_of_stops decode ipsec named stops addressed over)
-    rw [cast] at answered
-    exact ⟨_, st', _, quiet.then_answered answered (made.core.now_eq.trans time) redirect idle,
-      .inr ⟨err, owe, by rw [at_.host]; exact has, rfl⟩⟩
+    exact absurd full (Nat.not_le_of_lt (inv.room_iff.mp room))
+  · obtain ⟨rfl, rfl⟩ := retained lost.prefix_
+    exact ⟨_, run.trans (by rw [called, bind_ok]), .inl ⟨_, _, _, quiet.loses at1 redirect idle (.inr time) group there
+      (fun _ => aged.symm) (.inr ⟨err, stops⟩) (by simpa [wire_length] using short) lost, .inr (.inr ⟨no, rfl⟩)⟩⟩
 
 end IpLayerTop
