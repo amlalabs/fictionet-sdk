@@ -1,4 +1,4 @@
-import RfcFormUdp
+import RfcFormUdp.SendQueues
 
 /-! # Sockets of one size
 
@@ -143,17 +143,27 @@ theorem OneSize.acquired_iff (one : OneSize octets count q) (s : ReceiveSettings
 theorem OneSize.places (one : OneSize octets count q) (memory : octets ≠ 0) : q.sockets.places = count :=
   (one.size.places memory).trans one.count
 
-/-- A send is judged as with one queue of `octets` octets, and none when there is no socket. -/
-theorem OneSize.send_iff (one : OneSize octets count q) (memory : octets ≠ 0) (f : SendFacts) (req : SendRequest)
-    (busy : Bool) (r : SendOutcome) :
-    SendAllowed { f with sendQueueBusy := busy || q.sockets.places == 0
-                         sendBuffer := q.sockets.sendBuffer q.host.bootstrap req } req r ↔
-      SendAllowed { f with sendQueueBusy := busy || count == 0, sendBuffer := some octets } req r := by
-  rw [one.places memory]
-  by_cases none_ : count = 0
-  · cases r with
-    | sent => exact Iff.rfl
-    | refused reason => cases reason <;> simp [SendAllowed, RefusalAllowed, none_] <;> rfl
-  · rw [one.size.sendBuffer (List.length_pos_iff.mp (one.count ▸ Nat.pos_of_ne_zero none_))]
+/-- A send is judged as with one queue of `octets` octets, as long as none waits. What waits is in the queue of one
+socket, and that leaves the others their room. -/
+theorem OneSize.send_iff (one : OneSize octets count q) (some_ : count ≠ 0) (holds : ∀ s ∈ q.sockets, s.datagrams ≠ 0)
+    (idle : q.sending = []) (f : SendFacts) (req : SendRequest) (r : SendOutcome) :
+    SendAllowed { f with sendQueues := some (q.sendQueues req) } req r ↔
+      SendAllowed { f with sendQueues := some [{ datagrams := 1, octets }] } req r := by
+  cases r with
+  | sent => exact Iff.rfl
+  | refused reason =>
+    cases reason
+    case bufferFull =>
+      have alike : ∀ queue ∈ q.sendQueues req, queue.Full (queuedLen req) ↔ octets < queuedLen req := by
+        intro queue among
+        obtain ⟨_, s, at_, -, rfl⟩ := Run.mem_sendQueues.mp among
+        have mem := List.mem_of_getElem? at_
+        rw [SendQueue.full_iff_of_idle (by simp [idle]) (holds s mem), one.size s mem]
+      obtain ⟨one_, among_⟩ := List.exists_mem_of_ne_nil _ (Run.sendQueues_ne_nil (req := req)
+        (List.length_pos_iff.mp (one.count ▸ Nat.pos_of_ne_zero some_)))
+      simp only [SendAllowed, RefusalAllowed, Option.some.injEq, exists_eq_left', List.forall_mem_singleton,
+        SendQueue.full_iff_of_idle, ne_eq, one_ne_zero, not_false_eq_true]
+      exact ⟨fun full => (alike _ among_).mp (full _ among_), fun short queue among => (alike _ among).mpr short⟩
+    all_goals exact Iff.rfl
 
 end Udp.Host

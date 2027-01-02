@@ -7,22 +7,23 @@ Each socket has two queues of one size, for what it receives and for what it sen
 `Sockets` lists them by their slots. It says by which size `rfc/udp` judges
 
 * a lost datagram: that of the socket it was for (`Sockets.receiveBuffer`);
-* a refused send: a send names no socket, and any of them may take it, so it is too long only when it is longer than
-  every queue (`Sockets.sendBuffer`). A send from 0.0.0.0 to 255.255.255.255 goes to the socket with the bootstrap
-  permission alone (RFC 1122 3.2.1.3 (a)), and that one's size counts;
+* a refused send: a send names no socket, and any of them may take it, so no queue has room for it
+  (`Run.sendQueues`). A send from 0.0.0.0 to 255.255.255.255 goes to the socket with the bootstrap
+  permission alone (RFC 1122 3.2.1.3 (a)), and that one's queue counts;
 * a BIND refused for want of a place: the places are the sockets with memory (`Sockets.places`). -/
 
 set_option autoImplicit false
 
 namespace Udp.Host
 
-/-- A socket: the octets of each of its two queues, 0 when it has no memory, and the receive port it is bound to. -/
-structure SocketMemory where
-  octets : Nat
+/-- A socket: the size of each of its two queues, which hold nothing when it has no memory, and the receive port it is
+bound to. -/
+structure SocketMemory extends QueueSize where
   port : Option ReceivePort := none
 
-/-- A socket has no memory, or its receive buffer holds at least what each host must be able to receive. -/
-def HoldsLeast (octets : Nat) : Prop := octets = 0 ∨ minReceiveBuffer false ≤ octets
+/-- A socket has no memory, or its receive buffer holds a datagram of at least what each host must be able to receive. -/
+def HoldsLeast (size : QueueSize) : Prop :=
+  size.datagrams = 0 ∧ size.octets = 0 ∨ size.datagrams ≠ 0 ∧ minReceiveBuffer false ≤ size.octets
 
 /-- The sockets of a host. A socket's slot is its place in the list. -/
 abbrev Sockets := List SocketMemory
@@ -50,32 +51,25 @@ def bind (sockets : Sockets) (slot : Nat) (port : ReceivePort) : Sockets :=
 def close (sockets : Sockets) (port : ReceivePort) : Sockets :=
   sockets.map fun s => if s.port = some port then { s with port := none } else s
 
-/-- The socket of `slot` has queues of `octets` octets from now on, or with 0 no memory. -/
-def refit (sockets : Sockets) (slot octets : Nat) : Sockets := sockets.modify slot ({ · with octets })
+/-- The socket of `slot` has queues of the size `size` from now on, or when that is nothing no memory. -/
+def refit (sockets : Sockets) (slot : Nat) (size : QueueSize) : Sockets :=
+  sockets.modify slot ({ · with toQueueSize := size })
 
-/-- The socket of `slot` is asked to have queues of `octets` octets, and has them now or stays as it is. It stays only
+/-- The socket of `slot` is asked to have queues of the size `size`, and has them now or stays as it is. It stays only
 when it is bound, the queues would hold less than the least receive buffer, or a send still waits in its own queue
 (`waiting`). -/
-inductive Refits (sockets : Sockets) (waiting : Prop) (slot octets : Nat) : Bool → Sockets → Prop
-  | done (unbound : sockets.Unbound slot) (least : HoldsLeast octets) :
-      Refits sockets waiting slot octets true (sockets.refit slot octets)
-  | refused (why : ¬ sockets.Unbound slot ∨ ¬ HoldsLeast octets ∨ waiting) :
-      Refits sockets waiting slot octets false sockets
+inductive Refits (sockets : Sockets) (waiting : Prop) (slot : Nat) (size : QueueSize) : Bool → Sockets → Prop
+  | done (unbound : sockets.Unbound slot) (least : HoldsLeast size) :
+      Refits sockets waiting slot size true (sockets.refit slot size)
+  | refused (why : ¬ sockets.Unbound slot ∨ ¬ HoldsLeast size ∨ waiting) :
+      Refits sockets waiting slot size false sockets
 
 /-- One socket more, with no memory. -/
-def grow (sockets : Sockets) : Sockets := sockets ++ [{ octets := 0 }]
+def grow (sockets : Sockets) : Sockets := sockets ++ [{ datagrams := 0, octets := 0 }]
 
 /-- The receive buffer of the socket bound to `port`; none when no socket is. -/
 def receiveBuffer (sockets : Sockets) (port : ReceivePort) : Option Nat :=
   (sockets.find? (·.port = some port)).map (·.octets)
-
-/-- The octets of the longest queue that `req` may go to; none when there is no socket. `boots` are the receive ports
-with the bootstrap permission. -/
-def sendBuffer (sockets : Sockets) (boots : List ReceivePort) (req : SendRequest) : Option Nat :=
-  let initializes := req.source.any (fun a => a.isV4 && a.zero) && req.destination.octets == [255, 255, 255, 255]
-  match sockets.find? fun s => initializes && s.port.any fun p => boots.contains p && p.port == req.srcPort with
-  | some socket => some socket.octets
-  | none => (sockets.map (·.octets)).max?
 
 /-- All sockets have queues of `octets` octets. -/
 def OfSize (sockets : Sockets) (octets : Nat) : Prop := ∀ s ∈ sockets, s.octets = octets
@@ -101,16 +95,6 @@ theorem OfSize.receiveBuffer (all : sockets.OfSize octets) {port : ReceivePort}
   obtain ⟨found, is⟩ : ∃ found, sockets.find? (·.port = some port) = some found :=
     Option.isSome_iff_exists.mp (List.find?_isSome.mpr (by simpa using bound))
   rw [Sockets.receiveBuffer, is, Option.map_some, all found (List.mem_of_find?_eq_some is)]
-
-/-- So is a refused send. -/
-theorem OfSize.sendBuffer (all : sockets.OfSize octets) (some_ : sockets ≠ []) (boots : List ReceivePort)
-    (req : SendRequest) : sockets.sendBuffer boots req = some octets := by
-  dsimp only [Sockets.sendBuffer]
-  split
-  · next socket is => rw [all socket (List.mem_of_find?_eq_some is)]
-  · have sizes : sockets.map (·.octets) = List.replicate sockets.length octets :=
-      List.eq_replicate_iff.mpr ⟨List.length_map .., by simpa using fun s => all s⟩
-    rw [sizes, List.max?_replicate_of_pos (List.length_pos_iff.mpr some_)]
 
 /-- And every socket is a place. -/
 theorem OfSize.places (all : sockets.OfSize octets) (memory : octets ≠ 0) : sockets.places = sockets.length :=

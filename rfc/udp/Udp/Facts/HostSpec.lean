@@ -88,8 +88,7 @@ theorem refusal_needs_reason (f : SendFacts) (req : SendRequest) (a : Address)
     (fits : SendFits f req) (named : req.source = some a) (ok : SourceOk f a req.destination)
     (family : a.sameFamily req.destination = true)
     (owns : f.ownsSourcePort = true)
-    (hbuf : f.sendQueueBusy = false ∧ ∀ cap, f.sendBuffer = some cap →
-      paddedOptionLen req.destination.isV4 req.options.length + req.data.length ≤ cap)
+    (room : ∀ queues, f.sendQueues = some queues → ∃ queue ∈ queues, ¬ queue.Full (queuedLen req))
     (hopt : ∀ m, f.maxOptions = some m → req.options.length ≤ m)
     (r : SendRefusal) : ¬ RefusalAllowed f req r := by
   cases r with
@@ -108,9 +107,9 @@ theorem refusal_needs_reason (f : SendFacts) (req : SendRequest) (a : Address)
       rw [owns] at h'
       cases h'
   | bufferFull =>
-      rintro (hb | ⟨cap, hcap, hlt⟩)
-      · rw [hbuf.1] at hb; cases hb
-      · exact absurd hlt (Nat.not_lt.2 (hbuf.2 cap hcap))
+      rintro ⟨queues, are, full⟩
+      obtain ⟨queue, among, takes⟩ := room queues are
+      exact takes (full queue among)
   | optionsUnsupported =>
       rintro ⟨m, hm, hlt⟩
       exact absurd hlt (Nat.not_lt.2 (hopt m hm))
@@ -474,11 +473,25 @@ theorem receiveTooSmall_neg :
     omega
   · intro hs; cases hs
 
-/-- For a datagram without IP options, the data alone are held against the send buffer. -/
-theorem bufferFull_iff_of_no_options {f : SendFacts} {req : SendRequest} (none_ : req.options = []) :
-    RefusalAllowed f req .bufferFull ↔
-      f.sendQueueBusy = true ∨ ∃ cap, f.sendBuffer = some cap ∧ cap < req.data.length := by
-  simp [RefusalAllowed, paddedOptionLen, none_]
+/-- For a datagram without IP options, the data alone take up the queue. -/
+theorem queuedLen_of_no_options {req : SendRequest} (none_ : req.options = []) : queuedLen req = req.data.length := by
+  simp [queuedLen, paddedOptionLen, none_]
+
+/-- A queue in which none waits refuses only what is longer than it. -/
+theorem SendQueue.full_iff_of_idle {queue : SendQueue} {len : Nat} (idle : queue.waiting = []) (some_ : queue.datagrams ≠ 0) :
+    queue.Full len ↔ queue.octets < len := by
+  simp [SendQueue.Full, idle, some_]
+
+/-- Of 8 places and 2,048 octets with one datagram of 1 octet waiting, a queue takes every datagram of up to 1,023
+octets, and may refuse one of 1,024. With 8 waiting it may refuse any. -/
+theorem full_examples :
+    let one : SendQueue := { datagrams := 8, octets := 2048, waiting := [1] }
+    (∀ len ≤ 1023, ¬ one.Full len) ∧ one.Full 1024 ∧
+      SendQueue.Full { one with waiting := List.replicate 8 1 } 0 := by
+  simp only [SendQueue.Full]
+  refine ⟨fun len short => ?_, by simp, by simp⟩
+  simp
+  omega
 
 /-- Positive and negative witnesses for `SendRefusal.bufferFull` (RFC 8085 5)
 and `SendRefusal.optionsUnsupported`. -/
@@ -489,18 +502,18 @@ theorem send_bufferFull_and_options_witnesses :
     let reqOpt : SendRequest := { req0 with options := [148, 4, 0, 0] }
     let fBusy : SendFacts :=
       { hostAddresses := [exHostHostSpecEx], ownsSourcePort := true, chosenSource := some exHostHostSpecEx,
-        mmsS := 1480, sendBuffer := some 8192, sendQueueBusy := true, maxOptions := some 0 }
-    let fFree : SendFacts := { fBusy with sendQueueBusy := false }
+        mmsS := 1480, sendQueues := some [{ datagrams := 1, octets := 8192, waiting := [3] }], maxOptions := some 0 }
+    let fFree : SendFacts := { fBusy with sendQueues := some [{ datagrams := 2, octets := 8192, waiting := [3] }] }
     let fFull : SendFacts := { fFree with maxOptions := none }
     RefusalAllowed fBusy req0 .bufferFull ∧
     ¬ RefusalAllowed fFree req0 .bufferFull ∧
     RefusalAllowed fFree reqOpt .optionsUnsupported ∧
     ¬ RefusalAllowed fFree req0 .optionsUnsupported ∧
     ¬ RefusalAllowed fFull reqOpt .optionsUnsupported := by
-  refine ⟨Or.inl rfl, ?_, ⟨0, rfl, by decide⟩, ?_, ?_⟩
-  · rintro (hb | ⟨cap, hcap, hlt⟩)
-    · cases hb
-    · cases hcap; exact absurd hlt (by decide)
+  refine ⟨⟨_, rfl, by simp [SendQueue.Full]⟩, ?_, ⟨0, rfl, by decide⟩, ?_, ?_⟩
+  · rintro ⟨_, are, full⟩
+    cases are
+    simp [SendQueue.Full, queuedLen, paddedOptionLen] at full
   · rintro ⟨m, hm, hlt⟩
     cases hm; exact absurd hlt (by decide)
   · rintro ⟨_, hm, _⟩

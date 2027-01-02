@@ -211,8 +211,8 @@ structure Refit where
   done : Bool
 
 def refitsIn : List UdpEv → List Refit
-  | .above (.call (.inl (.inr (.refit slot octets)))) :: .up (.answer (.inl (.inr (.refitted done)))) :: rest =>
-    ⟨slot, octets, done⟩ :: refitsIn rest
+  | .above (.call (.inl (.inr (.refit slot size)))) :: .up (.answer (.inl (.inr (.refitted done)))) :: rest =>
+    ⟨slot, size.octets, done⟩ :: refitsIn rest
   | _ :: rest => refitsIn rest
   | [] => []
 

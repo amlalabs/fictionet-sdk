@@ -14,24 +14,24 @@ namespace UdpLayerTop
 /-- The octets of each socket's queues after one more event. -/
 def octetsAfter (octets : List Nat) : RetainedUdpEvent → List Nat
   | .configured .grow => octets ++ [0]
-  | .configured (.refit slot asked true) => octets.set slot asked
+  | .configured (.refit slot asked true) => octets.set slot asked.octets
   | _ => octets
 
 /-- The octets of each socket's queues after `run`, which began with the sockets `start`. -/
 def octetsNow (start : Sockets) (run : List RetainedUdpEvent) : List Nat := run.foldl octetsAfter (start.map (·.octets))
 
-private theorem octets_of_bind (sockets : Sockets) (slot : Nat) (port : ReceivePort) :
-    (sockets.bind slot port).map (·.octets) = sockets.map (·.octets) :=
+private theorem sizes_of_bind (sockets : Sockets) (slot : Nat) (port : ReceivePort) :
+    (sockets.bind slot port).map (·.toQueueSize) = sockets.map (·.toQueueSize) :=
   List.ext_getElem? fun i => by grind [Sockets.bind]
 
-private theorem octets_of_refit (sockets : Sockets) (slot octets : Nat) :
-    (sockets.refit slot octets).map (·.octets) = (sockets.map (·.octets)).set slot octets :=
+private theorem octets_of_refit (sockets : Sockets) (slot : Nat) (size : QueueSize) :
+    (sockets.refit slot size).map (·.octets) = (sockets.map (·.octets)).set slot size.octets :=
   List.ext_getElem? fun i => by grind [Sockets.refit]
 
 /-- An event of the layer as it was built keeps the sizes. -/
-theorem octets_of_base {facts : Facts} {event : ResolutionEvent UdpLayerSim.Msg} {before after : RunWithResolution}
+theorem sizes_of_base {facts : Facts} {event : ResolutionEvent UdpLayerSim.Msg} {before after : RunWithResolution}
     (step : event.step facts before after) :
-    after.udp.sockets.map (·.octets) = before.udp.sockets.map (·.octets) := by
+    after.udp.sockets.map (·.toQueueSize) = before.udp.sockets.map (·.toQueueSize) := by
   obtain ⟨-, -, step⟩ := step
   cases event with
   | notice => rw [step.1]
@@ -44,8 +44,8 @@ theorem octets_of_base {facts : Facts} {event : ResolutionEvent UdpLayerSim.Msg}
     cases e <;> simp only [RunStep] at run
     case step e _ =>
       rw [run.2.2.2.2.2.2.2]
-      cases e <;> simp [nextSockets, Sockets.close, Function.comp_def, apply_ite SocketMemory.octets]
-    case bound => rw [run.2.2.2.2.2, octets_of_bind]
+      cases e <;> simp [nextSockets, Sockets.close, Function.comp_def, apply_ite SocketMemory.toQueueSize]
+    case bound => rw [run.2.2.2.2.2, sizes_of_bind]
     all_goals simp_all
 
 /-- The sockets of a run have the sizes last asked for. -/
@@ -61,7 +61,7 @@ theorem octets_of_run {facts : Facts} {c : UdpLayerSim.Cfg} {run : List Retained
     | configured event =>
       cases event with
       | pull event => cases event with
-        | base => exact octets_of_base step.2
+        | base => simpa [octetsAfter, Function.comp_def] using congrArg (List.map QueueSize.octets) (sizes_of_base step.2)
         | reportPull => rw [show _ = _ from step]; rfl
       | configure => rw [show _ = _ from step]; rfl
       | grow => rw [show _ = _ from step]; simp [RunWithConfig.withSockets, Sockets.grow, octetsAfter]

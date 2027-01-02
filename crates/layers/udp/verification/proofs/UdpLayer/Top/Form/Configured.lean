@@ -25,12 +25,12 @@ def RunWithConfig.withSockets (run : RunWithConfig) (sockets : Udp.Host.Sockets)
   { run with res := { run.res with udp := { run.res.udp with sockets } } }
 
 /-- Evolving-configuration UDP RFC events: ordinary `UdpPullEvent`s, internal `.configure` and `.grow`,
-and `.refit`, which asks for queues of `octets` octets at `slot` and is told whether they are there. -/
+and `.refit`, which asks for queues of the size `size` at `slot` and is told whether they are there. -/
 inductive UdpConfiguredEvent where
   | pull (event : UdpPullEvent)
   | configure (live : UdpLiveCfg)
   | grow
-  | refit (slot octets : Nat) (done : Bool)
+  | refit (slot : Nat) (size : Udp.Host.QueueSize) (done : Bool)
 
 def udpConfiguredInit (facts₀ : Udp.Host.Facts) (q : RunWithConfig) : Prop :=
   facts₀.Coherent ∧ q = { res := { udp := { host := { ports := [] }, sockets := facts₀.sockets } }, live := none }
@@ -45,8 +45,8 @@ def UdpConfiguredEvent.step (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (before : R
   | .pull (.reportPull _) => after = before
   | .configure lv => after = { before with live := some lv }
   | .grow => after = before.withSockets before.res.udp.sockets.grow
-  | .refit slot octets done => ∃ sockets,
-      before.res.udp.sockets.Refits (∃ sent ∈ before.res.udp.sending, sent.slot = slot) slot octets done sockets ∧
+  | .refit slot size done => ∃ sockets,
+      before.res.udp.sockets.Refits (∃ sent ∈ before.res.udp.sending, sent.slot = slot) slot size done sockets ∧
         after = before.withSockets sockets
 
 /-- Evolving-configuration UDP `Rfc` with unchanged boundary types and `udpPullReading`. -/
@@ -57,7 +57,7 @@ def udpConfiguredForm (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
     (fun q => q.res.pending = [] ∧ q.res.udp.errors = [])
     (fun | .pull e => (udpPullForm facts₀).below e | .configure _ | .grow | .refit .. => [])
     (fun | .pull e => (udpPullForm facts₀).above e | .configure _ | .grow => []
-         | .refit slot octets _ => [.inr (.refit slot octets)])
+         | .refit slot size _ => [.inr (.refit slot size)])
     (fun | .pull e => (udpPullForm facts₀).up e | .configure _ | .grow => []
          | .refit _ _ done => [.inr (.refitted done)])
     (fun | .pull e => (udpPullForm facts₀).down e | .configure _ | .grow | .refit .. => [])

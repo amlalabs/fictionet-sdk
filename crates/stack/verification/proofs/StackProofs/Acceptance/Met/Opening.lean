@@ -100,7 +100,7 @@ example {now sends calls e} : ¬ TellsUdp settings {} StackEffect.noAddressing n
 
 private def asks : sockets.UdpHandle := ⟨1#u64, 0#u32⟩
 
-example {g'} : ¬ Tells o settings {} { udpRun := [.configured .grow, .configured (.refit 0 1500 true)] } program g'
+example {g'} : ¬ Tells o settings {} { udpRun := [.configured .grow, .configured (.refit 0 ⟨8, 1500⟩ true)] } program g'
     { step with call := .udpAdd ⟨4#usize, 9000#usize⟩ (.Ok asks) } :=
   other_queues_refuted rfl rfl rfl
 

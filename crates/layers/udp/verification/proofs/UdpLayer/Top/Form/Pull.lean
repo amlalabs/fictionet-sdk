@@ -14,19 +14,19 @@ set_option autoImplicit false
 
 namespace UdpLayerTop
 
-/-- What UDP is asked beside `rfc/udp`'s calls: a report, or to give the socket `slot` queues of `octets`
-octets each, with 0 none. -/
+/-- What UDP is asked beside `rfc/udp`'s calls: a report, or to give the socket `slot` queues of the size `size`, which
+may be nothing. -/
 inductive UdpAsk where
   | report
-  | refit (slot octets : Nat)
+  | refit (slot : Nat) (size : Udp.Host.QueueSize)
 
 /-- What `Udp::pull` answers to the first, without pulling from the layers before it, and `Udp::refit` to the second. -/
 inductive UdpAskAnswer where
   | pulled (report : layer.Pulled Ab)
   | refitted (done : Bool)
 
-/-- What UDP is called with: a call of its user, or one of the stack. A `Udp::refit` with queues of `octets` octets is
-the call `.refit slot octets` (`udp_meets_rfc_refits`). -/
+/-- What UDP is called with: a call of its user, or one of the stack. A `Udp::refit` with queues of the size `size` is
+the call `.refit slot size` (`udp_meets_rfc_refits`). -/
 abbrev UdpPullCall := Sum Qy UdpAsk
 abbrev UdpPullAnswer := Sum An UdpAskAnswer
 

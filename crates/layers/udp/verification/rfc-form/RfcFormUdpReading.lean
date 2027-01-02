@@ -406,12 +406,13 @@ theorem readOr_ok {α : Type} {r : Aeneas.Std.Result α} {a : α} (d : α) (h : 
     readOr r d = a := by
   subst h; rfl
 
-/-- The sockets a table begins with, bound to nothing, each with the octets of its queues. -/
-def udpSocketsMade {R T : Type} (rowsI : fictionet_core.layer.Rows R T) (payload : T → Aeneas.Std.Result (Slice U8))
-    (rows : R) : Sockets :=
+/-- The sockets a table begins with, bound to nothing, each with the size of its queues. -/
+def udpSocketsMade {R T Meta : Type} (rowsI : fictionet_core.layer.Rows R T) (places : T → Aeneas.Std.Result (Slice Meta))
+    (payload : T → Aeneas.Std.Result (Slice U8)) (rows : R) : Sockets :=
   (List.finRange (readOr (rowsI.count rows) 0#usize).val).map fun i =>
     let socket := readOr (rowsI.row rows (UScalar.ofNatCore i.val (i.isLt.trans (UScalar.hBounds _)))) none
-    { octets := (socket.map fun s => (readOr (payload s) (Slice.new U8)).length).getD 0 }
+    { datagrams := (socket.map fun s => (readOr (places s) (Slice.new Meta)).length).getD 0
+      octets := (socket.map fun s => (readOr (payload s) (Slice.new U8)).length).getD 0 }
 
 /-- The host addresses configured: the interface's `(source4, source6)`, and
 the host's other addresses `(other4, other6)`, any of which a datagram may go

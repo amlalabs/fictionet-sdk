@@ -59,7 +59,7 @@ private theorem validAlg2Draw_valid : validAlg2Draw.Valid alg2Small := by
 /-- Coherent `Facts` where `ownsSourcePort` is `true` iff `srcPort = 0` or the
 port is currently bound in `ports` (starts `false` for port 53!). -/
 private def dynamicOwnFacts : Facts where
-  sockets := [{ octets := 8192 }]
+  sockets := [{ datagrams := 8, octets := 8192 }]
   settings := {}
   hostAddresses := [host4, host6]
   sendTunnelPorts := noTunnelPorts
@@ -99,7 +99,7 @@ private theorem dynamicOwnFacts_coherent : dynamicOwnFacts.Coherent := by
       unicast := dualHostView_sound.1,
       source_sound := dualHostView_sound, ephemeral := (fun _ h => by cases h),
       draw_valid := fun _ _ _ => validAlg2Draw_valid, send := fun ports boots req => ?_ }
-  refine { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_buffer := rfl,
+  refine { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_queues := rfl,
            max_options := rfl, owns_source_port := ?_, bootstrap := rfl, no_route := fun _ => Or.inl rfl,
            chosen_source := rfl, mms_s := rfl }
   rintro (h0 | ⟨p, hp, hpp⟩)
@@ -122,13 +122,13 @@ private def p53 : ReceivePort := ⟨none, 53, none⟩
 private def req53 : SendRequest :=
   { srcPort := 53, source := some host4, destination := peer4, dstPort := 5353, data := [97, 98, 99] }
 
-/-- The facts of that send with `ports` bound: the one socket's queue has 8192 octets. -/
+/-- The facts of that send with `ports` bound: nothing waits in the one socket's queue. -/
 private def facts53 (ports : List ReceivePort) : SendFacts :=
-  { dynamicOwnFacts.sendFacts ports [] req53 with sendBuffer := some 8192 }
+  { dynamicOwnFacts.sendFacts ports [] req53 with sendQueues := some [{ datagrams := 8, octets := 8192 }] }
 
 /-- The run before port 53 is bound, and after. -/
-private def unbound : Run := { host := { ports := [] }, sockets := [{ octets := 8192 }] }
-private def bound53 : Run := { host := { ports := [p53] }, sockets := [{ octets := 8192, port := some p53 }] }
+private def unbound : Run := { host := { ports := [] }, sockets := [{ datagrams := 8, octets := 8192 }] }
+private def bound53 : Run := { host := { ports := [p53] }, sockets := [{ datagrams := 8, octets := 8192, port := some p53 }] }
 
 /-- What `r3_c1_pos_bind_then_send_no_deadlock` shows, by name: under
 `dynamicOwnFacts`, a send from port 53 refused before binding, the bind of
@@ -269,7 +269,7 @@ theorem r3_m1_pos_alg2_valid_draw_binds :
     let req : BindRequest := ⟨none, 0, none⟩
     let p1024 : ReceivePort := ⟨none, 1024, none⟩
     let q1 : Run :=
-      { host := { ports := [p1024] }, ephemeralBinds := 1, sockets := [{ octets := 8192, port := some p1024 }] }
+      { host := { ports := [p1024] }, ephemeralBinds := 1, sockets := [{ datagrams := 8, octets := 8192, port := some p1024 }] }
     dynamicOwnFacts.Coherent ∧
     FactualStep dynamicOwnFacts unbound
       (.bound [host4, host6] alg2Small validAlg2Draw req (some 1) p1024 0) q1 := by
@@ -327,7 +327,7 @@ theorem r3_m3_neg_per_request_frag_toggle_rejected :
 
 /-- Positive witness: a socket of 8192 octets and one with no memory satisfy `Facts.Coherent`. -/
 theorem sockets_8192_coherent :
-    ({ dynamicOwnFacts with sockets := [{ octets := 8192 }, { octets := 0 }] } : Facts).Coherent := by
+    ({ dynamicOwnFacts with sockets := [{ datagrams := 8, octets := 8192 }, { datagrams := 0, octets := 0 }] } : Facts).Coherent := by
   have h := (coherent_iff _).1 dynamicOwnFacts_coherent
   exact (coherent_iff _).2
     { h with
@@ -336,7 +336,7 @@ theorem sockets_8192_coherent :
 
 /-- Negative witness: an undersized socket of 100 octets (below RFC 8200 5 / RFC 1122 3.3.2 minimum) is rejected by
 `Facts.Coherent`. -/
-theorem sockets_100_not_coherent : ¬ ({ dynamicOwnFacts with sockets := [{ octets := 100 }] } : Facts).Coherent := by
+theorem sockets_100_not_coherent : ¬ ({ dynamicOwnFacts with sockets := [{ datagrams := 8, octets := 100 }] } : Facts).Coherent := by
   intro hcoh
   exact absurd (((coherent_iff _).1 hcoh).sockets _ List.mem_cons_self).1 (by simp [HoldsLeast, minReceiveBuffer])
 

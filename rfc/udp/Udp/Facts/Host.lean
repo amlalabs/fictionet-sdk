@@ -207,7 +207,7 @@ def exSend : SendRequest :=
 theorem exSend_no_refusal (x : SendRefusal) : ¬ RefusalAllowed exFacts exSend x :=
   refusal_needs_reason exFacts exSend exHost (by decide) rfl
     (Or.inl ⟨by decide, by decide, by decide⟩) (by decide) rfl
-    ⟨rfl, fun _ h => by cases h⟩ (fun _ h => by cases h) x
+    (fun _ h => by cases h) (fun _ h => by cases h) x
 
 /-- The same send over IPv6 with checksums off, from a port no tunnel enabled:
 the rules allow no refusal, so it is sent, with its checksum computed (RFC
@@ -226,7 +226,7 @@ theorem exSend6_sent (r : SendOutcome) (hr : SendAllowed exFacts6 exSend6 r) :
     ∃ o rep, r = .sent o rep :=
   send_sends hr (refusal_needs_reason exFacts6 exSend6 exHost6 (by decide) rfl
     (Or.inl ⟨by decide, by decide, by decide⟩) (by decide) rfl
-    ⟨rfl, fun _ h => by cases h⟩ (fun _ h => by cases h))
+    (fun _ h => by cases h) (fun _ h => by cases h))
 
 /-- A host's facts for selecting ephemeral ports: Algorithm 3 over the whole
 range (RFC 6056 3.2, 3.3.3). -/

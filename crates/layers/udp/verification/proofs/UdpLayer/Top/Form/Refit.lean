@@ -23,9 +23,10 @@ def Matched (queues : memory.RowMemory M P) : Prop :=
     mem.coreconvertAsRefSelf_PayloadSliceU8Inst queues entries octets ∧ (entries = 0 ↔ octets = 0) ∧
     entries ≤ Usize.max / 2 ∧ octets ≤ Usize.max / 2
 
-/-- The octets of the receive queue of `queues`, as many as those of the send queue when they are `Matched`. -/
-def octetsOf (queues : memory.RowMemory M P) : Nat :=
-  (Udp.Host.readOr (mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref queues.rx.payload) (Slice.new U8)).length
+/-- The size of the receive queue of `queues`, which is that of the send queue when they are `Matched`. -/
+def queueSizeOf (queues : memory.RowMemory M P) : Udp.Host.QueueSize where
+  datagrams := (Udp.Host.readOr (mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref queues.rx.meta) (Slice.new Meta)).length
+  octets := (Udp.Host.readOr (mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref queues.rx.payload) (Slice.new U8)).length
 
 /-- A call of UDP's user, or `Udp::refit` with its place and its queues. -/
 abbrev RefitCall (M P : Type) := Sum Qy (Usize × memory.RowMemory M P)
@@ -47,7 +48,7 @@ def udpRefitReading :
     | .unit rq _ => nomatch rq
     | .request rq => nomatch rq
     | .call (.inl q) => udpPullReading.above (past.map refitTold) (.call (.inl q))
-    | .call (.inr (slot, queues)) => .inr (.refit slot.val (octetsOf mem queues))
+    | .call (.inr (slot, queues)) => .inr (.refit slot.val (queueSizeOf mem queues))
     | .refusal why => udpPullReading.above (past.map refitTold) (.refusal why)
   up heard := udpPullReading.up (refitTold heard)
   down := udpPullReading.down

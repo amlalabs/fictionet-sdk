@@ -24,8 +24,8 @@ structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : S
   /-- They use the host-level local fragmentation. -/
   local_fragmentation :
     (facts.sendFacts ports boots req).localFragmentation = facts.localFragmentation
-  /-- The buffers are the sockets' (`Run.sockets`), not theirs. -/
-  send_buffer : (facts.sendFacts ports boots req).sendBuffer = none
+  /-- The queues are the sockets' (`Run.sendQueues`), not theirs. -/
+  send_queues : (facts.sendFacts ports boots req).sendQueues = none
   /-- They use the configured IP options limit. -/
   max_options : (facts.sendFacts ports boots req).maxOptions =
     facts.maxSendOptions req.destination.isV4
@@ -49,7 +49,7 @@ structure CoherentView (facts : Facts) : Prop where
   /-- One set of host addresses. -/
   host_addresses : facts.host.addresses = facts.hostAddresses
   /-- Each queue holds at least the RFC minimum, or the socket has no memory; none is bound yet. -/
-  sockets : ∀ s ∈ facts.sockets, HoldsLeast s.octets ∧ s.port = none
+  sockets : ∀ s ∈ facts.sockets, HoldsLeast s.toQueueSize ∧ s.port = none
   /-- Every host address is unicast and nonzero. -/
   unicast : ∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false
   /-- `GET_SRCADDR` answers one of the host's addresses. -/

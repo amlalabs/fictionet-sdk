@@ -140,7 +140,7 @@ read the host's other addresses from the configured arena, as `Udp::new` reads
 them through `AddressList`: the IPv4 and IPv6 lists of any length (`v4`,
 `v6`), and the interface's IPv4 source as `Udp::new` takes it (`s4`,
 `source4_of`): the configured one, or while that is 0 the first held IPv4
-address. The `sockets` are those of the arena, each with the octets of its queues. See `udp_meets_rfc_sim` for the proof. -/
+address. The `sockets` are those of the arena, each with the size of its queues. See `udp_meets_rfc_sim` for the proof. -/
 theorem udp_meets_rfc
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -154,6 +154,7 @@ theorem udp_meets_rfc
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
     let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
     let sockets := Udp.Host.udpSocketsMade mem.fictionet_corelayerRowsSelf_RowsSocketInst
+      (fun socket => mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref socket.rx.meta)
       (fun socket => mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref socket.rx.payload) arenas.rows
     ∃ Rel,
       Rel s₀ [] [] ∧

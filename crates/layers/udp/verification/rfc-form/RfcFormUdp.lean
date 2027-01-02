@@ -140,7 +140,7 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
     long. Of the whole host the stack's statement says it (`InOnePiece`). -/
 def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.addresses = facts.hostAddresses ∧
-  (∀ s ∈ facts.sockets, HoldsLeast s.octets ∧ s.port = none) ∧
+  (∀ s ∈ facts.sockets, HoldsLeast s.toQueueSize ∧ s.port = none) ∧
   (∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false) ∧
   facts.host.SourceSound ∧
   facts.ephemeral.Permitted ∧
@@ -150,7 +150,7 @@ def Facts.Coherent (facts : Facts) : Prop :=
     f.hostAddresses = facts.hostAddresses ∧
     f.tunnelPorts = facts.sendTunnelPorts ∧
     f.localFragmentation = facts.localFragmentation ∧
-    f.sendBuffer = none ∧
+    f.sendQueues = none ∧
     f.maxOptions = facts.maxSendOptions req.destination.isV4 ∧
     ((req.srcPort = 0 ∨ ∃ p ∈ ports, p.port = req.srcPort) → f.ownsSourcePort = true) ∧
     f.bootstrap = boots.any (fun p => p.port == req.srcPort) ∧
@@ -257,17 +257,27 @@ structure Run where
   ephemeralBinds : Nat := 0
   sockets : Sockets := []
 
+/-- The send `req` is from 0.0.0.0 to 255.255.255.255, and the socket `s` has the bootstrap permission for it. -/
+def Run.permits (q : Run) (req : SendRequest) (s : SocketMemory) : Bool :=
+  req.source.any (fun a => a.isV4 && a.zero) && req.destination.octets == [255, 255, 255, 255] &&
+    s.port.any fun p => q.host.bootstrap.contains p && p.port == req.srcPort
+
+/-- The queues that the send `req` may wait in, each with what waits in it: that of the socket that permits `req`, or when
+none does those of all sockets. -/
+def Run.sendQueues (q : Run) (req : SendRequest) : List SendQueue :=
+  (q.sockets.zipIdx.filter fun (s, _) => q.permits req s || !q.sockets.any (q.permits req)).map fun (s, slot) =>
+    { toQueueSize := s.toQueueSize, waiting := (q.sending.filter (·.slot == slot)).map (queuedLen ·.req) }
+
 /-- The event comes with the configuration's facts (including the bound-port
 dependent `sendFacts` and environment-supplied ephemeral draw for `.bind`), and
-with the sizes of the sockets as they are (`Run.sockets`). -/
+with the sizes of the sockets and the sends that wait as they are (`Run.sockets`, `Run.sendQueues`). -/
 def Ev.Factual {Message : Type} (facts : Facts) (q : Run) : Ev Message → Prop
   | .step (.arrival s _) _ | .step (.acquiredArrival s _) _ =>
       s = { facts.settings with receiveBuffer := q.sockets.receiveBuffer }
   | .step (.icmp h tp _) _ => h = facts.hostAddresses ∧ tp = facts.sendTunnelPorts
   | .step (.send f req) _ =>
       f = { facts.sendFacts q.host.ports q.host.bootstrap req with
-            sendQueueBusy := !q.sending.isEmpty || q.sockets.places == 0
-            sendBuffer := q.sockets.sendBuffer q.host.bootstrap req }
+            sendQueues := some (q.sendQueues req) }
   | .step (.query host _) _ => host = facts.host
   | .step (.bind h f d req mp) _ | .bound h f d req mp _ _ =>
       h = facts.hostAddresses ∧ f = facts.ephemeral ∧
@@ -323,7 +333,7 @@ def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
       q'.sockets = q.sockets.bind slot p
   | .take f req rep slot, q' =>
       (∃ o, SendAllowed f req (.sent o rep)) ∧
-      q.sockets.Holds slot (paddedOptionLen req.destination.isV4 req.options.length + req.data.length) ∧
+      q.sockets.Holds slot (queuedLen req) ∧
       q'.host = q.host ∧ q'.sending = q.sending ++ [⟨req, rep, slot, false⟩] ∧ q'.errors = q.errors ∧
       q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .send f req rep o, q' =>
@@ -418,7 +428,7 @@ structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option 
   /-- The send is allowed now. -/
   allowed : ∃ o, SendAllowed f req (.sent o rep)
   /-- The queue of the socket is long enough. -/
-  holds : q.sockets.Holds slot (paddedOptionLen req.destination.isV4 req.options.length + req.data.length)
+  holds : q.sockets.Holds slot (queuedLen req)
   /-- The host's state stays. -/
   host : q'.host = q.host
   /-- The send is taken, after the others. -/

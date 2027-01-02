@@ -63,6 +63,26 @@ structure SendRequest where
   requireChecksum : Bool := false
   receiverLimit : Option Nat := none
 
+/-- The size of a queue of datagrams: how many it can hold, and how many octets of data and of IP options with it. -/
+structure QueueSize where
+  datagrams : Nat
+  octets : Nat
+
+/-- A queue of datagrams that wait for the network interface (RFC 8085 section 5), with the octets of each of them, its
+IP options included. -/
+structure SendQueue extends QueueSize where
+  waiting : List Nat := []
+
+/-- The queue has no room for a datagram of `len` octets, IP options included: as many wait as it can hold, or the
+datagram is longer than the whole queue, or some wait and the octets they leave are fewer than twice `len`. The RFCs say
+nothing of a queue's memory. A datagram has to lie in one piece, and a ring has its free octets in two, at its end and at
+its front. In a ring of 10 octets that took 3 and then 4, and sent the 3, each piece has 3: a datagram of 4 finds no
+place, though 6 octets are free. Where twice `len` are free, one of two pieces holds the datagram. So a queue takes all
+that fits it when none waits, and with some waiting whatever leaves them that much. -/
+def SendQueue.Full (queue : SendQueue) (len : Nat) : Prop :=
+  queue.datagrams ≤ queue.waiting.length ∨ queue.octets < len ∨
+    (queue.waiting ≠ [] ∧ queue.octets < queue.waiting.sum + 2 * len)
+
 /-- The facts a send depends on that are not in the request.
 * `hostAddresses`: the host's own IP addresses (RFC 1122 4.1.3.6).
 * `bootstrap`: the sending binding holds the permission to send from the
@@ -98,12 +118,9 @@ structure SendFacts where
   receiverTunnelPorts : TunnelPorts := noTunnelPorts
   mmsS : Nat
   localFragmentation : Bool := false
-  /-- Optional per-socket outbound send buffer capacity in octets of UDP data
-  and of the IP options with it (`none` for unbounded). -/
-  sendBuffer : Option Nat := none
-  /-- Whether outbound send queues already hold un-drained datagrams waiting
-  for the network interface (RFC 8085 section 5). -/
-  sendQueueBusy : Bool := false
+  /-- The queues that the datagram may wait in for the network interface (RFC 8085 section 5); `none` when they have
+  no limit. -/
+  sendQueues : Option (List SendQueue) := none
   /-- Optional maximum outbound IP option octets the IP SEND interface carries
   (`none` for full RFC 791 / RFC 8200 option support). -/
   maxOptions : Option Nat := none
@@ -195,6 +212,10 @@ def SourceAnswerOk {A : Type} (sameFamily : A → A → Bool) (hostAddresses : L
 def optionOctets (req : SendRequest) : Bytes :=
   req.options ++ List.replicate (paddedOptionLen req.destination.isV4 req.options.length - req.options.length) 0
 
+/-- The octets that a send takes up in a queue: its IP options with their padding, and its data. -/
+def queuedLen (req : SendRequest) : Nat :=
+  paddedOptionLen req.destination.isV4 req.options.length + req.data.length
+
 /-- Octet length of an IPv6 Routing header added by IP for `route` (8-octet
 fixed header plus 16 octets per 128-bit address), or 0 for IPv4 or an empty
 route.
@@ -274,10 +295,9 @@ optionally be able to control whether a UDP checksum will be generated").
   so there is no pseudo-header (RFC 768, RFC 8200 8.1).
 * `portNotSenders`: the source port is not the sending process's (RFC 768
   Fields: it "indicates the port of the sending process").
-* `bufferFull`: the sending host's outbound send queue is full because
-  earlier datagrams await the outbound interface or the datagram exceeds the
-  configured send buffer capacity, in which its IP options, padded to 32-bit
-  words, count with its data.
+* `bufferFull`: each queue that the datagram may wait in has no room for its
+  IP options, padded to 32-bit words, and its data (`SendQueue.Full`). That
+  one has room is enough to take it, whatever waits there or in another.
   RFC 8085 5: "This loss can also occur within the sending host, when an
   application sends data faster than the line rate of the outbound network
   interface."
@@ -319,8 +339,7 @@ def RefusalAllowed (f : SendFacts) (req : SendRequest) : SendRefusal → Prop
   | .familyMismatch => ∃ a, sendSource f req = some a ∧ a.sameFamily req.destination = false
   | .portNotSenders => f.ownsSourcePort = false
   | .bufferFull =>
-      f.sendQueueBusy = true ∨ ∃ cap, f.sendBuffer = some cap ∧
-        cap < paddedOptionLen req.destination.isV4 req.options.length + req.data.length
+      ∃ queues, f.sendQueues = some queues ∧ ∀ queue ∈ queues, queue.Full (queuedLen req)
   | .optionsUnsupported => ∃ m, f.maxOptions = some m ∧ m < req.options.length
 
 /-- Every outcome the RFCs allow for a send.
