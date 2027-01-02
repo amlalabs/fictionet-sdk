@@ -2149,8 +2149,9 @@ mod tests {
             when: When::At(1_215_000),
             act: Act::Send(100),
         }];
-        // The timestamps of both SYNs, and the one that the peer echoes.
-        let run = |stamps: Option<[u8; 3]>| {
+        // When the first SYN went, the timestamps of both, and the one that the peer
+        // echoes.
+        let run = |first: i64, stamps: Option<[u8; 3]>| {
             let syn = |k: usize| {
                 let mut options = vec![2, 4, 5, 180, 4, 2];
                 if let Some(stamps) = stamps {
@@ -2165,7 +2166,7 @@ mod tests {
             };
             let data = |at, from: u32, len| seg(&s, at, true, from, 1001, A, 64_000, len, None);
             let ev = vec![
-                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn(0)),
+                seg_opts(&s, first, true, 0, 0, S, 64_000, 0, &syn(0)),
                 seg_opts(&s, 1_000_000, true, 0, 0, S, 64_000, 0, &syn(1)),
                 seg_opts(&s, 1_001_000, false, 1000, 1, S | A, 60_000, 0, &syn(2)),
                 data(1_002_000, 1, 1460),
@@ -2174,11 +2175,13 @@ mod tests {
             ];
             found(&s, ev).contains(&"sender-sws")
         };
-        assert!(!run(Some([1, 2, 2])));
+        assert!(!run(0, Some([1, 2, 2])));
+        // 700032465 (ours>smol): both SYN,ACKs went within one tick.
+        assert!(!run(999_600, Some([1, 1, 1])));
         // Controls: no round trip, so a second to wait.
-        assert!(run(None), "no timestamps");
-        assert!(run(Some([1, 1, 1])), "either one may be answered");
-        assert!(run(Some([1, 2, 1])), "the first is, 1.001 s before");
+        assert!(run(0, None), "no timestamps");
+        assert!(run(0, Some([1, 1, 1])), "either one may be answered");
+        assert!(run(0, Some([1, 2, 1])), "the first is, 1.001 s before");
     }
 
     /// RFC 8985 7.2: no tail loss probe is scheduled in loss recovery, a

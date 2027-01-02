@@ -2822,12 +2822,15 @@ impl RoundTrip {
             seq_le(*end, t.ack) || blocks.any(|(l, r)| seq_lt(*l, *end) && seq_le(*end, *r))
         });
         let acked: Vec<_> = acked.collect();
-        // Of what went more than once, the copy that the ACK echoes alone.
+        // Of what went more than once, the first copy with the timestamp that the
+        // ACK echoes: the sender counts from that timestamp (RFC 7323 4.1).
         let echo = t.options.timestamps.map(|(_, echo)| echo);
-        let is_known = |&&(end, _, tsval): &&(u32, i64, Option<u32>)| {
-            let copies = acked.iter().filter(|copy| copy.0 == end);
+        let is_known = |&&(end, at, tsval): &&(u32, i64, Option<u32>)| {
+            let mut copies = acked.iter().filter(|copy| copy.0 == end);
             copies.clone().count() == 1
-                || tsval.is_some() && tsval == echo && copies.filter(|c| c.2 == tsval).count() == 1
+                || tsval.is_some()
+                    && tsval == echo
+                    && copies.find(|c| c.2 == tsval).is_some_and(|c| c.1 == at)
         };
         let sample = acked
             .iter()
@@ -3847,11 +3850,12 @@ mod tests {
         let (mut syn, ip) = syn_packet();
         syn.options = options;
         let mut monitor = Monitor::default();
-        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
         // Sent three times: Linux keeps ten segments after one resend.
-        monitor.sent_tcp(500_000, Direction::Out, &ip, &syn);
-        monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn);
-        let syn_ack = Tcp {
+        for (at, tsval) in [(0, 1), (500_000, 501), (1_000_000, 1001)] {
+            syn.options.timestamps = syn.options.timestamps.map(|_| (tsval, 0));
+            monitor.sent_tcp(at, Direction::Out, &ip, &syn);
+        }
+        let mut syn_ack = Tcp {
             sport: syn.dport,
             dport: syn.sport,
             seq: 500,
@@ -3859,6 +3863,7 @@ mod tests {
             flags: flag::SYN | flag::ACK,
             ..syn.clone()
         };
+        syn_ack.options.timestamps = syn.options.timestamps.map(|(tsval, _)| (1, tsval));
         let back = wire::Ip {
             src: ip.dst,
             dst: ip.src,
