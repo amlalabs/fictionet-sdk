@@ -124,7 +124,8 @@ structure Kept (l : Log) : Prop where
     (l.take i).any Entry.abortCall = false
   calls : UserCallsStateOk agreed l
   opened : SynRequiresOpenOk agreed l
-  isn : IsnClockDrivenOk exNet (host key) agreed l false
+  /-- The clock shows the number of the first SYN, 1000, at microsecond 1000. -/
+  isn : ∀ i < l.length, ∀ x, sentAt l i = some x → IsnShownAt 1000 exNet (host key) agreed (l.take i) x
   sends : SendDataOk agreed l
   push : PushOk tcpEndpointConfig agreed l
   window : CwndBoundOk agreed l

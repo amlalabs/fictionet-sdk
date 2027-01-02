@@ -21,7 +21,7 @@ macro "entry_at" log:ident i:ident is:ident : tactic => `(tactic| (
   interval_cases $i:ident <;>
   simp only [$log:ident, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, TcpProtoSpec.Entry.sent.injEq,
     TcpProtoSpec.Entry.received.injEq, TcpProtoSpec.Entry.user.injEq, TcpProtoSpec.Entry.wire.injEq, TcpProtoSpec.Entry.report.injEq,
-    TcpProtoSpec.Entry.rtt.injEq, TcpProtoSpec.Entry.congestion.injEq, TcpProtoSpec.Entry.timerExpired.injEq, and_false, false_and] at $is:ident <;>
+    TcpProtoSpec.Entry.rtt.injEq, TcpProtoSpec.Entry.congestion.injEq, TcpProtoSpec.Entry.timerExpired.injEq, TcpProtoSpec.Event.closed.injEq, and_false, false_and] at $is:ident <;>
   clear inside))
 
 theorem StackAccept.OnePair.entryTimes_of_pairwise {M : Type} {log : List (TcpProtoSpec.Entry M)} (sorted : (log.map TcpProtoSpec.Entry.time).Pairwise (· ≤ ·)) :
@@ -48,8 +48,9 @@ macro "no_recovery" log:ident : tactic => `(tactic| (
     entry_at $log:ident i h <;> obtain ⟨rfl, rfl⟩ := h <;> exact fun is => absurd is (ne_some_of_isNone (by decide +kernel) e)))
 
 set_option hygiene false in
-/-- The rules of `EndpointTrace` about what a log like these doesn't have: a FIN, an urgent octet, ECN, a report, a refused call. -/
-macro "quiet_rules" log:ident : tactic => `(tactic| (
+/-- The rules of `EndpointTrace` about what a log like these doesn't have: a FIN, an urgent octet, ECN, a report, a refused call.
+`chosen` is the microsecond at which the clock shows the number of the first SYN. -/
+macro "quiet_rules" log:ident chosen:num : tactic => `(tactic| (
   case times => exact entryTimes_of_pairwise (by decide)
   case rttClear => unfold RttClearOk; prefix_rule $log:ident
   case timeoutClose => intro i t c hc h; rcases hc with rfl | rfl <;> entry_at $log:ident i h
@@ -59,7 +60,7 @@ macro "quiet_rules" log:ident : tactic => `(tactic| (
     constructor <;> intro i x m h _ ece <;> entry_at $log:ident i h <;> obtain ⟨rfl, rfl⟩ := h <;> exact absurd ece (by decide +kernel)
   case ecnResponse => intro i x m c h _ ece; entry_at $log:ident i h <;> obtain ⟨rfl, rfl⟩ := h <;> exact absurd ece (by decide +kernel)
   case closeReport =>
-    refine fun i _ => ⟨fun x m h reset => ?_, fun t c h => by entry_at $log:ident i h⟩
+    refine fun i _ => ⟨fun x m h reset => ?_, fun t c h => by entry_at $log:ident i h <;> obtain ⟨rfl, rfl⟩ := h <;> simp⟩
     entry_at $log:ident i h <;> obtain ⟨rfl, rfl⟩ := h <;> exact absurd reset (by decide)
   case urgentReport =>
     intro i x m h
@@ -95,12 +96,11 @@ macro "quiet_rules" log:ident : tactic => `(tactic| (
   case receiveData => unfold ReceiveDataOk; prefix_rule $log:ident
   case abortClose => intro i t h; entry_at $log:ident i h
   case refused => unfold RefusedOk; prefix_rule $log:ident
-  case closeCall => exact ⟨fun i t h => by entry_at $log:ident i h, fun i t h => by entry_at $log:ident i h⟩
   case lossDetected => unfold LossDetectedOk; prefix_rule $log:ident
   case synRequiresOpen => unfold SynRequiresOpenOk; prefix_rule $log:ident
   case reportSound => intro i t r h; entry_at $log:ident i h
   case challengeThrottle =>
     intro i x m h
     entry_at $log:ident i h <;> obtain ⟨rfl, rfl⟩ := h <;> exact ⟨fun no => absurd no (by decide), fun no => absurd no (by decide)⟩
-  case isn => intro _ _ _; unfold IsnFormulaOk; prefix_rule $log:ident
+  case isn => exact fun _ _ => .of_time $chosen (by prefix_rule $log:ident)
   case last => intro i t h; entry_at $log:ident i h))

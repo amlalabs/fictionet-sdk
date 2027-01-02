@@ -97,6 +97,10 @@ theorem Kept.sendUrgent (k : Kept (logOf steps)) : SendUrgentOk agreed (logOf st
   have none_ := (k.settings i (inside found)).2.2.2.1
   by_move found <;> first | trivial | (intro _ _ _ _ _; rw [none_]; rfl)
 
+theorem Kept.isnClock (k : Kept l) : IsnClockDrivenOk exNet (host key) agreed l false := .of_time 1000 fun ⟨_, e⟩ mem => by
+  obtain ⟨i, found, rfl⟩ := prefix_at mem
+  cases e <;> first | exact k.isn i (inside found) _ (sent_at found) | trivial
+
 theorem opened_ok : OpenOk exNet (logOf steps) := by
   have here {m : SendMore} {x : Tx} (mem : Entry.sent x m ∈ logOf steps) : m = sendMore1 := by
     obtain ⟨_, found⟩ := List.mem_iff_getElem?.mp mem

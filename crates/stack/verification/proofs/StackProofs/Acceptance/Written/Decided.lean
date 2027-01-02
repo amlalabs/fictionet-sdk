@@ -33,13 +33,6 @@ instance {cfg : EndpointConfig} : Decidable (PushOk cfg a tr) := by
   obtain ⟨_, e⟩ := pe
   cases e <;> dsimp only <;> infer_instance
 
-instance {net cfg} : Decidable (IsnClockDrivenOk net cfg a tr false) := by
-  unfold IsnClockDrivenOk IsnFormulaOk
-  refine @instDecidableForall _ _ inferInstance ?_
-  refine @List.decidableBAll _ _ (fun pe => ?_) _
-  obtain ⟨_, e⟩ := pe
-  cases e <;> dsimp only <;> infer_instance
-
 instance {s : Segment} {c : CongestionVars} {i : Nat} : Decidable (CwndOctetOk a tr s c i) := by
   unfold CwndOctetOk; infer_instance
 

@@ -68,7 +68,7 @@ private def hoClampCs (rx : Rx) (iss : UInt32) : Nat → List (Inc Unit)
 private def cfgWrapClamp : LocalConfig :=
   { exWireConfig with
     isnClock := fun t => t / 4
-    isnOffset := fun _ _ _ => 2 ^ 32 - 1 - 60 * 250 }
+    isnOffset := fun _ _ _ => 2 ^ 32 - 300 - 60 * 250 }
 
 private theorem hostHandedOff_singleton_iff {M : Type} (log : List (HostEv M))
     (cs : Nat → List (Inc M)) (nm : Nat) (c : Inc M) (hcs : cs nm = [c]) :
@@ -122,7 +122,7 @@ private theorem hoClamp_recAt_1 (rx : Rx) (iss : UInt32) :
 private theorem wrapTw_handoff_pre_facts :
     (sndState TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries)).nxt = (0 : UInt32) ∧
     (sndState TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries)).nxt - 1 = (0xFFFFFFFF : UInt32) ∧
-    ¬ ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (0xFFFFFFFF : UInt32) ∧
+    ¬ ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (0xFFFFFED4 : UInt32) ∧
     ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (1 : UInt32) ∧
     timeWait TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) = true ∧
     twSynMayReopen true TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (hoSynAt 60).seg = true := by
@@ -132,7 +132,7 @@ private theorem wrapTw_handoff_pre_facts :
 /-- **Witness 1 (Hand-off ISN clamp necessary and allowed, including wraparound).**
 An active TIME-WAIT connection (`wrapTwInc`, `nxt = (0 : UInt32)`, `nxt - 1 = (0xFFFFFFFF : UInt32)`)
 closes via `.handOff` at `t = 60` and passes a qualifying `<SYN>` to listener
-`0`. At `t = 60`, the clock-key formula computes `(0xFFFFFFFF : UInt32)`, which fails
+`0`. At `t = 60`, the clock-key formula computes `(0xFFFFFED4 : UInt32)`, which fails
 `ReopenIsnOk`, so the native clamp `(prev_max + 1) = (1 : UInt32)` (wrapping past `2^32`)
 is both necessary for `ReopenIsnOk` and permitted by `hostHandedOff = true` and
 `HandOffsOk`. -/
@@ -143,7 +143,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     let cs := hoClampCs rx (1 : UInt32)
     let inc := hoNewInc rx (1 : UInt32)
     let formulaIss := UInt32.ofNat (cfgWrapClamp.isnClock (1000 * 60) + cfgWrapClamp.isnOffset net12 12345 80)
-    formulaIss = (0xFFFFFFFF : UInt32) ∧
+    formulaIss = (0xFFFFFED4 : UInt32) ∧
     (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt = (0 : UInt32) ∧
     (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt - 1 = (0xFFFFFFFF : UInt32) ∧
     ¬ ReopenIsnOk TcpAuditR3Witnesses.agreedTs oldProto formulaIss ∧
@@ -155,7 +155,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
   intro oldProto rx log cs inc formulaIss
   have hold_eq : oldProto = proj wrapTwPreEntries := by simp [oldProto, entries_map_entry]
   obtain ⟨hnxt0, hnxt1, hnot_reopen_f, hreopen_1, htw, hmay⟩ := wrapTw_handoff_pre_facts
-  have hformula : formulaIss = (0xFFFFFFFF : UInt32) := by decide +kernel
+  have hformula : formulaIss = (0xFFFFFED4 : UInt32) := by decide +kernel
   have hnot_raw : ¬ IsnClockDrivenOk net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false := by
     intro hraw
     have hpe := hraw rfl (entries inc.log |>.take 3, .sent (hoSynAckAt 60 1) sendMore1) (by
@@ -163,10 +163,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
       rw [hoNewInc_entries]
       simp [prefixes, prefixesAux, rx, hoSynAt])
     dsimp only at hpe
-    have hf := hpe (by decide +kernel) (by decide +kernel)
-    have heq := hf.2
-    revert heq
-    decide +kernel
+    exact absurd (hpe.near (origin := 0) (fun _ => rfl) (by decide +kernel) (by decide +kernel)) (by decide +kernel)
   have hnames : (names (log.take 9)).eraseDups = [0, 1] := by decide
   have hlistener : (recordAt cs (log.take 9) 0).listening = [⟨some addr1, 12345, none⟩] :=
     hoClamp_recAt_0 rx 1
@@ -275,35 +272,33 @@ private theorem ord_hostHandedOff_false (rx : Rx) (iss : UInt32) :
   exact receipt.different (HostEv.conn.inj tagged).1.symm
 
 /-- **Witness 2 (Ordinary passive open: clock-key formula still binds).**
-Without a hand-off, `hostHandedOff = false`: the clock-formula ISS (`(0xFFFFFFFF : UInt32)`
-for `cfgWrapClamp` at `t = 60`) passes `IsnClockDrivenOkWith` and `IsnFormulaOk`,
-whereas a non-formula value (`(1 : UInt32)`) violates both. -/
+Without a hand-off, `hostHandedOff = false`: the clock-formula ISS (`(0xFFFFFED4 : UInt32)`
+for `cfgWrapClamp` at `t = 60`) passes `IsnClockDrivenOkWith`,
+whereas a number that the clock does not show in that millisecond (`(1 : UInt32)`) violates it. -/
 theorem ordinary_passive_open_isn_formula_binds :
     let rx := hoSynAt 60
-    let incGood := hoNewInc rx (0xFFFFFFFF : UInt32)
+    let incGood := hoNewInc rx (0xFFFFFED4 : UInt32)
     let incBad := hoNewInc rx (1 : UInt32)
-    hostHandedOff (ordLog rx (0xFFFFFFFF : UInt32)) (ordCs rx (0xFFFFFFFF : UInt32)) 0 incGood = false ∧
-    IsnClockDrivenOkWith (hostHandedOff (ordLog rx (0xFFFFFFFF : UInt32)) (ordCs rx (0xFFFFFFFF : UInt32)) 0 incGood)
+    hostHandedOff (ordLog rx (0xFFFFFED4 : UInt32)) (ordCs rx (0xFFFFFED4 : UInt32)) 0 incGood = false ∧
+    IsnClockDrivenOkWith (hostHandedOff (ordLog rx (0xFFFFFED4 : UInt32)) (ordCs rx (0xFFFFFED4 : UInt32)) 0 incGood)
       false net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incGood.log) false ∧
     hostHandedOff (ordLog rx (1 : UInt32)) (ordCs rx (1 : UInt32)) 0 incBad = false ∧
     ¬ IsnClockDrivenOkWith (hostHandedOff (ordLog rx (1 : UInt32)) (ordCs rx (1 : UInt32)) 0 incBad)
       false net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incBad.log) false := by
   intro rx incGood incBad
-  have hfg := ord_hostHandedOff_false rx (0xFFFFFFFF : UInt32)
+  have hfg := ord_hostHandedOff_false rx (0xFFFFFED4 : UInt32)
   have hfb := ord_hostHandedOff_false rx (1 : UInt32)
   refine ⟨hfg, fun _ => ?_, hfb, fun h => ?_⟩
   · intro _ _ pe hpe
     have hpre : entries incGood.log =
         [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-         .received rx recvMore1, .sent (hoSynAckAt 60 (0xFFFFFFFF : UInt32)) sendMore1] :=
-      hoNewInc_entries rx (0xFFFFFFFF : UInt32)
+         .received rx recvMore1, .sent (hoSynAckAt 60 (0xFFFFFED4 : UInt32)) sendMore1] :=
+      hoNewInc_entries rx (0xFFFFFED4 : UInt32)
     rw [hpre] at hpe
     simp [prefixes, prefixesAux] at hpe
     rcases hpe with rfl | rfl | rfl | rfl
     all_goals dsimp only
-    intro _ _
-    refine ⟨by decide, ?_⟩
-    decide +kernel
+    exact IsnShownAt.shown (chosen := 60000) (by decide +kernel)
   · have hb := (h hfb) rfl rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
       have hpre : entries incBad.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
@@ -312,9 +307,7 @@ theorem ordinary_passive_open_isn_formula_binds :
       rw [hpre]
       simp [prefixes, prefixesAux])
     dsimp only at hb
-    have hf := (hb (by decide +kernel) (by decide +kernel)).2
-    revert hf
-    decide +kernel
+    exact absurd (hb.near (origin := 0) (fun _ => rfl) (by decide +kernel) (by decide +kernel)) (by decide +kernel)
 
 private def incompLog : List (HostEv Unit) :=
   [ HostEv.conn 0 (evOpenPassiveTag (some addr1) 0)
@@ -521,9 +514,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       rw [hpre]
       simp [prefixes, prefixesAux])
     dsimp only at hb
-    have hf := (hb (by decide +kernel) (by decide +kernel)).2
-    revert hf
-    decide +kernel
+    exact absurd (hb.near (origin := 0) (fun _ => rfl) (by decide +kernel) (by decide +kernel)) (by decide +kernel)
   have h6 : hostHandedOff nextRecvLog nextRecvCs 0 nextRecvInc = false := by
     apply Bool.eq_false_iff.mpr
     intro h

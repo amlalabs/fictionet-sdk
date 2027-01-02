@@ -63,6 +63,6 @@ theorem allowed (fits : Follows steps) (k : Kept (logOf steps)) :
     timeoutClose, k.keepAlive, k.congestion, k.caPerRtt, k.window, k.eceTimer, k.ecnResponse, k.cwndReduced, closeReport,
     k.urgentReport, k.sendUrgent, k.windowUpdate, k.calls, opened_ok, k.push, icmp, k.ipFields, k.lossRecovery, localAddress,
     returnRoute, k.sends, k.afterClose.1, k.afterClose.2.1, k.afterClose.2.2, receiveData, abortClose, refused, closeCall,
-    lossDetected, k.opened, k.userTimeout, k.reportSound, k.timestampOffer, challengeThrottle, fun _ _ => k.isn, orphanClose⟩
+    lossDetected, k.opened, k.userTimeout, k.reportSound, k.timestampOffer, challengeThrottle, fun _ _ => k.isnClock, orphanClose⟩
 
 end StackAccept.Written

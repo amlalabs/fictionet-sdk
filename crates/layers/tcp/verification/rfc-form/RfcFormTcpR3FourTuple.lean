@@ -92,7 +92,7 @@ private theorem r3c9Pos_recReads_1 :
     · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg exWireAgreed
         _ false).mp (endpointTrace_openActive_syn 1 syn1Tx (Nat.le_refl 1) wireSynTrace
         (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
-        (by unfold IsnFormulaOk; decide +kernel))).1
+        (IsnShownAt.shown (chosen := 1000) (by decide +kernel)))).1
 
 private theorem r3c9Pos_recReads_2 :
     RecReads exWireCfgOf 0 0 ecfg (subLog 2 r3c9PosLog) (r3c9PosCs 2) := by
@@ -135,7 +135,7 @@ private theorem r3c9Pos_recReads_2 :
     · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg exWireAgreed
         _ false).mp (endpointTrace_openActive_syn 2 syn2Tx (Nat.le_refl 2) syn2_validTrace
         (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
-        (by unfold IsnFormulaOk; decide +kernel))).1
+        (IsnShownAt.shown (chosen := 2000) (by decide +kernel)))).1
 
 /-- The two records read `r3c9PosLog`. -/
 theorem r3c9Pos_reads : HostReads (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg r3c9PosLog r3c9PosCs := by

@@ -543,8 +543,7 @@ theorem log_challengeThrottle :
 
 theorem log_isnClockDriven :
     IsnClockDrivenOk exNet (exWireCfgOf 0) (agreedStamps used) (log used) false := by
-  intro _
-  unfold IsnFormulaOk
+  refine .of_time 1000 ?_
   log_prefix_rule
 
 theorem log_orphanClose : OrphanCloseOk ecfg (agreedStamps used) (log used) := by

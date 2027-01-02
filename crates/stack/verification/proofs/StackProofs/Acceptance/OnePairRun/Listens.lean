@@ -140,7 +140,8 @@ theorem listens_ok : EndpointTrace (config 1048348382) 0 peerNet 0 ecfg agreed l
     ?urgentReport, ?sendUrgent, ?windowUpdate, ?callsState, ?open_, ?push, ?icmp, ?ipFields, ?lossRecovery, ?localAddress,
     ?returnRoute, ?sendData, ?sendAfterClose, ?finAfterClose, ?abortCall, ?receiveData, ?abortClose, ?refused, ?closeCall,
     ?lossDetected, ?synRequiresOpen, ?userTimeout, ?reportSound, ?timestampOffer, ?challengeThrottle, ?isn, ?last⟩
-  quiet_rules listens
+  quiet_rules listens 0
+  case closeCall => exact ⟨fun i t h => by entry_at listens i h, fun i t h => by entry_at listens i h⟩
   case shape =>
     intro x there
     simp only [listens, List.mem_cons, List.not_mem_nil, or_false] at there

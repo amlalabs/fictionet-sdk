@@ -145,7 +145,7 @@ theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
     (hack : tx.seg.header.flags.ack = false)
     (hfin : tx.seg.header.flags.fin = false)
     (hdata : tx.seg.data = [])
-    (hisn : IsnFormulaOk net12 exWireConfig exWireAgreed [] tx) :
+    (hisn : IsnShown (Message := Unit) net12 exWireConfig exWireAgreed [.user tOpen (.openActive (some addr1) false none)] tx) :
     EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed
       ([.user tOpen (.openActive (some addr1) false none), .sent tx sendMore1] : List (Entry Unit)) false := by
   let tr : List (Entry Unit) :=

@@ -209,7 +209,8 @@ theorem dials_ok : EndpointTrace (config 669149199) 0 exNet 0 ecfg agreed dials 
     ?urgentReport, ?sendUrgent, ?windowUpdate, ?callsState, ?open_, ?push, ?icmp, ?ipFields, ?lossRecovery, ?localAddress,
     ?returnRoute, ?sendData, ?sendAfterClose, ?finAfterClose, ?abortCall, ?receiveData, ?abortClose, ?refused, ?closeCall,
     ?lossDetected, ?synRequiresOpen, ?userTimeout, ?reportSound, ?timestampOffer, ?challengeThrottle, ?isn, ?last⟩
-  quiet_rules dials
+  quiet_rules dials 0
+  case closeCall => exact ⟨fun i t h => by entry_at dials i h, fun i t h => by entry_at dials i h⟩
   case shape =>
     intro x there
     simp only [dials, List.mem_cons, List.not_mem_nil, or_false] at there
