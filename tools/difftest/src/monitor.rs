@@ -2304,7 +2304,11 @@ impl Monitor {
             // sets no RCV.NXT and no window (8103519).
             return;
         }
+        // All of it below RCV.NXT: not acceptable, and its ACK is not read.
+        let is_old = !t.has(flag::SYN)
+            && rcv_nxt.is_some_and(|n| seq_le(t.seq.wrapping_add(t.len().max(1)), n));
         if t.has(flag::ACK)
+            && !is_old
             && !side.handshake_ended
             && side.isn.is_some_and(|iss| t.ack == iss.wrapping_add(1))
         {
@@ -3888,6 +3892,62 @@ mod tests {
             lost(true, &[(0, 121), (121, 121), (242, 121)]),
             "control: a second with no ACK"
         );
+    }
+
+    /// 300063002222 (smol>ours): the ACK of a SYN,ACK is lost, and a keep-alive
+    /// below RCV.NXT comes later. It is not acceptable and opens no connection
+    /// (RFC 9293 3.10.7.4), so the round trip is that of the next SYN,ACK, and a
+    /// tail loss probe is due two of them after the first segment.
+    #[test]
+    fn a_keep_alive_below_rcv_nxt_gives_a_handshake_no_round_trip() {
+        let run = |keep_alive: u32| {
+            let (mut syn, back) = syn_packet();
+            syn.options = wire::TcpOptions {
+                sack_permitted: true,
+                timestamps: Some((1, 1)),
+                ..wire::TcpOptions::default()
+            };
+            let ours = |seq: u32, flags: u8, len: usize| Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq,
+                ack: 301,
+                flags,
+                payload: vec![7; len],
+                ..syn.clone()
+            };
+            let theirs = |seq: u32, len: usize| Tcp {
+                seq,
+                ack: 501,
+                flags: flag::ACK,
+                payload: vec![7; len],
+                ..syn.clone()
+            };
+            let ip = wire::Ip {
+                src: back.dst,
+                dst: back.src,
+                ..back.clone()
+            };
+            let mut monitor = Monitor::default();
+            let heard = |monitor: &mut Monitor, at: i64, t: &Tcp| {
+                monitor.sent_tcp(at - 50, Direction::In, &back, t);
+                monitor.delivered(at, &back, t);
+            };
+            heard(&mut monitor, 100, &syn);
+            let syn_ack = ours(500, flag::SYN | flag::ACK, 0);
+            monitor.sent_tcp(150, Direction::Out, &ip, &syn_ack);
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn_ack);
+            heard(&mut monitor, 2_500_000, &theirs(keep_alive, 1));
+            monitor.sent_tcp(3_000_000, Direction::Out, &ip, &syn_ack);
+            heard(&mut monitor, 3_000_100, &theirs(301, 0));
+            monitor.sent_tcp(3_000_150, Direction::Out, &ip, &ours(501, flag::ACK, 100));
+            monitor.sent_tcp(3_200_150, Direction::Out, &ip, &ours(601, flag::ACK, 100));
+            monitor.initial_window_rules();
+            let mut rules = monitor.violations.iter().map(|v| v.rule);
+            rules.any(|rule| rule == "initial-window-syn-lost")
+        };
+        assert!(!run(300));
+        assert!(run(301), "control: new text in the window opens it");
     }
 
     #[test]
