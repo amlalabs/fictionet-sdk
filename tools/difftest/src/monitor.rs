@@ -383,6 +383,9 @@ struct Side {
     /// opens ends the zero-window probes; the resend at a lowered path MTU
     /// is no timer's).
     generation: u32,
+    /// New SACK information came, and SND.UNA did not go again since: that
+    /// resend may be loss recovery's.
+    hole_told: bool,
     /// Where the text ended when the last tail loss probe went
     /// (`TLP.end_seq`, RFC 8985 7.3).
     probe_end: Option<u32>,
@@ -2186,6 +2189,15 @@ impl Monitor {
             side.generation += 1;
             side.probe_end = Some(end);
         }
+        // Nor is loss recovery's resend of the hole, which RACK's timer may
+        // send a while after the SACK (RFC 8985 6.2): the retransmission
+        // timer runs on from before it, set by an RTO that may be older
+        // than the round trip the SACK gave. So where the timer itself sends
+        // first after a SACK, one gap is not judged.
+        let recovers = earliest
+            && side.snd_max.is_some_and(|m| seq_lt(t.seq, m))
+            && std::mem::take(&mut side.hole_told);
+        let answered = answered || recovers;
         // The series is SND.UNA's, wherever the segment that covers it
         // begins (300006657626: a FIN alone, then with the text before it).
         if !t.is_empty() && !keep_alive && !answered && earliest {
@@ -2502,6 +2514,7 @@ impl Monitor {
             if advanced || surely_advanced || widened || reopened || new_sack || third_dupack {
                 side.generation += 1;
             }
+            side.hole_told = new_sack || side.hole_told && !advanced;
             if side
                 .isn
                 .is_some_and(|isn| seq_lt(isn.wrapping_add(1), t.ack))
@@ -6822,6 +6835,68 @@ mod tests {
         };
         assert_eq!(sends(3_010_000), 0);
         assert_eq!(sends(3_005_000), 1, "control: a send on its own");
+    }
+
+    #[test]
+    fn a_resend_of_loss_recovery_is_no_send_of_the_timers() {
+        // 400047000016 (ours>ours): a SACK at 0.205 s, the hole again at
+        // 0.289 s, and the timer, set at 0.171 s for 1 s, at 1.171 s. The
+        // RTO was 293 ms by then, and doubles from there.
+        let (mut t, ip) = syn_packet();
+        t.options.sack_permitted = true;
+        let syn = t.clone();
+        t.flags = flag::ACK;
+        t.seq = syn.seq + 1;
+        t.ack = 500;
+        t.options = wire::TcpOptions::default();
+        t.payload = vec![7; 767];
+        let second = Tcp {
+            seq: t.seq + 767,
+            ..t.clone()
+        };
+        let mut ack = Tcp {
+            sport: t.dport,
+            dport: t.sport,
+            seq: 500,
+            ack: t.seq,
+            payload: Vec::new(),
+            ..t.clone()
+        };
+        let syn_ack = Tcp {
+            seq: 499,
+            flags: flag::SYN | flag::ACK,
+            options: syn.options.clone(),
+            ..ack.clone()
+        };
+        ack.options.sack = vec![(second.seq, second.seq + 767)];
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(ack.clone()),
+            ..ip
+        };
+        let sends = |resends: &[i64]| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.sent_tcp(135_000, Direction::In, &back, &syn_ack);
+            monitor.delivered(135_000, &back, &syn_ack);
+            monitor.sent_tcp(171_000, Direction::Out, &ip, &t);
+            monitor.sent_tcp(171_000, Direction::Out, &ip, &second);
+            monitor.delivered(205_000, &back, &ack);
+            for at in resends {
+                monitor.sent_tcp(*at, Direction::Out, &ip, &t);
+            }
+            monitor.flat_backoff(ip.src)
+        };
+        assert_eq!(
+            sends(&[289_000, 1_171_000, 1_757_000, 2_929_000]),
+            Vec::new()
+        );
+        assert_eq!(
+            sends(&[289_000, 1_171_000, 1_757_000, 2_343_000]),
+            vec![(t.seq, vec![1_171_000, 1_757_000, 2_343_000])],
+            "control: a timer that does not double"
+        );
     }
 
     #[test]
