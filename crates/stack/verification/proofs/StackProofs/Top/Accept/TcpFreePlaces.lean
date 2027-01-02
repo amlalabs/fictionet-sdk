@@ -24,12 +24,12 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 
 local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- The buffers of a place, as `buffer_sizes` tells them, are those of its memory on record. -/
+/-- The sizes of a place, as `buffer_sizes` tells them, are those of its memory on record. -/
 theorem StandsWith.place_sizes (stands : StandsWith o s n before m g r) {es : Slice sockets.TcpEntry}
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
     (inside : row.val < es.length) :
     sockets.tcp.TcpSockets.buffer_sizes p.tcp before.sockets.tcp (UScalar.cast .Usize row) =
-        ok ⟨(placeMemory s r row).receive_bytes, (placeMemory s r row).send_bytes⟩ ∧
+        ok ⟨(placeMemory s r row).receive_bytes, (placeMemory s r row).send_bytes, (placeMemory s r row).early_runs⟩ ∧
       (placeMemory s r row).receive_bytes.val + (placeMemory s r row).send_bytes.val < Usize.max := by
   rw [← u32_cast_usize_val row] at inside
   have here := (slice_getElem?_eq_val es _).trans (List.getElem?_eq_getElem inside)
@@ -73,16 +73,16 @@ theorem StandsWith.new_memory {call : PublicCall p before after} {calls : List (
     | kept _ free =>
       subst is
       have counted := (StackEffect.tcpSockets_rows_eq ..).trans counted
-      obtain ⟨_, again, suits⟩ := StackEffect.tcpSockets_free_row_spec laws counted read _
+      obtain ⟨_, again, picked⟩ := StackEffect.tcpSockets_free_row_spec laws counted read _
       cases Library.ok_inj (free.symm.trans again)
+      obtain ⟨_, suits, -⟩ := picked
       obtain ⟨_, again, inside⟩ := suits.inside
       cases Library.ok_inj (counted.symm.trans again)
       rw [u32_cast_usize_val, ← length] at inside
-      obtain ⟨_, sizes, receive, send, -⟩ := suits.holds
-      cases Library.ok_inj ((stands.place_sizes read inside).1.symm.trans sizes)
+      cases Library.ok_inj ((stands.place_sizes read inside).1.symm.trans suits.has)
       refine ⟨(inside.trans_eq ((stands.places.reaches es read).2 atOpen)).trans_le tcpPlacesNow_mono, placeMemory s (r.and more) h.row, ?_⟩
       rw [placeMemory_quiet quiet]
-      exact ⟨rfl, receive, send⟩
+      exact ⟨rfl, tcpHolds_iff.mpr suits.enough⟩
 
 /-- A place of the table is taken, or its row is free. -/
 theorem StandsWith.taken_or_free (stands : StandsWith o s n before m g r) {es : Slice sockets.TcpEntry}

@@ -15,7 +15,7 @@ structure BareIpLoopbackServerSynAckFields
   owned : after.orphaned = false
   now : after.now = 0#u64
   idle : after.incarnation.idle = .Off
-  earlyLen : after.early.len = before.early.len
+  early : after.early = before.early
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
   mask : after.incarnation.cold_mask = before.incarnation.cold_mask
   nativeColdTx : TcpLayerTopInv.coldTx after = TcpLayerTopInv.coldTx before

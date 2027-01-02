@@ -26,6 +26,7 @@ namespace fictionet_layer_tcp
 structure memory.BufferSizes where
   receive_bytes : Std.Usize
   send_bytes : Std.Usize
+  early_runs : Std.Usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::buffer_sizes]:
     Source: 'crates/layers/tcp/src/lib.rs'
@@ -52,6 +53,10 @@ def Tcp.buffer_sizes
       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
         row.send_buffer.storage
     let i1 := Slice.len s1
-    ok (some { receive_bytes := i, send_bytes := i1 })
+    let s2 ←
+      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst.as_ref
+        row.early.rows
+    let i2 := Slice.len s2
+    ok (some { receive_bytes := i, send_bytes := i1, early_runs := i2 })
 
 end fictionet_layer_tcp

@@ -121,7 +121,7 @@ theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
         ok (.Row 0#usize, {
           p1.ss1.tcp.host with rows := loopbackThreeTcpRows server p1.synTx.rowAfter f.closedRow }) ∧
       LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
-      server.early.len = 0#usize ∧ server.incarnation.last_keep_alive = seq.FAR ∧
+      LoopbackRuns server.early ∧ server.incarnation.last_keep_alive = seq.FAR ∧
       LoopbackSynRcvdStorage server ∧ server.incarnation.cold_mask.val &&& 19 = 0 ∧
       server.reports = f.closedRow.reports := by
   obtain ⟨_, urgent, _, keepAlive⟩ := loopback_three_tcp_closed_fields f
@@ -132,7 +132,7 @@ theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
     (by rw [p1.synTx.hostAfterEq]) (by rw [p1.synTx.hostAfterEq]; exact opened.hostClock)
     (by rw [p1.synTx.hostAfterEq]; exact opened.hostCookies)
     (loopback_three_find_for_syn opened p1.synTx portsDistinct) opened.serverState opened.openPassiveRow
-    f.closedState f.closedRecvBuf f.closedSendBuf f.closedNextRtt f.closedReset f.closedResend
+    f.closedState f.closedRecvBuf f.closedSendBuf f.closedEarly f.closedNextRtt f.closedReset f.closedResend
     f.closedPending f.closedNow urgent keepAlive bytes length encoding
   exact ⟨server, iss, next, edge, hi, hn, he, take, ready, early, keep, storage, hot f.closedMask, reports⟩
 
@@ -158,7 +158,7 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
       cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
       cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
       LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
-      server.early.len = 0#usize ∧ server.incarnation.last_keep_alive = seq.FAR ∧
+      LoopbackRuns server.early ∧ server.incarnation.last_keep_alive = seq.FAR ∧
       LoopbackSynRcvdStorage server ∧ server.incarnation.cold_mask.val &&& 19 = 0 ∧
       server.reports = f.closedRow.reports := by
   have dropLen : (p1.synFrame.val.drop 20).length = 32 := by

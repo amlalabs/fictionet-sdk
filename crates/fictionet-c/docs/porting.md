@@ -232,7 +232,7 @@ crate's tests build both with the system's C compiler and run them.
   over a UDP socket (`fictionet-engine-dhcp`, `fictionet-engine-dns`), in
   Rust; a C DHCP client uses `fnet_start_bootstrap`.
 - **Choosing how many runs of early octets a TCP socket keeps**
-  (`TcpBuffers::early_runs` in Rust): C takes the default.
+  (`TcpBuffers::early_runs` in Rust): each socket keeps 256, the default.
 - **`LWIP_TCP_KEEPALIVE` defaults and `TCP_MSS` as build options**: the
   settings are per socket (`fnet_tcp_options_t`), and the MSS follows the
   device's MTU.

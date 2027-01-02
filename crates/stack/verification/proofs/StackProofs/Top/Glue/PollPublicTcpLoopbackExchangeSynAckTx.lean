@@ -732,7 +732,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       owned := ?_
       now := ?_
       idle := ?_
-      earlyLen := ?_
+      early := ?_
       lastKeepAlive := ?_
       mask := rfl
       nativeColdTx := rfl

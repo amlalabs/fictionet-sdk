@@ -104,8 +104,8 @@ private theorem eight_runs : ∃ (n : NetOf Net) (row : U32), Reached n ∧ TcpS
   obtain ⟨row, _, -, -, there⟩ := kept.tcp.seated.row entries read _ e here
   have host := (socket_set_new_fields start.socketsNew).tcpHostEq
   have sizes := (started.room _ row (host ▸ there)).sizes (host ▸ there)
-  have told := TcpTop.buffer_sizes_eq_places Net.storage.tcpLayer there
-  rw [host, show Tcp.buffer_sizes _ _ _ = _ from sizes] at told
+  rw [← host] at sizes
+  have told := sizes.symm.trans (TcpTop.buffer_sizes_eq_places Net.storage.tcpLayer there)
   rw [tcpMemoryOf, ← handleRow_val]
   exact (congrArg (·.early_runs) (Option.some.inj (Library.ok_inj told))).symm
 

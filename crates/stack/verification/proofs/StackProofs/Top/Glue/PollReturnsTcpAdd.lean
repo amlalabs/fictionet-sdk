@@ -97,8 +97,8 @@ theorem TcpTableLive.add_returns (live : TcpTableLive p m table) (sized : StackE
   cases atOpen with
   | false =>
     obtain ⟨found, looked, -⟩ := StackEffect.tcpSockets_free_row_spec laws rowsRead read
-      ⟨buffers.receive_bytes, buffers.send_bytes⟩
-    simp only [whether, sockets.layout.TcpBuffers.sizes, looked, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+      (StackEffect.leastFor buffers)
+    simp only [whether, StackEffect.tcpBuffers_sizes, looked, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
     cases found with
     | none => exact ⟨_, rfl⟩
     | some at_ => exact name_returns counted (StackEffect.free_of_free_row laws sized looked)
@@ -110,7 +110,7 @@ theorem TcpTableLive.add_returns (live : TcpTableLive p m table) (sized : StackE
       cases found with
       | none => exact ⟨_, rfl⟩
       | some row => exact named row rfl
-    obtain ⟨found, looked, -⟩ := StackEffect.tcpSockets_free_row_spec laws rowsRead read ⟨0#usize, 0#usize⟩
+    obtain ⟨found, looked, -⟩ := StackEffect.tcpSockets_first_free_spec rowsRead read
     simp only [sockets.tcp.TcpSockets.fitted_row, rowsRead, looked, Std.bind_ok]
     rcases found with _ | at_
     · obtain ⟨more, larger, ran, grown⟩ := StackEffect.tcpSockets_grow_exact laws.rows p.storage.tcpMemory whether many
@@ -121,7 +121,7 @@ theorem TcpTableLive.add_returns (live : TcpTableLive p m table) (sized : StackE
         have given := given_returns (live.grown grown) (counted.grown p.storage.tcpEntries grown)
           (StackEffect.free_of_grown sized grown rowsRead) buffers
         row_given given
-    · have given := given_returns live counted (StackEffect.free_of_free_row laws sized looked) buffers
+    · have given := given_returns live counted (StackEffect.free_of_first_free sized looked) buffers
       row_given given
 
 theorem PublicReached.addTcp_returns (reached : PublicReached p before m)

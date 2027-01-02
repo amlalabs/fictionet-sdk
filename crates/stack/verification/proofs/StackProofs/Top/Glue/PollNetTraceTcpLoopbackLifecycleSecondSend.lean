@@ -202,7 +202,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     serverBound := e.serverBound, clientBound := by rw [first.sentEnd]; exact e.clientBound
     server := nextEnd ▸ holding
     serverFin := e.serverFin, serverReports := e.serverReports, serverWaits := e.serverWaits
-    serverSends := e.serverSends
+    serverSends := e.serverSends, serverRuns := e.serverRuns
     holds := ⟨start, length, ring, octets⟩
     client := again
     clientFin := ⟨read.fin.trans (first.sentPreserved.sendFin.trans e.clientFin.1),

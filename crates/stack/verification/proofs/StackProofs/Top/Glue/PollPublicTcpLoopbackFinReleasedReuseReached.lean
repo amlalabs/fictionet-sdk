@@ -56,7 +56,7 @@ theorem LoopbackReleasedFirstAck.finishClose
     fixture.plan.clientNamed fixture.clientSlot fixture.plan.clientTag fixture.plan.spareLive
     fourth.hostClock fourth.owed fourth.deferred fourth.prepared fourth.now fourth.changed fourth.config
     last.report last.state last.reset
-    ⟨last.recvCapacity.stored, last.sendCapacity.stored⟩ last.wake last.noOwes last.clientQuiet
+    ⟨last.recvCapacity.stored, last.sendCapacity.stored, last.early.stored⟩ last.wake last.noOwes last.clientQuiet
     (fun row equal => ⟨spareReports row equal, echo.spareQuiet row equal⟩)
     last.udpErr last.noUdp last.receive
 

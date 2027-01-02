@@ -32,6 +32,7 @@ structure AfterEcho (server client : sockets.TcpHandle) (serverPort clientPort :
   server : RowBetween serverRow .Established serverPort clientPort serverSeq clientSeq 8186 8186
   serverFin : serverRow.incarnation.send.fin = .None ∧ serverRow.incarnation.recv.fin = false
   serverSends : LoopbackRing serverRow.send_buffer
+  serverRuns : LoopbackRuns serverRow.early
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverWake : serverRow.incarnation.timers.wake = seq.FAR
@@ -346,7 +347,7 @@ theorem RowBetween.again {sent acked : LoopbackTcpRow} {endSeq : U64}
   received := by rw [recv]; exact kept.receiveNext.trans h.received
   recvEdge := by rw [recv, kept.receiveEdge]; exact h.recvEdge
   recvCapacity := by rw [buffer, kept.receiveRing]; exact h.recvCapacity
-  early := read.early
+  early := by rw [read.early, kept.early]; exact h.early
   sendMss := by rw [read.agreed, kept.agreed]; exact h.sendMss
   sendShift := by rw [read.agreed, kept.agreed]; exact h.sendShift
   receiveShift := by rw [read.agreed, kept.agreed]; exact h.receiveShift

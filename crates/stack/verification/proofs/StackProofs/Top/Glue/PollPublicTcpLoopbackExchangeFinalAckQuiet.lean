@@ -99,7 +99,7 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
   recvBufStart : row.recv_buffer.start = 0#usize
   recvBufRing : LoopbackRing row.recv_buffer
   recvBufLen : row.recv_buffer.len = 0#usize
-  earlyLen : row.early.len = 0#usize
+  early : LoopbackRuns row.early
   reportsPending : row.reports.pending = false
   reports : row.reports = conn.Reports.EMPTY
   recvFin : row.incarnation.recv.fin = false

@@ -38,6 +38,7 @@ structure LoopbackFinArrivalReadback (before after : LoopbackTcpRow) : Prop wher
   cc : after.incarnation.cc = before.incarnation.cc
   sacked : after.sacked = before.sacked
   early : after.early.len = 0#usize
+  runs : after.early.rows = before.early.rows
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
   noFar : after.incarnation.tw_at_far = before.incarnation.tw_at_far
   cold : TcpLayerTopInv.ColdMaskSound after
@@ -132,7 +133,7 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
   have cold : TcpLayerTopInv.ColdMaskSound closed :=
     ⟨fun active => sound.1 (tx ▸ active), fun active => sound.2 active⟩
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold, rfl⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold, rfl⟩
   intro empty beforeHot
   have hot : TcpLayerTopInv.coldTx received = false :=
     (congrArg (fun len => TcpLayerTopInv.coldTx { received with early.len := len }) empty.symm).trans beforeHot

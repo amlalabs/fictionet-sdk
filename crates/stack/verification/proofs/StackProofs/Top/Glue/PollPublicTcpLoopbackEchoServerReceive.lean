@@ -46,7 +46,7 @@ theorem loopback_echo_server_receive_fields
     recvBufStart := data.recvBufStart
     recvBufLen := data.recvBufLen
     recvBufCap := ?_
-    earlyLen := data.earlyLen
+    earlyLen := data.early.empty
     wakeLater := quiet.wake
     keepAliveFar := data.lastKeepAliveFar
     recvBelowShift := low }

@@ -26,6 +26,20 @@ def sockets.layout.TcpBuffers.sizes
   (self : sockets.layout.TcpBuffers) :
   Result fictionet_layer_tcp.memory.BufferSizes
   := do
-  ok { receive_bytes := self.receive_bytes, send_bytes := self.send_bytes }
+  match self.early_runs with
+  | none =>
+    ok
+      {
+        receive_bytes := self.receive_bytes,
+        send_bytes := self.send_bytes,
+        early_runs := 0#usize
+      }
+  | some count =>
+    ok
+      {
+        receive_bytes := self.receive_bytes,
+        send_bytes := self.send_bytes,
+        early_runs := count
+      }
 
 end fictionet_stack

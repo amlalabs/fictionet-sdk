@@ -46,7 +46,7 @@ def tcpAddCalls (table : TcpSocks) (buffers : sockets.layout.TcpBuffers) : Resul
   let atOpen ← tcp.AT_OPEN
   if atOpen then do
     let rows ← sockets.tcp.TcpSockets.rows tcp table
-    let free ← sockets.tcp.TcpSockets.free_row tcp table ⟨0#usize, 0#usize⟩
+    let free ← sockets.tcp.TcpSockets.first_free tcp table
     match free with
     | some at_ => tcpFitCalls tcp table buffers at_
     | none => do

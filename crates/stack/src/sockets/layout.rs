@@ -20,12 +20,13 @@ use fictionet_layer_udp::QueueSizes;
 /// # use fictionet_stack::sockets::TcpBuffers;
 /// let small = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct TcpBuffers {
     receive_bytes: usize,
     send_bytes: usize,
-    early_runs: usize,
+    /// `None` when the program named no number.
+    early_runs: Option<usize>,
 }
 
 impl TcpBuffers {
@@ -34,7 +35,7 @@ impl TcpBuffers {
         Self {
             receive_bytes: 65_536,
             send_bytes: 65_536,
-            early_runs: fictionet_layer_tcp::EARLY_RUNS,
+            early_runs: None,
         }
     }
 
@@ -60,19 +61,41 @@ impl TcpBuffers {
     /// How many separate pieces of data the socket can hold that arrived before
     /// the data in front of them. The default is 256, each 16 bytes of memory.
     /// Data beyond that is dropped, and the other side sends it again.
+    ///
+    /// Without a heap, a call that opens a socket takes one that holds at least
+    /// `count`. A call that sets no number takes any.
     pub const fn early_runs(mut self, count: usize) -> Self {
-        self.early_runs = count;
+        self.early_runs = Some(count);
         self
     }
 
-    /// The octets of the two buffers.
+    /// What a row for the socket has at least.
     pub(super) const fn sizes(&self) -> BufferSizes {
         BufferSizes {
             receive_bytes: self.receive_bytes,
             send_bytes: self.send_bytes,
+            early_runs: match self.early_runs {
+                Some(count) => count,
+                None => 0,
+            },
         }
     }
 }
+
+/// Written out: the comparison of two options has no translation.
+impl PartialEq for TcpBuffers {
+    fn eq(&self, other: &Self) -> bool {
+        self.receive_bytes == other.receive_bytes
+            && self.send_bytes == other.send_bytes
+            && match (self.early_runs, other.early_runs) {
+                (None, None) => true,
+                (Some(one), Some(two)) => one == two,
+                _ => false,
+            }
+    }
+}
+
+impl Eq for TcpBuffers {}
 
 /// Whether TCP takes `buffers`: each is at most [`MAX_HALF`] octets long.
 #[must_use]
@@ -179,7 +202,10 @@ impl TcpPlaces {
         Self {
             receive: buffers.receive_bytes,
             send: buffers.send_bytes,
-            early: buffers.early_runs,
+            early: match buffers.early_runs {
+                Some(count) => count,
+                None => fictionet_layer_tcp::EARLY_RUNS,
+            },
             scoreboard: fictionet_layer_tcp::runs_for(buffers.send_bytes),
             flights: fictionet_layer_tcp::flight_runs_for(buffers.send_bytes),
         }

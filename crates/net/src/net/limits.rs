@@ -42,9 +42,11 @@ const MESSAGES: usize = FEWEST_MESSAGES;
 ///
 /// Sockets come in groups: so many with buffers of this size. There are no
 /// others, so a call that opens one answers `Full` when all that are large enough
-/// are taken. It takes, of the free sockets whose buffers are both at least as
-/// large as it asks, the one with the fewest bytes, and of several the first in
-/// the order given here.
+/// are taken. Large enough is one whose buffers are both at least as large as it
+/// asks. A TCP socket must also hold as many pieces of early data, if the call sets a
+/// number ([`TcpBuffers::early_runs`]). Of those that are free it takes the one with
+/// the fewest bytes, then with the fewest pieces or datagrams, and of several the
+/// first in the order given here.
 ///
 /// ```
 /// use fictionet_net::Limits;

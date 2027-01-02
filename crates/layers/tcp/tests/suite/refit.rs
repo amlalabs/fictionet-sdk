@@ -35,6 +35,7 @@ fn sizes<M: Memory>(h: &Tcp<M>, at: usize) -> [usize; 2] {
     let BufferSizes {
         receive_bytes,
         send_bytes,
+        ..
     } = h.buffer_sizes(at).expect("the place holds a row");
     [receive_bytes, send_bytes]
 }

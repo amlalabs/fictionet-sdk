@@ -108,7 +108,7 @@ theorem loopback_echo_server_application_from_reached_ack
     (recv_name_of_same_entries first.readback.tcpEntries named)
     (fresh.of_same first.readback.tcpEntries)
     quiet.owned data.reply.sendStart data.ordinary.sendEmpty cap received.origin received.length
-    received.capacity received.ring received.bytes data.earlyLen rxWarm received.advance
+    received.capacity received.ring received.bytes data.early.empty rxWarm received.advance
 
 /-- Exact server operations after the real two-slot reply acknowledgment. -/
 theorem bare_ip_loopback_tcp_echo_server_app_after_established

@@ -18,7 +18,6 @@ import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StandsAt
 import StackProofs.Top.Accept.SynsFrom
-import StackProofs.Top.Accept.TcpFreeBare
 import StackProofs.Top.Accept.TcpNamesCounted
 import StackProofs.Top.Accept.TcpPlacesHeld
 import StackProofs.Top.Accept.TcpSetsNamed
@@ -52,7 +51,6 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   table : PublicTcpTableKept p state.sockets.tcp
   tcpDue : TcpDueKept state
   places : TcpPlacesHeld s state g r
-  freeBare : TcpFreeBare state m
   settings : SettingsHeld state g
   holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none

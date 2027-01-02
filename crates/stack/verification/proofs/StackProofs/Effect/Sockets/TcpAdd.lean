@@ -1,5 +1,6 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_add
 import Library
+import StackProofs.Effect.Sockets.TcpFreeRow
 import TcpLayer.Top.Calls.MemoryMut
 
 /-! # `TcpSockets.add`, the one place proofs read it
@@ -41,23 +42,22 @@ inductive TcpRowFound (tcp : sockets.TcpMemory TM TE B G C O) (before : Table)
     (buffers : sockets.layout.TcpBuffers) : (larger : Table) → Option Usize → Table → Prop
   /-- Rows keep the memory they came with. -/
   | kept {found} (keeps : tcp.AT_OPEN = ok false)
-      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨buffers.receive_bytes, buffers.send_bytes⟩ =
-        ok found) : TcpRowFound tcp before buffers before found before
+      (looked : sockets.tcp.TcpSockets.free_row tcp before (leastFor buffers) = ok found) : TcpRowFound tcp before buffers before found before
   /-- A row was free. -/
   | free {rows at_ places found host} (gives : tcp.AT_OPEN = ok true)
       (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
-      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok (some at_))
+      (looked : sockets.tcp.TcpSockets.first_free tcp before = ok (some at_))
       (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (fitted : TcpRowFitted tcp before.host at_ places found host) : TcpRowFound tcp before buffers before found { before with host }
   /-- None was, and the table did not grow. -/
   | full {rows after} (gives : tcp.AT_OPEN = ok true)
       (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
-      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok none)
+      (looked : sockets.tcp.TcpSockets.first_free tcp before = ok none)
       (grew : sockets.tcp.TcpSockets.grow tcp before = ok (false, after)) : TcpRowFound tcp before buffers after none after
   /-- None was, and the table has one more. -/
   | made {rows larger places found host} (gives : tcp.AT_OPEN = ok true)
       (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
-      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok none)
+      (looked : sockets.tcp.TcpSockets.first_free tcp before = ok none)
       (grew : sockets.tcp.TcpSockets.grow tcp before = ok (true, larger))
       (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (fitted : TcpRowFitted tcp larger.host rows places found host) : TcpRowFound tcp before buffers larger found { larger with host }
@@ -119,7 +119,7 @@ theorem tcpSockets_add_ran {before after : Table} {buffers answer}
     cases atOpen with
     | false =>
       obtain ⟨_, sizes, looked⟩ := Library.bind_ok_inv looked
-      cases Library.ok_inj sizes
+      cases Library.ok_inj ((tcpBuffers_sizes buffers).symm.trans sizes)
       obtain ⟨_, looked, is⟩ := Library.bind_ok_inv looked
       cases Library.ok_inj is
       exact ⟨_, .kept whether looked⟩

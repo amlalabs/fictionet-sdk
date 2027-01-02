@@ -38,7 +38,10 @@ def sockets.tcp.TcpSockets.buffer_sizes
     fictionet_layer_tcp.Tcp.buffer_sizes
       TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
   match o with
-  | none => ok { receive_bytes := 0#usize, send_bytes := 0#usize }
+  | none =>
+    ok
+      { receive_bytes := 0#usize, send_bytes := 0#usize, early_runs := 0#usize
+      }
   | some sizes => ok sizes
 
 end fictionet_stack

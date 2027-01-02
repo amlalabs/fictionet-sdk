@@ -17,14 +17,19 @@ namespace SameVec
 theorem vec_view (storage : alloc.vec.Vec U8) : (TcpLayerTopInv.bufLaw vecTcpStorageLaws).view storage = storage.slice :=
   Library.ok_inj ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _).symm
 
-/-- A row that a host was made on has buffers as long as those of the new host. -/
+theorem vec_runs_view (storage : alloc.vec.Vec assemble.Run) :
+    (TcpLayerTopInv.runsLaw vecTcpStorageLaws).view storage = storage.slice :=
+  Library.ok_inj ((TcpLayerTopInv.runsLaw vecTcpStorageLaws).as_ref _).symm
+
+/-- A row that a host was made on has the sizes of the new host's row. -/
 theorem rows_buffers {config : memory.Config} {arenas} {key : Std.Array U8 32#usize} {made}
     (new : Tcp.new vecTcpMemory config arenas key = ok (some made)) {rows : Usize}
     (counted : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok rows) {at_ : Nat}
     (inside : at_ < rows.val) :
     ∃ i row, vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row made.rows i = ok (some row) ∧
       (rowPlaces vecTcpMemory arenas.rows at_).receive_bytes.val = row.recv_buffer.storage.val.length ∧
-      (rowPlaces vecTcpMemory arenas.rows at_).send_bytes.val = row.send_buffer.storage.val.length := by
+      (rowPlaces vecTcpMemory arenas.rows at_).send_bytes.val = row.send_buffer.storage.val.length ∧
+      (rowPlaces vecTcpMemory arenas.rows at_).early_runs.val = row.early.rows.val.length := by
   have count := (TcpTop.new_is vecTcpStorageLaws.rows new).count
   obtain rfl := Library.ok_inj ((vec_count made.rows).symm.trans (count.trans counted))
   obtain ⟨i, rfl⟩ : ∃ i : Usize, i.val = at_ :=
@@ -34,6 +39,6 @@ theorem rows_buffers {config : memory.Config} {arenas} {key : Std.Array U8 32#us
   refine ⟨i, _, here, ?_⟩
   rw [← TcpTop.new_row_places vecTcpStorageLaws new, TcpTop.row_has_places vecTcpStorageLaws here
     (places := ⟨_, _, _, _⟩) ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, _, rfl, rfl⟩]
-  exact ⟨Slice.len_val _, Slice.len_val _⟩
+  exact ⟨Slice.len_val _, Slice.len_val _, Slice.len_val _⟩
 
 end SameVec

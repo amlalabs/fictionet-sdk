@@ -70,7 +70,7 @@ theorem loopback_listen_row_readback :
     listenRow.now = 0#u64 ∧
     listenRow.incarnation.last_keep_alive = seq.FAR ∧
     LoopbackRing listenRow.send_buffer) ∧
-    listenRow.generation = 1#u64 ∧ listenRow.orphaned = false ∧
+    listenRow.early.rows = closedRow.early.rows ∧ listenRow.generation = 1#u64 ∧ listenRow.orphaned = false ∧
     (listenRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
   obtain ⟨rowL0, hPass, hEq⟩ := listenCall
@@ -80,7 +80,7 @@ theorem loopback_listen_row_readback :
     made.reset.trans closedReset, made.resend.trans closedResend, made.urgent_active.trans hClosedUrg, made.timers,
     made.tw_at_far, made.from_tw, made.keep_alive_owed, (congrArg (·.pending) made.reports).trans closedPending,
     made.negative_advice_owed, made.now.trans closedNow, made.last_keep_alive.trans hClosedKeepAlive,
-    made.send_ring ▸ .empty closedSendBuf⟩, made.generation, made.owned, made.limited⟩
+    made.send_ring ▸ .empty closedSendBuf⟩, made.early_runs, made.generation, made.owned, made.limited⟩
 
 /-- A passive open leaves a listener that has nothing to do. -/
 theorem LoopbackListening.of_open (state : listenRow.incarnation.state = .Listen) : LoopbackListening listenRow := by

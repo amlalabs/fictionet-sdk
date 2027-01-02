@@ -22,6 +22,7 @@ structure ClearedRow (row clean : conn.Conn Bf Rn) : Prop where
   unsent : clean.send_buffer.len = 0#usize
   receive : clean.recv_buffer.storage = row.recv_buffer.storage
   send : clean.send_buffer.storage = row.send_buffer.storage
+  runs : clean.early.rows = row.early.rows
 
 /-- The row is cleared, and nothing else of the host changes. -/
 theorem settle_closed_row (laws : TcpStorageLaws mem) {back : Option (conn.Conn Bf Rn) → Rw}
@@ -30,11 +31,11 @@ theorem settle_closed_row (laws : TcpStorageLaws mem) {back : Option (conn.Conn 
     (prepared : s.prepared = .Nothing) :
     ∃ clean, Tcp.settle mem s slot = ok (true, { s with rows := back (some clean) }) ∧ ClearedRow row clean := by
   obtain ⟨clean, run⟩ := TcpLayerSettle.reset_closed_in_place_total laws row
-  obtain ⟨state, -, -, -, -, -, -, -, -, receive, -, unread, send, -, unsent, -⟩ :=
+  obtain ⟨state, -, -, -, -, -, -, -, -, receive, -, unread, send, -, unsent, runs, -⟩ :=
     TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ run
   obtain ⟨_, _, read, place'⟩ := laws.rows.1 s.rows slot
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (place'.symm.trans place)
-  refine ⟨clean, ?_, ⟨state, unread, unsent, receive, send⟩⟩
+  refine ⟨clean, ?_, ⟨state, unread, unsent, receive, send, runs⟩⟩
   rw [TcpEffect.Tcp.settle_eq, read, bind_ok]
   simp only [closed, reports, reset, prepared, Bool.or_false, decide_eq_true_eq, not_true_eq_false, ↓reduceIte, bind_ok,
     uncurry_apply_pair, Bool.false_eq_true, place, run]

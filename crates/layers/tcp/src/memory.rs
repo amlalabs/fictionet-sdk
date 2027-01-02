@@ -76,14 +76,16 @@ pub struct Config {
     pub resets: usize,
 }
 
-/// The octets of one connection's two buffers
-/// ([`Tcp::buffer_sizes`](crate::Tcp::buffer_sizes)).
+/// The sizes of one connection's two buffers, and how many runs of early text
+/// it holds ([`Tcp::buffer_sizes`](crate::Tcp::buffer_sizes)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BufferSizes {
     /// The octets of its receive buffer: the largest window it offers.
     pub receive_bytes: usize,
     /// The octets of its send buffer.
     pub send_bytes: usize,
+    /// The places for runs of early text.
+    pub early_runs: usize,
 }
 
 /// Maximum supported buffer or owed-queue length: half of `usize::MAX`, so

@@ -106,7 +106,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR) :
     ∃ p2 : BareIpLoopbackThreePoll2Outcome p1,
       BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter p2.synAckTx.srvNext64 ∧
-      p2.synAckTx.serverAfter.early.len = 0#usize ∧
+      LoopbackRuns p2.synAckTx.serverAfter.early ∧
       p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR ∧
       BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter := by
   obtain ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hRecv, hCliIss, hCliNext, hCliEdge,
@@ -211,7 +211,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     frameLen := hFLen, ipv4Encodes := hEnc2, ipIhl := hIhl2, ipTotalLen := hTot2,
     ipTos := hTos2, ipId := hId2, ipDf := hDf2, ipMf := hMf2, ipFragOff := hOff2,
     ipTtl := hTtl2, ipProto := hPr2, ipSrc := hSrc2, ipDst := hDst2, ipOptions := hOpts2,
-    ipPayloadSynAck := hPay2 }, hServer, hServer.earlyLen.trans hEarly,
+    ipPayloadSynAck := hPay2 }, hServer, hServer.early ▸ hEarly,
     hServer.lastKeepAlive.trans hKeepAlive, hAfterStorage hStorage⟩
 
 #print axioms bare_ip_loopback_three_tcp_poll2

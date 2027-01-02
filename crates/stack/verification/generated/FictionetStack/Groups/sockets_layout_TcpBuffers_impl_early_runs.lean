@@ -26,6 +26,6 @@ def sockets.layout.TcpBuffers.impl.early_runs
   (self : sockets.layout.TcpBuffers) (count : Std.Usize) :
   Result sockets.layout.TcpBuffers
   := do
-  ok { self with early_runs := count }
+  ok { self with early_runs := (some count) }
 
 end fictionet_stack

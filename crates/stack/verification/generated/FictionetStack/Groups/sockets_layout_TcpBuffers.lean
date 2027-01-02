@@ -27,7 +27,7 @@ namespace fictionet_stack
 structure sockets.layout.TcpBuffers where
   receive_bytes : Std.Usize
   send_bytes : Std.Usize
-  early_runs : Std.Usize
+  early_runs : Option Std.Usize
 
 /-- [fictionet_stack::sockets::listener::Listening]
     Source: 'crates/stack/src/sockets/listener.rs'

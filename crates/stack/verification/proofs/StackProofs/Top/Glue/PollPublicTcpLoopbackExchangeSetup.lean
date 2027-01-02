@@ -180,6 +180,7 @@ structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arena
   closedRxLen : closedRow.recv_buffer.len = 0#usize
   closedRecvBuf : closedRow.recv_buffer.storage = loopbackTcpBuf
   closedSendBuf : closedRow.send_buffer.storage = loopbackTcpBuf
+  closedEarly : closedRow.early.rows = loopbackTcpRuns
   closedNextRtt : closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   closedResend : closedRow.incarnation.resend = .No
   udpSendErr : ss2.udp.udp.send_error = none
@@ -213,7 +214,7 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
     bare_ip_loopback_interface_configure room ipRoom sources ports ipv4Ids stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
-    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hMask⟩ :=
+    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, hEarly, _, hNextRtt, hResend, hMask⟩ :=
     owned_tcp_two_row_constructor_and_mask tcpKey
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
@@ -284,8 +285,7 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
     refine (SameVec.vec_row tcp1.rows i).trans (congrArg ok ?_)
     rw [show tcp1.rows = _ from hTcpRows]
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp small with is | is <;> rw [is] <;> rfl
-  have hRoom : LoopbackRoom closedRow :=
-    ⟨by rw [hRxBuf]; exact loopback_tcp_buf_len, by rw [hTxBuf]; exact loopback_tcp_buf_len⟩
+  have hRoom : LoopbackRoom closedRow := .of_storage hRxBuf hTxBuf hEarly
   have hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 loopbackTcpBuffers =
       ok (.Ok hServer, ss1) := by
     have added := loopback_add_tcp (ss := ss0) (n := 0#usize) hTcpRowsCall (by decide) (hRowAt 0#usize (by decide)) hRoom
@@ -344,7 +344,7 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
     tcpDeviceMtu := rfl, tcpEntriesVal := hE2Val,
     closedState := hSt, closedMask := hMask, closedPending := hPend, closedReset := hRst, closedOrphaned := hOrph,
     closedOwes := hOwes, closedChanged := hChg, closedGen := hRowGen,
-    closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf,
+    closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf, closedEarly := hEarly,
     closedNextRtt := hNextRtt, closedResend := hResend,
     udpSendErr := hUdpErr, udpDeferredAt := hUdpDef, udpRowsEq := hUdpRows }⟩
 
@@ -464,6 +464,7 @@ structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas) (ipArenas : im.Aren
   closedRxLen : closedRow.recv_buffer.len = 0#usize
   closedRecvBuf : closedRow.recv_buffer.storage = loopbackTcpBuf
   closedSendBuf : closedRow.send_buffer.storage = loopbackTcpBuf
+  closedEarly : closedRow.early.rows = loopbackTcpRuns
   closedNextRtt : closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   closedResend : closedRow.incarnation.resend = .No
   udpSendErr : ss2.udp.udp.send_error = none
@@ -484,7 +485,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
     bare_ip_loopback_interface_configure room ipRoom sources ports ipv4Ids stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
-    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, _, _, hWake, hMask⟩ :=
+    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, hEarly, _, hNextRtt, hResend, _, _, hWake, hMask⟩ :=
     owned_tcp_three_row_constructor_with_wake_and_mask tcpKey
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
@@ -554,8 +555,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
     refine (SameVec.vec_row tcp1.rows i).trans (congrArg ok ?_)
     rw [show tcp1.rows = _ from hTcpRows]
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp small with is | is <;> rw [is] <;> rfl
-  have hRoom : LoopbackRoom closedRow :=
-    ⟨by rw [hRxBuf]; exact loopback_tcp_buf_len, by rw [hTxBuf]; exact loopback_tcp_buf_len⟩
+  have hRoom : LoopbackRoom closedRow := .of_storage hRxBuf hTxBuf hEarly
   have hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 loopbackTcpBuffers =
       ok (.Ok hServer, ss1) := by
     have added := loopback_add_tcp (ss := ss0) (n := 0#usize) hTcpRowsCall (by decide) (hRowAt 0#usize (by decide)) hRoom
@@ -614,7 +614,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
     tcpDeviceMtu := rfl, tcpEntriesVal := hE2Val,
     closedState := hSt, closedMask := hMask, closedPending := hPend, closedReset := hRst, closedOrphaned := hOrph,
     closedOwes := hOwes, closedChanged := hChg, closedGen := hRowGen,
-    closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf,
+    closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf, closedEarly := hEarly,
     closedNextRtt := hNextRtt, closedResend := hResend,
     udpSendErr := hUdpErr, udpDeferredAt := hUdpDef, udpRowsEq := hUdpRows }, hWake⟩
 

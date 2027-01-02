@@ -17,11 +17,11 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM 
 
 private theorem add_eq (keeps : tcp.AT_OPEN = ok false) (ts : sockets.tcp.TcpSockets TM TE B G C O) :
     sockets.tcp.TcpSockets.add tcp ts buffers = (do
-      let found ← sockets.tcp.TcpSockets.free_row tcp ts ⟨buffers.receive_bytes, buffers.send_bytes⟩
+      let found ← sockets.tcp.TcpSockets.free_row tcp ts (leastFor buffers)
       match found with
       | none => ok (.Err (), ts)
       | some at_ => sockets.tcp.TcpSockets.name tcp ts at_) := by
-  simp only [sockets.tcp.TcpSockets.add, sockets.layout.TcpBuffers.sizes, keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
+  simp only [sockets.tcp.TcpSockets.add, tcpBuffers_sizes, keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
     Std.bind_assoc]
   exact congrArg (sockets.tcp.TcpSockets.free_row tcp ts _ >>= ·) (funext fun found => by cases found <;> rfl)
 
@@ -30,8 +30,7 @@ theorem add_tcp_first (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_
     (keeps : tcp.AT_OPEN = ok false) {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {rows at_ count : Usize} {row generation : U32} {tag : U64} {entries : Slice sockets.TcpEntry} {back}
     {old : sockets.TcpEntry} (counted : sockets.tcp.TcpSockets.rows tcp ss.tcp = ok rows) (inside : at_.val < rows.val)
-    (exact_ : sockets.tcp.TcpSockets.buffer_sizes tcp ss.tcp at_ =
-      ok ⟨buffers.receive_bytes, buffers.send_bytes⟩)
+    (exact_ : sockets.tcp.TcpSockets.buffer_sizes tcp ss.tcp at_ = ok (leastFor buffers))
     (small : buffers.receive_bytes.val + buffers.send_bytes.val < Usize.max)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok entries)
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ss.tcp.entries = ok (entries, back))
@@ -41,22 +40,21 @@ theorem add_tcp_first (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_
     (more : ss.tcp.count + 1#usize = ok count) :
     sockets.SocketSet.add_tcp tcp udp ss buffers = ok (.Ok ⟨tag, row⟩, { ss with
       tcp := { ss.tcp with entries := back (entries.set_opt at_ (some (newTcpEntry generation tag))), count } }) := by
-  have looked : sockets.tcp.TcpSockets.free_row tcp ss.tcp ⟨buffers.receive_bytes, buffers.send_bytes⟩ =
-      ok (some at_) := by
-    refine tcpSockets_free_row_first counted inside (fun i _ => tcpSockets_buffer_sizes_returns laws i) exact_ small
-      (fun i before => ?_) ?_
-    · obtain ⟨yes, looked, whether⟩ := tcpSockets_free_iff (at_ := i) read
-      obtain ⟨_, here, state⟩ := used i before
-      refine looked.trans (congrArg ok (Bool.eq_false_iff.mpr fun is => ?_))
-      obtain ⟨_, again, isFree, -⟩ := whether.mp is
-      cases here.symm.trans again
-      exact state isFree
+  have looked : sockets.tcp.TcpSockets.free_row tcp ss.tcp (leastFor buffers) = ok (some at_) := by
+    refine tcpSockets_free_row_first laws counted read
+      ⟨⟨rows, counted, inside⟩, ?_, exact_, ⟨le_rfl, le_rfl, le_rfl⟩, sizesRank_lt_most small⟩ fun i before => ?_
     · obtain ⟨yes, looked, whether⟩ := tcpSockets_free_iff (at_ := at_) read
       refine looked.trans (congrArg ok (whether.mpr ⟨_, was, free, ?_⟩))
       have : generation.val = old.generation.val + 1 := Library.add_val grown
       have : generation.val < 2 ^ 32 := generation.hBounds
       show old.generation.val < 2 ^ 32 - 1
       omega
+    · obtain ⟨yes, looked, whether⟩ := tcpSockets_free_iff (at_ := i) read
+      obtain ⟨_, here, state⟩ := used i before
+      refine looked.trans (congrArg ok (Bool.eq_false_iff.mpr fun is => ?_))
+      obtain ⟨_, again, isFree, -⟩ := whether.mp is
+      cases here.symm.trans again
+      exact state isFree
   refine add_tcp_iff.mpr ⟨?_, rfl⟩
   simp only [add_eq keeps, looked, sockets.tcp.TcpSockets.name, lent, core.slice.Slice.get_mut, was, width, grown,
     tagged, more, Std.bind_ok, uncurry_apply_pair]
@@ -64,8 +62,7 @@ theorem add_tcp_first (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_
 
 /-- Without a row for the socket nothing changes. -/
 theorem add_tcp_none (keeps : tcp.AT_OPEN = ok false) {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (looked : sockets.tcp.TcpSockets.free_row tcp ss.tcp ⟨buffers.receive_bytes, buffers.send_bytes⟩ =
-      ok none) : sockets.SocketSet.add_tcp tcp udp ss buffers = ok (.Err (), ss) := by
+    (looked : sockets.tcp.TcpSockets.free_row tcp ss.tcp (leastFor buffers) = ok none) : sockets.SocketSet.add_tcp tcp udp ss buffers = ok (.Err (), ss) := by
   refine add_tcp_iff.mpr ⟨?_, rfl⟩
   rw [add_eq keeps, looked, Std.bind_ok]
 
@@ -76,11 +73,11 @@ theorem add_tcp_full (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_t
     (counted : sockets.tcp.TcpSockets.rows tcp ss.tcp = ok rows)
     (busy : ∀ i : Usize, i.val < rows.val → ∃ e, es[i]? = some e ∧ e.state ≠ sockets.Use.Free) :
     sockets.SocketSet.add_tcp tcp udp ss buffers = ok (.Err (), ss) := by
-  obtain ⟨found, looked, suits⟩ := tcpSockets_free_row_spec laws counted read
-    ⟨buffers.receive_bytes, buffers.send_bytes⟩
+  obtain ⟨found, looked, picked⟩ := tcpSockets_free_row_spec laws counted read (leastFor buffers)
   cases found with
   | none => exact add_tcp_none keeps looked
   | some at_ =>
+    obtain ⟨_, suits, -⟩ := picked
     obtain ⟨_, again, inside⟩ := suits.inside
     cases Library.ok_inj (counted.symm.trans again)
     obtain ⟨_, free, whether⟩ := tcpSockets_free_iff (at_ := at_) read
@@ -105,8 +102,9 @@ theorem add_tcp_took (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_t
   | none => cases (Library.ok_pair_inj add).1
   | some at_ =>
     obtain ⟨entries, read, named⟩ := tcpSockets_name_ran entriesLaw add
-    obtain ⟨_, again, suits⟩ := tcpSockets_free_row_spec laws counted read ⟨buffers.receive_bytes, _⟩
+    obtain ⟨_, again, picked⟩ := tcpSockets_free_row_spec laws counted read (leastFor buffers)
     cases Library.ok_inj (looked.symm.trans again)
+    obtain ⟨_, suits, -⟩ := picked
     obtain ⟨-, is, taken⟩ := named.taken read suits.free rfl
     exact ⟨set.trans (by rw [← is]), entries, taken⟩
 

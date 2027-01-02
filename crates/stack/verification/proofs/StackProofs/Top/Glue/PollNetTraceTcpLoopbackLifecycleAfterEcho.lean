@@ -98,7 +98,7 @@ theorem RowBetween.server_echoed {before after : LoopbackTcpRow}
   received := by rw [recv]; exact ready.recvNextEq
   recvEdge := by rw [recv]; exact ready.recvEdge
   recvCapacity := by rw [buffer]; exact ready.recvBufCap
-  early := read.early
+  early := by rw [read.early]; exact ready.earlyLen
   sendMss := by rw [read.agreed]; exact more.sendMss
   sendShift := by rw [read.agreed]; exact ready.sendShift
   receiveShift := by rw [read.agreed]; exact more.receiveShift
@@ -216,6 +216,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
       echo.serverRecvBuffer echo.serverRecv echo.serverOwes echo.serverWake owned
     serverFin := ⟨read.fin.trans ready.sendFin, by rw [echo.serverRecv]; exact more.recvFin⟩
     serverSends := read.sendCapacity ready.sendCapacity
+    serverRuns := read.early ▸ ready.early
     serverReports := read.reports.trans ready.reports
     serverWaits := read.timeWait
     serverWake := read.wakeFar armed

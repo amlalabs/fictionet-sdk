@@ -136,7 +136,8 @@ typedef struct {
 } fnet_config_t;
 
 /* The sizes of a TCP socket's buffers. NULL for the defaults: 65536 and
- * 65536. */
+ * 65536. Each socket also holds up to 256 separate pieces of data that arrived
+ * before the data in front of them. C can't set that number. */
 typedef struct {
     size_t receive_bytes; /* octets received that wait to be read */
     size_t send_bytes;    /* octets that wait to be sent or acknowledged */

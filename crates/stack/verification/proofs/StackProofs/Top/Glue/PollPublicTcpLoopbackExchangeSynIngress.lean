@@ -241,7 +241,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     (p1 : BareIpLoopbackPoll1SynOutcome opened) :
     ∃ p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1,
       BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter p2.synAckTx.srvNext64 ∧
-      p2.synAckTx.serverAfter.early.len = 0#usize ∧
+      LoopbackRuns p2.synAckTx.serverAfter.early ∧
       p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR ∧
       BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter := by
   have hDropLen : (p1.synFrame.val.drop 20).length = 32 := by
@@ -267,7 +267,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       (by rw [p1.synTx.hostAfterEq]; exact opened.hostClock)
       (by rw [p1.synTx.hostAfterEq]; exact opened.hostCookies)
       (loopback_find_for_syn opened p1.synTx hPortsNe) opened.serverState opened.openPassiveRow
-      f.closedState f.closedRecvBuf f.closedSendBuf f.closedNextRtt f.closedReset f.closedResend
+      f.closedState f.closedRecvBuf f.closedSendBuf f.closedEarly f.closedNextRtt f.closedReset f.closedResend
       f.closedPending f.closedNow urgent keepAlive synSlice hSynSliceLen hSynSliceEnc
   let hostRx : AppVecTcpHost :=
     { p1.synTx.hostAfter with rows := loopbackTwoTcpRows serverSynRcvd p1.synTx.rowAfter }
@@ -375,7 +375,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     frameLen := hFLen, ipv4Encodes := hEnc2, ipIhl := hIhl2, ipTotalLen := hTot2,
     ipTos := hTos2, ipId := hId2, ipDf := hDf2, ipMf := hMf2, ipFragOff := hOff2,
     ipTtl := hTtl2, ipProto := hPr2, ipSrc := hSrc2, ipDst := hDst2, ipOptions := hOpts2,
-    ipPayloadSynAck := hPay2 }, hServer, hServer.earlyLen.trans hEarly,
+    ipPayloadSynAck := hPay2 }, hServer, hServer.early ▸ hEarly,
     hServer.lastKeepAlive.trans hKeepAlive, hAfterStorage hStorage⟩
 
 

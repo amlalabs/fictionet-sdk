@@ -25,7 +25,10 @@ namespace fictionet_layer_tcp
 def memory.BufferSizes.Insts.CoreCmpPartialEqBufferSizes.eq
   (self : memory.BufferSizes) (other : memory.BufferSizes) : Result Bool := do
   if self.receive_bytes = other.receive_bytes
-  then ok (self.send_bytes = other.send_bytes)
+  then
+    if self.send_bytes = other.send_bytes
+    then ok (self.early_runs = other.early_runs)
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::cmp::PartialEq<fictionet_layer_tcp::memory::BufferSizes> for fictionet_layer_tcp::memory::BufferSizes}]

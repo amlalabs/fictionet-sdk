@@ -221,7 +221,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       listenRow = { rowL0 with settings := { rowL0.settings with ack_delay_ms := 10#u64 } })
     (closedState : closedRow.incarnation.state = .Closed)
     (closedRecvBuf : closedRow.recv_buffer.storage = loopbackTcpBuf)
-    (closedSendBuf : closedRow.send_buffer.storage = loopbackTcpBuf)
+    (closedSendBuf : closedRow.send_buffer.storage = loopbackTcpBuf) (closedEarly : closedRow.early.rows = loopbackTcpRuns)
     (closedNextRtt : closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (closedReset : closedRow.reset = .None) (closedResend : closedRow.incarnation.resend = .No)
     (closedPending : closedRow.reports.pending = false) (closedNow : closedRow.now = 0#u64)
@@ -243,7 +243,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
           { host with
             rows := loopbackSynTable serverSynRcvd clientRow extra }) ∧
       LoopbackSynRcvdReadyFields serverSynRcvd serverPort clientPort cliIss64 cliNext64 cliEdge64 ∧
-      serverSynRcvd.early.len = 0#usize ∧ serverSynRcvd.incarnation.last_keep_alive = seq.FAR ∧
+      LoopbackRuns serverSynRcvd.early ∧ serverSynRcvd.incarnation.last_keep_alive = seq.FAR ∧
       LoopbackSynRcvdStorage serverSynRcvd ∧
       (closedRow.incarnation.cold_mask = 0#u8 → serverSynRcvd.incarnation.cold_mask.val &&& 19 = 0) ∧
       serverSynRcvd.reports = closedRow.reports := by
@@ -253,7 +253,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   obtain ⟨decoded, seg, hDec, hSrc, hDst, -, -, -, hFlags, -,
       hMss, hWs, -, hSack, hSegOk, hSegSeq, -, hSegFlags, hSegWin, -, hSegStamps⟩ :=
     loopback_syn_decode_and_seg serverPort clientPort clientIss synBytes hLen32 hEnc
-  obtain ⟨hListenFields, listenGeneration, listenOwned, listenLimited⟩ :=
+  obtain ⟨hListenFields, listenRuns, listenGeneration, listenOwned, listenLimited⟩ :=
     loopback_listen_row_readback listenCall closedState closedRecvBuf closedSendBuf closedNextRtt closedReset
       closedResend closedPending closedNow hClosedUrg hClosedKeepAlive
   have hClock : Tcp.step_clock vecTcpMemory host 0#u64 = ok (0#u64, host) :=
@@ -682,7 +682,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
     exact loopback_native_closed_passive_open_reports (listen := rowL0) closedState opened
   subst hSeated
   refine ⟨_, cliIss64, cliNext64, cliEdge64, hCliIssEq, hCliNextEq, hCliEdgeVal,
-    hTakeMtu, ?_, rfl, ?_, ?_, nativeHot, reports⟩
+    hTakeMtu, ?_, ⟨rfl, ?_⟩, ?_, ?_, nativeHot, reports⟩
   · exact {
       state := rfl
       ends := rfl
@@ -752,6 +752,9 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
         rfl
       sendBufRing := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.moved
       iwSentZero := by change conn.SendCold.EMPTY.iw_sent = _; unfold conn.SendCold.EMPTY; rfl }
+  · change listenRow.early.rows.val.length = 8
+    rw [listenRuns, closedEarly]
+    exact loopback_tcp_runs_len
   · change listenRow.incarnation.last_keep_alive = seq.FAR
     exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   · have hCfg : seated.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT := hListenFields.2.2.1

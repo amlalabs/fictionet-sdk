@@ -85,6 +85,7 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
     extends LoopbackEchoFinalAckFields row serverPort clientPort serverSeq endSeq clientNext where
   reports : row.reports = conn.Reports.EMPTY
   sendCapacity : LoopbackRing row.send_buffer
+  early : LoopbackRuns row.early
 
 /-- Row-local facts returned by the native advancing ACK after the echo. -/
 structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window : U64 := 8186#u64) : Prop where
@@ -124,7 +125,7 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window 
   congestion : CongestionWf after.incarnation.congestion after.incarnation.cc.cubic
   rttConfig : (RttProofs.config after.incarnation.rtt_config).Valid
   rtt : (RttProofs.tcp after.incarnation.rtt).Bounded
-  early : after.early.len = 0#usize
+  early : after.early = before.early
   noFar : after.incarnation.tw_at_far = false
   settings : after.settings = before.settings
   ackOwed : after.incarnation.ack_owed = false

@@ -20,42 +20,6 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
   {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program}
   {r : Records} {step : Step} {h : sockets.TcpHandle} {added : p.Sockets} {buffers : sockets.layout.TcpBuffers}
 
-/-- Where a row takes its memory at an open, the walk stops at the first free row: that has none. -/
-theorem StandsWith.first_free (stands : StandsWith o s n before m g r) (gives : p.tcp.AT_OPEN = ok true) {at_ : Usize}
-    (looked : sockets.tcp.TcpSockets.free_row p.tcp before.sockets.tcp ⟨0#usize, 0#usize⟩ = ok (some at_)) (i : Usize)
-    (first : i.val < at_.val) : sockets.tcp.TcpSockets.free p.tcp before.sockets.tcp i = ok false := by
-  have laws := p.storage.tcpLayer
-  obtain ⟨rows, es, counted, read, length, -⟩ := stands.table.seated.sized
-  have counted := (StackEffect.tcpSockets_rows_eq before.sockets.tcp).trans counted
-  obtain ⟨_, again, suits⟩ := StackEffect.tcpSockets_free_row_spec laws counted read ⟨0#usize, 0#usize⟩
-  cases Library.ok_inj (looked.symm.trans again)
-  obtain ⟨_, again, inside⟩ := suits.inside
-  cases Library.ok_inj (counted.symm.trans again)
-  generalize number : i.val = k
-  induction k using Nat.strong_induction_on generalizing i with
-  | _ k ih =>
-    obtain ⟨yes, free, whether⟩ := StackEffect.tcpSockets_free_iff (table := before.sockets.tcp) (at_ := i) read
-    cases yes with
-    | false => exact free
-    | true =>
-      obtain ⟨_, here, unused, -⟩ := whether.mp rfl
-      have none_ := stands.freeBare gives i fun used => by
-        obtain ⟨_, again, inUse⟩ := used es read
-        cases here.symm.trans again
-        exact inUse unused
-      obtain ⟨sizes, small⟩ := stands.reached.tcp_place_sizes stands.table.seated read here
-      obtain ⟨_, _, _, _, there⟩ := stands.table.seated.row es read i _ here
-      rw [show TcpProtoSpec.HostCalls.rowPlaces _ before.sockets.tcp.host.rows i.val = _ from
-        TcpTop.row_places_unnumbered stands.reached.tcp.1 there] at sizes small
-      simp only [TcpProtoSpec.HostCalls.RowPlaces.HasMemory, not_or] at none_
-      have zero {a : Usize} (none_ : ¬ a > 0#usize) : a = 0#usize := UScalar.eq_of_val_eq (Nat.le_zero.mp (Nat.le_of_not_lt none_))
-      rw [zero none_.1, zero none_.2.1] at sizes small
-      have := StackEffect.tcpSockets_free_row_first counted (first.trans inside)
-        (fun j _ => StackEffect.tcpSockets_buffer_sizes_returns laws j) sizes small
-        (fun j lower => ih j.val (number ▸ lower) j (lower.trans first) rfl) free
-      cases Library.ok_inj (looked.symm.trans this)
-      exact (Nat.lt_irrefl _ first).elim
-
 /-- Every place before that of a new socket is taken. -/
 theorem StandsWith.taken_before (stands : StandsWith o s n before m g r) (gives : p.tcp.AT_OPEN = ok true)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (.Ok h, added)) {row : U32}
@@ -74,22 +38,19 @@ theorem StandsWith.taken_before (stands : StandsWith o s n before m g r) (gives 
   | full => cases is
   | free _ _ looked _ fitted =>
     cases fitted.row is.symm
-    obtain ⟨_, again, suits⟩ := StackEffect.tcpSockets_free_row_spec laws counted read ⟨0#usize, 0#usize⟩
+    obtain ⟨_, again, first⟩ := StackEffect.tcpSockets_first_free_spec counted read
     cases Library.ok_inj (looked.symm.trans again)
-    obtain ⟨_, again, inside⟩ := suits.inside
-    cases Library.ok_inj (counted.symm.trans again)
+    obtain ⟨inside, -, used⟩ := first
     refine (stands.taken_or_free read (by rw [← u32_cast_usize_val row, length]; exact lower.trans inside)).resolve_right
       fun free => ?_
-    cases Library.ok_inj (free.symm.trans (stands.first_free gives looked _ lower))
+    cases Library.ok_inj (free.symm.trans (used _ lower))
   | made _ again looked _ _ fitted =>
     cases fitted.row is.symm
     cases Library.ok_inj (counted.symm.trans again)
-    obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_free_row_spec laws counted read ⟨0#usize, 0#usize⟩
+    obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_first_free_spec counted read
     cases Library.ok_inj (looked.symm.trans again)
     have inside : row.val < es.length := by rwa [← u32_cast_usize_val row, length]
-    refine (stands.taken_or_free read inside).resolve_right fun free => ?_
-    obtain ⟨sizes, small⟩ := stands.place_sizes read inside
-    exact none_ _ ⟨⟨_, counted, lower⟩, free, _, sizes, Nat.zero_le _, Nat.zero_le _, small⟩
+    exact (stands.taken_or_free read inside).resolve_right fun free => nomatch Library.ok_inj (free.symm.trans (none_ _ lower))
 
 /-- A new socket past the places on record has the next one, and they are all taken. -/
 theorem StandsWith.new_place (stands : StandsWith o s n before m g r) (gives : p.tcp.AT_OPEN = ok true)

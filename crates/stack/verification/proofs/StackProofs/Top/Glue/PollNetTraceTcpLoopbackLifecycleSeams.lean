@@ -147,6 +147,7 @@ structure AfterSend (server client : sockets.TcpHandle) (serverPort clientPort :
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverSends : LoopbackRing serverRow.send_buffer
+  serverRuns : LoopbackRuns serverRow.early
   holds : Holds serverRow
   client : RowBetween clientRow .Established clientPort serverPort clientSeq serverSeq 8180 8186
   clientFin : clientRow.incarnation.send.fin = .None ∧ clientRow.incarnation.recv.fin = false
@@ -171,6 +172,7 @@ structure AfterFin (server client : sockets.TcpHandle) (serverPort clientPort : 
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverHot : serverRow.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
   serverSends : LoopbackRing serverRow.send_buffer
+  serverRuns : LoopbackRuns serverRow.early
   holds : Holds serverRow
   client : RowBetween clientRow .FinWait2 clientPort serverPort clientSeq serverSeq 8179 8186
   clientFin : clientRow.incarnation.send.fin = .Sent clientFinAt ∧ clientRow.incarnation.recv.fin = false
@@ -188,6 +190,7 @@ structure AfterClose (server client : sockets.TcpHandle) (spare : Option (Loopba
   owned : serverRow.orphaned = false
   finished : serverRow.incarnation.recv.fin = true
   serverSends : LoopbackRing serverRow.send_buffer
+  serverRuns : LoopbackRuns serverRow.early
   holds : Holds serverRow
   recvCapacity : LoopbackRing serverRow.recv_buffer
   serverNow : serverRow.now = 0#u64

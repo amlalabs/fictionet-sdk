@@ -184,7 +184,7 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
       established.rows actualEntries firstNamed secondNamed alone actualCount actualClock established.polled.tcpNow
       actualGeneration established.serverState acknowledged fixture.closedState
       fixture.closedPending fixture.closedReset fixture.closedNow
-      ⟨by rw [fixture.closedRecvBuf]; exact loopback_tcp_buf_len, by rw [fixture.closedSendBuf]; exact loopback_tcp_buf_len⟩
+      (.of_storage fixture.closedRecvBuf fixture.closedSendBuf fixture.closedEarly)
   refine ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
     rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
     delay, nativeStatus, state, ?_⟩

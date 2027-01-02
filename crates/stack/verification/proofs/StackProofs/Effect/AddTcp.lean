@@ -43,14 +43,24 @@ theorem TcpRowGiven.only {larger fitted : Table} {found} (given : TcpRowGiven tc
 theorem TcpRowGiven.count {larger fitted : Table} {found} (given : TcpRowGiven tcp larger buffers found fitted) :
     fitted.count = larger.count := by cases given <;> rfl
 
+/-- The row `first_free` finds is free. -/
+theorem free_of_first_free {table : Table} (sized : TcpTableSized tcp table) {at_}
+    (found : sockets.tcp.TcpSockets.first_free tcp table = ok (some at_)) :
+    sockets.tcp.TcpSockets.free tcp table at_ = ok true := by
+  obtain ⟨_, _, counted, read, -⟩ := sized
+  obtain ⟨_, again, first⟩ := tcpSockets_first_free_spec ((tcpSockets_rows_eq ..).trans counted) read
+  cases Library.ok_inj (found.symm.trans again)
+  exact first.2.1
+
 /-- The row `free_row` finds is free. -/
 theorem free_of_free_row (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) {table : Table}
     (sized : TcpTableSized tcp table) {least at_}
     (found : sockets.tcp.TcpSockets.free_row tcp table least = ok (some at_)) :
     sockets.tcp.TcpSockets.free tcp table at_ = ok true := by
   obtain ⟨rows, _, counted, read, -⟩ := sized
-  obtain ⟨_, again, suits⟩ := tcpSockets_free_row_spec laws ((tcpSockets_rows_eq ..).trans counted) read least
+  obtain ⟨_, again, picked⟩ := tcpSockets_free_row_spec laws ((tcpSockets_rows_eq ..).trans counted) read least
   cases Library.ok_inj (found.symm.trans again)
+  obtain ⟨_, suits, -⟩ := picked
   exact suits.free
 
 /-- The row that a table grew is free. -/
@@ -78,7 +88,7 @@ theorem TcpRowFound.took (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_lay
   | kept keeps free =>
     exact ⟨_, .same laws.rows _, .kept keeps, fun at_ is => free_of_free_row laws sized (is ▸ free)⟩
   | free gives _ free asked fit =>
-    have free := free_of_free_row laws sized free
+    have free := free_of_first_free sized free
     exact ⟨_, .same laws.rows _, .fitted gives free asked fit, fun at_ is => fit.row is ▸ free⟩
   | full gives _ _ ran => exact ⟨_, grew gives ran, .full gives, nofun⟩
   | made gives many _ ran asked fit =>

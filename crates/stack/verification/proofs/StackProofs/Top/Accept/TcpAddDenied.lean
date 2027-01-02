@@ -5,7 +5,6 @@ import StackProofs.Top.Glue.PollTcpRowGiven
 /-! # Why `add_tcp` answers no where a row takes its memory at an open -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackEffect (TcpRowSuits)
 open StackEffect.StorageSliceVec (memoryPlaces)
 open StackGlue.Poll
 
@@ -15,10 +14,13 @@ namespace StackAccept
 
 variable {p : PublicProfile} {m : PublicModel p} {ss added : p.Sockets}
 
+/-- No row is free. -/
+def NoneFree (table : p.TcpTable) : Prop := ∀ at_, sockets.tcp.TcpSockets.free p.tcp table at_ ≠ ok true
+
 /-- The storage refused a place or its memory, no handle can name one place more, or a buffer is too long. -/
 inductive TcpAddDenied (before after : p.TcpTable) (buffers : sockets.layout.TcpBuffers) : Prop
-  | place (none_ : ∀ at_, ¬ TcpRowSuits p.tcp before ⟨0#usize, 0#usize⟩ at_) (no : TcpStorageDenies before after .place)
-  | unnamed (none_ : ∀ at_, ¬ TcpRowSuits p.tcp before ⟨0#usize, 0#usize⟩ at_) {rows : Usize}
+  | place (none_ : NoneFree before) (no : TcpStorageDenies before after .place)
+  | unnamed (none_ : NoneFree before) {rows : Usize}
       (counted : sockets.tcp.TcpSockets.rows p.tcp before = ok rows) (many : U32.max < rows.val)
   | memory {places : sockets.layout.TcpPlaces} (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
       (no : TcpStorageDenies before after (.buffers places))
@@ -46,15 +48,21 @@ theorem add_tcp_denied (live : TcpTableLive p m ss.tcp) (numbered : TcpRowsNumbe
   have memory := p.storage.tcpMemory
   have sized := numbered.seated.sized
   obtain ⟨larger, looked⟩ := StackEffect.add_tcp_refused laws memory p.storage.tcpEntries sized add
-  obtain ⟨rows, _, counted, read, -⟩ := id sized
+  obtain ⟨rows, _, counted, read, length, -⟩ := id sized
   have counted := (StackEffect.tcpSockets_rows_eq ss.tcp).trans counted
   generalize is : none = found at looked
   generalize added.tcp = last at looked ⊢
   cases looked with
   | kept keeps => cases Library.ok_inj (keeps.symm.trans gives)
   | full _ _ looked grew =>
-    obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_free_row_spec laws counted read ⟨0#usize, 0#usize⟩
+    obtain ⟨_, again, used⟩ := StackEffect.tcpSockets_first_free_spec counted read
     cases Library.ok_inj (looked.symm.trans again)
+    have none_ : NoneFree ss.tcp := fun at_ free => by
+      obtain ⟨_, again, whether⟩ := StackEffect.tcpSockets_free_iff (at_ := at_) read
+      obtain ⟨_, held, -⟩ := whether.mp (Library.ok_inj (again.symm.trans free))
+      rw [slice_getElem?_eq_val] at held
+      have inside := (List.getElem?_eq_some_iff.mp held).1
+      cases Library.ok_inj (free.symm.trans (used at_ (length ▸ inside)))
     rcases StackEffect.tcpSockets_grow_ran grew with refused | ⟨-, -, _, again, narrow⟩
     · exact .place none_ (.place gives refused)
     · cases Library.ok_inj (counted.symm.trans again)
@@ -63,7 +71,7 @@ theorem add_tcp_denied (live : TcpTableLive p m ss.tcp) (numbered : TcpRowsNumbe
       exact .unnamed none_ counted (Nat.lt_of_not_le (mt fits.mpr nofun))
   | free _ _ looked asked fitted =>
     subst is
-    exact unfit_denied asked (fitted.unfit live numbered (StackEffect.free_of_free_row laws sized looked))
+    exact unfit_denied asked (fitted.unfit live numbered (StackEffect.free_of_first_free sized looked))
       (.buffers gives (.inl rfl))
   | made _ many _ grew asked fitted =>
     subst is

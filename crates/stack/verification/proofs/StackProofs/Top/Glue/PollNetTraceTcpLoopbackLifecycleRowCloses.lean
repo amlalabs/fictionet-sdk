@@ -207,6 +207,7 @@ theorem row_closes_runs : RowClosesRuns := by
     owned := (kept.ownership.trans (keeps (·.orphaned))).trans a.server.owned
     finished := (kept.recvFin.trans (keeps (·.incarnation.recv.fin))).trans a.serverFin.2
     serverSends := kept.sendCapacity (keeps (·.send_buffer) ▸ a.serverSends)
+    serverRuns := kept.early.trans (keeps (·.early)) ▸ a.serverRuns
     holds := {
       start := (congrArg ring.Ring.start serverRing).trans a.holds.start
       length := (congrArg ring.Ring.len serverRing).trans a.holds.length

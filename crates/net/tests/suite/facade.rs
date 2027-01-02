@@ -212,10 +212,12 @@ fn limits_and_buffers_hold_their_defaults_until_set() {
     assert_ne!(limits, limits.tcp_resets(5));
     assert_ne!(limits, limits.neighbors(5));
     let named = TcpBuffers::default()
-        .early_runs(256)
         .send_bytes(65_536)
         .receive_bytes(65_536);
     assert_eq!(TcpBuffers::new(), named);
+    let bytes = |buffers| Limits::new().tcp(&[(1, buffers)]).memory_bytes();
+    assert_eq!(bytes(named), bytes(named.early_runs(256)));
+    assert!(bytes(named) < bytes(named.early_runs(257)));
     let named = UdpBuffers::default().bytes(65_536).datagrams(16);
     assert_eq!(UdpBuffers::new(), named);
 }

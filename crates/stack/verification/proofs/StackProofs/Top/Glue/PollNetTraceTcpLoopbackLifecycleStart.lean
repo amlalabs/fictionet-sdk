@@ -90,14 +90,15 @@ private theorem connected_synced {i : ifaceOn! Net.link .owned} {ss : AppVecSock
     (by rw [fresh]; decide) noError udpCold rows
   exact ⟨_, sync, by rw [← due]; cases table : ss.tcp; simp_all, count, error⟩
 
-/-- Where every row is `closed`, every row has the buffers that a new socket asks for. -/
+/-- Where every row is `closed`, every row has the memory that a new socket asks for. -/
 private theorem room_of_closed {closed : LoopbackTcpRow} {rows : alloc.vec.Vec LoopbackTcpRow}
     (receive : closed.recv_buffer.storage = loopbackTcpBuf) (send : closed.send_buffer.storage = loopbackTcpBuf)
+    (early : closed.early.rows = loopbackTcpRuns)
     (all : ∀ row ∈ rows.val, row = closed) {i : Usize} {row : LoopbackTcpRow}
     (read : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row)) :
     LoopbackRoom row := by
   obtain rfl := all row (List.mem_of_getElem? (Library.ok_inj ((SameVec.vec_row rows i).symm.trans read)))
-  exact ⟨by rw [receive]; exact loopback_tcp_buf_len, by rw [send]; exact loopback_tcp_buf_len⟩
+  exact .of_storage receive send early
 
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
 private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
@@ -218,7 +219,7 @@ theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.Port
   obtain ⟨row, tcpNew⟩ := f.tcpNew
   have quiet := bare_ip_loopback_configured_interface_quiet _ _ _ _ _ _ f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp
     f.sources4 f.stackSizes f.v4Head f.v4Len loopback_zero_instant_ms
-  exact began_of_runs f.waiting rfl (fun _ _ => room_of_closed f.closedRecvBuf f.closedSendBuf (by
+  exact began_of_runs f.waiting rfl (fun _ _ => room_of_closed f.closedRecvBuf f.closedSendBuf f.closedEarly (by
     rw [f.tcpRowsEq]; exact fun _ here => (List.mem_pair.mp here).elim _root_.id _root_.id)) f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
     o.listenCall o.connectCall quiet
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
@@ -235,7 +236,7 @@ theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.Po
   obtain ⟨row, tcpNew⟩ := f.tcpNew
   have quiet := bare_ip_loopback_configured_interface_quiet _ _ _ _ _ _ f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp
     f.sources4 f.stackSizes f.v4Head f.v4Len loopback_zero_instant_ms
-  exact began_of_runs f.waiting rfl (fun _ _ => room_of_closed f.closedRecvBuf f.closedSendBuf (by
+  exact began_of_runs f.waiting rfl (fun _ _ => room_of_closed f.closedRecvBuf f.closedSendBuf f.closedEarly (by
     rw [f.tcpRowsEq]; exact fun _ here => (List.mem_cons.mp here).elim _root_.id fun here => (List.mem_pair.mp here).elim _root_.id _root_.id)) f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
     o.listenCall o.connectCall quiet
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched

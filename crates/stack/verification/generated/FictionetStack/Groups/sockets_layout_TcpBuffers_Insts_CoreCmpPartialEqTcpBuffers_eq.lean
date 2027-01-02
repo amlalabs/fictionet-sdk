@@ -29,7 +29,16 @@ def sockets.layout.TcpBuffers.Insts.CoreCmpPartialEqTcpBuffers.eq
   if self.receive_bytes = other.receive_bytes
   then
     if self.send_bytes = other.send_bytes
-    then ok (self.early_runs = other.early_runs)
+    then
+      match self.early_runs with
+      | none =>
+        match other.early_runs with
+        | none => ok true
+        | some _ => ok false
+      | some one =>
+        match other.early_runs with
+        | none => ok false
+        | some two => ok (one = two)
     else ok false
   else ok false
 
@@ -41,6 +50,16 @@ impl_def sockets.layout.TcpBuffers.Insts.CoreCmpPartialEqTcpBuffers :
   eq := sockets.layout.TcpBuffers.Insts.CoreCmpPartialEqTcpBuffers.eq
   ne := core.cmp.PartialEq.ne.trait_default
     sockets.layout.TcpBuffers.Insts.CoreCmpPartialEqTcpBuffers
+}
+
+/-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::Eq for fictionet_stack::sockets::layout::TcpBuffers}]
+    Source: 'crates/stack/src/sockets/layout.rs' -/
+@[reducible]
+impl_def sockets.layout.TcpBuffers.Insts.CoreCmpEq : core.cmp.Eq
+  sockets.layout.TcpBuffers := {
+  partialEqInst := sockets.layout.TcpBuffers.Insts.CoreCmpPartialEqTcpBuffers
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    sockets.layout.TcpBuffers.Insts.CoreCmpEq
 }
 
 end fictionet_stack

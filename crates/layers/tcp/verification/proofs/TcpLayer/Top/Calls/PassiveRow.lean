@@ -30,6 +30,7 @@ structure PassiveRow (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (ge
   settings : listener.settings = conn.Settings.DEFAULT
   send_ring : listener.send_buffer = emptyRing law row.send_buffer.storage
   recv_ring : listener.recv_buffer = emptyRing law row.recv_buffer.storage
+  early_runs : listener.early.rows = row.early.rows
   recv_fin : listener.incarnation.recv.fin = false
   timers : listener.incarnation.timers = conn.Timers.NONE
   tw_at_far : listener.incarnation.tw_at_far = false
@@ -59,7 +60,7 @@ theorem open_passive_row {row : conn.Conn B E} (closed : row.incarnation.state =
   dsimp only
   rw [bind_ok, TcpEffect.reset_settings_eq, bind_ok, refreshed, bind_ok, reset_ring law, bind_ok, reset_ring law,
     bind_ok, TcpEffect.listen_again_eq, bind_ok]
-  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
+  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, ?_⟩
   · unfold TcpEffect.passiveRow TcpEffect.passiveInitialState TcpEffect.settingsReset conn.RetransLimits.DEFAULT
     rfl

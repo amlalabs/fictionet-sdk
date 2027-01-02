@@ -555,6 +555,17 @@ pub(super) const fn bound_of(address: Option<Address>) -> TcpBound {
     }
 }
 
+/// The octets of both buffers.
+const fn octets(sizes: &BufferSizes) -> usize {
+    sizes.receive_bytes.saturating_add(sizes.send_bytes)
+}
+
+/// Whether the buffers of a row with the sizes `a` have fewer octets than those
+/// of one with the sizes `b`, or as many and it holds fewer early runs.
+const fn smaller(a: &BufferSizes, b: &BufferSizes) -> bool {
+    (octets(a) < octets(b)) | ((octets(a) == octets(b)) & (a.early_runs < b.early_runs))
+}
+
 /// The TCP table.
 #[allow(
     clippy::struct_excessive_bools,
@@ -873,10 +884,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// has just taken; `None` when it is refused.
     fn fitted_row(&mut self, buffers: &TcpBuffers) -> Option<usize> {
         let rows = self.rows();
-        let at = match self.free_row(&BufferSizes {
-            receive_bytes: 0,
-            send_bytes: 0,
-        }) {
+        let at = match self.first_free() {
             Some(at) => at,
             None if self.grow() => rows,
             None => return None,
@@ -898,22 +906,42 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         row_u32(self.rows()).is_some() && TM::grow(self.host.memory_mut(), &mut self.entries)
     }
 
-    /// Of the free rows with buffers of at least the sizes `least`, the one with
-    /// the fewest octets, and of several the first.
-    fn free_row(&self, least: &BufferSizes) -> Option<usize> {
-        let enough = least.receive_bytes.saturating_add(least.send_bytes);
+    /// The first free row.
+    fn first_free(&self) -> Option<usize> {
         let rows = self.rows();
-        let (mut found, mut fewest) = (None, usize::MAX);
         let mut at = 0;
-        while (at < rows) & (fewest > enough) {
+        while at < rows {
+            if self.free(at) {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// Of the free rows with at least the sizes `least`, the one whose buffers have
+    /// the fewest octets, then the one that holds the fewest early runs, and of
+    /// several the first.
+    fn free_row(&self, least: &BufferSizes) -> Option<usize> {
+        let rows = self.rows();
+        let (mut found, mut fewest) = (
+            None,
+            BufferSizes {
+                receive_bytes: usize::MAX,
+                send_bytes: usize::MAX,
+                early_runs: usize::MAX,
+            },
+        );
+        let mut at = 0;
+        while (at < rows) && smaller(least, &fewest) {
             let held = self.buffer_sizes(at);
-            let octets = held.receive_bytes.saturating_add(held.send_bytes);
             if self.free(at)
                 && (held.receive_bytes >= least.receive_bytes)
                 && (held.send_bytes >= least.send_bytes)
-                && (octets < fewest)
+                && (held.early_runs >= least.early_runs)
+                && smaller(&held, &fewest)
             {
-                (found, fewest) = (Some(at), octets);
+                (found, fewest) = (Some(at), held);
             }
             at += 1;
         }
@@ -931,13 +959,14 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// The octets of the two buffers of the row at `at`, none past the last.
+    /// The sizes of the row at `at`, zero past the last.
     fn buffer_sizes(&self, at: usize) -> BufferSizes {
         match self.host.buffer_sizes(at) {
             Some(sizes) => sizes,
             None => BufferSizes {
                 receive_bytes: 0,
                 send_bytes: 0,
+                early_runs: 0,
             },
         }
     }

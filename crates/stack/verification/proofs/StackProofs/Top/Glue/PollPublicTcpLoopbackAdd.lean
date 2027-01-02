@@ -13,24 +13,32 @@ free row. -/
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
-open SameVec (vec_view)
-open TcpLayerTopInv (bufLaw)
+open SameVec (vec_view vec_runs_view)
+open TcpLayerTopInv (bufLaw runsLaw)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 /-- The buffers of every socket of the loopback runs. -/
-def loopbackTcpBuffers : sockets.layout.TcpBuffers := ⟨8192#usize, 8192#usize, 8#usize⟩
+def loopbackTcpBuffers : sockets.layout.TcpBuffers := ⟨8192#usize, 8192#usize, some 8#usize⟩
 
 /-- Named entry created by a first-generation `add_tcp` call. -/
 def loopbackNamedTcpEntry (tag : U64) : sockets.TcpEntry :=
   { sockets.TcpEntry.EMPTY with tag, generation := 1#u32, state := .Named }
 
-/-- The row has the buffers that a new socket asks for. -/
+/-- The row has the memory that a new socket asks for. -/
 structure LoopbackRoom (row : LoopbackTcpRow) : Prop where
   receive : row.recv_buffer.storage.val.length = 8192
   send : row.send_buffer.storage.val.length = 8192
+  early : row.early.rows.val.length = 8
+
+/-- A row on the memory of the loopback runs has it. -/
+theorem LoopbackRoom.of_storage {row : LoopbackTcpRow} (receive : row.recv_buffer.storage = loopbackTcpBuf)
+    (send : row.send_buffer.storage = loopbackTcpBuf) (early : row.early.rows = loopbackTcpRuns) : LoopbackRoom row where
+  receive := by rw [receive]; exact loopback_tcp_buf_len
+  send := by rw [send]; exact loopback_tcp_buf_len
+  early := by rw [early]; exact loopback_tcp_runs_len
 
 /-- A row with a send buffer has memory. -/
 theorem loopback_has_memory {host : AppVecTcpHost} {at_ : Usize} {row : LoopbackTcpRow}
@@ -54,6 +62,19 @@ theorem empty_entry_grown : sockets.TcpEntry.EMPTY.generation + 1#u32 = ok 1#u32
   rw [sockets.TcpEntry.EMPTY]
   rwa [show n = 1#u32 from UScalar.eq_of_val_eq value] at step
 
+/-- Such a row has just the sizes that a new socket asks for. -/
+theorem LoopbackRoom.sizes {host : AppVecTcpHost} {n : Usize} {row : LoopbackTcpRow} (room : LoopbackRoom row)
+    (read : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows n = ok (some row)) :
+    host.buffer_sizes vecTcpMemory n = ok (some (StackEffect.leastFor loopbackTcpBuffers)) := by
+  have receive : ((bufLaw vecTcpStorageLaws).view row.recv_buffer.storage).len = 8192#usize := by
+    rw [vec_view]; exact UScalar.eq_of_val_eq room.receive
+  have send : ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage).len = 8192#usize := by
+    rw [vec_view]; exact UScalar.eq_of_val_eq room.send
+  have early : ((runsLaw vecTcpStorageLaws).view row.early.rows).len = 8#usize := by
+    rw [vec_runs_view]; exact UScalar.eq_of_val_eq room.early
+  rw [TcpTop.buffer_sizes_of_read vecTcpStorageLaws read, TcpLayerTopStart.placesOf, receive, send, early]
+  rfl
+
 /-- `add_tcp` takes the first row that is free. -/
 theorem loopback_add_tcp {ss : AppVecSockets} {row : LoopbackTcpRow} {rows n count : Usize} {old : sockets.TcpEntry}
     {generation : U32} {tag : U64} (counted : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok rows)
@@ -68,23 +89,17 @@ theorem loopback_add_tcp {ss : AppVecSockets} {row : LoopbackTcpRow} {rows n cou
       ok (.Ok ⟨tag, UScalar.cast .U32 n⟩, { ss with tcp := { ss.tcp with
         entries := alloc.vec.Vec.mk (ss.tcp.entries.slice.set_opt n (some (StackEffect.newTcpEntry generation tag)))
         count } }) := by
-  have receive : ((bufLaw vecTcpStorageLaws).view row.recv_buffer.storage).len = 8192#usize := by
-    rw [vec_view]; exact UScalar.eq_of_val_eq room.receive
-  have send : ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage).len = 8192#usize := by
-    rw [vec_view]; exact UScalar.eq_of_val_eq room.send
-  have sizes : ss.tcp.host.buffer_sizes vecTcpMemory n = ok (some ⟨8192#usize, 8192#usize⟩) :=
-    (TcpTop.buffer_sizes_of_read vecTcpStorageLaws read).trans
-      (congrArg₂ (fun r s => ok (some (fictionet_layer_tcp.memory.BufferSizes.mk r s))) receive send)
   refine StackEffect.add_tcp_first vecTcpStorageLaws rfl counted inside ?_ ?_ rfl rfl used was free
     (small_row_u32_two n small) grown tagged more
   · rw [sockets.tcp.TcpSockets.buffer_sizes]
-    exact (congrArg (· >>= _) sizes).trans (Std.bind_ok _ _)
+    exact (congrArg (· >>= _) (room.sizes read)).trans (Std.bind_ok _ _)
   · simp only [loopbackTcpBuffers]
     scalar_tac
 
-/-- A settled row keeps its buffers. -/
+/-- A settled row keeps its memory. -/
 theorem LoopbackRoom.settled {row clean : LoopbackTcpRow} (room : LoopbackRoom row) (cleared : TcpTop.ClearedRow row clean) :
     LoopbackRoom clean :=
-  ⟨by rw [cleared.receive]; exact room.receive, by rw [cleared.send]; exact room.send⟩
+  ⟨by rw [cleared.receive]; exact room.receive, by rw [cleared.send]; exact room.send,
+    by rw [cleared.runs]; exact room.early⟩
 
 end StackGlue.Poll

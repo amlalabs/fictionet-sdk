@@ -134,7 +134,6 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
         table := tcpTableKept_on stood.with_.table driver
         tcpDue := { stood.with_.tcpDue with }
         places := { stood.with_.places with }
-        freeBare := stood.with_.freeBare
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
         answered := { stood.with_.answered with }
@@ -168,7 +167,6 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
         table := tcpTableKept_back (driver := driver) stood.with_.table
         tcpDue := { stood.with_.tcpDue with }
         places := { stood.with_.places with }
-        freeBare := stood.with_.freeBare
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
         answered := { stood.with_.answered with }

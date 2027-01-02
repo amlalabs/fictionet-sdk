@@ -110,7 +110,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
     (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
-    (early : pre.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns pre.serverAfter.early)
     (keepAlive : pre.serverAfter.incarnation.last_keep_alive = seq.FAR)
     (host : AppVecTcpHost) (client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (rows : host.rows = loopbackSynTable pre.serverAfter client extra)
@@ -203,7 +203,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       recvBufStart := (congrArg ring.Ring.start data.recvBuffer).trans fields.recvBufStart
       recvBufRing := data.recvBuffer ▸ fields.recvBufRing
       recvBufLen := (congrArg ring.Ring.len data.recvBuffer).trans fields.recvBufLen
-      earlyLen := (congrArg assemble.Runs.len data.early).trans early
+      early := data.early ▸ early
       reportsPending := noReport
       reports := data.reports.trans pre.afterReports
       recvFin := by rw [data.recv]; exact fields.recvFin
@@ -252,7 +252,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
     pre.afterEnds
   have rMax : row.incarnation.send.max = pre.srvNext64 := pre.afterMax
   have rTw : row.incarnation.tw_at_far = false := pre.afterTwAtFar
-  have rEarly : row.early.len = 0#usize := early
+  have rEarly : row.early.len = 0#usize := early.empty
   have rKeep : row.incarnation.last_keep_alive = seq.FAR := keepAlive
   rw [hSize] at h22
   simp only [rState, rIdle, rStamps, rWindow, rMax, rTw, rEarly, rKeep, hReached, rowWire, Std.bind_ok,

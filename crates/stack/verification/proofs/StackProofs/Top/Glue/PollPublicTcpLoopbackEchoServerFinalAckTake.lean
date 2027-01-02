@@ -388,7 +388,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       rttConfig := by change (RttProofs.config adv.incarnation.rtt_config).Valid
                       rw [advConfig]; exact sf.rttConfig
       rtt := advRtt
-      early := (congrArg assemble.Runs.len storage.2).trans sf.earlyLen
+      early := storage.2
       noFar := advFar.trans sf.noFar
       settings := advSettings
       ackOwed := rfl

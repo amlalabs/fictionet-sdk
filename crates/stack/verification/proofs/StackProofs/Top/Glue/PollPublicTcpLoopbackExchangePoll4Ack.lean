@@ -182,7 +182,7 @@ theorem bare_ip_loopback_tcp_poll4_ack_with_timers
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns p2.synAckTx.serverAfter.early)
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
     ∃ result : BareIpLoopbackTcpEstablishedOutcome p3, LoopbackFinalAckServerTimers result.server serverPort clientPort := by
   have fits : (p3.ackFrame.val.drop 20).length ≤ Usize.max :=
@@ -254,7 +254,7 @@ theorem bare_ip_loopback_tcp_poll4_ack
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns p2.synAckTx.serverAfter.early)
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
     Nonempty (BareIpLoopbackTcpEstablishedOutcome p3) := by
   obtain ⟨result, _⟩ := bare_ip_loopback_tcp_poll4_ack_with_timers p3 fields storage early keepAlive

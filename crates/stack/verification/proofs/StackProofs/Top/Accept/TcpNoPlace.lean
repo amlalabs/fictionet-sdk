@@ -7,7 +7,6 @@ import StackProofs.Top.Accept.TcpFreePlaces
 place that was never given out is free, and TCP refuses a free row no memory of a size that it can use. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackEffect (TcpRowSuits)
 open TcpLayerTopJoin (TcpSettleEv)
 
 set_option autoImplicit false
@@ -52,22 +51,10 @@ theorem StandsWith.no_place (stands : StandsWith o s n before m g r) {e : socket
   have atOpen_ := stands.places.atOpen
   obtain ⟨rows, es, counted, read, length, -⟩ := id sized
   have counted := (StackEffect.tcpSockets_rows_eq before.sockets.tcp).trans counted
-  -- A place that is not taken suits a socket, where the buffers asked for are no larger than its own.
-  have suits {row : U32} (inside : row.val < es.length) (untaken : ¬ TcpPlaceTaken g row)
-      {least : fictionet_layer_tcp.memory.BufferSizes}
-      (receive : least.receive_bytes.val ≤ (placeMemory s r row).receive_bytes.val)
-      (send : least.send_bytes.val ≤ (placeMemory s r row).send_bytes.val) :
-      TcpRowSuits p.tcp before.sockets.tcp least (UScalar.cast .Usize row) :=
-    have ⟨sizes, narrow⟩ := stands.place_sizes read inside
-    { inside := ⟨rows, counted, by rwa [u32_cast_usize_val, ← length]⟩
-      free := (stands.taken_or_free read inside).resolve_left untaken
-      holds := ⟨_, sizes, receive, send, narrow⟩ }
+  have open_ (none_ : NoneFree before.sockets.tcp) {row : U32} (inside : row.val < es.length) : TcpPlaceTaken g row :=
+    (stands.taken_or_free read inside).resolve_right (none_ _)
   have reaches {row : U32} (inside : row.val < tcpPlacesNow s r) : row.val < es.length :=
     inside.trans_le (stands.places.reaches es read).1
-  have open_ (none_ : ∀ at_, ¬ TcpRowSuits p.tcp before.sockets.tcp ⟨0#usize, 0#usize⟩ at_) {row : U32}
-      (inside : row.val < es.length) : TcpPlaceTaken g row := by
-    by_contra untaken
-    exact none_ _ (suits inside untaken (Nat.zero_le _) (Nat.zero_le _))
   cases atOpen : s.tcpAtOpen with
   | false =>
     rw [atOpen] at atOpen_
@@ -77,14 +64,19 @@ theorem StandsWith.no_place (stands : StandsWith o s n before m g r) {e : socket
     cases looked with
     | kept _ looked =>
       subst is
-      obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_free_row_spec laws counted read
-        ⟨buffers.receive_bytes, buffers.send_bytes⟩
+      obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_free_row_spec laws counted read _
       cases Library.ok_inj (looked.symm.trans again)
       refine .taken (fun row inside => or_iff_not_imp_left.mpr fun untaken => ?_) fun yes => nomatch atOpen.symm.trans yes
       rintro ⟨_, at_⟩
       rw [TcpMemoryAt, atOpen] at at_
-      obtain ⟨rfl, receive, send⟩ := at_
-      exact none_ _ (suits (reaches inside) untaken receive send)
+      obtain ⟨rfl, enough⟩ := at_
+      have ⟨sizes, narrow⟩ := stands.place_sizes read (reaches inside)
+      exact none_ _ _
+        { inside := ⟨rows, counted, by rw [u32_cast_usize_val, ← length]; exact reaches inside⟩
+          free := (stands.taken_or_free read (reaches inside)).resolve_left untaken
+          has := sizes
+          enough := tcpHolds_iff.mp enough
+          small := StackEffect.sizesRank_lt_most narrow }
     | full gives | free gives | made gives => cases Library.ok_inj (atOpen_.symm.trans gives)
   | true =>
     cases add_tcp_denied stands.reached.tcpLive stands.table.toTcpRowsNumbered (atOpen ▸ atOpen_) add with

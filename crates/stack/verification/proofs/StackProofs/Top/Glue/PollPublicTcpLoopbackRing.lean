@@ -2,9 +2,10 @@ import StackProofs.Lemmas.VecTcpRows
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
 import TcpLayer.Top.Calls.EmptyRing
 
-/-! # The 8192-octet rings of the loopback runs
+/-! # The memory of a row of the loopback runs
 
-Every opened row of these runs sends and receives through a ring of 8192 octets on a buffer of the same length. -/
+Every opened row of these runs sends and receives through a ring of 8192 octets on a buffer of the same length,
+and has room for 8 early runs. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -20,6 +21,11 @@ namespace StackGlue.Poll
 structure LoopbackRing (r : ring.Ring (alloc.vec.Vec U8)) : Prop where
   size : r.size = 8192#usize
   stored : r.storage.val.length = 8192
+
+/-- No early run is held, and there is room for 8. -/
+structure LoopbackRuns (runs : assemble.Runs (alloc.vec.Vec assemble.Run)) : Prop where
+  empty : runs.len = 0#usize
+  stored : runs.rows.val.length = 8
 
 namespace LoopbackRing
 

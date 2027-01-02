@@ -92,9 +92,10 @@ fn gives(config: &Config, rows: &[Option<Lengths>], owed: usize, seed: u32) -> b
     let host = Tcp::new(config, arenas, key);
     if let Some(host) = &host {
         for (at, row) in rows.iter().enumerate() {
-            let sizes = row.map(|[receive_bytes, send_bytes, ..]| BufferSizes {
+            let sizes = row.map(|[receive_bytes, send_bytes, early_runs, _]| BufferSizes {
                 receive_bytes,
                 send_bytes,
+                early_runs,
             });
             assert_eq!(host.buffer_sizes(at), sizes);
         }

@@ -41,7 +41,6 @@ theorem StandsWith.linked (stands : StandsWith o s n before m g r) (tagged : ∀
         obtain ⟨_, now, length, -⟩ := entries _ was
         obtain rfl := Library.ok_inj (now.symm.trans read)
         exact length ▸ stands.places.reaches _ was }
-    freeBare := stands.freeBare.set_next ran
     settings := { stands.settings with given := { stands.settings.given with } }
     lent := fun k some_ => (stands.lent k some_).imp_right fun ⟨loan, is, written, room⟩ =>
       ⟨loan, is, written, room.of_frame (frame loan.slot)⟩

@@ -8,7 +8,7 @@ public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 public import FictionetStack.Groups.sockets_layout_TcpBuffers
 public import FictionetStack.Groups.sockets_layout_TcpPlaces_at_open
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_row_loop
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_first_free_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_grow
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,9 +43,7 @@ def sockets.tcp.TcpSockets.fitted_row
     Clause0_Clause0_Owed))
   := do
   let rows ← sockets.tcp.TcpSockets.rows TcpMemoryInst self
-  let o ←
-    sockets.tcp.TcpSockets.free_row TcpMemoryInst self
-      { receive_bytes := 0#usize, send_bytes := 0#usize }
+  let o ← sockets.tcp.TcpSockets.first_free TcpMemoryInst self
   match o with
   | none =>
     let (b, self1) ← sockets.tcp.TcpSockets.grow TcpMemoryInst self

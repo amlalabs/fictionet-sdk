@@ -160,7 +160,7 @@ theorem loopback_tcp_take_final_ack_with_timers {mtu : U32}
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
     (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
-    (early : pre.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns pre.serverAfter.early)
     (keepAlive : pre.serverAfter.incarnation.last_keep_alive = seq.FAR)
     (host : AppVecTcpHost) (client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (rows : host.rows = loopbackSynTable pre.serverAfter client extra)
@@ -221,7 +221,7 @@ theorem loopback_tcp_take_final_ack_in_table {mtu : U32}
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
     (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
-    (early : pre.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns pre.serverAfter.early)
     (keepAlive : pre.serverAfter.incarnation.last_keep_alive = seq.FAR)
     (host : AppVecTcpHost) (client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (rows : host.rows = loopbackSynTable pre.serverAfter client extra)
@@ -250,7 +250,7 @@ private theorem ack_take_core_with_timers {mtu : U32}
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns p2.synAckTx.serverAfter.early)
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
     (host : AppVecTcpHost) (client : LoopbackTcpRow)
     (rows : host.rows = loopbackTwoTcpRows p2.synAckTx.serverAfter client)
@@ -279,7 +279,7 @@ theorem bare_ip_loopback_tcp_take_final_ack_with_timers
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (early : LoopbackRuns p2.synAckTx.serverAfter.early)
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
     (bytes : Slice U8) (payload : bytes.val = p3.ackFrame.val.drop 20) :
     ∃ (host : AppVecTcpHost) (server : LoopbackTcpRow),

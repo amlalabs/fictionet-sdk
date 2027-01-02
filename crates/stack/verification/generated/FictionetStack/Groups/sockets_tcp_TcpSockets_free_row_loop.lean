@@ -7,6 +7,7 @@ public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_buffer_sizes
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free
+public import FictionetStack.Groups.sockets_tcp_smaller
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,32 +36,51 @@ def sockets.tcp.TcpSockets.free_row_loop
   Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (i : Std.Usize) (i1 : Std.Usize) (enough : Std.Usize) (rows : Std.Usize)
-  (found : Option Std.Usize) (fewest : Std.Usize) («at» : Std.Usize) :
+  (least : fictionet_layer_tcp.memory.BufferSizes) (rows : Std.Usize)
+  (found : Option Std.Usize) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
+  («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
-  if («at» < rows) && (fewest > enough)
+  if «at» < rows
   then
-    let held ← sockets.tcp.TcpSockets.buffer_sizes TcpMemoryInst self «at»
-    let octets ←
-      lift (core.num.Usize.saturating_add held.receive_bytes held.send_bytes)
-    let b ← sockets.tcp.TcpSockets.free TcpMemoryInst self «at»
-    let (found1, fewest1) ←
-      if b
-      then
-        if held.receive_bytes >= i
+    let b ←
+      sockets.tcp.smaller least
+        { receive_bytes := i, send_bytes := i1, early_runs := i2 }
+    if b
+    then
+      let held ←
+        sockets.tcp.TcpSockets.buffer_sizes TcpMemoryInst self «at»
+      let b1 ← sockets.tcp.TcpSockets.free TcpMemoryInst self «at»
+      let (least1, found1, i3, i4, i5) ←
+        if b1
         then
-          if held.send_bytes >= i1
-          then
-            if octets < fewest
-            then ok (some «at», octets)
-            else ok (found, fewest)
-          else ok (found, fewest)
-        else ok (found, fewest)
-      else ok (found, fewest)
-    let at1 ← «at» + 1#usize
-    sockets.tcp.TcpSockets.free_row_loop TcpMemoryInst self i i1 enough rows
-      found1 fewest1 at1
+          do
+          let (o, i6, i7, i8) ←
+            if held.receive_bytes >= least.receive_bytes
+            then
+              if held.send_bytes >= least.send_bytes
+              then
+                if held.early_runs >= least.early_runs
+                then
+                  do
+                  let b2 ←
+                    sockets.tcp.smaller held
+                      { receive_bytes := i, send_bytes := i1, early_runs := i2
+                      }
+                  if b2
+                  then
+                    ok (some «at», held.receive_bytes, held.send_bytes,
+                      held.early_runs)
+                  else ok (found, i, i1, i2)
+                else ok (found, i, i1, i2)
+              else ok (found, i, i1, i2)
+            else ok (found, i, i1, i2)
+          ok (least, o, i6, i7, i8)
+        else ok (least, found, i, i1, i2)
+      let at1 ← «at» + 1#usize
+      sockets.tcp.TcpSockets.free_row_loop TcpMemoryInst self least1 rows
+        found1 i3 i4 i5 at1
+    else ok found
   else ok found
 partial_fixpoint
 
@@ -77,10 +97,8 @@ def sockets.tcp.TcpSockets.free_row
   (least : fictionet_layer_tcp.memory.BufferSizes) :
   Result (Option Std.Usize)
   := do
-  let enough ←
-    lift (core.num.Usize.saturating_add least.receive_bytes least.send_bytes)
   let rows ← sockets.tcp.TcpSockets.rows TcpMemoryInst self
-  sockets.tcp.TcpSockets.free_row_loop TcpMemoryInst self least.receive_bytes
-    least.send_bytes enough rows none core.num.Usize.MAX 0#usize
+  sockets.tcp.TcpSockets.free_row_loop TcpMemoryInst self least rows none
+    core.num.Usize.MAX core.num.Usize.MAX core.num.Usize.MAX 0#usize
 
 end fictionet_stack

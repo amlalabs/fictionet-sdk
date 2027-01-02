@@ -3081,8 +3081,8 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// The octets of the two buffers of the row at `at`, also while it has
-    /// no connection; `None` when no row is there.
+    /// The sizes of the row at `at`, also while it has no connection; `None`
+    /// when no row is there.
     #[inline]
     #[must_use]
     pub fn buffer_sizes(&self, at: usize) -> Option<BufferSizes> {
@@ -3090,6 +3090,7 @@ impl<M: Memory> Tcp<M> {
             Some(row) => Some(BufferSizes {
                 receive_bytes: row.recv_buffer.storage.as_ref().len(),
                 send_bytes: row.send_buffer.storage.as_ref().len(),
+                early_runs: row.early.rows.as_ref().len(),
             }),
             None => None,
         }

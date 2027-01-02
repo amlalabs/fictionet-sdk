@@ -114,6 +114,9 @@ theorem loopback_tcp_buf_len : loopbackTcpBuf.slice.length = 8192 := by
   rw [← Slice.len_val, tcpBuf_size]
   rfl
 
+theorem loopback_tcp_runs_len : loopbackTcpRuns.slice.length = 8 :=
+  (Slice.len_val _).symm.trans ((vecOf_len _ _).trans List.length_replicate)
+
 /-- Rows on the standard buffers fit a configuration that asks for no more of them. -/
 private theorem tcp_arenas_fit {config : memory.Config} {row : LoopbackTcpRow}
     (on : TcpEffect.RowOn loopbackTcpBuf loopbackTcpBuf loopbackTcpRuns loopbackTcpRuns row)

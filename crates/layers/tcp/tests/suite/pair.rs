@@ -1293,14 +1293,15 @@ fn arenas_with_too_few_places_are_refused_and_rows_may_differ() {
     assert!(make(vec![row(1024, 512, 5)], 3).is_none());
     assert!(make(rows(), 2).is_none());
     let host = make(rows(), 3).expect("the arenas fit");
-    let sizes = |receive_bytes, send_bytes| {
+    let sizes = |receive_bytes, send_bytes, early_runs| {
         Some(BufferSizes {
             receive_bytes,
             send_bytes,
+            early_runs,
         })
     };
-    assert_eq!(host.buffer_sizes(0), sizes(1024, 512));
-    assert_eq!(host.buffer_sizes(1), sizes(131_072, 70_000));
+    assert_eq!(host.buffer_sizes(0), sizes(1024, 512, 5));
+    assert_eq!(host.buffer_sizes(1), sizes(131_072, 70_000, 0));
     assert_eq!(host.buffer_sizes(2), None);
     let none = Config {
         resets: 0,

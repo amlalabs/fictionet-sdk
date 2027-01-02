@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_flight_runs_for
+public import FictionetLayerTcp.Groups.memory_EARLY_RUNS
 public import FictionetLayerTcp.Groups.memory_runs_for
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_layout_TcpBuffers
@@ -27,15 +28,19 @@ namespace fictionet_stack
     Visibility: public -/
 def sockets.layout.TcpPlaces.of
   (buffers : sockets.layout.TcpBuffers) : Result sockets.layout.TcpPlaces := do
-  let i ← fictionet_layer_tcp.memory.runs_for buffers.send_bytes
-  let i1 ← fictionet_layer_tcp.flight.flight_runs_for buffers.send_bytes
+  let i ←
+    match buffers.early_runs with
+    | none => ok fictionet_layer_tcp.memory.EARLY_RUNS
+    | some count => ok count
+  let i1 ← fictionet_layer_tcp.memory.runs_for buffers.send_bytes
+  let i2 ← fictionet_layer_tcp.flight.flight_runs_for buffers.send_bytes
   ok
     {
       receive := buffers.receive_bytes,
       send := buffers.send_bytes,
-      early := buffers.early_runs,
-      scoreboard := i,
-      flights := i1
+      early := i,
+      scoreboard := i1,
+      flights := i2
     }
 
 end fictionet_stack

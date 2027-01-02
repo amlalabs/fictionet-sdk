@@ -174,6 +174,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     serverWaits := (congrArg conn.Timers.time_wait readback.arrival.timers).trans a.serverWaits
     serverHot := readback.arrival.coldClear s.early s.warm
     serverSends := received.sendRing ▸ a.serverSends
+    serverRuns := ⟨readback.arrival.early, readback.arrival.runs ▸ a.serverRuns.stored⟩
     holds := a.holds.close_wait received
     client := clientAfter
     clientFin := ⟨ack.fin.trans (frame.fin.trans (congrArg conn.Fin.Sent c.sendNext)),

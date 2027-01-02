@@ -106,7 +106,8 @@ theorem tcpSockets_buffer_sizes {TM TE O : Type} {tcp : sockets.TcpMemory TM TE 
       table.host.rows slot = ok (some row)) :
     sockets.tcp.TcpSockets.buffer_sizes tcp table slot = ok
       { receive_bytes := (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val).receive_bytes
-        send_bytes := (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val).send_bytes } := by
+        send_bytes := (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val).send_bytes
+        early_runs := (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val).early_runs } := by
   simp only [sockets.tcp.TcpSockets.buffer_sizes, TcpTop.buffer_sizes_eq_places laws rowAt, Std.bind_ok]
 
 /-- The state a user reads for the layer's. -/

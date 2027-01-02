@@ -38,10 +38,9 @@ theorem Between.no_room (stands : Between (stateOf n dev) m) {next : p.Sockets}
     obtain ⟨i, rfl, row⟩ := suits.row stands.reached stands.table.seated
     obtain ⟨_, _, read, -⟩ := suits
     obtain ⟨_, _, counted, -⟩ := stands.table.seated.sized
-    obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_free_row_spec laws ((StackEffect.tcpSockets_rows_eq _).trans counted) read
-      ⟨buffers.receive_bytes, buffers.send_bytes⟩
+    obtain ⟨_, again, none_⟩ := StackEffect.tcpSockets_free_row_spec laws ((StackEffect.tcpSockets_rows_eq _).trans counted) read _
     cases Library.ok_inj (looked.symm.trans again)
-    exact none_ i row
+    exact none_ i _ row
 
 /-- Where the memory is there from the start, a refused socket leaves the table as it was. -/
 theorem Between.refused_stays {before : p.State} (stands : Between before m) (keeps : p.tcp.AT_OPEN = ok false) {next : p.Sockets}

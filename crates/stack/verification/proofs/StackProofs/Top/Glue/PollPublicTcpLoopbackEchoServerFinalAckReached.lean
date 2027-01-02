@@ -95,7 +95,8 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     rtt := ?_
     noFar := before.twAtFar.trans quiet.twAtFar
     reports := before.reports.trans ordinary.reports
-    sendCapacity := third.sentTxCapacity }
+    sendCapacity := third.sentTxCapacity
+    early := by rw [before.early]; exact ordinary.early }
   · rw [before.sendIss]
     exact ordinary.reply.issFloor
   · rw [before.sendIss, ← sendSeq]
@@ -123,7 +124,7 @@ theorem loopback_echo_third_sent_server_final_ack_fields
   · rw [received]
     exact capacity.moved
   · rw [before.early]
-    exact ordinary.earlyLen
+    exact ordinary.early.empty
   · apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, UScalar.val_or, before.coldMask, conn.COLD_RX_val, conn.COLD_LIMITED_val]
     change base.incarnation.cold_mask.val &&& 18 = 0

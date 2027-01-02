@@ -37,6 +37,7 @@ structure LoopbackReleasedLastAckPull
   generation : closed.generation = server.generation
   recvCapacity : LoopbackRing closed.recv_buffer
   sendCapacity : LoopbackRing closed.send_buffer
+  early : LoopbackRuns closed.early
   report : LoopbackSoleNormalReport closed
   clientQuiet : (loopbackPureAckSentRow receiver).reports.pending = false ∧
     0#u64 < (loopbackPureAckSentRow receiver).incarnation.timers.wake
@@ -182,6 +183,12 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
     closed, flows, state := closedState
     recvCapacity := by rw [frame.recvRing, sentRecv, echo.serverRecvBuffer]; exact original.recvBufCap
     sendCapacity := frame.sendCapacity (sentSend ▸ echo.serverReadback.sendCapacity original.sendCapacity)
+    early := by
+      rw [frame.early, sentRead.row]
+      exact ⟨two.readback.arrival.early, by
+        change two.receiver.early.rows.val.length = 8
+        rw [two.readback.arrival.runs, echo.serverReadback.early]
+        exact original.early.stored⟩
     finalFin := fin, reset, noOwes, wake
     generation := frame.generation, report, clientQuiet := ⟨clientReports, clientWake⟩
     udpErr, noUdp, sequenceWire := sequence, sequenceLift := seqLift, acknowledgmentLift := ackLift

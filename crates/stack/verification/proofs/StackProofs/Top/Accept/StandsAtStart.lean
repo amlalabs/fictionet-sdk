@@ -29,7 +29,6 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   table := start.tcpTableKept reached
   tcpDue := .start start reached
   places := .start run.asked initial reached
-  freeBare := start.tcpFreeBare initial
   settings := .start run.asked initial reached
   holds := .of_start run initial
   unowed := start.udpUnowed

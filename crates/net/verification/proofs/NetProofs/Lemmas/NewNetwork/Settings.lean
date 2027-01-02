@@ -22,7 +22,7 @@ private theorem limits_new : fictionet_net.net.limits.Limits.new = ok {
 theorem settings_kept : SettingsKept native where
   tcpBuffers := by
     unfold native sockets.layout.TcpBuffers.new
-    simp only [fictionet_layer_tcp.memory.EARLY_RUNS, defaultTcp]
+    rfl
   tcpReceiveBytes _ _ := by
     unfold native sockets.layout.TcpBuffers.impl.receive_bytes
     rfl
