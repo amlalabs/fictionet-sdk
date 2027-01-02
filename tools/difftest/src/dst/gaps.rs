@@ -529,10 +529,6 @@ fn sender_rules(
             1 => crate::monitor::lone_probe_due(since_timer, rtt.least),
             _ => crate::monitor::probe_due(waited, since_timer, rtt.least),
         };
-        let loss_probe = new && a.sack && probe_end.is_none() && mended.is_none() && is_due;
-        if loss_probe {
-            probe_end = Some(end);
-        }
         let outstanding = matches!((una, nxt), (Some(u), Some(n)) if lt(u, n))
             && matches!((una, sml), (Some(u), Some(e)) if lt(u, e));
         // Past the edge either way it is a probe: an empty segment at
@@ -558,16 +554,19 @@ fn sender_rules(
             .iter()
             .take_while(|h| h.at == g.at)
             .any(|h| h.out && h.t.seq == end && (!h.t.payload.is_empty() || h.t.has(flag::FIN)));
-        if new
+        let waits = new
             && outstanding
             && !probe
-            && !loss_probe
             && u64::from(len) < mss
             && !t.has(flag::FIN)
-            && !t.has(flag::URG)
-            && clocked
-            && !more
-        {
+            && !t.has(flag::URG);
+        // What may go without being a probe is not taken for one (500006921: a
+        // full-sized segment of a write, and the probe 111 us later).
+        let loss_probe = waits && a.sack && probe_end.is_none() && mended.is_none() && is_due;
+        if loss_probe {
+            probe_end = Some(end);
+        }
+        if waits && !loss_probe && clocked && !more {
             push(
                 found,
                 "sender-sws",
@@ -2111,8 +2110,8 @@ mod tests {
                 act: Act::Send(100),
             })
             .to_vec();
-        // The first flight, when the next goes, and when one more goes.
-        let run = |flight: &[usize], at: i64, again: Option<i64>| {
+        // The first flight, and what goes after it.
+        let run = |flight: &[usize], after: &[(i64, usize)]| {
             let syn = [2, 4, 5, 180, 4, 2];
             let mut ev = vec![
                 seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn),
@@ -2129,18 +2128,20 @@ mod tests {
             for len in flight {
                 send(5_000, *len);
             }
-            for at in [Some(at), again].into_iter().flatten() {
-                send(at, 100);
+            for (at, len) in after {
+                send(*at, *len);
             }
             found(&s, ev).contains(&"sender-sws")
         };
         let two = [1460, 51];
-        assert!(!run(&two, 100_500, None), "two round trips later");
-        assert!(run(&two, 5_500, None), "at once");
-        assert!(run(&two, 100_500, Some(205_500)), "a second one");
+        assert!(!run(&two, &[(100_500, 100)]), "two round trips later");
+        assert!(run(&two, &[(5_500, 100)]), "at once");
+        assert!(run(&two, &[(100_500, 100), (205_500, 100)]), "a second one");
         let one = [51];
-        assert!(!run(&one, 205_500, None), "a late ACK waited for");
-        assert!(run(&one, 100_500, None), "before that");
+        assert!(!run(&one, &[(205_500, 100)]), "a late ACK waited for");
+        assert!(run(&one, &[(100_500, 100)]), "before that");
+        let full_first = [(205_400, 1460), (205_500, 100)];
+        assert!(!run(&one, &full_first), "after a full segment");
     }
 
     /// 500001578 (ours>ours): with Timestamps a SYN sent again gives a round
