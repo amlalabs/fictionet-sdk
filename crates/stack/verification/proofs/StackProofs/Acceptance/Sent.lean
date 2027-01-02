@@ -41,11 +41,11 @@ answer of `poll_at` (`WakesFor`).
 What the transports have to send may also stay when 64 of their packets went inside the host in the very poll (`InsideFull`). The
 poll ends there, so a packet for another host may stay too. The next poll is due at once (`WakesFor.now`).
 
-These are duties of one poll. That what waits goes in the end is not said, and it is not so under one
-condition of the program and its network, which no answer of the device is: the device takes one frame a
-poll, and IP owes a message at every poll, as when the program joins or leaves a group before each. IP's
-messages go before those of the transports, and one UDP datagram had not gone after 5,000 polls.
-In the same way IP's other messages wait behind the reports of groups. -/
+These are duties of one poll. That what waits goes in the end, if the device refuses a frame in every poll, is not said. For the
+answers of the plain case there is a bound on what may pass them by (`MessagesAnswered`). In this stack the messages of IP and
+Link take turns with the frames of TCP and UDP, one for one, so neither waits for ever behind the other. No clause says it of a
+segment or a datagram that waits behind them. IP's other messages do wait behind the reports of groups: a program that joins or
+leaves a group before every poll, with a device that takes one frame a poll, can keep one back for ever. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName)
@@ -494,30 +494,40 @@ structure LeftBehind (more : Records) (addressing : iface.Addressing) (now : Nat
   noOther : ∀ hop, Wants o s (r.and more) g addressing now hop who → hop = a.toList
   none_ : ¬ Went o s r more a who
 
+/-- The connection `nm` has a segment that its rules let go now, and nothing holds it back. -/
+def SegmentLeft (now : Nat) (nm : TcpName) : Prop :=
+  ConnectionNow o s r nm fun c log => MayGo c log ∧
+    ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) now) ∧
+    ¬ EcnHeld c.agreed (entries log) now ∧ ¬ Held s r noRoom now (connectionPath r nm c)
+
+/-- Why a reset is not sent now. -/
+def ResetHeld (now : Nat) (q : QueuedReply) : Prop :=
+  Held s r noRoom now (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q))
+
+/-- Why the first datagram of a socket is not sent now. It waits while its source is under test, or every IPv6
+address of the interface when the source was left to it. One from an IPv4 source that the host has only
+through `any_ip` waits for the hop from there (`WaitsByAnyIp`). One whose source the host lost is
+refused, and does not wait. -/
+def DatagramHeld (addressing : iface.Addressing) (now : Nat) (d : Datagram) : Prop :=
+  (∃ from_, GoesFrom s r addressing d from_ ∧ WaitsForHop s r now
+      (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0)) ∨
+    noRoom ∨ Tentative s r addressing d.source ∨
+    (isV6 d.source = true ∧ Unspecified d.source ∧ (heldBy addressing true) ≠ [] ∧
+      ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
+    WaitsByAnyIp s r now d
+
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame, and with `full`, the
 poll sent all it has to inside the host (`InsideFull`), which excuses only what the transports have to send. -/
 structure NothingLeft (full : Prop) (addressing : iface.Addressing) (clock : Int) : Prop where
   syns : ∀ d ∈ g.dials, SynGone o s r g (noRoom ∨ full) addressing clock d ∧ SynAgain o s r g (noRoom ∨ full) addressing clock d
   stream : ∀ d ∈ g.dials, StreamGone o s r g (noRoom ∨ full) addressing clock d
-  connections : ∀ nm, ¬ ConnectionNow o s r nm fun c log => MayGo c log ∧
-    ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) (msOf clock)) ∧
-    ¬ EcnHeld c.agreed (entries log) (msOf clock) ∧ ¬ Held s r (noRoom ∨ full) (msOf clock) (connectionPath r nm c)
+  connections : ∀ nm, ¬ SegmentLeft o s r (noRoom ∨ full) (msOf clock) nm
   /-- Resets leave in order: the first one left cannot go. -/
   resets : ∀ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st →
-    ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest →
-      Held s r (noRoom ∨ full) (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q))
-  /-- So do the datagrams of a socket. One waits while its source is under test, or every IPv6
-  address of the interface when the source was left to it. One from an IPv4 source that the host has only
-  through `any_ip` waits for the hop from there (`WaitsByAnyIp`). One whose source the host lost is
-  refused, and does not wait. It is a duty of one poll: under the condition at the head of this file (one frame a poll, and
-  IP owes a message at every poll) a datagram may wait for ever. -/
-  datagrams : ∀ slot x rest, waiting r slot = x :: rest →
-    (∃ from_, GoesFrom s r addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
-        (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
-      (noRoom ∨ full) ∨ Tentative s r addressing x.2.source ∨
-      (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy addressing true) ≠ [] ∧
-        ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
-      WaitsByAnyIp s r (msOf clock) x.2
+    ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest → ResetHeld s r (noRoom ∨ full) (msOf clock) q
+  /-- So do the datagrams of a socket. It is a duty of one poll: when a datagram goes that a refused frame kept back is not said
+  here. -/
+  datagrams : ∀ slot x rest, waiting r slot = x :: rest → DatagramHeld s r (noRoom ∨ full) addressing (msOf clock) x.2
   /-- And the messages of IP. None of them stays inside the host. The rest of a datagram that has begun to leave waits for the hop
   of the fragments before it, also when the host holds the address itself by now (`frameDestinations`). -/
   messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →

@@ -94,15 +94,19 @@ instance of the same text. `StepOf` is the native one.
   and a Router Solicitation after the first: their times are asked only by the layers' rules, so not
   after a deadline was missed.
 * A poll in which the device refused a frame is excused from what it still owes to send, whichever frame that
-  was. That those before the refused one went is asked in the plain case of `MessagesAnswered`, where the order is
-  known; the RFCs give none between the frames of different sockets and layers. Nor is it shown that the refused
+  was. That those before the refused one went is asked in the plain case of `MessagesAnswered` for a program that never had
+  a socket, where the order is known; the RFCs give none between the frames of different sockets and layers. With a socket an answer
+  may stay in such a poll, and goes in the first later one without a refusal, if till then nothing else came and
+  no call ended `Program.since`. Nor is it shown that the refused
   length is that of a frame that waits: only that the link carries it (`asked`), and that a host with
   nothing long to say asks for no more than 310 octets (`cause`). In both this asks less than Linux does, where only
   what stands behind the refused packet waits, and the driver refuses a packet of the queue.
-* That what waits goes in the end under this condition: the device takes one frame a poll, and IP
-  owes a message at every poll, as when the program joins or leaves a group before each. Then a datagram
-  or a segment may wait for ever behind IP's messages, and IP's others behind the reports of groups:
-  `Sent.lean` has the run.
+* That what waits goes in the end when the device refuses a frame in every poll. For the answers in the plain case of
+  `MessagesAnswered` there is only a bound on the frames of TCP and UDP that may pass them by. No clause says that a segment or
+  a datagram goes that a full poll or a full device kept back. The code lets it take turns with the messages of IP and Link and
+  with what other sockets send. Tests run that (`answers_in_turn.rs`, `resets_in_turn.rs`, `lookup_among_known.rs`), and it is
+  not proved. IP's other messages may wait for ever behind the reports of groups, as when the program joins or leaves a group
+  before each poll and the device takes one frame a poll.
 * That a shorter frame goes when a longer one before it is refused.
 * That a packet which IP left alone because its ring of owed messages was full (`IpBusy`) is offered
   to it again: such a packet may be lost.
@@ -141,9 +145,9 @@ instance of the same text. `StepOf` is the native one.
   the refusal left the table that the call left. Where places keep the memory they came with, nothing of this is open: such
   an answer means that all of them are taken or too small, whatever the backlog (`turned_down_refuted`).
 * The octets of the messages IP owes are read from the frames in the plain case alone (`MessagesAnswered`): Echo
-  Replies, Port Unreachable and Protocol Unreachable over bare IPv4, in a poll that finds nothing owed and reads
-  nothing else. Every other message is judged by IP's rules (`ControlRun`), and there nothing says that the
-  reason they give for one that left unsent is the true one.
+  Replies, Port Unreachable and Protocol Unreachable over bare IPv4, when nothing else came since nothing was owed. Every other
+  message is judged by IP's rules (`ControlRun`), and there nothing says that the reason they give for one that left unsent is
+  the true one.
 * The next hop is read from the frames for IPv4 alone, and `NextHop.lean` says what else it leaves out.
 * `Given6` counts an address that Link was asked to take and refused, as after four duplicates: such an
   address is shown by the interface and never tested.
@@ -157,6 +161,7 @@ back a reply that stands before the refused one. The `Control*Wrong.lean` files 
 is handed one datagram for a closed port and answers with those frames. No theorem carries that to this
 statement. `WrongEcho.lean` and `WrongUnreachable.lean` refute such stacks from the program's calls, for the
 messages of `MessagesAnswered`, and `WrongHop.lean` one whose datagram goes to a station that is not the next hop.
+`WrongLeftAnswers.lean` has polls in which an answer stays behind too long.
 `WrongOldRoute.lean` has one that answers by a route that had expired before the packet came.
 
 No wrong stack breaks a duty that needs an open connection with data in flight (`TcpLate.again`, `ack`,
@@ -766,8 +771,8 @@ def MeetsRfc (shows : ∀ p, Shows p) : Prop :=
     {final : p.Sockets} (calls : ProgramTrace p initial.ifaceState initial.sockets last final),
     ∃ s steps, MadeAsAsked o start s ∧ ProgramSteps shows calls steps ∧ Allowed o s steps
 
-/-- **The whole stack.** The stack that runs. It does not say that what waits goes in the end when the device takes one frame
-a poll and IP owes a message at every poll. -/
+/-- **The whole stack.** The stack that runs. It does not say that what waits goes in the end when the
+device refuses a frame in every poll. -/
 def ProgramMeetsRfc : Prop := MeetsRfc fun _ _ _ => StepOf
 
 /-! ## Reading a replay -/

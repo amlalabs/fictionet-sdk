@@ -123,10 +123,10 @@ structure Program where
   /-- The clock of the last poll that sends, if the device took all it was given, fewer packets went inside the host than one
   poll has to send there (`InsideFull`), and nothing was done since. -/
   settledAt : Option Int := none
-  /-- The last call that is more than a question was a poll that sends, in which no frame came or went and the
-  device refused none, and which did not end at the most packets that one poll has to send inside the host (`InsideFull`): the
-  host owes nothing. -/
-  idle : Bool := false
+  /-- The polls that send since IP owed nothing. It owed nothing after a poll that sends, in which no frame came or went and the
+  device refused none, and which did not end at the most packets that one poll has to send inside the host (`InsideFull`). Since
+  then every other call left IP as it was (`LeavesIp`). `none` where the program can't say so. -/
+  since : Option (List Step) := none
   /-- The longest frame it takes from the device. -/
   limit : Usize
   /-- The interface's clock, in microseconds. -/
@@ -440,6 +440,17 @@ host may answer each other without end, so a poll has to stop, and no RFC says w
 a queue, of which 64 packets are taken at once (`int weight_p __read_mostly = 64`, net/core/dev.c, v6.12). -/
 def InsideFull (more : Records) : Prop := 64 ≤ more.ipLog.countP fun e => SentInside e
 
+/-- The call makes no message of IP owed, and changes nothing that the answer to a packet hangs on: it is about the sockets or it
+is a question. It takes no port from a UDP socket, and sends no datagram to the host itself, which would answer one that has no
+receiver. -/
+def LeavesIp (g : Program) (step : Step) : Prop :=
+  match step.call with
+  | .poll .. | .pollEgress .. | .pollOne .. | .addresses .. | .routes .. | .routesApplied | .anyIp _ | .group ..
+  | .reassemblyTimeout .. | .receiveLimit _ | .hardware .. | .learn4 .. | .udpClose .. => False
+  | .udpSend _ _ to_ _ | .udpRoom _ _ to_ _ =>
+      g.anyIp = false ∧ valueOf to_.remote.address ∉ (heldBy step.addressing (isV6 to_.remote.address)).map Prod.fst
+  | _ => True
+
 open Classical in
 /-- The program after a call in which `more` came on record; `r` is the record with it. -/
 def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records) (tcpNow : Nat) : Program :=
@@ -490,10 +501,10 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
       | .poll .. | .pollEgress .. => if step.refused = [] ∧ ¬ InsideFull more then some step.now else none
       | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.settledAt
       | _ => none
-    idle := match step.call with
-      | .poll .. | .pollEgress .. => step.read = [] ∧ step.wrote = [] ∧ step.refused = [] ∧ ¬ InsideFull more
-      | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.idle
-      | _ => false
+    since := match step.call with
+      | .poll .. | .pollEgress .. =>
+          if step.read = [] ∧ step.wrote = [] ∧ step.refused = [] ∧ ¬ InsideFull more then some [] else g.since.map (· ++ [step])
+      | _ => if LeavesIp g step then g.since else none
     addrs := heldBy step.addressing, now := step.now
     polledAt := match step.call with
       | .poll .. | .pollEgress .. => g.polledAt ++ [(step.now.toNat / 1000, r)]

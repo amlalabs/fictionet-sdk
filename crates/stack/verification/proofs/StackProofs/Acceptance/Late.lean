@@ -173,6 +173,14 @@ def SolicitationLate (q : LinkHost) (now : Nat) : Prop :=
 
 /-! ## All -/
 
+/-- A segment of the connection was due at `now` and is not sent. -/
+def SegmentLate (now : Nat) (nm : fictionet_interface_streams.tcp.TcpName) : Prop :=
+  ConnectionNow o s r nm fun c log =>
+    ended (proj (entries log)) = false ∧
+      TcpLate (fun t past => ∃ before, (t, before) ∈ polledAt ∧
+        ConnectionNow o s before nm fun _ then_ => entries then_ = past) c (entries log) now ∧
+      ¬ Held s r noRoom now (connectionPath r nm c)
+
 /-- Something the records owe was due at `now` and is not done, and what kept it is no refusal of a frame
 (`noRoom`), nor, for TCP, that the poll sent all it has to inside the host (`full`, `InsideFull`). -/
 inductive Late (full : Prop) (now : Nat) : Prop where
@@ -181,11 +189,7 @@ inductive Late (full : Prop) (now : Nat) : Prop where
   /-- A request may be put off only in a call in which the device refused a frame. Bare IP has no ARP. -/
   | lookup (ether : s.link.bareIp = false) (taken : ¬ noRoom) (late : LinkNow s r fun q => ArpLate q.state now)
   | ip (late : IpNow s r fun st => st.q.Overdue (now + 1))
-  | tcp (nm : fictionet_interface_streams.tcp.TcpName) (late : ConnectionNow o s r nm fun c log =>
-      ended (proj (entries log)) = false ∧
-        TcpLate (fun t past => ∃ before, (t, before) ∈ polledAt ∧
-          ConnectionNow o s before nm fun _ then_ => entries then_ = past) c (entries log) now ∧
-        ¬ Held s r (noRoom ∨ full) now (connectionPath r nm c))
+  | tcp (nm : fictionet_interface_streams.tcp.TcpName) (late : SegmentLate o s r polledAt (noRoom ∨ full) now nm)
   | ended (nm : fictionet_interface_streams.tcp.TcpName) (late : ConnectionNow o s r nm fun c log =>
       TcpProtoSpec.ended (proj (entries log)) = false ∧ ShouldEnd c (entries log) now)
 

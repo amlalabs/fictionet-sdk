@@ -18,7 +18,7 @@ open HeldBack (settings)
 private def program (router : Std.Array U8 4#usize) : Program where
   limit := 1500#usize
   now := 0
-  idle := true
+  since := some []
   routes := [wayBack router]
 
 /-- The host has 192.0.2.1/24 and 198.51.100.1/24. -/
@@ -39,7 +39,7 @@ private theorem asks_once (router : Std.Array U8 4#usize) (wrote : List (List U8
     AsksOnce settings (program router) (poll wrote) router where
   medium := rfl
   mtu := (by decide : 28 ≤ min 1500 1500)
-  idle := rfl
+  since := rfl
   groups := rfl
   addrs := rfl
   got := rfl

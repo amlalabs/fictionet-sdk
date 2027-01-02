@@ -36,6 +36,7 @@ import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongDatagramSizes
 import StackProofs.Acceptance.WrongCrossed
 import StackProofs.Acceptance.WrongFirstHop
+import StackProofs.Acceptance.WrongLeftAnswers
 import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
@@ -245,6 +246,9 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.untold_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted
+  StackAccept.loses_refuted
+  StackAccept.passes_by_refuted
+  StackAccept.leaves_refuted
   StackAccept.early_refusal_refuted
   StackAccept.large_refusal_refuted
   StackAccept.inside_refusal_refuted

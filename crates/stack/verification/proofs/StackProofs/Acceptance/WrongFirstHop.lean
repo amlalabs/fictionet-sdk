@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.Messages
+import StackProofs.Acceptance.MessagesOnce
 
 /-! # A reply by a router that is none, and no reply where there is a hop
 
@@ -60,7 +60,7 @@ theorem wayBack_best (router : Std.Array U8 4#usize) (some_ : valueOf (.V4 route
 structure AsksOnce (s : Settings) (g : Program) (step : Step) (router : Std.Array U8 4#usize) : Prop where
   medium : s.medium = .Ip
   mtu : 28 ≤ min g.limit.val s.mtu.val
-  idle : g.idle = true
+  since : g.since = some []
   groups : g.groups = []
   addrs : g.addrs true = []
   got : g.got = []
@@ -75,7 +75,8 @@ theorem AsksOnce.asked {s : Settings} {g : Program} {step : Step} {router : Std.
       (HasHop g twoNets step.now asksAcross → asked = [asksAcross]) ∧ (¬ MayHaveHop g twoNets step.now asksAcross → asked = []) ∧
       Replies (· ∈ step.refused) false asked (step.wrote.filter isIcmp4) := by
   classical
-  obtain ⟨asked, low, high, replies⟩ := meets at_.medium at_.idle at_.groups at_.addrs (by rw [at_.got]; exact fun _ no => by cases no)
+  obtain ⟨asked, low, high, replies⟩ := meets.once (.inl at_.refused) at_.since at_.medium at_.groups at_.addrs
+      (by rw [at_.got]; exact fun _ no => by cases no)
     (by rw [at_.read]; decide) (by
       rw [at_.read, at_.held]
       refine List.forall_mem_singleton.mpr (.inl ⟨?_, by decide, by decide, by decide, by decide, by decide⟩)

@@ -371,7 +371,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     have early : (asksEight q₈).now ≤ 3000000 := early
     unfold msOf; omega
   have left := (does (by rw [c₈]; rfl)).left.datagrams sent.slot (0, sent) [] first
-  dsimp only at left
+  unfold DatagramHeld at left
   rw [source, dest, show ninth.remote.address = there.address from rfl, there_octets] at left
   rcases left with ⟨from_, from_here, hop, goes, why⟩ | no | ⟨no, _⟩ | ⟨no, _⟩ | ⟨_, no, _⟩
   · rw [GoesFrom, source, ite_eq_right (fun zero => absurd zero.1 (by unfold Unspecified; decide))] at from_here
