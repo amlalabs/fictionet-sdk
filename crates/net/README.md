@@ -91,7 +91,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2027-01-01 with that of commit `8c50fca1ef1`.
+and instructions on 2027-01-01 with that of commit `da8bd6a88b1`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -100,13 +100,13 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
 | Flash | 248,741 | 210,697 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 421,757 | 351,269 | 81,636 | 60,178 |
+| Flash, `opt-level = 3` | 421,785 | 351,221 | 81,636 | 60,178 |
 | Flash, Cortex-M33 | 248,695 | 210,599 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 519,434 | 375,738 | 90,078 | 76,848 |
+| Code and constants, x86-64, `opt-level = 3` | 519,466 | 375,706 | 90,078 | 76,848 |
 | RAM the stack keeps | 67,712 | 67,712 | 18,312 | 13,764 |
 | Call stack of a poll | 3,876 | 3,092 | 4,724 | 532 |
 | Call stack of a poll, `opt-level = 3` | 3,720 | 2,728 | 2,452 | 588 |
-| Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,876 | 2,840 | 764 |
+| Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,892 | 2,840 | 764 |
 | Call stack to make the network, once | 29,848 | 29,848 | 13,012 | 284 |
 
 Fictionet takes about four to seven times the flash of the other two, four to five
