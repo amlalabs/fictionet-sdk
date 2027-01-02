@@ -50,7 +50,7 @@ fn ts_option(tsval: u32, tsecr: u32) -> Vec<u8> {
 }
 
 impl Ctx {
-    fn seg(&self, flags: u8, seq: u32, ack: u32, payload: usize) -> Segment {
+    pub(crate) fn seg(&self, flags: u8, seq: u32, ack: u32, payload: usize) -> Segment {
         Segment {
             sport: self.ours,
             dport: self.theirs,
@@ -64,14 +64,14 @@ impl Ctx {
         }
     }
 
-    fn seg_ts(&self, flags: u8, seq: u32, ack: u32, tsval: u32, tsecr: u32) -> Segment {
+    pub(crate) fn seg_ts(&self, flags: u8, seq: u32, ack: u32, tsval: u32, tsecr: u32) -> Segment {
         let mut s = self.seg(flags, seq, ack, 0);
         s.options = ts_option(tsval, tsecr);
         s
     }
 
     /// In-order data from the harness, acknowledging all the stack sent.
-    fn data(&self, len: usize) -> Segment {
+    pub(crate) fn data(&self, len: usize) -> Segment {
         self.seg(flag::ACK | flag::PSH, self.snd_nxt, self.rcv_nxt, len)
     }
 }
@@ -104,10 +104,18 @@ pub enum Role {
     /// Listening with timestamps, closing first once connected while keeping
     /// a listener open on the port.
     ListenCloseFirstReopen,
+    /// Listening, sending this much and closing once connected while keeping a
+    /// listener open on the port.
+    ListenSendReopen {
+        /// How much.
+        octets: usize,
+    },
     /// Nothing on its port.
     Closed,
     /// Connecting to the harness.
     Connect,
+    /// Connecting to the harness with timestamps.
+    ConnectTimestamps,
     /// Nothing on its TCP port, and a UDP socket on it that sends each
     /// datagram back.
     UdpEcho {
@@ -176,7 +184,7 @@ fn besides_syn(a: &[Tcp]) -> Vec<&Tcp> {
         .collect()
 }
 
-fn rst_at(a: &[Tcp], seq: u32, ack: Option<u32>) -> Result<(), String> {
+pub(crate) fn rst_at(a: &[Tcp], seq: u32, ack: Option<u32>) -> Result<(), String> {
     let a = besides_syn(a);
     let ok = a.len() == 1
         && a[0].has(flag::RST)
@@ -195,7 +203,7 @@ fn rst_at(a: &[Tcp], seq: u32, ack: Option<u32>) -> Result<(), String> {
     }
 }
 
-fn nothing_but_syn(_: &Ctx, a: &[Tcp]) -> Result<(), String> {
+pub(crate) fn nothing_but_syn(_: &Ctx, a: &[Tcp]) -> Result<(), String> {
     if besides_syn(a).is_empty() {
         Ok(())
     } else {
@@ -203,7 +211,7 @@ fn nothing_but_syn(_: &Ctx, a: &[Tcp]) -> Result<(), String> {
     }
 }
 
-fn acks(a: &[Tcp], value: u32) -> Result<(), String> {
+pub(crate) fn acks(a: &[Tcp], value: u32) -> Result<(), String> {
     let ok = !a.is_empty()
         && a.iter()
             .all(|t| t.has(flag::ACK) && !t.has(flag::RST) && !t.has(flag::SYN))
@@ -263,7 +271,7 @@ fn learn_syn(c: &mut Ctx, a: &[Tcp]) {
     c.snd_nxt = c.snd_nxt.wrapping_add(1);
 }
 
-const fn keep(_: &mut Ctx, _: &[Tcp]) {}
+pub(crate) const fn keep(_: &mut Ctx, _: &[Tcp]) {}
 
 const fn sent_data(c: &mut Ctx, _: &[Tcp]) {
     c.snd_nxt = c.snd_nxt.wrapping_add(10);
@@ -302,7 +310,7 @@ fn alive() -> Step {
     }
 }
 
-fn established(name: &'static str, mut steps: Vec<Step>) -> Probe {
+pub(crate) fn established(name: &'static str, mut steps: Vec<Step>) -> Probe {
     let mut all = handshake();
     all.append(&mut steps);
     Probe {
@@ -964,6 +972,7 @@ pub fn all() -> Vec<Probe> {
     let mut all = synchronized_probes();
     all.extend(open_close_probes());
     all.extend(active_probes());
+    all.extend(crate::handshake_probes::all());
     all
 }
 
@@ -1071,12 +1080,13 @@ impl SimTarget {
             Role::Listen
             | Role::ListenHold
             | Role::ListenCloseFirst
-            | Role::ListenCloseFirstReopen => {
+            | Role::ListenCloseFirstReopen
+            | Role::ListenSendReopen { .. } => {
                 let s = t.stack.tcp_socket(&options);
                 let _ = t.stack.tcp_listen(s, port);
                 t.socket = Some(s);
             }
-            Role::Connect => {
+            Role::Connect | Role::ConnectTimestamps => {
                 let s = t.stack.tcp_socket(&options);
                 let remote = SocketAddr::new(IpAddr::from(HARNESS_IP), harness_port);
                 let _ = t.stack.tcp_connect(s, remote, port);
@@ -1105,15 +1115,18 @@ impl SimTarget {
             let mut sink = [0u8; 4096];
             while let crate::stack::Received::Data(_) = self.stack.tcp_recv(s, &mut sink) {}
         }
-        if matches!(
-            self.role,
-            Role::ListenCloseFirst | Role::ListenCloseFirstReopen
-        ) && !self.closed
-            && self.stack.tcp_state(s) == TcpState::Established
-        {
+        let (octets, reopens) = match self.role {
+            Role::ListenCloseFirst => (0, false),
+            Role::ListenCloseFirstReopen => (0, true),
+            Role::ListenSendReopen { octets } => (octets, true),
+            _ => return,
+        };
+        if !self.closed && self.stack.tcp_state(s) == TcpState::Established {
             self.closed = true;
+            // The send buffer holds it all; the case misses what does not go.
+            let _ = self.stack.tcp_send(s, &vec![0; octets]);
             self.stack.tcp_close(s);
-            if self.role == Role::ListenCloseFirstReopen {
+            if reopens {
                 let options = self.role.tcp_options();
                 let next = self.stack.tcp_socket(&options);
                 let _ = self.stack.tcp_listen(next, self.port);
@@ -1252,7 +1265,7 @@ impl Target for LinuxTarget<'_> {
     }
 }
 
-fn frame_of(segment: &Segment) -> Vec<u8> {
+pub(crate) fn frame_of(segment: &Segment) -> Vec<u8> {
     wire::build_tcp4((SUBJECT_MAC, GUEST_MAC), HARNESS_IP, GUEST_V4, segment)
 }
 
@@ -1368,7 +1381,7 @@ impl Role {
         };
         TcpOptions {
             rx_bytes,
-            timestamps: self == Self::ListenCloseFirstReopen,
+            timestamps: matches!(self, Self::ListenCloseFirstReopen | Self::ConnectTimestamps),
             ..TcpOptions::default()
         }
     }
@@ -1420,7 +1433,10 @@ fn linux_command(role: Role, port: u16, harness: u16) -> Option<String> {
         Role::ListenCloseFirstReopen => Some(format!(
             "tcp listen port={port} v6=1 mode=shut linger_ms=2000 timeout_ms=4000"
         )),
-        Role::Connect => Some(format!(
+        Role::ListenSendReopen { octets } => Some(format!(
+            "tcp listen port={port} v6=1 mode=source bytes={octets} linger_ms=2000 timeout_ms=4000"
+        )),
+        Role::Connect | Role::ConnectTimestamps => Some(format!(
             "tcp connect addr=10.0.0.1 port={harness} sport={port} mode=sink timeout_ms=3000"
         )),
     }
@@ -1431,7 +1447,8 @@ pub(crate) fn start_linux(vm: &mut Vm, role: Role, port: u16, harness: u16) {
     if let Some(command) = linux_command(role, port, harness) {
         let id = vm.command(&command);
         let start = Instant::now();
-        while role != Role::Connect && !vm.ready(id) && start.elapsed() < Duration::from_secs(3) {
+        let connects = matches!(role, Role::Connect | Role::ConnectTimestamps);
+        while !connects && !vm.ready(id) && start.elapsed() < Duration::from_secs(3) {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -1493,6 +1510,7 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         for pairing in Pairing::each_subject() {
             cells.extend(run_sim(pairing, options));
             cells.extend(crate::fin_edge::run_sim(pairing, options));
+            cells.extend(crate::reopen_number::run_sim(pairing, options));
         }
     }
     if let Some(config) = &options.linux {
@@ -1502,6 +1520,7 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
             Ok(mut vm) => {
                 cells.extend(run_linux(options, &mut vm));
                 cells.extend(crate::fin_edge::run_linux(options, &mut vm));
+                cells.extend(crate::reopen_number::run_linux(options, &mut vm));
             }
             Err(e) => cells.push(crate::suite::boot_failure(Pairing::Linux, &e.to_string())),
         }

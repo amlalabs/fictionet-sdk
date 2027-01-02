@@ -35,6 +35,7 @@ pub mod formal_tcpip;
 pub mod freertos;
 #[cfg(feature = "gvisor")]
 pub mod gvisor;
+mod handshake_probes;
 pub mod http;
 pub mod icmp_cases;
 #[cfg(any(feature = "lwip", feature = "freertos"))]
@@ -55,6 +56,7 @@ pub mod probe;
 #[cfg(feature = "rattle")]
 pub mod rattle;
 pub mod reassemble;
+mod reopen_number;
 pub mod route_choice;
 pub mod router;
 pub mod run;
