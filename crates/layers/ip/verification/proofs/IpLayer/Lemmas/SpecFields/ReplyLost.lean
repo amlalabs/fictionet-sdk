@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.SpecFields.StepReasm4
+import IpLayer.Top.Fragment.Unanswered4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 
 /-! # The reply to a reassembled datagram is lost
@@ -21,12 +21,12 @@ def State.lostReply (q : State) (k : Key) (no : Machines.Storage.Refusal) : Stat
 /-- The reply to an Echo Request put together from IPv4 fragments. -/
 theorem loses_completed4 (mem : (k, r) ∈ q.reasm) (key : ∃ s d p i, k = .v4 s d p i) (finished : Finished r n z)
     (fits : FitsReassembly4 cfg q.reassembly_data4 z.header.length n) (reassembles : Reassembles r.fragments n body)
-    (ecn : ReassemblyEcn r.fragments code) (icmp : v4Protocol (reassembledEcn4 z.header n code ++ body) = 1)
-    (echo : byteAt (payload4 (reassembledEcn4 z.header n code ++ body)) 0 = 8)
+    (ecn : ReassemblyEcn r.fragments code)
+    (echo : v4Protocol (reassembledEcn4 z.header n code ++ body) = 1 ∧
+      byteAt (payload4 (reassembledEcn4 z.header n code ++ body)) 0 = 8)
     (asks : q.Asks (z.header.length + n + 48) ∧ q.MayAsk (q.kept + (z.header.length + n + 48)) no) :
     Loses cfg ch q no (.completed k) (q.lostReply k no) :=
-  ⟨.inl (StepDropReasm4Facts.step_of (q := q.full) mem key ⟨.finished { length := n, zero := z, finished, reason := .inr ⟨{
-      body, code, queue_full := Nat.min_le_right _ _, fits, reassembles, ecn, icmp_protocol := icmp, echo }⟩ }⟩ rfl),
+  ⟨.inl (step_dropReasm4_unanswered (q := q.full) mem key finished (Nat.min_le_right _ _) fits reassembles ecn echo rfl),
     rfl, ⟨r, n, z, mem, finished, asks⟩, rfl⟩
 
 /-- The reply to an ICMPv6 message put together from IPv6 fragments, or the error for its headers. -/

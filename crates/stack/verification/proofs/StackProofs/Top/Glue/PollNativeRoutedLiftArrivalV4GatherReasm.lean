@@ -42,7 +42,7 @@ import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
-import IpLayer.Top.Fragment.FullTable
+import IpLayer.Top.Fragment.Unanswered4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -781,15 +781,10 @@ theorem v4_reassembled_routed
               have redirect : redirOf host = redirOf s.host := by rw [same]; rfl
               cases replied with
               | full full inv ids =>
-                have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { qa with owed := left } r sl.total.val z :=
-                  { body := body, code := ecn.val, queue_full := full, fits := hfit_lim,
-                    reassembles := hreasm_body, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v
-                    echo := by rw [← hfull_eq]; exact ht8 }
                 have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := left } (.dropReasm4 k)
                     { qa with reasm := qrRest, owed := left } :=
-                  StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
-                    (reason := ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inr ⟨hqueue⟩ }⟩)
-                    (state_eq := by simp [qrRest, qa, hinv.heldNone])
+                  step_dropReasm4_unanswered hmem hk_v4 hfin full hfit_lim hreasm_body hecn_rfc (hfull_eq ▸ ⟨hp1v, ht8⟩)
+                    (by simp [qrRest, qa, hinv.heldNone])
                 exact ⟨.Done, { s with host, reasm := r1 }, {
                   run, limit_last, now_kept
                   outcome := Or.inr (agedOf agedTo hinvA ({
@@ -805,10 +800,8 @@ theorem v4_reassembled_routed
               | @refused no asks inv ids =>
                 have lost : Loses (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := left, held := some k } no (.completed k)
                     { qa with owed := left, reasm := qrRest, refused := qa.refused ++ [no] } :=
-                  ⟨.inl (StepDropReasm4Facts.step_of (r := r) hmem hk_v4 ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := .inr ⟨{
-                      body, code := ecn.val, queue_full := Nat.min_le_right _ _, fits := hfit_lim, reassembles := hreasm_body, ecn := hecn_rfc
-                      icmp_protocol := by rw [← hfull_eq]; exact hp1v
-                      echo := by rw [← hfull_eq]; exact ht8 }⟩ }⟩ (by simp [State.full, qrRest, qa, hinv.heldNone])),
+                  ⟨.inl (step_dropReasm4_unanswered hmem hk_v4 hfin (Nat.min_le_right _ _) hfit_lim hreasm_body hecn_rfc
+                      (hfull_eq ▸ ⟨hp1v, ht8⟩) (by simp [State.full, qrRest, qa, hinv.heldNone])),
                     rfl, ⟨r, _, z, hmem, hfin, asks⟩, rfl⟩
                 exact ⟨.Done, { s with host, reasm := r1 }, {
                   run, limit_last, now_kept

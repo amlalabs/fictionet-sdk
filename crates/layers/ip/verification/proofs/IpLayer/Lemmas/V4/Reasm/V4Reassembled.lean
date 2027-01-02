@@ -609,12 +609,8 @@ StepCompleteReasmIcmp4Facts.step {
               · replace full : qa.ring ≤ ({ qa with owed := rest } : Whole.State).messages := full
                 have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := rest } (.dropReasm4 k)
                     { qa with owed := rest, reasm := qrRest } :=
-                  StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
-                    (reason := ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inr ⟨{
-                      body := body, code := ecn.val, queue_full := full, fits := hfit_lim,
-                      reassembles := hreasm, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v
-                      echo := by rw [← hfull_eq]; exact ht8 }⟩ }⟩)
-                    (state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qa, qrRest, hhn])
+                  step_dropReasm4_unanswered hmem hk_v4 hfin full hfit_lim hreasm hecn_rfc (hfull_eq ▸ ⟨hp1v, ht8⟩)
+                    (by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qa, qrRest, hhn])
                 exact ⟨.Done, { s with host := { s.host with icmp := ring }, reasm := r1 }, {
                   run := hrun rfl (by rw [run, bind_ok]; rfl),
                   limit_last := rfl,
@@ -635,7 +631,7 @@ StepCompleteReasmIcmp4Facts.step {
               cases asked with
               | @refused _ no _ _ refused =>
                 have lost := loses_completed4 (ch := ipChoices) (q := { qa with owed := rest, held := some k }) hmem hk_v4 hfin
-                  hfit_lim hreasm hecn_rfc (cfg := hostOf c e4 e6 g4 g6) (by rw [← hfull_eq]; exact hp1v) (by rw [← hfull_eq]; exact ht8)
+                  hfit_lim hreasm hecn_rfc (cfg := hostOf c e4 e6 g4 g6) (hfull_eq ▸ ⟨hp1v, ht8⟩)
                   ⟨refused.late.mono short.2, refused.may.mono (Nat.add_le_add_left short.2 _)⟩
                 exact ⟨.Done, { s with host := { s.host with icmp := ring' }, reasm := r1 }, {
                   run := hrun rfl (by rw [run, bind_ok]; rfl),
