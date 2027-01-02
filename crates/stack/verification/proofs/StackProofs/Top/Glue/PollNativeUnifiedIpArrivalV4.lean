@@ -114,9 +114,7 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     (latest : a.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l')
     (errors : ErrorsCounted a.host.limit4 a.host.now.val (errorTimes4 l'))
     (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l' { st with q := q })
-    (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l' h')
-    (plain : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf a.host = none ∧ DefaultHops4 c₀ l' { st with q := q })
-    (heard : ∀ r, redirOf a.host = some r → RedirectIn4 (l'.flatMap (ipNativeRoutedBelow c₀)) r) :
+    (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l' h') :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 a l' h' { st with q := q } :=
   { atSt with
     places := atSt.places.kept same.settled.limits
@@ -126,8 +124,6 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     inv := ready.inv
     noStale4 := ready.noStale
     clean6 := ready.clean6
-    redirects := ⟨fun taken => (plain taken).1, heard⟩
-    hops := fun taken => (plain taken).2.hops
     v6_entries := ready.v6_entries
     kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control, passed }
 
@@ -140,9 +136,9 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
   arrive := fun same run => same.trans (arrive_held run)
   refused := fun same run => same.trans (refused_held run)
   release := fun same run => same.trans (release_held run)
-  close := fun same ready runs kept latest errors control passed redirect heard tail =>
+  close := fun same ready runs kept latest errors control passed tail =>
     ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached same ready runs kept latest (errors trivial) (control trivial)
-      (passed trivial) (redirect trivial) (heard trivial)⟩, tail⟩
+      (passed trivial)⟩, tail⟩
 
 /-- The local routed state of a unified one. -/
 private theorem unified_local
@@ -172,9 +168,6 @@ theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
       sound := fun k r member _ => atSt.inv.sound k r member
       errors := fun _ => show ErrorsCounted _ s.host.now _ from atSt.now_eq ▸ atSt.errors,
       control := fun _ => atSt.control, passed := fun _ => atSt.passed
-      plain := fun _ taken => have ⟨stored, routes, hops⟩ := atSt.defaultHops taken;
-          ⟨atSt.redirects.none_ taken, stored, ⟨routes.gateway, routes.learned⟩, hops⟩
-      heard := fun _ => atSt.redirects.came
       tail := htail }
     (fun left => atSt.waiting_of_leftOwed now clock left) run arrival
 

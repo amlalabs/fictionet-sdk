@@ -1,6 +1,5 @@
 import IpLayer.Top.Routed.Aged
 import StackProofs.Top.Control.Reasoned6
-import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeFragment6
 import StackProofs.Top.Glue.PollNativeTells
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
@@ -76,11 +75,11 @@ theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
     IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
   .of_routed left.inv (by rw [table, address_limits_eq settled.limits]; exact atSt.inv.held_assigned)
 
-/-- **The steps `es` go on the record**, when the clock of IP is that of the last of them. `hops`: the owed IPv4 messages have
-hops chosen at an event. -/
+/-- **The steps `es` go on the log**, when the clock of IP is that of the last of them. -/
 theorem IpNativeUnifiedAt.on_record
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (quiet : EventTailFrom (IpEvQuiet apart) l₀ l)
     (crossed : Crossed c₀ (l ++ es) next) (own : OwnUntilCame c₀ (l ++ es) q' but)
+    (exempt : ∀ e ∈ es, Exempt but e)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
     (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' }) (shows : UnifiedSuffix apart c₀ h xs es)
     (left : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
@@ -88,14 +87,11 @@ theorem IpNativeUnifiedAt.on_record
     (same : SameHeld s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (clock : s'.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (aged : q'.aged = s'.host.now.val)
-    (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → (∀ e ∈ es, FitsClock c₀ e) →
-      DefaultHops4 c₀ (l ++ es) { st with q := q' } but) :
+    (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs) { st with q := q' } next but ∧
       EventTailFrom (IpEvQuiet apart) l₀ (l ++ es) ∧ OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   have live := atSt.native left table same.settled
-  have result := atSt.of_routed_suffix crossed own ids
-    (fun plain => (hops plain (fitsClock_of_latest clock fun e inside => (shows.quiet e inside).2.1)).hops) live same.settled limit4
+  have result := atSt.of_routed_suffix crossed own exempt ids live same.settled limit4
         redirect routes left.stored
     clock aged shows.below shows.above shows.up shows.down shows.quiet4 (.inr run) (·.append shows.crosses)
     (atSt.reports.kept same.groups)
@@ -103,20 +99,19 @@ theorem IpNativeUnifiedAt.on_record
     atSt.onTime result timed⟩
 
 /-- **The steps `es` go on the record, and the clock's own after them**, for a call that moved the clock to `t`. That ends the way
-of what arrived inside the host. `hops`: the owed IPv4 messages have hops chosen at an event. -/
+of what arrived inside the host. -/
 theorem IpNativeUnifiedAt.close_aged
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (quiet : EventTailFrom (IpEvQuiet apart) l₀ l)
     (crossed : Crossed c₀ (l ++ es) next) (free : ∀ now f rest, next ≠ .sent now f rest)
     (own : OwnUntilCame c₀ (l ++ es) q' but)
+    (exempt : ∀ e ∈ es, Exempt but e)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
     (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' }) (shows : UnifiedSuffix apart c₀ h xs es)
     (left : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six)
     (same : SameHeld s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
-    (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (nowT : s'.host.now.val = t)
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → (∀ e ∈ es, FitsClock c₀ e) →
-      DefaultHops4 c₀ (l ++ es) { st with q := q' } but) :
+    (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (nowT : s'.host.now.val = t) :
     let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ age q, Between t age ∧ q.owed = q'.owed ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ (es ++ [age])) (h ++ xs) { st with q } .none but ∧
@@ -128,7 +123,7 @@ theorem IpNativeUnifiedAt.close_aged
   have shown := between.shows (c₀ := c₀)
   have stamped : ipNativeRoutedTime c₀ age = some s'.host.now.val := between.timed
   have one := JudgedStep.of_reasoned step (shown.above age List.mem_cons_self) (whole_of_outside (outside_of_between between))
-    (HostRuled.of_between between).quiet.2
+    (settingClock_of_between between) (inOrder4_of_between between)
   have obs : UnifiedSuffix apart c₀ (h ++ xs) [] [age] :=
     .of_shows (.snoc (log := []) (.nil rfl) step.1) shown (fun e member => by
       rw [List.mem_singleton.mp member]; exact ipEvQuiet_of_between c₀ between) rfl rfl rfl rfl
@@ -149,21 +144,15 @@ theorem IpNativeUnifiedAt.close_aged
   have owed : q.owed = q'.owed := congrArg (·.owed) aged
   replace own := own.still (es := [age]) (congrArg (·.reasm) aged) (by rw [owed]) (by rw [owed]; exact id)
   rw [List.append_assoc] at crossed clock own
-  obtain ⟨here, tail, onTime⟩ := atSt.on_record quiet crossed own (ids.snoc step.1 (aging _)) (run.snoc one)
+  obtain ⟨here, tail, onTime⟩ := atSt.on_record quiet crossed own
+    (List.forall_mem_append.mpr ⟨exempt, exempt_of_outside (by simpa using outside_of_between between)⟩)
+      (ids.snoc step.1 (aging _)) (run.snoc one)
     (by simpa only [List.append_nil] using shows.append obs) here still same limit4 redirect
-    ((congrArg (·.paths.routes) aged).trans routes) clock (congrArg (·.aged) aged) atTime fun plain fits => by
-    rw [← List.append_assoc] at plain ⊢
-    obtain ⟨plain, plainAge⟩ := List.forall_mem_append.mp plain
-    obtain ⟨fits, fitsAge⟩ := List.forall_mem_append.mp fits
-    exact JudgedStep.hops4 (.snoc (log := []) (.nil rfl) one)
-      (fun e member => by rw [List.mem_singleton.mp member]; exact .of_between between)
-      (exempt_of_outside (outside_of_each fun e member => by rw [List.mem_singleton.mp member]; exact outside_of_between between))
-      plainAge fitsAge (hops plain fits)
+    ((congrArg (·.paths.routes) aged).trans routes) clock (congrArg (·.aged) aged) atTime
   exact ⟨age, q, nowT ▸ between, owed, here, still, tail, atTime, onTime⟩
 
 /-- **The steps `es` outside the host go on the record**, and the clock's own after them when the call moved it to `t`. Without that
-no step has a time (`sync`). `back`: no datagram is handed back before a packet came. `hops`: the owed IPv4 messages have hops
-chosen at an event. -/
+no step has a time (`sync`). `back`: no datagram is handed back before a packet came. -/
 theorem IpNativeUnifiedAt.close
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom (IpEvQuiet apart) l₀ l)
     (outside : es.any StackAccept.insideOnly = false) (back : (∀ e ∈ es, HandsNoneBack c₀ e) ∨ Came c₀ (l ++ es))
@@ -175,9 +164,7 @@ theorem IpNativeUnifiedAt.close
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
     (sync : (q'.aged = s'.host.now.val ∧ s'.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
-      s'.host.now.val = t)
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → (∀ e ∈ es, FitsClock c₀ e) →
-      DefaultHops4 c₀ (l ++ es) { st with q := q' }) :
+      s'.host.now.val = t) :
     let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ extra q, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ (es ++ extra)) (h ++ xs) { st with q } ∧
       q.six = st.q.six ∧ EventTailFrom (IpEvQuiet apart) l₀ (l ++ (es ++ extra)) ∧ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t
@@ -189,13 +176,14 @@ theorem IpNativeUnifiedAt.close
     (fun _ inside _ _ _ is => by subst is; exact List.any_eq_false.mp outside _ inside rfl) back
   by_cases nowT : s'.host.now.val = t
   · obtain ⟨age, q, between, -, here, table, tail, timed, onTime⟩ := atSt.close_aged quiet (atSt.control.crossed.outside outside)
-        nofun own
-      ids run shows left table same limit4 redirect routes admitted timed nowT hops
+        nofun own (exempt_of_outside outside)
+      ids run shows left table same limit4 redirect routes admitted timed nowT
     exact ⟨[age], q, here, table, tail, timed, onTime, fun _ => ⟨age, by simp, between.timed⟩⟩
   · obtain ⟨aged, clock⟩ := sync.resolve_right nowT
-    obtain ⟨here, tail, onTime⟩ := atSt.on_record quiet (atSt.control.crossed.outside outside) own ids run shows left table same
+    obtain ⟨here, tail, onTime⟩ := atSt.on_record quiet (atSt.control.crossed.outside outside) own
+      (exempt_of_outside outside) ids run shows left table same
         limit4
-      redirect routes clock aged timed hops
+      redirect routes clock aged timed
     exact ⟨[], q', by rw [List.append_nil]; exact ⟨here, table, tail, timed, onTime, (absurd · nowT)⟩⟩
 
 /-- After a call at `now` the clock is that of the record, or the one of the call. -/

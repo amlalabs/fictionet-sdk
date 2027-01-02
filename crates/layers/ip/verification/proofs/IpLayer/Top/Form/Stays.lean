@@ -26,7 +26,7 @@ theorem IpEvolvedState.after_of_below (c₀ : Config) {st : IpEvolvedState} {ev 
 
 /-- `IpEvolvedStep.any` for an event that leaves the default route in use. -/
 theorem IpEvolvedStep.any_stays {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
-    (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
+    (quiet : ¬ ev.OwnArm) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : AnyIds4 (Whole.Step ((st.hosts c₀).now st.q) ipChoices) st.q ev q')
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=
@@ -34,7 +34,7 @@ theorem IpEvolvedStep.any_stays {c₀ : Config} {st : IpEvolvedState} {ev : Whol
 
 /-- `IpEvolvedStep.normal` for an event that leaves the default route in use. -/
 theorem IpEvolvedStep.normal_stays {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
-    (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
+    (quiet : ¬ ev.OwnArm) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q')
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=

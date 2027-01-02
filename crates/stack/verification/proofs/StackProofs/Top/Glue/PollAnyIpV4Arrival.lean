@@ -32,7 +32,7 @@ theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (step : TakenStep (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host p)
       (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (quiet : ¬ ev.OwnArm := by not_sets_host)
     (stays : ({ st with q := q } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev s.host.now (takenFor4 s.host p) none)
       { st with q := q' } := by

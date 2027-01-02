@@ -41,8 +41,7 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
   somewhere : v4Dst f.bytes ≠ 0
   away : v4Dst f.bytes ∉ (netsOf e4).map Prod.fst
   goes : ∃ hop : U32, f.nextHop = natBytes 4 hop.val ∧
-    if GoesDirect (netsOf e4) (v4Src f.bytes) (v4Dst f.bytes) then hop.val = v4Dst f.bytes
-    else NextHop (netsOf e4) g.routes made (v4Src f.bytes) (v4Dst f.bytes) hop.val ∧ bcastHop4 e4 hop = false
+    GoesRight (g.got.map Prod.snd ++ step.read) (netsOf e4) g.routes made (v4Src f.bytes) (v4Dst f.bytes) hop.val
   timely : made = step.now ∨ (v4MF f.bytes = true → 48 ≤ (payload4 f.bytes).length) ∧
     ∃ came ∈ g.got ++ step.read.map (step.now, ·), ∃ packet,
       _root_.Link.Eth.carried (came.2.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
@@ -160,8 +159,7 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : fictionet
       rw [← address, ← link]; exact heard old member live
 
 /-- **An IPv4 frame of a lower step goes to the right station.** `owes`: the message that IP writes next has the hop the routes gave
-(`HopRight`), or that of the fragment before it (`Front`), which one of the frames `sent` carried (`left`). `single`: no router is a
-group; `set_routes` refuses such a route. -/
+(`HopRight`), or that of the fragment before it (`Front`), which one of the frames `sent` carried (`left`). -/
 theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : fictionet_core.Time} {calls : List (IpCallAt im)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ [])
@@ -175,8 +173,7 @@ theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : fictio
       IpLayerTop.NextOwed (ipMem im) ready.ip
         fun f => f.nextHop.length = 4 → Front (liveAddrs4 s.ip) last f ∧ HopRight g step (liveAddrs4 s.ip) f)
     (ipv4 : word write.operation.emitted.val 12 = 0x0800)
-    (own : long write.operation.emitted.val 26 ∈ (heldBy step.addressing false).map Prod.fst)
-    (single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14) :
+    (own : long write.operation.emitted.val 26 ∈ (heldBy step.addressing false).map Prod.fst) :
     RightStation g step before write.operation.emitted.val := by
   obtain ⟨⟨other, -⟩, -⟩ | ⟨_, f, -, holds, -, four, carries⟩ :=
       LowerProduced.sent made writes called ethernet settings.broadcasts heard owes
@@ -197,7 +194,7 @@ theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : fictio
       (by rw [settings.held, destination]; exact right.away) goes
       (right.timely.imp_right fun ⟨long, came, there, _, came_, replies, since, before⟩ =>
         ⟨(octet_carried (i := 9) octets (by omega)).trans replies.1.1, came, there,
-          repliesTo_of_answers came_ octets front.long long first replies, since, before⟩) single
+          repliesTo_of_answers came_ octets front.long long first replies, since, before⟩)
   · obtain ⟨own, e, rfl, datagram, more, hops⟩ := front.follows first
     unfold RightStation
     simp only [offset, ne_eq, first, not_false_eq_true, ↓reduceIte, settings.held]

@@ -21,13 +21,6 @@ namespace StackGlue.Poll
 variable {c₀ : Config} {start : IpEvolvedState → Prop} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
   {e : IpNativeRoutedEv}
 
-private theorem rule_whole {ev : FictionetSpec.Ip.Host.Whole.Ev} {address : TakenAddress} (rule : e.rule = some (ev, address)) :
-    wholeEvent e = some ev := by
-  cases e with
-  | evolved e => cases e <;> cases rule <;> rfl
-  | inHost => cases rule; rfl
-  | _ => cases rule
-
 theorem AccountedLog.own_hops (run : AccountedLog c₀ start log st) (begins : ∀ {st}, start st → OwnHops st) :
     OwnHops st := by
   induction run with
@@ -39,9 +32,9 @@ theorem AccountedLog.own_hops (run : AccountedLog c₀ start log st) (begins : �
     refine before.step step (fun ev _ rule four f member long version => ?_)
       fun ev _ rule adds f member long version => ?_
     · have asks : Asks4 ev := by cases ev <;> trivial
-      obtain ⟨_, -, -, first⟩ := accounted.2.2.2.1.routed ev (rule_whole rule) asks f member version
+      obtain ⟨_, -, -, first⟩ := accounted.2.2.2.1.routed ev (wholeEvent_of_rule rule) asks f member version
       exact (orderedFirstHop_own first seen before.routes (key4_own long)).octets
-    · obtain ⟨_, -, _, host, first⟩ := accounted.2.1 (by simp [rule_whole rule]) _ adds f member
+    · obtain ⟨_, -, _, host, first⟩ := accounted.2.1 (by simp [wholeEvent_of_rule rule]) _ adds f member
       rw [StackAccept.version, ite_eq_left version] at first
       refine orderedFirstHop_own first ?_ before.routes (key6_own long)
       rcases host with rfl | ⟨-, rfl⟩
@@ -54,7 +47,7 @@ theorem AccountedLog.legal_hops (run : AccountedLog c₀ start log st) (none_ : 
   | nil made => intro f inside; rw [none_ made] at inside; cases inside
   | next _ step accounted before =>
     refine before.step step fun ev _ rule four f member version => ?_
-    obtain ⟨_, -, -, first⟩ := accounted.2.2.2.1.routed ev (rule_whole rule) (by cases ev <;> trivial) f member version
+    obtain ⟨_, -, -, first⟩ := accounted.2.2.2.1.routed ev (wholeEvent_of_rule rule) (by cases ev <;> trivial) f member version
     rw [frameKey4 version]
     exact legal_of_broadcast4 (by unfold seenBy; split <;> rfl) first.legal
 

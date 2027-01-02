@@ -87,7 +87,7 @@ theorem RoutedV4Base.normal
     (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val)
     (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (quiet : ¬ ev.OwnArm := by not_sets_host)
     (stays : ({ st with q := q } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal ev)) { st with q := q' } := by
   refine ⟨(IpEvolvedStep.normal_stays quiet q' ordinary ?_ stays), IpEvolvedEv.noEnd4 other⟩

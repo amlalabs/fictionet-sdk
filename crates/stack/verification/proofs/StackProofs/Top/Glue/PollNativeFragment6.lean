@@ -34,6 +34,6 @@ theorem _root_.IpLayerTop.Fragment6.preservesSix {hosted : Hosted} {now : U64} {
   intro e member
   rcases post.events e member with between | ⟨_, _, _, ordinary, rfl⟩
   · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
-  · exact routedEv_preservesSix ordinary.1 _ _ _
+  · exact routedEv_preservesSix ordinary _ _ _
 
 end StackGlue.Poll

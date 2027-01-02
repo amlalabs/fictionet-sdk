@@ -69,7 +69,7 @@ theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView
   simp only [names]
 
 /-- Such a step is one of the form, with the settings of the moment. -/
-theorem IpEvolvedStep.of_taken {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev} (quiet : ¬ ev.SetsHost)
+theorem IpEvolvedStep.of_taken {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev} (quiet : ¬ ev.OwnArm)
     (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : TakenStep (st.hostConfig c₀) (st.hostConfig c₀) ipChoices st.q ev q') :
     IpEvolvedStep c₀ st (.normal ev) (st.after ev q') := by

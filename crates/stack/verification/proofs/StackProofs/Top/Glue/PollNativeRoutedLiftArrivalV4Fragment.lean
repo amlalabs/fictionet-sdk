@@ -112,7 +112,7 @@ theorem routed_v4_fragment_arrival
     · rw [host0, ← hostQ]; exact (all.v4 d is).2
     · rw [host0, ← hostQ]; exact all.source some_ d is
   have stepM {ev1 : Whole.Ev} {q1 : Whole.State} (ordinary : ¬ ev1.Reconfig) (about : arrivingDatagram ev1 = some w)
-      (other : endsReasm4 ev1 = false) (quiet : ¬ ev1.SetsHost)
+      (other : endsReasm4 ev1 = false) (quiet : ¬ ev1.OwnArm)
       (stays : ({ st with q := q0 } : IpEvolvedState).after ev1 q1 = { st with q := q1 })
       (step : TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w))
         (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 ev1 q1) :

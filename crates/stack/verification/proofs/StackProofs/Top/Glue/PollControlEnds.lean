@@ -174,7 +174,7 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   obtain ⟨step, reason, routed⟩ := one
   by_cases ends : ∃ now k owe, wholeEvent e = some (.expireReasm4 now k owe)
   · obtain ⟨now, k, owe, is_⟩ := ends
-    have kept : st'.q.owed = st.q.owed ++ owe := by
+    have kept : Adds4 st.q (.expireReasm4 now k owe) st'.q := by
       cases e with
       | evolved e =>
         obtain ⟨step, evolved, -⟩ := step
@@ -182,7 +182,7 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
           | exact (Bool.false_ne_true evolved.symm).elim
           | (obtain ⟨-, -, -, -, -, -, _, ⟨_, ended, rfl⟩, rfl⟩ := step
              obtain ⟨_, facts⟩ := step_expire_reasm4_facts (takenStep_plain rfl ended)
-             rw [facts.state_eq])
+             rw [facts.state_eq]; exact ⟨rfl, rfl⟩)
       | inHost =>
         cases is_
         obtain ⟨_, _, move, -⟩ := step.inside
@@ -192,7 +192,7 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     · cases (rule_of_wholeEvent is_).symm.trans rule; trivial
     · cases is_.symm.trans known; exact kept
     · cases is_.symm.trans known
-      obtain ⟨at_, ⟨_, no⟩ | time, first⟩ := routed _ _ (rule_of_wholeEvent is_) _ kept f inside
+      obtain ⟨at_, ⟨_, no⟩ | time, first⟩ := routed _ _ (rule_of_wholeEvent is_) _ kept.owed f inside
       · cases no
       · rw [ite_eq_right (by omega)] at first
         unfold Reasoned6 at reason
@@ -209,8 +209,8 @@ theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedE
   have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ Orderly c₀ st e := by
     cases e with
     | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> (try cases ‹Lost›) <;>
-        first | exact False.elim between | exact ⟨rfl, trivial, rfl, rfl, nofun, nofun⟩
-    | orderedExpire4 => exact ⟨rfl, trivial, rfl, rfl, nofun, nofun⟩
+        first | exact False.elim between | exact ⟨rfl, trivial, rfl, rfl, nofun, nofun, trivial⟩
+    | orderedExpire4 => exact ⟨rfl, trivial, rfl, rfl, nofun, nofun, trivial⟩
     | routedRedirect4 | inHost => exact False.elim between
   exact ⟨one.1, fun log =>
     have told := explained_of_reasoned (errors4 log) one rest.1

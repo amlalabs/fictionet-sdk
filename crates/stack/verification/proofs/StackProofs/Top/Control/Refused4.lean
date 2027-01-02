@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollControlEnds
-import StackProofs.Top.Glue.PollNativeDefaultHops4
+import StackProofs.Top.Control.Arrive4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Refused
 
 /-! # A datagram the transport refused, over IPv4
@@ -97,10 +97,10 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     exact ⟨_, .inl (sees _).symm, first⟩
   · simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
   · cases (rule_of_wholeEvent is_).symm.trans known; trivial
-  · cases is_.symm.trans known; rfl
+  · cases is_.symm.trans known; exact ⟨rfl, rfl⟩
   · cases is_.symm.trans known; exact ⟨_, time, by rw [sees]; exact (routed _ rfl f inside).2.imp_right orderedFirstHop_tried6.mpr⟩
 
-variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
+variable {l es : List IpNativeRoutedEv}
 
 section
 
@@ -108,20 +108,17 @@ variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Rout
   {g4 : List U32} {g6 : List U128} {s' : StackDriven.IpState im} {limit : icmp.Limit} {before : Whole.Ids4} {t : Nat}
   {q q' : Whole.State} {above : List Whole.FromTransport} {up : List Whole.Up}
 
-/-- So the call that takes a delivery back, or lets a held one go, keeps every event explained. -/
+/-- So every event of the call that takes a delivery back, or lets a held one go, is explained. -/
 theorem RoutedV4Returned.control
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q')
     (counted : ErrorsCounted limit before.now (errors4 l))
-    (came : ∀ p link why, .handBack p link why ∈ above → (∀ e ∈ l, e.partInside = false) →
-      SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p)
-    (run : AccountedLog c₀ start l { st with q := q }) :
-    AccountedLog c₀ start (l ++ es) { st with q := q' } := by
+    (came : ∀ p link why, .handBack p link why ∈ above → SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p) :
+    AccountedMore c₀ l { st with q := q } es { st with q := q' } := by
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
   · obtain ⟨p, link, why, shown⟩ := refused
     obtain ⟨pre, at_, ev, tail, q1, q2, e, is_, split, first, step, rest, quietPre, quietTail, said⟩ :=
       returned.answered _ counted p link why shown
     subst split
-    have run1 := first.control quietPre run
     have past : errors4 (l ++ pre) = errors4 l := by
       rw [errors4_eq, errors4_eq, errorTimes4_append, errorTimes4_none (runs_step_imp And.left first) (List.Subset.refl _)
         (fun p link why shown => by
@@ -129,42 +126,15 @@ theorem RoutedV4Returned.control
           exact quietPre x inside p link why reads), List.append_nil]
     have accounted := refused4_explained said
     subst is_
-    obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown run.whole
-    have run2 := run1.next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
+    obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown
+    have taken := (first.more quietPre).next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
       fun _ _ _ _ _ _ is_ => by
         obtain rfl := Option.some.inj (wholeEvent_arrivalEv4.symm.trans is_)
         cases said
         exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩,
       .of_whole wholeEvent_arrivalEv4 (by cases said <;> rfl) (by unfold arrivalEv4; split <;> rfl)⟩
-    have run3 := rest.control quietTail run2
-    rw [List.append_assoc, List.append_assoc] at run3
-    exact run3
-  · refine returned.suffix.answered.control (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) run
-    rw [← returned.obs.above]
-    exact List.mem_flatMap.mpr ⟨e, inside, shown⟩
-
-/-- And with no Redirect it keeps `DefaultHops4`. -/
-theorem RoutedV4Returned.hops4
-    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q') {past : List Nat}
-    (counted : ErrorsCounted limit before.now past) (fits : ∀ e ∈ es, FitsClock c₀ e)
-    (hops : DefaultHops4 c₀ l { st with q := q }) : DefaultHops4 c₀ (l ++ es) { st with q := q' } := by
-  have plain := takesNoRedirect_of_below returned.suffix.answered.outside returned.obs.below
-  by_cases refused : ∃ p link why, .handBack p link why ∈ above
-  · obtain ⟨p, link, why, shown⟩ := refused
-    obtain ⟨pre, at_, ev, tail, q1, q2, e, is_, rfl, first, step, rest, quietPre, quietTail, said⟩ :=
-      returned.answered _ counted p link why shown
-    obtain ⟨plainPre, plainTail⟩ := List.forall_mem_append.mp plain
-    obtain ⟨plainHere, plainTail⟩ := List.forall_mem_cons.mp plainTail
-    obtain ⟨fitsPre, fitsTail⟩ := List.forall_mem_append.mp fits
-    obtain ⟨fitsHere, fitsTail⟩ := List.forall_mem_cons.mp fitsTail
-    have ruled : HostRuled e := .inl ⟨_, by rw [is_]; unfold arrivalEv4; split <;> rfl, by cases said <;> exact id⟩
-    have answered := (refused4_explained said).2.2.2
-    rw [← is_] at answered
-    simpa only [List.append_assoc, List.singleton_append] using
-      rest.hops4 quietTail plainTail fitsTail
-        ((first.hops4 quietPre plainPre fitsPre hops).next step ruled answered
-          (fun inside => by rw [is_] at inside; exact absurd inside (by rw [arrivalEv4_outside]; exact Bool.false_ne_true)) plainHere fitsHere)
-  · refine returned.suffix.answered.hops4 (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) plain fits hops
+    simpa only [List.append_assoc, List.singleton_append] using taken.append (rest.more quietTail)
+  · refine returned.suffix.answered.more fun e inside p link why shown => refused ⟨p, link, why, ?_⟩
     rw [← returned.obs.above]
     exact List.mem_flatMap.mpr ⟨e, inside, shown⟩
 

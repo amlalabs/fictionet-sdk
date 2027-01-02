@@ -35,22 +35,13 @@ private theorem Began4.octets (began : Began4 came q) {k : Key} {r : Reassembly}
       (payload4 (reassembledEcn4 z.header n code ++ body)) := by
   intro i b at_
   have same := (began.reassembled held v4 zero n code body).1
-  obtain ⟨first, pieces, -⟩ := began k r held v4
-  obtain ⟨_, p, link, -, -, rfl, ⟨long, -, ihl, total, whole, -⟩, -⟩ := first z zero
-  have width : (header4 p).length = v4Ihl p * 4 := by unfold header4; rw [List.length_take]; omega
-  obtain ⟨size, kept⟩ := reassembledEcn4_octets (h := header4 p) (by omega) n code
-  change (payload4 (reassembledEcn4 (header4 p) n code ++ body))[i]? = some b at at_
-  have ihl' : v4Ihl (reassembledEcn4 (header4 p) n code ++ body) = v4Ihl p := by
-    unfold v4Ihl byteAt
-    rw [List.getElem?_append_left (by omega), kept 0 (.inl rfl), header4, List.getElem?_take_of_lt (by omega)]
+  obtain ⟨-, pieces, -⟩ := began k r held v4
   have inside : body[i]? = some b := by
-    unfold payload4 slice at at_
-    rw [List.getElem?_take] at at_
-    split at at_
-    · rwa [List.getElem?_drop, ihl', List.getElem?_append_right (by omega), size, width, Nat.add_sub_cancel_left] at at_
-    · cases at_
+    obtain ⟨_, is⟩ := began.payload4_prefix held v4 zero n code body
+    obtain ⟨short, -⟩ := List.getElem?_eq_some_iff.mp at_
+    rw [← is, List.getElem?_append_left short]; exact at_
   obtain ⟨f, among, holds⟩ := joined.2 i b inside
-  obtain ⟨p', link', there, key, rfl⟩ := pieces f among
+  obtain ⟨p', link', there, key, rfl, -⟩ := pieces f among
   obtain ⟨source, -, kind⟩ := same p' key
   exact ⟨p', ⟨link', there⟩, source.symm, kind.symm, holds⟩
 

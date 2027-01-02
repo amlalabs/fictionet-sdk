@@ -35,15 +35,26 @@ theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {addr
   · exact .inr (.inl far)
   · exact .inr (.inr (.inl ⟨long, past⟩))
 
+/-- What IP does before a packet, or when time passes, changes no settings. -/
+theorem settingClock_of_between {now : Nat} (between : Between now e) : e.settingClock = none := by
+  cases e with
+  | evolved e => cases e <;> first | rfl | exact between.elim
+  | _ => rfl
+
+/-- Nor does IP take a Redirect then. -/
+theorem inOrder4_of_between {now : Nat} (between : Between now e) : e.InOrder4 st := by
+  cases e <;> trivial
+
 /-- **A step with IP's reason, about no refused datagram, is a judged step.** -/
 theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = [])
-    (whole : e.partInside = false) (unset : e.settingClock = none) : JudgedStep c₀ st e st' := by
-  refine ⟨one.1, fun known log =>
+    (whole : e.partInside = false) (unset : e.settingClock = none) (joined : e.InOrder4 st) :
+    JudgedStep c₀ st e st' := by
+  refine ⟨one.1, unset, fun known log =>
     have told := explained_of_reasoned (errors4 log) one untold
     ⟨told.1, told.2, ?_, answered4_of_reasoned one, .none one.1 (by simp [untold]), ?_⟩⟩
   swap
   · cases is_ : wholeEvent e with
-    | none => exact .of_none is_ whole fun _ set_ => nomatch unset.symm.trans set_
+    | none => exact .of_none is_ whole (fun _ set_ => nomatch unset.symm.trans set_) joined
     | some ev =>
       refine .of_whole is_ ?_ whole
       have reason := one.2.1

@@ -53,7 +53,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
   have small : ∀ {pr pos}, Accepted6 wide (wire made.val) pr pos →
       ¬ Dropped6 (hostConfigTaking (st.hostConfig c₀) taken) st.q.loopback (wire made.val) :=
     fun accepted => by rw [host, loopback]; exact accepted.not_dropped (by omega)
-  have step : ∀ {ev : Whole.Ev}, ¬ ev.SetsHost → ¬ ev.Reconfig → endsReasm4 ev = false →
+  have step : ∀ {ev : Whole.Ev}, ¬ ev.OwnArm → ¬ ev.Reconfig → endsReasm4 ev = false →
       st.after ev (released st.q k) = { st with q := released st.q k } →
       TakenStep wide h.host ipChoices st.q ev (released st.q k) →
       IpNativeRoutedStep c₀ st (routedEv ev now taken none)

@@ -1,10 +1,13 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4HeaderReplay
 import IpLayer.Top.HeaderDestination4
+import IpLayer.Top.HeaderReady
+import IpLayer.Top.Routes.Select4
+import IpLayer.Top.Settings.NextHop4
 import StackProofs.Top.Accept.StationsAway
 import StackProofs.Top.Accept.StationsRest
-import StackProofs.Top.Accept.StationsTransport
 import StackProofs.Top.Accept.UnitFrame
 import StackProofs.Top.Accept.WrotePacket
+import StackProofs.Top.Control.PublicRecord
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 
 /-! # The station of the frame of a TCP segment or a UDP datagram
@@ -15,7 +18,7 @@ stack has the addresses and the routes of the program (`HasSettings`), the frame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
-open StackGlue.Poll IpLayerHost
+open StackGlue.Poll IpLayerHost IpLayerTop
 
 set_option autoImplicit false
 
@@ -83,15 +86,15 @@ theorem TransportFrame.notOfIp (made : TransportFrame turn request head room pac
   rw [there]
   rcases number with is | is <;> rw [is] <;> decide
 
-/-- **The frame of a transport's packet goes to the right station.** No Redirect is in force (`plain`), and with a
-route installed IP is at the poll clock (`timed`). No router is a group (`single`), which `set_routes`
-refuses. -/
+/-- **The frame of a transport's packet goes to the right station.** The program read each frame that Link took (`came`), and with a
+route installed IP is at the poll clock (`timed`). No router is a group (`single`), which `set_routes` refuses. -/
 theorem TransportFrame.station (made : TransportFrame turn request head room packet frame) {dev : p.D}
     {m : PublicModel p} (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
-    (ethernet : turn.iface.stack.link.medium = .Ethernet) (plain : redirOf turn.iface.stack.ip.host = none)
+    (ethernet : turn.iface.stack.link.medium = .Ethernet) {g : Program} {step : Step}
+    (came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ g.got.map Prod.snd ++ step.read)
     (timed : HasRoutes turn.iface.stack.ip →
       turn.iface.stack.ip.host.now.val = Machines.callTime turn.iface.stack.last_now)
-    {g : Program} {step : Step} (settings : HasSettings turn.iface.stack (heldBy step.addressing false) g.routes)
+    (settings : HasSettings turn.iface.stack (heldBy step.addressing false) g.routes)
     (now : turn.iface.stack.last_now.val = step.now.toNat / 1000) (soon : step.now.toNat / 1000 < U64.max)
     {told : List (Nat × List U8)} (called : LinkLayerTop.LinkTold told turn.iface.stack.link)
     (heard : ∀ row ∈ LinkLearn.rows turn.iface.stack.link, LinkLearn.Live row turn.iface.stack.link.now →
@@ -105,37 +108,43 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
     cases to_ : request.destination with
     | V4 da => exact ⟨da, rfl⟩
     | V6 => rw [to_] at typed; cases ipv4.symm.trans typed
-  obtain ⟨live, -⟩ := reached.ipRel
-  obtain ⟨c, e4, e6, r4, r6, _, at_⟩ := live
-  have inv := at_.inv
-  obtain ⟨_, _, sent, -⟩ := inv.header4_source to_ made.header
-  obtain ⟨-, -, -, -, -, selected, chosen⟩ := ipNativeRouted_header4_now inv sent to_ made.header
-  obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
-  obtain rfl : triedRoutes4 turn.iface.stack.ip = r4 := inv.routes4_tried
-  obtain rfl : turn.iface.stack.ip.host.config = c := inv.cfgEq
-  obtain ⟨routed, rows, gateway⟩ := settings.routes
-  rw [plain] at chosen
-  obtain ⟨sa, _, hop, from_, -, -, -, goes⟩ := id chosen
+  obtain ⟨⟨_, _, _, _, _, st, at_⟩, -⟩ := reached.ipRel
+  obtain ⟨_, _, here, -⟩ := at_.calls
+  have addrs : st.addrs4 = liveAddrs4 turn.iface.stack.ip := at_.addrs4Eq.trans at_.inv.live.1.symm
+  obtain ⟨own_, rows, gateway⟩ := settings.routes
+  obtain ⟨sa, _, from_, -⟩ := at_.inv.header4_source to_ made.header
   unfold PacketOf at holds
   simp only [to_, from_, isV6, Bool.false_eq_true, ↓reduceIte, octetsOf] at holds
   have source : long frame 26 = _ := long_in (i := 12) is holds.2.2.2.2.2.1
   have destination : long frame 30 = _ := long_in (i := 16) is holds.2.2.2.2.2.2
-  have right := nativeWrap4_right settings.few settings.sizes soon gateway (fun some_ => by
-    rw [timed (.of_routes4 (mt triedRoutes4_eq_nil.mp (rows ▸ some_))), callTime_eq_val_of_lt_max (now ▸ soon), now])
-    (fun _ => rows ▸ IpLayerTop.mem_triedOrder) chosen from_ to_ goes (by
-      rw [settings.held, source] at own
-      obtain ⟨_, listed, same⟩ := List.mem_map.mp own
-      obtain ⟨e, there, rfl⟩ := List.mem_map.mp listed
-      exact List.any_eq_true.mpr ⟨e, there, beq_iff_eq.mpr (UScalar.eq_of_val_eq same)⟩)
-  dsimp only at right
-  rw [← source, ← destination] at right
-  have station : LinkLayerTop.Station told turn.iface.stack.link hop (frame.take 6) := by
+  have hops := at_.control.hops reached.covered
+  obtain ⟨clock, octets, aged, next, legal, goes⟩ := here.header_goesBy4 from_ to_ (header_ready.mpr ⟨made.header, rfl⟩) (by
+    rw [settings.held, source] at own
+    obtain ⟨_, listed, same⟩ := List.mem_map.mp own
+    obtain ⟨e, there, rfl⟩ := List.mem_map.mp listed
+    exact List.any_eq_true.mpr ⟨e, addrs ▸ there, decide_eq_true (UScalar.eq_of_val_eq same)⟩) hops.routes
+  have table : st.routes4 = _ := (congrArg Prod.fst at_.tables).symm.trans rows
+  have best := selectRoute4_longest_of_mem (order := st.tried4)
+    (fun row => mem_triedOrder.trans (.of_eq (congrArg (row ∈ ·) table)))
+    (core.num.U32.from_be_bytes da) clock
+  have right := goesRight_of_goesBy4 settings.few (addrs ▸ settings.sizes) soon
+    ((congrArg (·.gateway4) (at_.inv.cfgEq.trans at_.cfgBase)).symm.trans gateway) (by
+      by_cases none_ : rowsOf (g.routes.foldl (IpGiven.routeStep own_ g.routes) given.Routing.NONE) = []
+      · rw [none_] at best ⊢
+        revert best
+        cases (selectRoute4 st.tried4 (core.num.U32.from_be_bytes da) clock).map UScalar.bv <;>
+          simp [FictionetSpec.Ip.LongestPrefixRoute4]
+      · rwa [aged, at_.aged, timed (.of_routes4 (mt triedRoutes4_eq_nil.mp (rows ▸ none_))), callTime_eq_val_of_lt_max (now ▸ soon),
+          now] at best)
+    single (congrArg UScalar.val <| legal ·)
+    (PublicReached.redirects_in reached (reached.lower.medium.symm.trans ethernet) came at_.control.crossed at_.kept.below) goes
+  rw [← source, ← destination, addrs] at right
+  have station : LinkLayerTop.Station told turn.iface.stack.link (core.num.U32.from_be_bytes octets) (frame.take 6) := by
     have framed := made.framed
     rw [ethernet] at framed
     cases framed with
     | ethernet resolved =>
-      have station := LinkLayerTop.send_to_station called ethernet goes resolved
-      rw [AddressOctets.u32_from_to] at station
+      have station := LinkLayerTop.send_to_station called ethernet next resolved
       rwa [Machines.Calls.pad, List.append_assoc, List.append_assoc, List.append_assoc, List.take_left' (by simp)]
   have whole : 20 ≤ inside.length := by
     have := congrArg List.length holds.2.2.2.2.2.2
@@ -146,11 +155,8 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
       octet_append _ (by omega), octet_append _ (by omega), word]
   refine rightStation_of_hop (made := step.now) first settings.held settings.valid
       (goesTo_of_station settings.broadcasts heard station)
-    (destination ▸ fun zero => (IpLayerTop.header_for_destination4 made.header to_).1 (by simp [zero]))
-    (by rw [settings.held, destination]; exact not_held_of_away reached ethernet (to_ ▸ made.away)) ?_ (.inl rfl) single
-  split_ifs at right ⊢ with near
-  · rw [right, destination]
-  · exact right
+    (destination ▸ fun zero => (header_for_destination4 made.header to_).1 (by simp [zero]))
+    (by rw [settings.held, destination]; exact not_held_of_away reached ethernet (to_ ▸ made.away)) right (.inl rfl)
 
 #print axioms TransportFrame.station
 

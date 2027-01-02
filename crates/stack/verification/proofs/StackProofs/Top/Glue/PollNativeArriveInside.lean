@@ -58,13 +58,12 @@ theorem IpNativeUnifiedAt.at_clock (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 si
   obtain ⟨age, q, between, owed, record, table, tail, timed, onTime⟩ := atSt.close_aged
       (s' := { s with host := { s.host with now } })
     (es := []) (xs := []) (q' := st.q) (t := now.val) quiet (by rw [List.append_nil]; exact atSt.control.crossed) free
-        atSt.control.own.still
+        atSt.control.own.still (List.forall_mem_nil _)
     (.idle .nil (IpLayerId4.hostIds_idle rfl behind)) (.nil rfl)
     ⟨⟨rfl, rfl, .nil, .nil⟩, (fun _ no => by cases no), rfl, by simp⟩
     (IpNativeRoutedInv.at_ (atSt.inv.with_now behind before) at_.stored at_.unfinished at_.host at_.anyIp at_.addresses4 at_.routes4
       at_.routes6 atSt.noStale4 atSt.clean6 at_.idKey)
     rfl ⟨.of (keeps_settled StackDriven.ipMem_laws rfl), rfl⟩ rfl rfl rfl behind (fun _ no => by cases no) rfl
-    (fun plain _ => by rw [List.append_nil] at plain ⊢; exact atSt.defaultHops plain)
   refine ⟨q, owed, rfl, table, _, by simpa using record, tail, timed, onTime, ?_⟩
   have shows := between.shows (c₀ := c₀)
   exact ipOffTurn_of_silent (c₀ := c₀) (by simpa using shows.down age (.head _)) (by simp [shows.above age (.head _)])
@@ -114,9 +113,6 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     (by rw [IpLayerTop.latest_append, ← atSt.now_eq, latest_singleton_some _ _ _ (ipMovesTo_outside arrives.accepted), here,
       Nat.max_self, atSt.aged, here])
     (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
-    (atSt.redirects_on calls fun _ => id)
-    (fun plain => (atSt.defaultHops fun ev inside => plain ev (List.mem_append_left _ inside)).hops.left .of_q
-      fun _ inside _ => inside)
     (atSt.control.covered
       (atSt.control.crossed.next (.arrives arrives.below) (fun _ took => mtu (by
         by_contra four
@@ -124,7 +120,7 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
         have came := arrives.below.symm.trans took
         simp [arrivalOf, four] at came)) (fun _ => show Plain4 (ipEvolvedBelow c₀ (.normal ev)) from arrives.below ▸ arrives.plain)
         arrives.whole (sendsPlain_of_below arrives.below)) atSt.control.own.still
-      (.snoc (log := []) (.nil rfl) arrives.judged))
+      (.snoc (log := []) (.nil rfl) arrives.judged) (List.forall_mem_singleton.mpr (arrives.judged.exempt rfl)))
     (atSt.passed.append (crosses_answer arrives.named))
   have tail := quiet.append (List.forall_mem_singleton.mpr
     (ipEvQuiet_of_preservesSix (apart := True) (e := .inHost now.val ev address) trivial arrives.accepted fun _ => trivial))

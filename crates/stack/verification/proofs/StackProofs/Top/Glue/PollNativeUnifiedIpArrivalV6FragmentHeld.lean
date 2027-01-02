@@ -152,7 +152,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       · simp [ipChoices, RfcFormIpReading.ipHostChoices]
       · simp [ipChoices, RfcFormIpReading.ipHostChoices]
       · simp [released, show q'.held = some k from here]
-    have letting : Arrived6 now gone := .inr ⟨.releaseHeld (callTime now) k, {}, none, ⟨id, id⟩, rfl⟩
+    have letting : Arrived6 now gone := .inr ⟨.releaseHeld (callTime now) k, {}, none, id, rfl⟩
     obtain ⟨extra, q, atGone, _, tail, goneAt, _⟩ := goes
       (run.snoc (judgedStep_plain let_go (by rintro _ ⟨⟩; rfl))) (ids.snoc let_go (.still rfl))
       (List.forall_mem_singleton.mpr ⟨now, letting⟩) (ys := [.released])

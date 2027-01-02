@@ -25,14 +25,15 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- Each owed message as it was, or with the first hop the host has at `clock` from that
-message's own source, held or taken in. The rest of a datagram that has begun to leave stays as it was. -/
+/-- Each owed message as it was, or with the first hop that its own path has at `clock`, from its source, held or taken in.
+The rest of a datagram that has begun to leave stays as it was. -/
 def ReroutedTaking (cfg : HostConfig) (r4 : List routes.Route4) (view : IpAdmissionView) (clock : U64)
     (paths : HostPaths) (owed owed' : List StackBoundary.Frame) : Prop :=
   ∃ others, owed' = owed.takeWhile laterFragment ++ others ∧ List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
       (f'.nextHop = f.nextHop ∨
-    ∃ src dst : U32, FirstHop (hostConfigTaking (hostConfigWithStatic cfg (selectRoute4 r4 dst clock) none)
-      (view.takenFrom4 src dst)) paths (Whole.frameKey f) f'.nextHop)) (owed.dropWhile laterFragment) others
+    ∃ (src dst : U32) (tos : U8), Whole.frameKey f = PathKey.v4 src.val dst.val tos.val ∧
+      FirstHop (hostConfigTaking (hostConfigWithStatic cfg (selectRoute4 r4 dst clock) none) (view.takenFrom4 src dst)) paths
+        (Whole.frameKey f) f'.nextHop)) (owed.dropWhile laterFragment) others
 
 theorem reroutedTaking_refl (cfg : HostConfig) (r4 : List routes.Route4) (view : IpAdmissionView) (clock : U64)
     (paths : HostPaths) (owed : List StackBoundary.Frame) : ReroutedTaking cfg r4 view clock paths owed owed :=
@@ -687,14 +688,14 @@ theorem native_v4_redirect_taking
     refine ⟨_, rfl, List.forall₂_map_right_iff.mpr (List.forall₂_same.mpr fun f _ => ?_)⟩
     simp only [Function.comp_apply, rerouteFrame_bytes, rerouteFrame_tos, bytes1, tos1, true_and]
     by_cases on : OnPath4 f kq
-    · refine .inr ⟨qsrc, qdst, ?_⟩
+    · refine .inr ⟨qsrc, qdst, qtos, frameKey_of_onPath4_routed on, ?_⟩
       rw [rerouteFrame_of _ _ _ (by unfold OnPath4 at on ⊢; rwa [bytes1])]
       exact onNew f on
     · rw [rerouteFrame_of_not _ _ _ (by unfold OnPath4 at on ⊢; rwa [bytes1])]
       rcases hback with rfl | ⟨back, other, is, rfl⟩
       · exact .inl rfl
       · by_cases old : OnPath4 f kold
-        · refine .inr ⟨s.host.redirect4_src, s.host.redirect4_dst, ?_⟩
+        · refine .inr ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, frameKey_of_onPath4_routed old, ?_⟩
           rw [rerouteFrame_of _ _ _ old, frameKey_of_onPath4_routed old]
           exact firstAfter _ _ _ _ (oldHop back other is)
         · exact .inl (by rw [rerouteFrame_of_not _ _ _ old])

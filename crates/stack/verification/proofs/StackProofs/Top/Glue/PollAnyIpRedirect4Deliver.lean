@@ -1,5 +1,6 @@
 import IpLayer.Effect.V4.DeliverIcmp
 import IpLayer.Top.RecordHop4
+import IpLayer.Top.Routed.OrderedHop4
 import IpLayer.Top.Routed.Ticks4
 import IpLayer.Top.Routes.Select4
 import StackProofs.Top.Glue.PollAnyIpRedirect4
@@ -66,8 +67,10 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
   · unfold RedirectRerouted4
     rw [cfg, routes4]
     obtain ⟨others, same, moved⟩ := moved
-    exact ⟨others, same, moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun ⟨a, b, first⟩ =>
-      .inr ⟨s.host.now, a, b, rfl, by rw [same_]; exact first⟩⟩⟩
+    exact ⟨others, same, moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun ⟨a, b, tos, key, first⟩ =>
+      ⟨s.host.now, a, b, tos, rfl, key, by
+        rw [same_, key]
+        exact (orderedFirstHop4_iff inv'.paths.failed (by rw [addr4_natBytes]; exact selectRoute4_ordered ..)).mpr (key ▸ first)⟩⟩⟩
 
 /-- A validated Redirect to an address held, joined or taken in: its event happens at the moved
 clock, whatever the host owes. -/

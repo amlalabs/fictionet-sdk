@@ -1,15 +1,8 @@
+import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Top.HeaderHop4
-import StackProofs.Top.Glue.PollEntryIpConfigNative
-import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
-import StackProofs.Top.Glue.PollNativeIpAdmissionStack
-import StackProofs.Top.Glue.PollNativeReasmSweep
 import StackProofs.Top.Glue.PollAnyIpSender4Native
-import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
-import StackProofs.Top.Glue.PollAnyIpSender4Selected
-import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 
-/-! Native readback of an IPv4 header answer and of the IPv4 wrap that follows it, on
-the routed IP invariant with any installed static routes. -/
+/-! The source of an IPv4 send whose arguments the host does not refuse. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -25,34 +18,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {im : IpMemory}
-
-/-- The route row and next hop behind a native IPv4 header answer: the earliest
-longest-prefix row at the header clock, and the hop the answer names. -/
-def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 fictionet_interface_datagrams.Leading)
-    (hd : layer.Header (Frame U32)) (clock : U64) (selected : Option U32) : Prop :=
-  ∃ (sa da : Array U8 4#usize) (hop : U32),
-    rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
-    OrderedRoute4Match r4 (core.num.U32.from_be_bytes da).bv clock.val selected ∧
-    senderHop4 c e4 r4 router redir clock selected (core.num.U32.from_be_bytes sa)
-      (core.num.U32.from_be_bytes da) rq.tos = some hop ∧
-    hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop)
-
-theorem header4_now_readback
-    {s : StackDriven.IpState im} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {dst : U32}
-    {address : Option addresses.Address} {hd : layer.Header (Frame U32)}
-    (header : Host.header4 (ipMem im) s.host rq dst address = ok (.Now hd)) :
-    (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
-      address = some hd.requested.next_hop := by
-  obtain ⟨most, limit, answered⟩ := IpEffect.header4_run (ipMem im) header
-  cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now hd)).mp answered with
-  | now within _ _ => exact ⟨⟨most, limit, by scalar_tac⟩, rfl⟩
-
-/-- A first octet that is neither 0 nor 127, read of the address. -/
-theorem top4_ne {x top : U32} (shifted : x >>> 24#i32 = ok top) (notZero : top ≠ 0#u32) (notLoopback : top ≠ 127#u32) :
-    x.val / 2 ^ 24 ≠ 0 ∧ x.val / 2 ^ 24 ≠ 127 := by
-  rw [← top_octet4 shifted]
-  exact ⟨fun h => notZero (UScalar.eq_of_val_eq h), fun h => notLoopback (UScalar.eq_of_val_eq h)⟩
 
 /-- An IPv4 source that `Host::holds4` knows is among the host's addresses. -/
 theorem IpNativeEvolvedInv.held4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
@@ -106,52 +71,5 @@ theorem IpNativeEvolvedInv.header4_source
     exact ⟨_, _, source, ttl nonzero, top_octet4 shifted, .inr ⟨assigned, .inr ⟨holds, ours, answer⟩⟩⟩
   | v6 dest | v6Refused dest => rw [destination] at dest; cases dest
   | mixed | zeroTtl | unspecifiedRefused | unowned => exact absurd rfl legal
-
-/-- Everything `Ip.wrap` needs from the actual IPv4 header answer: legal arguments, a
-payload within the path limit, and the
-selected route row with the answered next hop. -/
-theorem ipNativeRouted_header4_now
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd)) :
-    let src := core.num.U32.from_be_bytes sa
-    let dst := core.num.U32.from_be_bytes da
-    (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
-    (SendSource4 c e4 r4 s.host.now rq src dst) ∧
-    dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-    (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
-    ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected := by
-  intro src dst
-  obtain ⟨sa', s24, source', ttl, hs24v, sourced⟩ :=
-    inv.header4_source destination header
-  cases addresses.Address.V4.inj (source'.symm.trans source)
-  have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
-        takenSender4 c e4 r4 s.host.now src = true)
-      (run : IpEffect.Route4 (ipMem im) s.host rq s24 src dst (.Now hd)) :
-      dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-      (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
-      ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected := by
-    cases run with
-    | routed first notZero notLoopback found made headerRun =>
-      obtain ⟨most, address⟩ := header4_now_readback headerRun
-      rw [address] at made
-      cases made with
-      | @some hop _ address =>
-        have nextHop : hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop) :=
-          Library.ok_inj (address.symm.trans (addrOf_v4 hop).1)
-        obtain ⟨selected, ordered, native⟩ := ipNativeRouted_hop4_selected inv hs24v sourceOk found
-        obtain ⟨above, below⟩ := top4_ne first notZero notLoopback
-        exact ⟨above, below, most, selected, sa, da, hop, source, destination, ordered, native, nextHop⟩
-  rcases sourced with ⟨zero, ok_, route⟩ | ⟨assigned, sourced⟩
-  · exact ⟨ttl, ok_, routed (absurd zero ·) route⟩
-  have top : src.val / 2 ^ 24 ≠ 0 := fun h => assigned (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl))
-  rcases sourced with ⟨holds, route⟩ | ⟨holds, ours, answer⟩
-  · exact ⟨ttl, .inr ⟨top, .inl (inv.held4 holds)⟩, routed (fun _ => .inl (inv.held4 holds)) route⟩
-  · obtain ⟨is, route⟩ := inv.taken_of_anyIp (top := s24) holds ours answer (by simp)
-    exact ⟨ttl, .inr ⟨top, .inr is⟩, routed (fun _ => .inr is) route⟩
 
 end StackGlue.Poll

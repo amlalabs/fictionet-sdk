@@ -61,21 +61,6 @@ theorem firstHop_own (first : FirstHop cfg paths k hop) (gateways : OwnGateways 
     | onLink => rfl
     | _ => simp_all
 
-theorem firstHopWithStatic_own (first : FirstHopWithStatic cfg r4 r6 paths now k hop) (gateways : OwnGateways cfg)
-    (routes : OwnRoutes paths) (destination : k.destination.length = addressOctets k.ipv6) : Station k hop where
-  octets := by
-    cases first with
-    | onLink => exact destination
-    | cached _ _ found => exact routes.entry destination found
-    | static4 _ four => simp [four, addressOctets]
-    | static6 _ six => simp [six, addressOctets]
-    | byDefault _ _ _ _ listed => exact gateways _ _ listed
-  group six group := by
-    have here := group_direct (cfg := cfg) six group
-    cases first with
-    | onLink => rfl
-    | _ => simp_all
-
 /-- The first hop that a table of routes gives a packet. -/
 theorem orderedFirstHop_own (first : OrderedFirstHopWithStatic cfg r4 r6 paths now k hop) (gateways : OwnGateways cfg)
     (routes : OwnRoutes paths) (destination : k.destination.length = addressOctets k.ipv6) : Station k hop where
@@ -112,7 +97,7 @@ theorem OwnHop.of_first (before : OwnHop f) (bytes : f'.bytes = f.bytes)
   unfold frameKey at first
   rcases before with four | ⟨packet, -⟩
   · rw [ite_eq_right (by simp [four.version])] at first
-    exact .inl ⟨(first (key4_own four.long)).octets, bytes ▸ four.long, bytes ▸ four.version⟩
+    exact .inl ⟨⟨bytes ▸ four.long, bytes ▸ four.version⟩, (first (key4_own four.long)).octets⟩
   · rw [ite_eq_left (by simpa using packet)] at first
     exact .inr ⟨bytes ▸ packet, bytes ▸ first (key6_own packet.1)⟩
 

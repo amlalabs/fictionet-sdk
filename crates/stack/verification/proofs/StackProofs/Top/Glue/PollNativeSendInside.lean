@@ -56,7 +56,6 @@ private theorem IpNativeUnifiedAt.sent_inside
       (aged.trans (clock ▸ atSt.timed nofun (by
         rw [clock]; exact List.forall_mem_cons.mpr ⟨rfl, List.forall_mem_singleton.mpr rfl⟩)))
       (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
-      (atSt.redirects_on here fun _ => id) (atSt.hops_after steps.runs)
       (atSt.control.covered
         (by
           rw [← List.singleton_append, ← List.append_assoc]
@@ -65,7 +64,8 @@ private theorem IpNativeUnifiedAt.sent_inside
         (atSt.control.own.still reasm (by rw [owed]) (by rw [owed]; exact id))
         (runs_step_mem steps.runs fun e inside _ _ one => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
-          rcases inside with rfl | rfl <;> exact judgedStep_plain one (by rintro _ ⟨⟩; rfl)))
+          rcases inside with rfl | rfl <;> exact judgedStep_plain one (by rintro _ ⟨⟩; rfl))
+        (by simp [Exempt, Asks4, StackAccept.insideOnly, StackAccept.wholeEvent]))
       (atSt.passed.append (by simp)) (runs_same_loopback steps.runs rfl)
     have came : CameOn c₀ e4₀ g4 g6 six₀ l₀ l _ now :=
       ⟨quiet.append (by simp [IpEvQuiet, IpNativeRoutedEv.refusedInside]), timed, atSt.onTime record timed, rfl⟩

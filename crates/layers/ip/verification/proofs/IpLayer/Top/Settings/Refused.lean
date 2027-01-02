@@ -49,7 +49,8 @@ theorem IpEvolvedState.Taking.refuses {clock : U64} {address : TakenAddress} {se
       ipEvolvedUp c₀ (.normal ev) = [.refused why] ∧
       ipEvolvedDown c₀ (.normal ev) = asked ∧ ipEvolvedTime c₀ (.normal ev) = none)
     (plain : hasTakenRule ev = false := by rfl) (away : arrivingDatagram ev = none := by rfl)
-    (steady : ¬ ev.Reconfig := by simp [Whole.Ev.Reconfig]) (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (steady : ¬ ev.Reconfig := by simp [Whole.Ev.Reconfig])
+    (quiet : ev.OwnArm → st.LinkRefuses clock.val selected4 selected6 ev := by exact nofun)
     (stays : st.after ev st.q = st := by rfl)
     (ids : ∀ i, RoutedIds c₀ st i (.evolved (.normal ev)) st i := by exact fun _ => .still rfl) :
     RefusedRequest c₀ st request below asked why (.taken ev clock address selected4 selected6) where

@@ -118,7 +118,8 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
     cases ev with
     | normal =>
       obtain ⟨⟨quiet, _, ⟨_, host, rfl⟩, rfl⟩, same⟩ := step
-      exact known.kept same rfl (hostStep_routes6 (q := { st.q with sent4 := [] }) quiet known.gateways known.routes host :)
+      exact known.kept same rfl (hostStep_routes6 (q := { st.q with sent4 := [] }) (quiet ·.ownArm)
+        known.gateways known.routes host :)
     | commit change =>
       obtain ⟨fits, rfl⟩ := step
       refine ⟨names.gateway change rfl, fun g is => known.link g (fits.router ▸ is), names.static change rfl, ?_⟩

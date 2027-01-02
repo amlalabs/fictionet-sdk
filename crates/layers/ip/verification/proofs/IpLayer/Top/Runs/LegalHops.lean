@@ -23,6 +23,13 @@ theorem legal_of_broadcast4 (same : cfg.broadcast4 = cfg'.broadcast4) (legal : L
     LinkBroadcastLegal cfg' k hop := by
   simpa only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, same] using legal
 
+/-- Only a datagram for a broadcast address goes to one. -/
+theorem destination_of_legal4 {c : Config} {e4 : List Cidr4} {source : List UInt8} {tos : Nat} {destination next : U32}
+    (legal : LinkBroadcastLegal (hostOf c e4 ⟨[], [], []⟩ [] []) ⟨false, source, natBytes 4 destination.val, tos⟩
+      (natBytes 4 next.val)) (all : bcastHop4 e4 next = true) : next = destination := by
+  rw [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop_hostOf, all] at legal
+  exact UScalar.eq_of_val_eq (natBytes4_inj _ _ (by scalar_tac) (by scalar_tac) (by simpa using legal))
+
 private theorem legal_direct : LinkBroadcastLegal cfg k k.destination := by simp [LinkBroadcastLegal, linkBroadcastLegal]
 
 theorem FirstHopWithStatic.legal (first : FirstHopWithStatic cfg r4 r6 paths now k hop) : LinkBroadcastLegal cfg k hop := by
@@ -116,9 +123,8 @@ private theorem redirected_legal {paths : HostPaths} {owed owed' : List StackBou
   forall₂_each (moved_all moved fun _ => ⟨rfl, rfl, .inl rfl⟩) (fun ⟨bytes, _, hop⟩ before => by
     have key := frameKey_bytes bytes
     rw [key]
-    rcases hop with same | first | ⟨_, _, _, -, first⟩
+    rcases hop with same | ⟨_, _, _, _, -, -, first⟩
     · exact same ▸ before
-    · exact first.legal
     · exact legal_of_broadcast4 (by rfl) first.legal) legal
 
 /-- **After an event each message owed has such a hop**, once those that a host event makes over IPv4 do. -/

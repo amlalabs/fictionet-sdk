@@ -83,7 +83,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
         ids := ((prefix_.mono And.left).snoc step.1 (routedEv_ids step.1 (by first | exact .inr trivial | exact .inl rfl))).idle
           (hostIds_idle ident4 (by rw [host, callNow_val]; exact admitted))
         events := fun e inside => (List.mem_append.mp inside).elim (fun old => .inl (between e old))
-          (fun final => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp final⟩)
+          (fun final => .inr ⟨_, _, _, id, List.mem_singleton.mp final⟩)
         tells := ⟨?_, ?_, ?_, ?_⟩
         quiet4 := by
           rw [errorTimes4_append, errorTimes4_silent (steps_of_judged judged) (List.Subset.refl _)
@@ -115,7 +115,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
           run := .snoc (log := []) (.nil rfl) (judgedStep_plain ⟨.normal id _ id rfl, IpEvolvedEv.noEnd4 rfl⟩
             (by rintro _ ⟨⟩; rfl))
           ids := .one ⟨.normal id _ id rfl, IpEvolvedEv.noEnd4 rfl⟩ (.still rfl)
-          events := fun e inside => .inr ⟨_, {}, none, ⟨id, id⟩, List.mem_singleton.mp inside⟩
+          events := fun e inside => .inr ⟨_, {}, none, id, List.mem_singleton.mp inside⟩
           tells := ⟨rfl, by simp [ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, RfcFormIpReading.ipReading,
             Whole.whole, Machines.Rfc.ofSteps], .nil, .nil⟩
           quiet4 := rfl

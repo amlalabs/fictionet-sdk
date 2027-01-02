@@ -28,7 +28,7 @@ theorem ipNativeUnifiedRel_any_ip {c₀ e4₀ g4 g6 six₀ ctor l h} {before out
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ [.evolved (.setting (.anyIp on reading))]) h := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
   obtain ⟨_, _, here, counted⟩ := atSt.calls
-  obtain ⟨ip, reading, st', ran, now, inForce, step, after⟩ := here.set_any_ip before.last_now on
+  obtain ⟨ip, reading, st', ran, now, -, step, after⟩ := here.set_any_ip before.last_now on
   rw [StackEffect.set_any_ip_eq] at run
   obtain ⟨_, again, copy⟩ := Library.bind_ok_inv run
   cases Library.ok_inj (ran.symm.trans again)
@@ -42,12 +42,7 @@ theorem ipNativeUnifiedRel_any_ip {c₀ e4₀ g4 g6 six₀ ctor l h} {before out
     exact (le_latest_of_mem (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) time l ⟨ev, member, moves⟩).trans (le_max_right ..)
   have gone := atSt.goes_on (xs := []) here after (.one logged ⟨le_rfl, rfl, rfl⟩) ⟨rfl, rfl, .nil, .nil⟩
     (atSt.untimed (latest_singleton_none _ _ rfl)) (by rw [counted, errorTimes4_append]; exact (List.append_nil _).symm)
-    (atSt.redirects_on here fun _ => id)
-    (fun plain =>
-      have old := (List.forall_mem_append.mp plain).1
-      (atSt.hops old).again (view := reading.view c₀ st on) rfl last rfl rfl rfl
-        (inForce.trans (here.redirect.symm.trans (atSt.redirects.none_ old))) rfl)
-    (atSt.control.set logged atSt.inv.owed.clean_parts rfl)
+    (atSt.control.set logged atSt.inv.owed.clean_parts rfl last)
     (atSt.passed.append (by simp))
   rw [List.append_nil] at gone
   exact ⟨reading, by rw [IpAnyIpReading.clock, now, UScalar.eq_of_val_eq (step.1.clock.trans atSt.aged)], _, _, _, _, _, _, gone⟩

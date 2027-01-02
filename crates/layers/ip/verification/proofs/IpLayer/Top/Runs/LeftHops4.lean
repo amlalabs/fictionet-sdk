@@ -30,33 +30,23 @@ def IpNativeRoutedEv.touchesHops4 : IpNativeRoutedEv → Bool
   | .evolved (.configuredOutUnsent ..) | .evolved (.groupOut ..) | .evolved (.groupOutUnsent ..) | .evolved (.configuredReconfig6 ..) => false
   | _ => true
 
-/-- An event that reads a request of the transport's makes no message. -/
-theorem touchesHops4_of_request {c₀ : Config} {e : IpNativeRoutedEv} {rq : Whole.SendRequest}
-    (above : ipNativeRoutedAbove c₀ e = [.request rq]) : [e].any (·.touchesHops4) = false := by
-  rw [List.any_cons, List.any_nil, Bool.or_false]
-  cases e with
-  | evolved e =>
-    cases e with
-    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | cases above
-    | setting ev => cases ev <;> first | rfl | cases above
-    | _ => first | rfl | cases above
-  | inHost _ ev => cases ev <;> first | rfl | cases above
-  | _ => cases above
-
-/-- The message is an IPv4 datagram on its way to an IPv4 station. -/
-structure Owed4 (f : StackBoundary.Frame) : Prop where
-  hop : f.nextHop.length = 4
+/-- The message is an IPv4 datagram. -/
+structure Brings4 (f : StackBoundary.Frame) : Prop where
   long : 20 ≤ f.bytes.length
   version : byteAt f.bytes 0 / 16 = 4
 
+/-- It is on its way to an IPv4 station. -/
+structure Owed4 (f : StackBoundary.Frame) : Prop extends Brings4 f where
+  hop : f.nextHop.length = 4
+
 /-- Every IPv4 message of `owed'` is one of `owed`, but for the rest of a datagram that has begun to leave. -/
 def Left4 (owed owed' : List StackBoundary.Frame) : Prop :=
-  ∀ f ∈ owed'.dropWhile laterFragment, Owed4 f → f ∈ owed.dropWhile laterFragment
+  ∀ f ∈ owed'.dropWhile laterFragment, Brings4 f → f ∈ owed.dropWhile laterFragment
 
 variable {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
 
 private theorem revalidated6_left {paths : HostPaths} {begun : Bool} {owed owed' : List StackBoundary.Frame}
-    (kept : Whole.Revalidated6 cfg paths begun owed owed') : ∀ f ∈ owed', Owed4 f → f ∈ owed := by
+    (kept : Whole.Revalidated6 cfg paths begun owed owed') : ∀ f ∈ owed', Brings4 f → f ∈ owed := by
   induction kept with
   | nil => exact fun _ inside _ => inside
   | keep4 _ _ ih => exact fun f inside four => (List.mem_cons.mp inside).elim (· ▸ .head _) fun later => .tail _ (ih f later four)
@@ -68,7 +58,7 @@ private theorem revalidated6_left {paths : HostPaths} {begun : Bool} {owed owed'
 /-- The later fragments at the front may go or stay, whatever is left behind them. -/
 private theorem Left4.of_parts {owed rest others : List StackBoundary.Frame}
     (front : (rest.map owedWire).Sublist ((owed.takeWhile laterFragment).map owedWire))
-    (back : ∀ f ∈ others, Owed4 f → f ∈ owed.dropWhile laterFragment) : Left4 owed (rest ++ others) :=
+    (back : ∀ f ∈ others, Brings4 f → f ∈ owed.dropWhile laterFragment) : Left4 owed (rest ++ others) :=
   fun f inside => back f (behind_front (fun g there => by
     obtain ⟨f, before, same⟩ := List.mem_map.mp (front.subset (List.mem_map_of_mem there))
     exact (laterFragment_bytes (congrArg Prod.fst same.symm)).trans (List.all_eq_true.mp List.all_takeWhile _ before)) inside)

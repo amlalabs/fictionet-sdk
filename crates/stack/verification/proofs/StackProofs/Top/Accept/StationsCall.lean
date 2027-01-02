@@ -156,11 +156,10 @@ theorem CallRan.left (c : CallRan o s n call m next seen entries calls items g r
   rw [lastOwn, steps.models.sent]
   exact c.left_after ethernet listed steps.models (List.append_nil _).symm (steps_wrote listed c.ran)
 
-/-- **On Ethernet, with no Redirect, an IPv4 frame that a poll writes from an address of the interface goes to the right
+/-- **On Ethernet, an IPv4 frame that a poll writes from an address of the interface goes to the right
 station.** `owes`: at each step that can write, the message that IP writes next has the hop the routes gave. -/
 theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step)
     (polls : call.isPoll = true) (ethernet : s.medium = .Ethernet)
-    (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     (owes : ∀ {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p},
       TurnStarts after.ifaceState turn → part <+: seen → m.Follows part at_ →
       PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_ → InsideSettled turn.iface.stack →
@@ -185,7 +184,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     exact LowerProduced.station made (by simp [ipCallsWriting, IpOp.writes_of_frames by_wrote.1]) at_.lower.called
       (at_.lower.medium.trans medium) (c.settings polls starts at_)
       (fun _ member live => c.heard listed inside first follows states (at_.row_named medium member live)) left
-      (owes starts first follows at_ (stands.settled turn kind)) ipv4 own c.stood.with_.settings.given.single
+      (owes starts first follows at_ (stands.settled turn kind)) ipv4 own
   · have states := IpStepKind.states_of_turn kind
     obtain ⟨_, _, _, _, -, -, frame⟩ := stands.frame kind by_wrote
     obtain ⟨_, at_⟩ := stands.starts turn states
@@ -195,8 +194,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     obtain ⟨ticks, soon⟩ := c.now_at starts at_
     rw [row.before.base.linkRel, medium] at link
     exact frame.station at_ (at_.lower.medium.trans medium)
-      (PublicReached.no_redirect at_ medium fun _ there =>
-        plain _ (c.stood.stations.named.came_inside c.ordered c.ran c.stood.with_.settings.limit first follows there))
+      (fun _ there => c.stood.stations.named.came_inside c.ordered c.ran c.stood.with_.settings.limit first follows there)
       clock.1 (c.settings polls starts at_) ticks (by omega) called
       (fun _ member live => c.heard listed inside first follows states (row_named_unlimited link member live)) ipv4 own
       c.stood.with_.settings.given.single _

@@ -75,11 +75,8 @@ theorem IpNativeUnifiedAt.path_too_big
   have next := atSt.goes_on (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)]) here after run
     ⟨rfl, rfl, .cons trivial .nil, .nil⟩ (aged.trans (atSt.timed (List.cons_ne_nil _ _) each))
     (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
-    (atSt.redirects_on here fun _ => id) (atSt.hops_after run.runs)
-    ⟨atSt.control.crossed.outside rfl,
-      fun covered => controlRun_unjudged
-        (atSt.control.reasons fun e inside => covered e (List.mem_append_left _ inside)) run.runs rfl,
-      atSt.control.own.still reasm (by rw [owed]) (by rw [owed]; exact id)⟩
+    (atSt.control.covered (atSt.control.crossed.outside rfl)
+      (atSt.control.own.still reasm (by rw [owed]) (by rw [owed]; exact id)) (runs_judged run.runs rfl) (exempt_of_outside rfl))
     (atSt.passed.append (by simp)) (runs_same_loopback run.runs rfl)
   exact ⟨s', _, q, ran, by rw [← after.aged, ← atSt.clock]; exact aged, table, owed, next,
     List.forall_mem_cons.mpr ⟨ipEvQuiet_of_normal _, List.forall_mem_singleton.mpr (ipEvQuiet_of_normal _)⟩, ipOwnClock_at at_,

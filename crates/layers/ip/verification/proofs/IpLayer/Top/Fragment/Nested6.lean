@@ -21,7 +21,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {stx sty st' : IpEvolvedState} {full : List UInt8} {group : Bool}
 
 /-- The event `ev'` with the reassembly held does what `ev` does without it. -/
-private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (silent : ¬ ev'.SetsHost)
+private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (silent : ¬ ev'.OwnArm)
     (ordinary : ¬ ev.Reconfig ∧ ¬ ev'.Reconfig) (plain : hasTakenRule ev = false ∧ hasTakenRule ev' = false)
     (untimed : endsReasm4 ev' = false) (datagram : arrivingDatagram ev' = arrivingDatagram ev)
     (time : ipNativeRoutedTime c₀ (.evolved (.normal ev')) = ipNativeRoutedTime c₀ (.evolved (.normal ev)))
@@ -42,7 +42,7 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
       rw [ite_eq_left taken]
       obtain ⟨⟨_, _, clock, takes, _, _, q', went, rfl⟩, -⟩ := moved
       rw [(stays _ _).1]
-      refine ⟨⟨silent, ordinary.2, ?_, ?_, nofun, nofun, q', ?_, ?_⟩, IpEvolvedEv.noEnd4 untimed⟩
+      refine ⟨⟨(absurd · silent), ordinary.2, ?_, ?_, nofun, nofun, q', ?_, ?_⟩, IpEvolvedEv.noEnd4 untimed⟩
       · rw [state]; exact clock.imp_right time.trans
       · rw [same, state, datagram]; exact { takes with }
       · have went := instead _ _ ((went.plain plain.1).silentStep ordinary.1 reads)

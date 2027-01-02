@@ -101,7 +101,7 @@ theorem IpEvolvedStep.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (al
   | normal ev =>
     obtain ⟨⟨quiet, _, ⟨_, one, rfl⟩, rfl⟩, kept⟩ := first
     obtain ⟨quiet', _, ⟨_, two, rfl⟩, rfl⟩ := second
-    have kept' := hostStep_six_alike quiet (by exact alike.1) one (by exact kept) two
+    have kept' := hostStep_six_alike (quiet ·.ownArm) (by exact alike.1) one (by exact kept) two
     exact ⟨⟨⟨quiet', _, ⟨_, two, rfl⟩, rfl⟩, kept'⟩, alike.of_kept ⟨kept, rfl⟩ ⟨kept', rfl⟩⟩
   | commit =>
     obtain ⟨_, rfl⟩ := first

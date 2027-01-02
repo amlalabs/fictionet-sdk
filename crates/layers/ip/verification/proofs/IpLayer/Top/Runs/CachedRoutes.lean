@@ -1,3 +1,4 @@
+import Ip.Facts.EncodeUnique
 import IpLayer.Lemmas.V4.Deliver.RedirectMessage
 import IpLayer.Top.Form.Rfc
 import IpLayer.Top.Runs.TakenStep
@@ -23,15 +24,17 @@ def cachesRoute : Whole.Ev → Prop
 
 variable {cfg : HostConfig} {ch : Choices} {now : Nat} {st st' : HostPaths}
 
-private theorem redirect_type {m : List UInt8} {code : BitVec 8} {gateway : BitVec 32} {quoted : List UInt8}
-    (meaning : icmp4Meaning m = some (.redirect code gateway quoted)) : icmpType m = 5 := by
+/-- The gateway and the quoted datagram of a Redirect, by its octets. -/
+private theorem redirect_reads {m : List UInt8} {code : BitVec 8} {gateway : BitVec 32} {quoted : List UInt8}
+    (meaning : icmp4Meaning m = some (.redirect code gateway quoted)) :
+    icmpType m = 5 ∧ gateway = BitVec.ofNat 32 (be32 m 4) ∧ quoted = m.drop 8 := by
   unfold icmp4Meaning at meaning
   dsimp only at meaning
   iterate 5
     obtain ⟨-, other⟩ | ⟨-, meaning⟩ := ite_eq_iff.mp meaning
     · cases other
-  obtain ⟨type, -⟩ | ⟨-, meaning⟩ := ite_eq_iff.mp meaning
-  · exact type
+  obtain ⟨type, same⟩ | ⟨-, meaning⟩ := ite_eq_iff.mp meaning
+  · cases same; exact ⟨type, rfl, rfl⟩
   iterate 6
     obtain ⟨-, other⟩ | ⟨-, meaning⟩ := ite_eq_iff.mp meaning
     · cases other
@@ -44,21 +47,42 @@ structure SameRouting (st st' : HostPaths) : Prop where
 
 theorem SameRouting.refl (st : HostPaths) : SameRouting st st := ⟨rfl, rfl⟩
 
+private theorem slice_be32 {m : List UInt8} {i : Nat} (long : i + 4 ≤ m.length) :
+    natBytes 4 (BitVec.ofNat 32 (be32 m i)).toNat = slice m i 4 := by
+  obtain ⟨a, b, c, d, same⟩ : ∃ a b c d, slice m i 4 = [a, b, c, d] :=
+    ⟨m[i], m[i + 1], m[i + 2], m[i + 3], by
+      refine List.ext_getElem? fun n => ?_
+      simp only [slice, List.getElem?_take, List.getElem?_drop]
+      rcases n with _ | _ | _ | _ | n <;> simp⟩
+  have octet : ∀ n < 4, byteAt m (i + n) = byteAt [a, b, c, d] n := fun n small => by
+    rw [← same]; simp [byteAt, slice, small]
+  rw [same, ← Witness.natBytes4_be32 a b c d]
+  simp [be32, beNat, List.range_succ, octet 1, octet 2, octet 3, show byteAt m i = _ from octet 0 (by omega)]
+
 /-- An answer that follows a Redirect does as `RedirectKept4` says of the path that the Redirect quotes. -/
 theorem answer4_redirect {p : List UInt8} {link : StackBoundary.LinkCast} {destination gateway : BitVec 32} {network : Bool}
-    {owe : List StackBoundary.Frame} {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now st cache longest p link (.updateRoute destination gateway network) owe st') :
-    ∃ d code named quoted, ipv4Meaning p false ch.timestampOption = some d ∧
-      icmp4Meaning d.payload = some (.redirect code named quoted) ∧
-      RedirectKept4 cfg ch st (source4 p) ⟨false, source4 quoted, natBytes 4 destination.toNat, v4Tos quoted⟩
-        (natBytes 4 gateway.toNat) st' := by
+    {owe : List StackBoundary.Frame} {cache : Pmtu4Cache} {longest : Nat}
+    (answer : Answer4 cfg ch now st cache longest p link (.updateRoute destination gateway network) owe st') :
+    let message := payload4 p
+    28 ≤ message.length ∧ icmpType message = 5 ∧ RedirectKept4 cfg ch st (source4 p)
+      ⟨false, slice message 20 4, slice message 24 4, byteAt message 9⟩ (slice message 4 4) st' := by
   by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, datagram, right, wrong⟩ := answer.1 takes
     by_cases error : ∃ e, Icmp4HasError d.payload e
     · cases (wrong error).1
     · obtain ⟨x, _, meaning, -, _, _, _, _, allowed, -, kept⟩ := right (not_exists.mp error)
       have action := allowed.2.2.2
+      have data : d.payload = payload4 p := by unfold ipv4Meaning at datagram; unfold payload4 v4HeaderLen at *; grind
       cases x with
-      | redirect => exact ⟨d, _, _, _, datagram, meaning, kept⟩
+      | redirect =>
+        obtain ⟨-, quotes, same⟩ := by simpa only [reduceCtorEq, and_false, or_false] using action
+        cases same
+        obtain ⟨type, rfl, rfl⟩ := redirect_reads (data ▸ meaning)
+        have long : 28 ≤ (payload4 p).length := by unfold quotedProtocol at quotes; grind
+        have destination : v4Dst ((payload4 p).drop 8) = be32 (payload4 p) 24 := by
+          rw [v4Dst, be32, be32, Witness.beNat_drop, List.drop_drop, ← Witness.beNat_drop]
+        rw [destination, slice_be32 (by omega), slice_be32 (by omega)] at kept
+        exact ⟨long, type, by simpa [source4, v4Tos, slice, byteAt] using kept⟩
       | _ => grind
   · cases (answer.2 takes).1
 
@@ -86,14 +110,8 @@ theorem answer4_routes {p : List UInt8} {link : StackBoundary.LinkCast} {act : I
         IsRedirect4 p ∨ st'.routes = st.routes := by
   by_cases follows : ∃ d g n, act = .updateRoute d g n
   · obtain ⟨_, _, _, rfl⟩ := follows
-    obtain ⟨d, _, _, _, datagram, meaning, -⟩ := answer4_redirect answer
-    refine .inl ⟨control, ?_⟩
-    have type := redirect_type meaning
-    unfold ipv4Meaning at datagram
-    have data : d.payload = slice p (v4HeaderLen p) (v4TotalLength p - v4HeaderLen p) := by grind
-    rw [data] at type
-    simp only [icmpType, slice, byteAt, List.getElem?_take, List.getElem?_drop] at type ⊢
-    grind
+    obtain ⟨long, type, -⟩ := answer4_redirect answer
+    exact .inl ⟨control, (byteAt_payload4 (by omega)).symm.trans type⟩
   · exact .inr (answer4_routing answer fun d g n is => follows ⟨d, g, n, is⟩).routes
 
 private theorem cachedTooBig6_routing {slots : Nat} {k : PathKey} {reported : Nat} {sent : Bool}

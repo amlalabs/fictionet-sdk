@@ -1,5 +1,4 @@
 import IpLayer.Top.Runs.PlainAnswer4
-import IpLayer.Top.Runs.NoRedirect4
 import IpLayer.Top.Runs.OwnMessage
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollNativeRouter4Hop
@@ -45,15 +44,15 @@ def LostDue4 (q : Whole.State) : Whole.Ev → Prop
 
 /-- The event is one an IPv4 packet makes, or takes a Redirect. It answers as `PlainAnswer4` says, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. One that the memory refused was due. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  (StackAccept.insideOnly e = false ∧ e.settingClock = none ∧ (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e)) ∧
+  (StackAccept.insideOnly e = false ∧ (e.rule = none → e.redirect4 ≠ none ∧ e.InOrder4 st)) ∧
     ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ PlainAnswer4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
       RoutedOwe4 (st.hostConfig c₀) address st.tried4 st.tried6 st.q.paths now (answer4 ev)) ∧
-    (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev) ∧ LostDue4 st.q ev
+    (Asks4 ev → Adds4 st.q ev st'.q) ∧ LostDue4 st.q ev
 
 /-- The event asks nothing, or the messages it makes are there to see. -/
 macro "keeps_owed4" : tactic =>
-  `(tactic| first | exact False.elim | exact fun _ => rfl | exact fun _ => (List.append_nil _).symm)
+  `(tactic| first | exact False.elim | exact fun _ => ⟨rfl, rfl⟩ | exact fun _ => ⟨(List.append_nil _).symm, rfl⟩)
 
 variable {c₀ : Config} {st st' : IpEvolvedState}
 
@@ -65,16 +64,12 @@ theorem arrivalEv4_outside {ev : Whole.Ev} {t : U64} {address : TakenAddress} {s
     StackAccept.insideOnly (arrivalEv4 ev t address sg4) = false := by
   unfold arrivalEv4; split <;> rfl
 
-private theorem arrivalEv4_unset {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} :
-    (arrivalEv4 ev t address sg4).settingClock = none := by
-  unfold arrivalEv4; split <;> rfl
-
 /-- An event with no answer. -/
 theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32}
     (kind : ev.AtArrival4) (none_ : answer4 ev = [])
-    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
+    (kept : Asks4 ev → Adds4 st.q ev st'.q := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
-  refine ⟨⟨arrivalEv4_outside, arrivalEv4_unset, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' _ is => ?_⟩
+  refine ⟨⟨arrivalEv4_outside, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' _ is => ?_⟩
   have same : ev' = ev := by
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
@@ -85,15 +80,15 @@ theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg
   | _ => trivial
 
 theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answer4 ev = [])
-    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
+    (kept : Asks4 ev → Adds4 st.q ev st'.q := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
     AnswerRule4 c₀ st (.evolved (.normal ev)) st' :=
   answerRule4_quiet (t := 0#u64) (address := {}) (sg4 := none) kind none_ kept due
 
 /-- A Redirect that came whole. -/
 theorem answerRule4_redirect {t : Nat} {selected4 : Option U32} {p : List UInt8} {link : StackBoundary.LinkCast}
-    {action : Icmp4Action} {taking : RedirectTaking} (redirect : IsRedirect4 p) :
+    {action : Icmp4Action} {taking : RedirectTaking} :
     AnswerRule4 c₀ st (.routedRedirect4 t none p link action selected4 taking) st' :=
-  ⟨⟨rfl, rfl, fun _ _ plain => plain _ _ (.head _) redirect⟩, fun _ _ no => by cases no⟩
+  ⟨⟨rfl, fun _ => ⟨Option.some_ne_none _, trivial⟩⟩, fun _ _ no => by cases no⟩
 
 /-- An event with an answer. -/
 theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} {now : Nat}
@@ -101,9 +96,9 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
     (routed : RoutedOwe4 (st.hostConfig c₀) address st.tried4 st.tried6 st.q.paths now
       (answer4 ev)) (first : PlainAnswer4 st.q ev)
-    (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
+    (kept : Asks4 ev → Adds4 st.q ev st'.q := by keeps_owed4) (due : LostDue4 st.q ev := by trivial) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
-  refine ⟨⟨arrivalEv4_outside, arrivalEv4_unset, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' address' is => ?_⟩
+  refine ⟨⟨arrivalEv4_outside, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' address' is => ?_⟩
   have same : (ev', address') = (ev, address) := by
     unfold arrivalEv4 at is
     cases named : address.v4 with

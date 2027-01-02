@@ -47,9 +47,6 @@ theorem IpNativeUnifiedAt.refuses_inside
     split at step
     exacts [⟨_, .inl rfl, step⟩, ⟨_, .inr rfl, step⟩]
   have asks : ipEvolvedAbove c₀ (.normal ev) = [.request (RfcFormIpReading.ipRequestOf rq)] := by rcases is with rfl | rfl <;> rfl
-  have hops (plain : ∀ e ∈ l ++ [.inHost now.val ev taken], TakesNoRedirect c₀ e) :=
-    (atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside)).hops.left (more := [.inHost now.val ev taken]) .of_q
-      fun _ inside _ => inside
   have named {most} (is : why = .TooLarge most) :
       NamesMost c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l (.inHost now.val ev taken) most := by
     intro req asked _ covered
@@ -65,9 +62,10 @@ theorem IpNativeUnifiedAt.refuses_inside
       exact atSt.goes_on here here (.one step (.still rfl))
         { below := rfl, above := rfl, up := .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil, down := .nil }
         (atSt.untimed (latest_singleton_none _ _ rfl))
-        (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm) (atSt.redirects_on here fun _ => id) hops
+        (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
         (atSt.control.covered (atSt.control.crossed.next (.refused nofun rfl rfl) (by rintro - ⟨_, _, no⟩; cases no))
-          atSt.control.own.still (.snoc (log := []) (.nil rfl) (judgedStep_plain step (by rintro _ ⟨⟩; rfl))))
+          atSt.control.own.still (.snoc (log := []) (.nil rfl) (judgedStep_plain step (by rintro _ ⟨⟩; rfl)))
+          (List.forall_mem_singleton.mpr ((judgedStep_plain step (by rintro _ ⟨⟩; rfl)).exempt rfl)))
         (atSt.passed.refuse atSt.kept.up rfl (by simp) nofun fun _ is => named is)
   exact ⟨ev, taken, record, ipOwnClock_onTime.1 (atSt.onTime record at_inHost)⟩
 

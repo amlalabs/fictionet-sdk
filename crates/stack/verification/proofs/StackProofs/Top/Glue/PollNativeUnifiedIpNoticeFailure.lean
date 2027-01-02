@@ -69,8 +69,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     exact atSt.notice_done_quiet tail (by simp [ipEvQuiet_of_normal, lost]) at_ ran
       (atSt.goes_on here after run ⟨(List.append_nil _).trans below, rfl, .nil, .nil⟩ latest
         (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
-        (atSt.redirects_on here fun _ is => (Option.filter_eq_some_iff.mp is).1)
-        (atSt.hops_after run.runs) (atSt.control.after run.runs) (atSt.passed.append (by simp [answer])) loopback)
+        (atSt.control.after run.runs) (atSt.passed.append (by simp [answer])) loopback)
 
 #print axioms ipNativeUnifiedRel_notice_failure_quiet
 #print axioms ipNativeUnifiedRel_notice_unreachable_quiet

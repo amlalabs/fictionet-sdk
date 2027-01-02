@@ -40,6 +40,9 @@ theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) :
     ¬ ev.Reconfig ∧ hasTakenRule ev = false ∧ ev.readsIds4 = false := by
   rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨id, rfl, rfl⟩
 
+theorem QuietEv.not_own {ev : Whole.Ev} (quiet : QuietEv t ev) : ¬ ev.OwnArm := by
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact id
+
 /-- Such an event moves no default route. -/
 theorem QuietEv.after {ev : Whole.Ev} (quiet : QuietEv t ev) {st : IpEvolvedState} {q : Whole.State} :
     st.after ev q = { st with q } := by
@@ -196,12 +199,13 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [same, state] at lifted ⊢; exact .of_step lifted
       · rw [quiet.after, same]
     | taken ev at_ address four six =>
-      obtain ⟨silent, ordinary, clock, takes, four_, six_, q', went, rfl⟩ := step
+      obtain ⟨-, ordinary, clock, takes, four_, six_, q', went, rfl⟩ := step
       have quiet := (between.quietEv (.inr (.inl ⟨_, _, _, _, rfl⟩))).resolve_right nofun
       rw [quiet.after]
       obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet
         ((went.plain quiet.ordinary.2.1).silentStep ordinary quiet.ordinary.2.2)
-      refine ⟨{ sty with q := qx' }, ⟨⟨silent, ordinary, ?_, ?_, ?_, ?_, qx', ?_, ?_⟩, untimed, ?_⟩, held', rfl, ends fewer⟩
+      refine ⟨{ sty with q := qx' }, ⟨⟨(absurd · quiet.not_own), ordinary, ?_, ?_, ?_, ?_, qx', ?_, ?_⟩,
+        untimed, ?_⟩, held', rfl, ends fewer⟩
       · rw [state]; exact clock
       · rw [same, state]; exact { takes with }
       · rw [same]; exact four_

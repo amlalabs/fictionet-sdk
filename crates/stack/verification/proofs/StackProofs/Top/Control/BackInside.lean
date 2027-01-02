@@ -28,8 +28,8 @@ theorem judged_handBack4_inside {owe : List StackBoundary.Frame} {limit limit' :
     (own : ∀ f ∈ owe, taken.OnlySelf4 f.bytes) :
     JudgedStep c₀ st (.inHost now.val (.handBack4 now.val p .unicast why owe) taken)
       { st with q := { st.q with owed := st.q.owed ++ owe } } := by
-  refine ⟨step, fun _ _ => ⟨⟨handed.well_formed.2.1, fun none_ => ⟨now, rfl, ?_⟩⟩, fun _ more added f inside => ?_, trivial,
-    ⟨?_, ?_, ?_⟩, nofun, rfl, rfl, nofun, nofun⟩⟩
+  refine ⟨step, rfl, fun _ _ => ⟨⟨handed.well_formed.2.1, fun none_ => ⟨now, rfl, ?_⟩⟩, fun _ more added f inside => ?_, trivial,
+    ⟨?_, ?_, ?_⟩, nofun, rfl, rfl, nofun, nofun, trivial⟩⟩
   · rcases message.silent none_ handed past counted with forbidden | gone | group | ⟨no, -⟩ | ring | noHop
     · exact .forbidden forbidden
     · exact .gone gone
@@ -43,7 +43,7 @@ theorem judged_handBack4_inside {owe : List StackBoundary.Frame} {limit limit' :
     rw [ite_eq_right (by unfold version; omega)]
     exact orderedFirstHop_tried6.mp first
   · intro _ _ is_; cases is_; trivial
-  · intro _ is_ _; cases is_; rfl
+  · intro _ is_ _; cases is_; exact ⟨rfl, rfl⟩
   · intro _ is_ _ f inside _; cases is_; exact ⟨_, rfl, own f inside, (message.routed f inside).2⟩
 
 /-- **Over IPv6.** -/
@@ -54,8 +54,8 @@ theorem judged_handBack6_inside {owe : Option StackBoundary.Frame} (six : versio
       st.tried4 st.tried6 st.q.paths now.val (key6 f.bytes) f.nextHop)
     (quiet : owe = none → IpLayerTop.QuietError6 (insideHost (st.hostConfig c₀)) st.tried4 st.tried6 st.q now.val p false) :
     JudgedStep c₀ st (.inHost now.val (.handBack6 now.val p .unicast why owe) taken) st' := by
-  refine ⟨step, fun _ _ => ⟨⟨six, fun none_ => quietError6_reasons.mp (quiet none_)⟩, fun _ more added f inside => ?_, trivial,
-    .other fun _ is_ => ?_, nofun, rfl, rfl, nofun, nofun⟩⟩
+  refine ⟨step, rfl, fun _ _ => ⟨⟨six, fun none_ => quietError6_reasons.mp (quiet none_)⟩, fun _ more added f inside => ?_, trivial,
+    .other fun _ is_ => ?_, nofun, rfl, rfl, nofun, nofun, trivial⟩⟩
   · obtain rfl : owe.toList = more := List.append_cancel_left (owed.symm.trans added)
     obtain ⟨is6, first⟩ := goes f inside
     refine ⟨now.val, .inr rfl, _, .inr ⟨is6, rfl⟩, ?_⟩
@@ -69,8 +69,8 @@ theorem judged_lost_inside {no : Machines.Storage.Refusal}
     (owed : st'.q.owed = st.q.owed) (due : LossDue c₀ (fun _ _ => insideHost (hostConfigTaking (st.hostConfig c₀) taken))
       (insideHost (st.hostConfig c₀)) st (.handedBack now.val p .unicast why)) :
     JudgedStep c₀ st (.inHost now.val (.refused (.handedBack now.val p .unicast why) no) taken) st' :=
-  ⟨step, fun _ _ => ⟨due, fun _ more added f inside => (by
+  ⟨step, rfl, fun _ _ => ⟨due, fun _ more added f inside => (by
       rw [List.append_right_eq_self.mp (added.symm.trans owed)] at inside
-      cases inside), trivial, .other fun _ is_ => by cases is_; exact id, nofun, rfl, rfl, nofun, nofun⟩⟩
+      cases inside), trivial, .other fun _ is_ => by cases is_; exact id, nofun, rfl, rfl, nofun, nofun, trivial⟩⟩
 
 end StackGlue.Poll

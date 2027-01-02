@@ -317,7 +317,7 @@ theorem RestFollows.step (rest : RestFollows last st.q.owed) (hops : OwnHops st)
     cases ev with
     | normal =>
       obtain ⟨⟨quiet, _, ⟨_, host, rfl⟩, rfl⟩, -⟩ := step
-      have kept := rest.host hops quiet host
+      have kept := rest.host hops (quiet ·.ownArm) host
       exact kept
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step

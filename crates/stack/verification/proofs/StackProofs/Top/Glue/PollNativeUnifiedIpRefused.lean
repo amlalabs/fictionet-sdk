@@ -54,7 +54,7 @@ private theorem IpNativeUnifiedAt.refuses (atSt : IpNativeUnifiedAt (im := im) c
   have reached := atSt.goes_quietly here counted here run tells
     (atSt.untimed (latest_singleton_none r _ refused.untimed)) (atSt.control.step step (unjudged_of_request refused.above))
     (atSt.passed.refuse atSt.kept.up up taken (by rw [show ipNativeRoutedUp c₀ (.evolved ev) = _ from refused.up]; nofun) sized)
-    (errorTimes4_request step refused.above) (touchesHops4_of_request refused.above)
+    (errorTimes4_request step refused.above)
   exact ⟨⟨⟨_, _, _, _, _, _, reached⟩, tail.snoc (quiet_of_request refused.above)⟩, by
       simp [ipOffTurn, offTurn_of_asked (c₀ := c₀) (ev := .evolved ev)
         (.inr ⟨_, by rw [show ipNativeRoutedAbove c₀ (.evolved ev) = _ from refused.above]; exact List.mem_singleton_self _⟩)],

@@ -107,7 +107,7 @@ structure V4ReassembledWholeRouted
   other : endsReasm4 ev = false
   first : PlainAnswer4 q ev := by exact trivial
   kind : ev.AtArrival4 := by exact trivial
-  kept : Asks4 ev → q'.owed = q.owed ++ owedMadeBy ev := by keeps_owed4
+  kept : Asks4 ev → Adds4 q ev q' := by keeps_owed4
   due : LostDue4 q ev := by exact trivial
   /-- Its answer goes to a first hop of its own path. -/
   routed : RoutedOwe4 (hostOf c e4 e6 g4 g6) address r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
@@ -198,9 +198,10 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
   swap
   · rcases post.time_ok with ⟨untimed, -⟩ | timed
     · exact answerRule4_quiet post.kind (by cases ev <;> first | rfl | cases untimed)
-        (by rw [start]; exact post.kept) (by rw [start]; exact post.due)
+        (by rw [start]; exact fun asks => ⟨(post.kept asks).owed, (post.kept asks).routes⟩) (by rw [start]; exact post.due)
     · exact answerRule4_answered (now := s.host.now.val) post.kind nothing (timed.trans (by rw [atTime])) (by
-        rw [host, routes4, routes6, start]; exact post.routed) (by rw [start]; exact post.first) (by rw [start]; exact post.kept)
+        rw [host, routes4, routes6, start]; exact post.routed) (by rw [start]; exact post.first)
+        (by rw [start]; exact fun asks => ⟨(post.kept asks).owed, (post.kept asks).routes⟩)
         (by rw [start]; exact post.due)
   have step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
       (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k, owed := left } ev q' :=
@@ -209,7 +210,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
   · rw [hostConfigTaking_none] at step
     refine ⟨?_, IpEvolvedEv.noEnd4 post.other⟩
     rw [← IpEvolvedState.after_of_below c₀ post.below_nil]
-    exact .of_taken (Whole.not_setsHost_of_above_nil post.above_nil) q' post.not_reconfig (by rw [host, start]; exact step)
+    exact .of_taken (Whole.not_ownArm_of_above_nil post.above_nil) q' post.not_reconfig (by rw [host, start]; exact step)
   · have here : ({ st with q := { q with held := some k, owed := left } } : IpEvolvedState) = st := by rw [← start]
     have hostQ : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       rw [← host]; exact IpEvolvedState.hostConfig_of_now (q := st.q) (by rw [start]) (by rw [start]) (by rw [start]) (by rw [start])
@@ -225,7 +226,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     have native := arrivalEv4_step (st := st) (by rw [here]; exact host) post.not_reconfig
       (.inr (timed.trans (by rw [atTime]))) nothing taking
       (fun gw chosen => (post.route_ok gw chosen).imp fun _ best => longest4_set (routes4 ▸ best)) step post.other
-      (Whole.not_setsHost_of_above_nil post.above_nil)
+      (Whole.not_ownArm_of_above_nil post.above_nil)
       (IpEvolvedState.after_of_below c₀ post.below_nil) (.inr fun lost _ is => by
         subst is; cases lost <;> first | (cases timed; done) | (cases post.above_nil; done) | exact post.due.elim)
     rw [here] at native; exact native
@@ -910,8 +911,8 @@ theorem v4_reassembled_routed
                           fun gw is => (selected gw is).imp fun _ best => longest4_set (routes4 ▸ best), answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
                         rw [start]; simp [qrRest, hinv.heldNone]
                       rule := fun _ _ _ _ start =>
-                        ⟨⟨rfl, rfl, fun _ stored _ => stored.joined (by rw [start]; exact hmem) hk_v4 hfin hreasm_body hfull_eq
-                          (isRedirect4_of_payload hp1v ht5)⟩, fun _ _ no => nomatch no⟩
+                        ⟨⟨rfl, fun _ => ⟨Option.some_ne_none _, r, _, z, ecn.val, body,
+                          by rw [start]; exact hmem, hfin.2.2, inOrder, hfull_eq⟩⟩, fun _ _ no => by cases no⟩
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                       time_ok := Or.inr rfl, keepsSix := trivial
                       ids := fun _ _ _ => by rw [hostIds_same idsKept nowKept, ← atTime]; exact ⟨le_rfl, rfl, rfl⟩

@@ -2,7 +2,7 @@ import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Inside.FirstUnreachable
 import IpLayer.Top.Inside.Written4
 import IpLayer.Top.Inside.Written6
-import IpLayer.Top.Runs.NoRedirect4
+import IpLayer.Top.Runs.NewRoute4
 import IpLayer.Top.Runs.OwnClock
 import IpLayer.Top.Fragment.Arrive6Shows
 import StackProofs.Acceptance.Inside
@@ -109,21 +109,14 @@ theorem takes_of_outside (outside : insideOnly e = false) : ipNativeRoutedTakes 
 theorem seenBy_of_outside (outside : insideOnly e = false) (cfg : HostConfig) : seenBy e cfg = cfg :=
   ite_eq_right (by rw [outside]; exact Bool.false_ne_true)
 
-/-- Events outside the host that take nothing from the link take no Redirect. -/
-theorem takesNoRedirect_of_below (outside : es.any insideOnly = false) (none_ : es.flatMap (ipNativeRoutedBelow c₀) = []) :
-    ∀ e ∈ es, TakesNoRedirect c₀ e := fun e member _ _ shown => by
-  rw [takes_of_outside (Bool.eq_false_iff.mpr (List.any_eq_false.mp outside e member)),
-    List.flatMap_eq_nil_iff.mp none_ e member] at shown
-  exact (List.not_mem_nil shown).elim
-
-/-- While what came from the link was no Redirect, no event took one. -/
-theorem Crossed.takes_no_redirect (crossed : Crossed c₀ l was) (plain : Plain4 (l.flatMap (ipNativeRoutedBelow c₀))) :
-    ∀ e ∈ l, TakesNoRedirect c₀ e := fun e member => by
+/-- A Redirect that an event took came from the link. -/
+theorem Crossed.redirect_below (crossed : Crossed c₀ l was) {p : List UInt8} {link : StackBoundary.LinkCast}
+    (took : .input (.ipv4 p link) ∈ l.flatMap (ipNativeRoutedTakes c₀)) (brings : IsRedirect4 p) :
+    .input (.ipv4 p link) ∈ l.flatMap (ipNativeRoutedBelow c₀) := by
+  obtain ⟨e, member, took⟩ := List.mem_flatMap.mp took
   cases inside : insideOnly e with
-  | true => exact crossed.plain e member inside
-  | false =>
-    rw [TakesNoRedirect, takes_of_outside inside]
-    exact fun p link shown => plain p link (List.mem_flatMap_of_mem member shown)
+  | true => exact absurd brings (crossed.plain e member inside p link took)
+  | false => exact List.mem_flatMap.mpr ⟨e, member, takes_of_outside inside ▸ took⟩
 
 private theorem completes_of_between (between : Between now e) : (wholeEvent e).bind completes = none := by
   cases e with

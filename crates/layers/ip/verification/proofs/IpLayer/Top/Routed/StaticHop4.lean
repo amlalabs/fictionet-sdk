@@ -176,33 +176,4 @@ theorem firstHop_hostConfigWithStatic_iff_hop4Routed {r4 : List routes.Route4}
     ∃ y, hop4Routed c e4 router redir sg src dst tos = some y ∧ hop = natBytes 4 y.val :=
   firstHop_iff_of_plain paths usable (fun _ found plain => none_ (paths.plain4 fresh rfl found plain).1) hop
 
-/-- Where the native lookup gives no hop there is none by the rules, unless an entry by the default router is left
-on the path of a static route. -/
-theorem no_firstHop_of_hop4Routed_none (paths : RoutedPaths c redir router st) (usable : RedirUnicast e4 redir router)
-    {sg : Option U32} {src dst : U32} {tos : U8} (missing : hop4Routed c e4 router redir sg src dst tos = none)
-    (left_ : sg ≠ none →
-      (∀ e, st.route (PathKey.v4 src.val dst.val tos.val) = some e → e.insteadOf ≠ none) ∨
-        c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true) :
-    ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) st
-      (PathKey.v4 src.val dst.val tos.val) hop := by
-  rintro ⟨hop, first⟩
-  by_cases plain4 : ∀ e, st.route (PathKey.v4 src.val dst.val tos.val) = some e →
-      e.insteadOf = none → sg = none
-  · obtain ⟨_, gives, _⟩ := (firstHop_iff_of_plain paths usable plain4 hop).mp first
-    cases missing.symm.trans gives
-  push Not at plain4
-  obtain ⟨e, found, plain, given⟩ := plain4
-  obtain ⟨-, some_, goes⟩ := paths.plain4 (.inl rfl) rfl found plain
-  have broadcast := ((left_ given).resolve_left fun no => no e found plain).resolve_left some_
-  have stands : e.Stands (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) := fun _ is => by cases plain.symm.trans is
-  cases first with
-  | onLink on => cases (hop4Routed_direct ((direct4_indep c e4 e6 g4 g6 _ _).symm.trans on)).symm.trans missing
-  | cached _ off found' _ _ legal =>
-    cases found.symm.trans found'
-    exact illegal_of_bcastHop4 c e4 e6 g4 g6 _ rfl off _ broadcast (goes ▸ legal)
-  | byDefault _ _ noEntry =>
-    have failed := (noEntry e found stands).2.1
-    rw [paths.failed] at failed
-    cases failed
-
 end IpLayerTop

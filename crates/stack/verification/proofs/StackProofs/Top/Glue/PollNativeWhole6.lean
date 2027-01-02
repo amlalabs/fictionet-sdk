@@ -86,16 +86,16 @@ theorem _root_.IpLayerTop.Answered6.took {router : Option U128} {taken : TakenAd
       Handed6 c₀ hosted.host st now above) :
     ∃ es, Took6 c₀ hosted now s st h p group a s' es st' := by
   obtain ⟨before, first, quiet, clock⟩ := answered.first
-  obtain ⟨ordinary, packet, silent, sends, stamped⟩ : (¬ ev.Reconfig ∧ ¬ sendsOrRoutes ev) ∧
+  obtain ⟨ordinary, packet, silent, sends, stamped⟩ : ¬ ev.Reconfig ∧
       ipNativeRoutedBelow c₀ (.evolved (.normal ev)) = [.input (.ipv6 (wire p.val) group)] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal ev)) = [] ∧ ipNativeRoutedDown c₀ (.evolved (.normal ev)) = [] ∧
       (ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
         ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val) := by
     rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩
-    · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inl rfl⟩
-    · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inr rfl⟩
-    · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inr rfl⟩
-    · exact ⟨⟨id, id⟩, rfl, rfl, rfl, .inl rfl⟩
+    · exact ⟨id, rfl, rfl, rfl, .inl rfl⟩
+    · exact ⟨id, rfl, rfl, rfl, .inr rfl⟩
+    · exact ⟨id, rfl, rfl, rfl, .inr rfl⟩
+    · exact ⟨id, rfl, rfl, rfl, .inl rfl⟩
   obtain ⟨below, above, up, down, time⟩ := routedEv_shows (c₀ := c₀) ev now taken router
   have shown : Shows6 c₀ now.val before [] := shows_all fun e member => (quiet e member).shows
   refine ⟨before ++ [routedEv ev now taken router], {

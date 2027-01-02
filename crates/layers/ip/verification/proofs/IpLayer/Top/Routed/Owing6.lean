@@ -53,7 +53,7 @@ theorem Owing6.answered (owing : Owing6 mem h.config h.addresses6 h.routes6 { s1
     (wrote : host' = withOwed host (hostOwed host')) (at_ : RoutedAt mem c₀ h { s1 with host } st)
     (clock : host.now = now) (redirect : redirOf host = redirOf s.host) (idle : (hostIds s.host).Idle (hostIds host))
     {p : List UInt8} {destination : U128} (to_ : destination6 p = natBytes 16 destination.val) {ev : Whole.Ev}
-    (quiet : ¬ ev.SetsHost)
+    (quiet : ¬ ev.OwnArm)
     (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false)
     (time : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val)
     (step : TakenStep (hostConfigTaking h.host (st.takenFor6 c₀ now p)) h.host ipChoices st.q ev

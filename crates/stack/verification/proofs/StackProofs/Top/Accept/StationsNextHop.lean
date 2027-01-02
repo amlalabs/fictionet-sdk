@@ -1,15 +1,15 @@
-import StackProofs.Acceptance.NextHop
+import StackProofs.Top.Accept.StationsRedirect
 import IpLayer.Top.Given.Rows
-import IpLayer.Top.Form.State
+import IpLayer.Top.Admission.OwedHop4
 import IpLayer.Top.OnLink
 
 /-! # The first hop IP chooses for a packet from an address it holds
 
 `best_router` and `no_router` say which route of the program the router that IP takes, or its lack, comes from.
-`hop4_right` says of `hop4WithStatic`, with no Redirect, what the clause `StationsRight` asks of a hop: the
+`goesRight_of_goesBy4` says of the hop of IP (`GoesBy4`) what the clause `StationsRight` asks (`GoesRight`): the
 destination itself when it is on the link, a broadcast address or a group, and else a router of the best route
-that leads there now. The routes and the default gateway are those `GivenRoutes.routing` reads from the routes
-the program gave. -/
+that leads there now, or one that Redirects lead to from there. The routes and the default gateway are those
+`GivenRoutes.routing` reads from the routes the program gave. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerHost IpLayerTop IpLayerWire
@@ -183,25 +183,58 @@ theorem direct_iff {c : Config} {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«pre
   grind
 
 open Classical in
-/-- With no Redirect, a packet goes to its destination when it needs no router, and
-any other to a router of the best route that leads there at `clock`, which is no broadcast address. -/
-theorem hop4_right {c : Config} {e4 : List Cidr4} {src hop : U32} {tos : U8}
-    (few : rs.length ≤ 8) (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (soon : clock.toNat / 1000 < U64.max)
-    (gateway : c.gateway4 = (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE).gateway4)
+/-- `hop` is a first hop from `src` to `dst` by the routes at `made` and the Redirects that came. A packet that needs no
+router goes to its destination, and no router is a broadcast address or a group. -/
+def GoesRight (came : List (List U8)) (held : List (Nat × Nat)) (routes : List given.GivenRoute) (made : Int) (src dst hop : Nat) :
+    Prop :=
+  if GoesDirect held src dst then hop = dst else GoesBy came held routes made src dst hop ∧ ¬ ToAll held hop ∧ hop / 2 ^ 28 ≠ 14
+
+/-- **The hop that IP gives is the right one.** `single`: no router of a route is a group, which `set_routes` refuses. `legal`: only
+what is for a broadcast address goes to one. -/
+theorem goesRight_of_goesBy4 {c₀ : Config} {st : IpEvolvedState} {below : List Whole.Below} {came : List (List U8)} {src hop : U32}
+    {tos : U8} {at_ : U64} (few : rs.length ≤ 8) (sizes : ∀ e ∈ st.addrs4, e.«prefix».val ≤ 32)
+    (soon : clock.toNat / 1000 < U64.max)
+    (gateway : st.gateway4 = (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE).gateway4)
     (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE)).map toSpecRoute4)
-      dst.bv (clock.toNat / 1000) (selected.map UScalar.bv))
-    (ran : hop4WithStatic c e4 none selected src dst tos = some hop) :
-    if GoesDirect (netsOf e4) src.val dst.val then
-      hop = dst
-    else NextHop (netsOf e4) rs clock src.val dst.val hop.val ∧ bcastHop4 e4 hop = false := by
-  rw [hop4WithStatic_iff] at ran
-  split_ifs with near
-  · rwa [ite_eq_left ((direct_iff sizes src dst).mpr near)] at ran
-  rw [ite_eq_right (mt (direct_iff sizes src dst).mp near), gateway] at ran
-  exact ⟨.inr ⟨fun straight => near (.inl straight), best_router few soon chosen ran.1⟩, ran.2⟩
+      dst.bv (clock.toNat / 1000) ((selectRoute4 st.tried4 dst at_).map UScalar.bv))
+    (single : ∀ r ∈ rs, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14)
+    (legal : bcastHop4 st.addrs4 hop = true → hop.val = dst.val) (brought : RedirectsIn came below)
+    (goes : st.GoesBy4 c₀ below at_ src dst tos (natBytes 4 hop.val)) :
+    GoesRight came (netsOf st.addrs4) rs clock src.val dst.val hop.val := by
+  have open_ (far : ¬ GoesDirect (netsOf st.addrs4) src.val dst.val) : ¬ ToAll (netsOf st.addrs4) hop.val := fun all =>
+    far (.inr (.inr (.inl (legal ((bcastHop4_iff _ _).mpr all) ▸ all))))
+  unfold GoesRight
+  rcases goes with ⟨next, ran, is⟩ | ⟨far, multi, router, is, chain⟩
+  · obtain rfl : hop = next := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) is)
+    rw [IpEvolvedState.hop4, hop4WithStatic_iff] at ran
+    split_ifs with near
+    · rw [ite_eq_left ((direct_iff sizes src dst).mpr near)] at ran
+      exact congrArg UScalar.val ran
+    rw [ite_eq_right (mt (direct_iff sizes src dst).mp near), gateway] at ran
+    obtain ⟨r, there, leads, is, best⟩ := best_router few soon chosen ran.1
+    exact ⟨⟨_, .inr ⟨fun straight => near (.inl straight), r, there, leads, is, best⟩, .inl rfl⟩, open_ near,
+      is ▸ single r there leads.2.1⟩
+  · have near : ¬ GoesDirect (netsOf st.addrs4) src.val dst.val := fun near =>
+      Bool.false_ne_true (far.symm.trans ((direct_iff sizes src dst).mpr near))
+    have best := best_router (hop := router) few soon chosen (by
+      rw [← gateway]
+      unfold IpEvolvedState.router4 at is
+      cases selected : selectRoute4 st.tried4 dst at_ with
+      | some => rw [selected] at is; exact .inl is
+      | none => rw [selected] at is; simp at is; grind)
+    have value (a : U32) : be32 (natBytes 4 a.val) 0 = a.val := by
+      have := Witness.be32_natBytes a.val []
+      rwa [List.append_nil, Nat.mod_eq_of_lt (u32_lt a)] at this
+    rw [ite_eq_right near]
+    refine ⟨⟨router.val, .inr ⟨fun straight => near (.inl straight), best⟩, .inr ⟨fun straight => near (.inl straight), ?_⟩⟩,
+      open_ near, fun group => multi ?_⟩
+    · have := Relation.TransGen.lift (be32 · 0) (fun _ _ said => brought.redirected said) _ _ chain
+      rwa [Function.onFun, value, value] at this
+    · have := (IpLayerV4.multicast4_natBytes hop).mpr (by simpa using group)
+      simpa [multicast4, byteAt, List.head?_eq_getElem?] using this
 
 #print axioms best_router
 #print axioms no_router
-#print axioms hop4_right
+#print axioms goesRight_of_goesBy4
 
 end StackAccept

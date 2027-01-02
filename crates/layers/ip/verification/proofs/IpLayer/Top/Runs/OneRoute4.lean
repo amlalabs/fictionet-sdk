@@ -1,6 +1,6 @@
 import IpLayer.Top.Form.InHost
 import IpLayer.Top.Form.InsideMove
-import IpLayer.Top.Runs.CachedRoutes
+import IpLayer.Top.Runs.NewRoute4
 import IpLayer.Top.Runs.Places
 
 /-! # Every run of a record has the same next hops
@@ -119,11 +119,7 @@ private theorem SameRoute4.answer (same : SameRoute4 a b) {now now' : Nat} {p : 
     (two : Answer4 cfg ipChoices now' b cache' longest' p link act owe' b') : SameRoute4 a' b' := by
   by_cases follows : ∃ dst g n, act = .updateRoute dst g n
   · obtain ⟨_, _, _, rfl⟩ := follows
-    obtain ⟨_, _, _, _, datagram, meaning, one⟩ := answer4_redirect one
-    obtain ⟨_, _, _, _, datagram', meaning', two⟩ := answer4_redirect two
-    cases datagram.symm.trans datagram'
-    cases meaning.symm.trans meaning'
-    exact same.redirect one two
+    exact same.redirect (answer4_redirect one).2.2 (answer4_redirect two).2.2
   · exact same.of_same (answer4_routing one fun dst g n is => follows ⟨dst, g, n, is⟩)
       (answer4_routing two fun dst g n is => follows ⟨dst, g, n, is⟩)
 
@@ -137,11 +133,6 @@ private theorem Keeps4.unreachable (keeps : Keeps4 route st) (g : List UInt8)
   · exact absurd (marked.symm.trans (failed rfl)) (List.cons_ne_self _ _)
 
 variable {wide : HostConfig} {p q p' q' : Whole.State} {ev : Whole.Ev}
-
-/-- The host event sends a packet, or takes advice of a router from the layer above. -/
-def leavesRoute : Whole.Ev → Bool
-  | .send4 .. | .send6 .. | .out .. | .advice .. => true
-  | _ => false
 
 private theorem SameRoute4.whole (same : SameRoute4 p.paths q.paths) (quiet : leavesRoute ev = false)
     (told : ∀ f, ev ≠ .linkFailure f)
@@ -202,28 +193,6 @@ structure SameChoice4 (c₀ : Config) (s t : IpEvolvedState) : Prop where
   addrs4 : s.addrs4 = t.addrs4
   tried4 : s.tried4 = t.tried4
 
-/-- The event sends a packet by the rule that leaves a route for it, or takes advice of a router. -/
-def IpNativeRoutedEv.leavesRoute : IpNativeRoutedEv → Bool
-  | .evolved (.normal ev) | .evolved (.routed ev ..) | .evolved (.taken ev ..) => IpLayerTop.leavesRoute ev
-  | _ => false
-
-private theorem routedWrap4_routing {ev : Whole.Ev} {now : Nat} {address : TakenAddress} {sg : Option U32}
-    {redir : Option (U32 × U32 × U8 × U32)} (step : IpEvolvedStep c₀ s (.routedWrap4 ev now address sg redir) s') :
-    SameRouting s.q.paths s'.q.paths := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, -, -, -, -, ⟨_, ⟨_, sent, rfl⟩, rfl⟩, rfl⟩ := step
-  obtain ⟨-, _, ⟨_, -, _, ⟨-, -, cached, -⟩, -⟩, -, -, -, rfl⟩ := sent
-  exact ⟨rfl, cached.1⟩
-
-private theorem routedWrap6_routing {ev : Whole.Ev} {now : Nat} {address : TakenAddress} {sg : Option U128}
-    (step : IpEvolvedStep c₀ s (.routedWrap6 ev now address sg) s') : SameRouting s.q.paths s'.q.paths := by
-  obtain ⟨_, _, frame, _, rfl, -, -, -, ⟨_, sent, rfl⟩, rfl⟩ := step
-  obtain ⟨-, -, -, -, -, _, _, sent, rfl⟩ := sent
-  rcases sent with ⟨none_, -⟩ | ⟨_, -, -, hands, -⟩ | ⟨-, -, _, _, _, _, parts, -, -, -, count, each, -⟩
-  · cases none_
-  · exact ⟨rfl, hands.2.1.1⟩
-  · obtain ⟨part, rfl⟩ := List.length_eq_one_iff.mp count.symm
-    exact ⟨rfl, (each (part, frame) (.head _)).2.2.2.1.1⟩
-
 private theorem setting_routing {ev : IpSettingEv} (step : IpEvolvedStep c₀ s (.setting ev) s') :
     SameRouting s.q.paths s'.q.paths := by
   cases ev with
@@ -258,8 +227,8 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     obtain ⟨⟨-, _, ⟨_, two, rfl⟩, rfl⟩, -⟩ := two
     by_cases settings : ev.Reconfig
     · obtain ⟨route, keeps, keeps'⟩ := same
-      exact ⟨route, (keeps.host (q := { s.q with sent4 := [] }) settings silent one :),
-        (keeps'.host (q := { t.q with sent4 := [] }) settings silent two :)⟩
+      exact ⟨route, (keeps.host (q := { s.q with sent4 := [] }) settings (fun sets => silent sets.ownArm) one :),
+        (keeps'.host (q := { t.q with sent4 := [] }) settings (fun sets => silent sets.ownArm) two :)⟩
     · have two : TakenStep (t.hostConfig c₀) (t.hostConfig c₀) _ { t.q with sent4 := [] } _ _ := two.taken settings
       rw [← host.host] at two
       exact (SameRoute4.taken (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] }) same quiet

@@ -295,7 +295,7 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (fun some_ => ready.clean6 (mt empty.mp some_)) (mt empty.mpr some_)
   obtain ⟨tail, q', closed, quiet, done, -, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
     (.at_clock (st := st) step (hostIds_idle same ((Nat.le_max_right _ _).trans_eq clock.symm)) clock trivial rfl
-      (answerRule4_redirect (isRedirect4_of_payload icmp kind)))
+      answerRule4_redirect)
     inv ready.v6_entries noStale clean6 (Or.inr clock)
   exact .done closed (RoutedV4Obs.quiet (.one rfl rfl rfl rfl) quiet) done
 

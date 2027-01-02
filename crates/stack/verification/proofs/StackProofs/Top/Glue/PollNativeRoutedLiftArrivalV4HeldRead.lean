@@ -108,7 +108,7 @@ theorem routed_v4_held_read
       TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w))
         (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev qRel ∧ ¬ ev.Reconfig ∧
       arrivingDatagram ev = none ∧ (ev.AtArrival4 ∧ answer4 ev = [] ∧ ev.Silent4 ∧
-        (Asks4 ev → qRel.owed = q.owed ++ owedMadeBy ev) ∧ LostDue4 q ev) ∧
+        (Asks4 ev → Adds4 q ev qRel) ∧ LostDue4 q ev) ∧
       ipNativeRoutedBelow c₀ (.evolved (.normal ev)) = [] ∧ ipNativeRoutedAbove c₀ (.evolved (.normal ev)) = [] ∧
       ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [up] ∧ ipNativeRoutedDown c₀ (.evolved (.normal ev)) = [] ∧
       (ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
@@ -132,7 +132,8 @@ theorem routed_v4_held_read
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
           held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, icmp, accepted.1, recv, q.paths, q.owed, answer4_loopback.mp answer,
           IpLayerRedirect.rerouted_refl _ _ _, by simp [qRel, held.heldEq, RfcFormIpReading.ipHostChoices]⟩,
-        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, rfl, fun _ => (List.append_nil _).symm, trivial⟩, rfl, rfl, rfl, rfl,
+        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, rfl, fun _ => ⟨(List.append_nil _).symm, rfl⟩, trivial⟩,
+          rfl, rfl, rfl, rfl,
         Or.inr rfl, reads,
         fun _ _ unit => by rw [unit] at reads; exact reads.elim⟩
   let evC := arrivalEv4 ev s.host.now (asTaken4 s.host w) none
@@ -150,7 +151,7 @@ theorem routed_v4_held_read
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_])
       (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) stepC
       (endsReasm4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
-      (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
+      (Whole.not_ownArm_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
       (IpEvolvedState.after_of_below c₀ belowW)
   have idsC : RoutedIds c₀ { st with q := q } (hostIds s.host) evC { st with q := qRel } (hostIds s.host) :=
     arrivalEv4_ids _ _ _ (.still unowed)

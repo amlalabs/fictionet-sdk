@@ -51,7 +51,7 @@ theorem routedEv_shows (ev : Whole.Ev) (now : U64) (address : TakenAddress) (rou
   · cases router <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 destination.val)
-    (quiet : ¬ ev.SetsHost) (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false)
+    (quiet : ¬ ev.OwnArm) (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false)
     (clock : (st.takenFor6 c₀ now p).v6.isSome = true ∨ router.isSome = true →
       now.val = st.q.aged ∨ ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val)
     (selected : ∀ gw, router = some gw →
@@ -73,7 +73,7 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at taken
     replace taken := And.intro taken.1.2 taken.2
     rw [to_] at taken
-    refine ⟨⟨quiet, ordinary, clock (.inl rfl), ⟨nofun, fun _ named => ?_, nofun⟩, nofun, selected, q,
+    refine ⟨⟨fun own => absurd own quiet, ordinary, clock (.inl rfl), ⟨nofun, fun _ named => ?_, nofun⟩, nofun, selected, q,
       .of_taken step, rfl⟩,
       IpEvolvedEv.noEnd4 other⟩
     cases named
@@ -83,7 +83,7 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     rw [hostConfigTaking_none] at step
     cases router with
     | none => exact ⟨IpEvolvedStep.of_taken quiet q ordinary step, IpEvolvedEv.noEnd4 other⟩
-    | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q,
+    | some gw => exact ⟨⟨fun own => absurd own quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q,
         .of_step ((takenStep_self (kept rfl)).1 step), rfl⟩,
         IpEvolvedEv.noEnd4 other⟩
 

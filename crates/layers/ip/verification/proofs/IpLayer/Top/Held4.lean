@@ -75,19 +75,6 @@ theorem refused_held4 {why}
   · exact (owed_only ‹_› (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
   · exact (owed_only ‹_› (v4_refused_owed _ _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
 
-theorem release_held4 {why : Option (Option Refused)}
-    (ran : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem ip now why = ok ip') :
-    held4 ip'.host = held4 ip.host := by
-  walk ran ip'
-  refine answers_bind fun host answered => answers_bind fun _ _ => answers_ok ?_
-  show held4 host = _
-  walk answered host
-  answer_steps
-  all_goals first
-    | rfl
-    | exact fun _ ran => (owed_only ran (v4_refused_owed _ _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
-    | exact fun _ ran => (owed_only ran (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
-
 /-- The end of the reassemblies past their deadline changes no setting and no Redirect. -/
 theorem expire_held4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : held4 ip'.host = held4 ip.host :=
   moved_held4 (ip_expire_moves laws ran).host

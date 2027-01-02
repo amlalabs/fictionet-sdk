@@ -4,7 +4,7 @@ import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.HandedUp4
 import IpLayer.Top.Runs.PlainAnswer4
 import IpLayer.Top.Runs.CleanParts
-import IpLayer.Top.Runs.OwedHops4
+import IpLayer.Top.Runs.Hops4
 import StackProofs.Top.Glue.PollNativeEventOwesNothing
 import StackProofs.Acceptance.ControlOwed
 
@@ -32,11 +32,16 @@ def Asks4 : Whole.Ev → Prop
   | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. | .expireReasm4 .. => True
   | _ => False
 
-/-- Such an event leaves the messages owed as they are. An IPv4 message it makes owed goes to a first hop of its own
+/-- The event puts its messages behind those owed, and leaves the routes. -/
+structure Adds4 (q : Whole.State) (ev : Whole.Ev) (q' : Whole.State) : Prop where
+  owed : q'.owed = q.owed ++ owedMadeBy ev
+  routes : q'.paths.routes = q.paths.routes
+
+/-- Such an event leaves the messages owed and the routes as they are. An IPv4 message it makes owed goes to a first hop of its own
 path at the time of the event. What the rules leave open of the answer is as `PlainAnswer4` says. -/
 structure Answered4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
   block : e.PlainAnswer4 st
-  kept : ∀ ev, wholeEvent e = some ev → Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev
+  kept : ∀ ev, wholeEvent e = some ev → Asks4 ev → Adds4 st.q ev st'.q
   routed : ∀ ev, wholeEvent e = some ev → Asks4 ev → ∀ f ∈ owedMadeBy ev, byteAt f.bytes 0 / 16 = 4 →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧ (takenIn e).OnlySelf4 f.bytes ∧
       OrderedFirstHopWithStatic (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e))) st.tried4 st.tried6
@@ -93,13 +98,14 @@ def sent6 : IpNativeRoutedEv → Option (Send × StackBoundary.Frame)
 
 /-- No packet that the event sends leaves a route, and no fragment crosses inside the host. A change of the settings finds sound
 headers on the fragments owed. An IPv6 packet is no longer than the estimate of its path: a larger one may go as a probe (RFC 8201
-4), which this host never sends. -/
+4), which this host never sends. A Redirect put together from fragments is as they came (`InOrder4`). -/
 structure Orderly (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop where
   path : e.leavesRoute = false
   whole : e.partInside = false
   clean : ∀ t, e.settingClock = some t → CleanParts st.q.owed
   within6 : ∀ req frame, sent6 e = some (req, frame) →
     frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (sendKey req)
+  joined : e.InOrder4 st
 
 /-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4`, `Returned4` and `Orderly` ask of a step to `st'` behind `log`. -/
 def Accounted (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) (e : IpNativeRoutedEv)
@@ -119,6 +125,28 @@ inductive AccountedLog (c₀ : Config) (start : IpEvolvedState → Prop) : List 
   | next {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (run : AccountedLog c₀ start log st)
       (step : IpNativeRoutedStep c₀ st e st') (accounted : Accounted c₀ log st e st') :
       AccountedLog c₀ start (log ++ [e]) st'
+
+/-- The events `more` lead from `st` to `st'`, and every step is accounted for behind `log` and those before it. -/
+inductive AccountedMore (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) :
+    List IpNativeRoutedEv → IpEvolvedState → Prop where
+  | nil : AccountedMore c₀ log st [] st
+  | next {more : List IpNativeRoutedEv} {a b : IpEvolvedState} {e : IpNativeRoutedEv} (run : AccountedMore c₀ log st more a)
+      (step : IpNativeRoutedStep c₀ a e b) (accounted : Accounted c₀ (log ++ more) a e b) :
+      AccountedMore c₀ log st (more ++ [e]) b
+
+/-- A log in which every step is accounted for grows by such events. -/
+theorem AccountedMore.extends {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv} {st st' : IpEvolvedState}
+    (more : AccountedMore c₀ l st es st') (before : AccountedLog c₀ start l st) : AccountedLog c₀ start (l ++ es) st' := by
+  induction more with
+  | nil => rwa [List.append_nil]
+  | next _ step accounted grown => rw [← List.append_assoc]; exact .next grown step accounted
+
+theorem AccountedMore.append {l es later : List IpNativeRoutedEv} {st a b : IpEvolvedState} (first : AccountedMore c₀ l st es a)
+    (second : AccountedMore c₀ (l ++ es) a later b) : AccountedMore c₀ l st (es ++ later) b := by
+  induction second with
+  | nil => rwa [List.append_nil]
+  | next _ step accounted grown =>
+    rw [← List.append_assoc]; exact .next grown step (by rwa [← List.append_assoc])
 
 /-- No fragment crossed inside the host. -/
 theorem AccountedLog.whole {start : IpEvolvedState → Prop} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
@@ -150,14 +178,12 @@ theorem AccountedRun.steps {st st' : IpEvolvedState} {es : List IpNativeRoutedEv
     Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st' :=
   runs_step_imp And.left run
 
-/-- A record in which every step is accounted for grows by such a run. -/
-theorem AccountedRun.extends {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv} {st st' : IpEvolvedState}
-    (run : AccountedRun c₀ st es st') (before : AccountedLog c₀ start l st) : AccountedLog c₀ start (l ++ es) st' := by
+/-- Such a run goes behind any log. -/
+theorem AccountedRun.more {l es : List IpNativeRoutedEv} {st st' : IpEvolvedState} (run : AccountedRun c₀ st es st') :
+    AccountedMore c₀ l st es st' := by
   induction run with
-  | nil here => subst here; rw [List.append_nil]; exact before
-  | snoc _ one grown =>
-    rw [← List.append_assoc]
-    exact .next grown one.1 (one.2 _)
+  | nil here => subst here; exact .nil
+  | snoc _ one grown => exact .next grown one.1 (one.2 _)
 
 /-- IP and the text see the host the same way at an event. -/
 theorem seen_eq_seenBy (e : IpNativeRoutedEv) (cfg : HostConfig) : e.seen cfg = seenBy e cfg := by
@@ -170,6 +196,18 @@ theorem rule_of_wholeEvent {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEv
   | evolved e => cases e <;> cases is_ <;> rfl
   | inHost => cases is_; rfl
   | _ => cases is_
+
+theorem wholeEvent_of_rule {e : IpNativeRoutedEv} {ev : Whole.Ev} {address : TakenAddress} (rule : e.rule = some (ev, address)) :
+    wholeEvent e = some ev := by
+  cases e with
+  | evolved e => cases e <;> cases rule <;> rfl
+  | inHost => cases rule; rfl
+  | _ => cases rule
+
+theorem rule_of_none {e : IpNativeRoutedEv} (none_ : wholeEvent e = none) : e.rule = none := by
+  cases rule : e.rule with
+  | none => rfl
+  | some => exact nomatch none_.symm.trans (wholeEvent_of_rule rule)
 
 /-- Whether a packet that is sent leaves a route is said by the rule's event. -/
 theorem leavesRoute_of_whole {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEvent e = some ev)
@@ -201,33 +239,32 @@ theorem Orderly.of_whole {st : IpEvolvedState} {e : IpNativeRoutedEv} {ev : Whol
     split at sent <;> cases sent
     cases is_
     cases quiet
+  joined := by cases e <;> trivial
 
 /-- An event that is none of the rules' own is in order, if a change of the settings finds sound headers. -/
 theorem Orderly.of_none {st : IpEvolvedState} {e : IpNativeRoutedEv} (none_ : wholeEvent e = none) (whole : e.partInside = false)
-    (clean : ∀ t, e.settingClock = some t → CleanParts st.q.owed) : Orderly c₀ st e where
+    (clean : ∀ t, e.settingClock = some t → CleanParts st.q.owed) (joined : e.InOrder4 st) : Orderly c₀ st e where
   path := leavesRoute_of_none none_
   whole
   clean
+  joined
   within6 := fun req frame sent => by
     unfold sent6 at sent
     split at sent <;> cases sent
     cases none_
 
-/-- A run whose further steps are accounted for is a run in which every step is. -/
-theorem controlRun_append {start : IpEvolvedState → Prop} {log es : List IpNativeRoutedEv}
-    {st st' : IpEvolvedState} (before : AccountedLog c₀ start log st)
+/-- Steps of the rules that are each accounted for behind what came before. -/
+theorem AccountedMore.of_steps {log es : List IpNativeRoutedEv} {st st' : IpEvolvedState}
     (more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
     (each : ∀ done e later a b, es = done ++ e :: later →
       Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) done a → IpNativeRoutedStep c₀ a e b →
       Accounted c₀ (log ++ done) a e b) :
-    AccountedLog c₀ start (log ++ es) st' := by
+    AccountedMore c₀ log st es st' := by
   induction more with
-  | nil here => subst here; simpa using before
+  | nil here => subst here; exact .nil
   | @snoc done a b e run step grown =>
-    have earlier := grown fun d e' later a' b' split =>
-      each d e' (later ++ [e]) a' b' (by rw [split]; simp)
-    rw [← List.append_assoc]
-    exact .next earlier step (each done e [] a b rfl run step)
+    exact .next (grown fun d e' later a' b' split => each d e' (later ++ [e]) a' b' (by rw [split]; simp)) step
+      (each done e [] a b rfl run step)
 
 /-- A step whose event makes no message has nothing to say of a hop. -/
 theorem routedOwn_of_none {st st' : IpEvolvedState} {e : IpNativeRoutedEv}

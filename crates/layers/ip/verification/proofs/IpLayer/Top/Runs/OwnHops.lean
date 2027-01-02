@@ -78,7 +78,7 @@ private theorem OwnHops.taken (hops : OwnHops st) (step : TakenStep wide cfg ipC
       exact .inr ⟨⟨packet.long, packet.version⟩,
         routed6 (takenStep_adds6 six step member) f member packet.long packet.version⟩
     · have ⟨long, version⟩ := takenStep_makes4 six step member
-      exact .inl ⟨routed4 six f member long version, long, version⟩
+      exact .inl ⟨⟨long, version⟩, routed4 six f member long version⟩
 
 /-- The host's own table of routes gives an IPv6 packet a station of its family. -/
 private theorem hop6_station {view : IpAdmissionView} {now : U64} {bytes : List UInt8} {hop : U128} (long : 40 ≤ bytes.length)
@@ -118,7 +118,7 @@ private theorem recheckBoth_own {view : IpAdmissionView} {now : U64} {owed : Lis
         · exact Option.some.inj kept ▸ own f member
         · cases kept
       · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp kept
-        exact .inl ⟨by simp, packet.1.1, packet.1.2.1⟩
+        exact .inl ⟨⟨packet.1.1, packet.1.2.1⟩, by simp⟩
     · cases kept
   · exact recheck6_own kept (own f member)
 
@@ -144,10 +144,10 @@ theorem frameFrom_own (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : Lis
   cases call with
   | join4 group =>
     obtain ⟨_, read⟩ := igmpPacket_read .V2Report nofun ((addrs4.head?.map (·.address)).getD 0#u32) group group
-    exact .inl ⟨to_four _, (encodes4_packet read.encodes).1, (encodes4_packet read.encodes).2⟩
+    exact .inl ⟨⟨(encodes4_packet read.encodes).1, (encodes4_packet read.encodes).2⟩, to_four _⟩
   | leave4 group =>
     obtain ⟨_, read⟩ := igmpPacket_read .Leave nofun ((addrs4.head?.map (·.address)).getD 0#u32) igmp.ALL_ROUTERS group
-    exact .inl ⟨to_four _, (encodes4_packet read.encodes).1, (encodes4_packet read.encodes).2⟩
+    exact .inl ⟨⟨(encodes4_packet read.encodes).1, (encodes4_packet read.encodes).2⟩, to_four _⟩
   | join6 | leave6 =>
     refine .inr ⟨⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length],
       by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt]⟩,
@@ -196,18 +196,16 @@ private theorem redirected_own {now : Nat} {paths : HostPaths} {owed owed' : Lis
     (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ owed', OwnHop f :=
   forall₂_each (moved_all moved fun _ => ⟨rfl, rfl, .inl rfl⟩) (fun ⟨bytes, _, hop⟩ before => before.of_first bytes
       fun destination => by
-    rcases hop with same | first | ⟨_, _, _, -, first⟩
+    rcases hop with same | ⟨_, _, _, _, -, -, first⟩
     · exact same ▸ before.station
-    · exact firstHopWithStatic_own first hops.gateways routes destination
-    · exact firstHop_own (cfg := hostConfigTaking _ _) first ((hops.gateways (c₀ := c₀)).static _ none) routes
-        destination) own
+    · exact orderedFirstHop_own (cfg := hostConfigTaking _ _) first (hops.gateways (c₀ := c₀)) routes destination) own
 
 /-- A datagram for its own destination goes to a station of its family, when its first fragment does. -/
 private theorem OwnHop.datagram {f g : StackBoundary.Frame} (starts : StartsDatagram f g) (own : OwnHop g) :
     OwnHop { f with nextHop := (frameKey f).destination } := by
   rcases own with four | ⟨packet, -⟩
   · obtain ⟨long, version⟩ := starts.four ⟨four.long, four.version⟩
-    exact .inl ⟨by rw [frameKey4 version]; exact key4_own long, long, version⟩
+    exact .inl ⟨⟨long, version⟩, by rw [frameKey4 version]; exact key4_own long⟩
   · obtain ⟨long, version⟩ := starts.six packet
     exact .inr ⟨⟨long, version⟩, by rw [frameKey6 long version]; exact ⟨key6_own long, fun _ _ => rfl⟩⟩
 
@@ -224,7 +222,7 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, _, _, _, -, -, carries, each⟩
     · cases member
     · have packet := carries4Reply_packet carries f member
-      exact ⟨(orderedFirstHop_own (each f member).2.2 hops.gateways hops.routes (key4_own packet.1)).octets, packet.1, packet.2⟩
+      exact ⟨⟨packet.1, packet.2⟩, (orderedFirstHop_own (each f member).2.2 hops.gateways hops.routes (key4_own packet.1)).octets⟩
   | routedRedirect4 _ k =>
     cases k with
     | none =>
@@ -254,7 +252,7 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     | normal ev =>
       obtain ⟨⟨quiet, _, ⟨_, host, rfl⟩, rfl⟩, same⟩ := step
       by_cases settings : ev.Reconfig
-      · exact { emptied.reported host same settings quiet with }
+      · exact { emptied.reported host same settings (fun sets => quiet sets.ownArm) with }
       · exact { emptied.taken (host.taken settings) hops.gateways
                 (routed4 _ _ rfl) (routed6 _ _ rfl) with }
     | routed =>

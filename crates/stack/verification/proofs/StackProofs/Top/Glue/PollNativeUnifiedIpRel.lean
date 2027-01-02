@@ -1,7 +1,5 @@
-import IpLayer.Top.Arrive.RedirectIn4
 import IpLayer.Top.Form.Stays
 import IpLayer.Top.PutOff
-import IpLayer.Top.Runs.DefaultRoutes4
 import StackProofs.Top.Control.LeftOnly
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
@@ -38,19 +36,12 @@ section UnifiedRelation
 
 variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
-/-- What the record says of the Redirect in force: there is none after a record that took none, and else it came in a packet that
-the record took from the link. -/
-structure Redirects4 (c₀ : Config) (l : List IpNativeRoutedEv) (redirect : Option (U32 × U32 × U8 × U32)) : Prop where
-  none_ : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → redirect = none
-  came : ∀ r, redirect = some r → IpLayerTop.RedirectIn4 (l.flatMap (ipNativeRoutedBelow c₀)) r
-
 /-- State-level unified native IP relation over `IpNativeRoutedStep` /
 `ipNativeRoutedRfc`, combining `IpNativeRoutedInv`, IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
-cleanliness (`clean6`), what the record says of the Redirect in force (`redirects`), and then the hop of each owed IPv4 message
-chosen at an event of the record, but for a message of `but` (`hops`), the routes as they were set (`tables`), the native limit on
-the rate of IPv4 errors, which has counted those the record owes (`errors`), the reason for every event of
-a record of covered events, the turns of what was sent inside the host and what it owes before a packet came (`control`), and what
-passed the boundaries: the reason for each packet left alone, and the protocol of each datagram that went up (`passed`). -/
+cleanliness (`clean6`), the routes as they were set (`tables`), the native limit on the rate of IPv4 errors, which has counted those
+the log owes (`errors`), the reason for every event of a log of covered events, where its routes and the hops of the messages
+owed are from, the turns of what was sent inside the host and what it owes before a packet came (`control`), and what passed
+the boundaries: the reason for each packet left alone, and the protocol of each datagram that went up (`passed`). -/
 structure IpNativeUnifiedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
@@ -68,8 +59,6 @@ structure IpNativeUnifiedAt
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
-  redirects : Redirects4 c₀ l (redirOf s.host)
-  hops : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ l st but
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l
@@ -119,40 +108,11 @@ theorem IpNativeUnifiedAt.errors_after
     ErrorsCounted s'.host.limit4 ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
   errorsCounted_after atSt.errors limit4 (latest_le_append _ l es) quiet4
 
-/-- A call that brings no Redirect in force keeps `redirects`. -/
-theorem IpNativeUnifiedAt.redirects_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but redirect}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
-    (keeps : ∀ r, redirect = some r → redirOf s.host = some r := by exact fun _ => id) :
-    Redirects4 c₀ (l ++ es) redirect where
-  none_ plain := Option.eq_none_iff_forall_ne_some.mpr fun r is => Option.some_ne_none r <|
-    (keeps r is).symm.trans (atSt.redirects.none_ fun ev member => plain ev (List.mem_append_left _ member))
-  came r is := (atSt.redirects.came r (keeps r is)).mono (by rw [List.flatMap_append]; exact List.subset_append_left ..)
-
 theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
   atSt.runs.runsAny
-
-/-- With no Redirect taken, all that its next events need. -/
-theorem IpNativeUnifiedAt.defaultHops
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
-    (plain : ∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) : DefaultHops4 c₀ l st but where
-  stored := ipNativeRoutedRuns_stored atSt.runsInit plain
-  routes := atSt.inv.paths.default4 atSt.noStale4 (atSt.redirects.none_ plain) atSt.routes4Eq
-    (by rw [atSt.cfgBase]) atSt.inv.gateway4
-  hops := atSt.hops plain
-
-/-- Events that make no IPv4 message keep `hops`. -/
-theorem IpNativeUnifiedAt.hops_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but} {st' : IpEvolvedState}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
-    (more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
-    (still : es.any (·.touchesHops4) = false := by rfl) :
-    (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) st' but :=
-  fun plain => (atSt.hops fun ev member => plain ev (List.mem_append_left _ member)).quiet_run more still
 
 /-- No event that moved the clock is later than the one IP checks its messages at. -/
 theorem IpNativeUnifiedAt.time_le
@@ -233,7 +193,7 @@ theorem IpNativeUnifiedAt.step_normal
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
+    (quiet : ¬ ev.OwnArm := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ st (.evolved (.normal ev)) { st with q := q' } := by
   refine ⟨(IpEvolvedStep.normal_stays quiet q' hnr ?_ stays), IpEvolvedEv.noEnd4 other⟩
   show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
@@ -246,7 +206,7 @@ theorem IpNativeUnifiedAt.snoc_normal
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (ids : IpLayerId4.IdsStep c₀ st.q (IpLayerId4.hostIds s.host) ev q' i)
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
+    (quiet : ¬ ev.OwnArm := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
     RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.normal ev)]) { st with q := q' } :=
   atSt.runs.snoc (atSt.step_normal hstep hnr other quiet stays) ids
 
@@ -394,14 +354,8 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
       clean6 := by subst hr6; exact .of_empty _
       kept := ⟨⟨_, hAllowed⟩, rfl, rfl, .nil, .nil⟩
       now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq
-      redirects := by
-        have none_ : redirOf s.stack.ip.host = none := Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => by
-          have entry := List.mem_of_find?_eq_some (atSt.inv.paths.inForce rs rd rt rg learned)
-          rw [initial.1.1] at entry; cases entry
-        exact ⟨fun _ => none_, fun r is => (Option.some_ne_none r (is.symm.trans none_)).elim⟩
-      hops := fun _ f owed => by rw [initial.2.1] at owed; cases owed
       errors := errorsCounted_of_iface_new hNew _
-      control := ⟨.start, fun _ => .nil hInit, .inr ⟨initial.fields.reasm_nil, fun f owed => (by
+      control := ⟨.start, fun _ => .nil hInit, fun _ => .start hInit, .inr ⟨initial.fields.reasm_nil, fun f owed => (by
         rw [initial.2.1] at owed; cases owed), by rw [initial.2.1]; rfl⟩⟩
       passed := .nil _
       reports := by

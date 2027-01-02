@@ -28,7 +28,7 @@ def CameBy (c₀ : Config) (log : List IpNativeRoutedEv) (got : List (Int × Lis
     ∀ p, Came4 ((before ++ [e]).flatMap (ipNativeRoutedBelow c₀)) p → FrameBy got t p
 
 variable {c₀ : Config} {start : IpEvolvedState → Prop} {log more : List IpNativeRoutedEv}
-  {got got' : List (Int × List U8)} {f : StackBoundary.Frame} {t : U64}
+  {got got' : List (Int × List U8)} {f : StackBoundary.Frame} {t : Nat}
 
 private theorem came4_grows {part whole : List Whole.Below} (sub : part ⊆ whole) {p : List UInt8} (came : Came4 part p) :
     Came4 whole p :=
@@ -59,7 +59,7 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
     {st : IpEvolvedState} (held : CameBy c₀ log got)
     (run : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log st) (mtu : 34 ≤ c₀.mtu.val)
     (chosen : ChosenAt c₀ log f t) (version : byteAt f.bytes 0 / 16 = 4) :
-    ∃ p, FrameBy got t.val p ∧ Answers4 p f.bytes := by
+    ∃ p, FrameBy got t p ∧ IpLayerTop.Answers4 p f.bytes := by
   obtain ⟨before, e, after, done, late, rest, is_, outside, ⟨g, made, same⟩, split, at_⟩ := chosen
   have bytes : g.bytes = f.bytes := congrArg Prod.fst same
   have link : insideOnly e = false := by
@@ -73,7 +73,7 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
     cases done with
     | nil => exact List.mem_singleton.mpr (List.cons.inj split).1
     | cons _ _ => rw [(List.cons.inj split).1]; exact List.mem_cons_self
-  rcases at_ with chose | ⟨clock, before_⟩
+  rcases at_ with chose | ⟨_, clock, rfl, before_⟩
   · refine held (before ++ done) late rest t (by rw [is_, split, List.append_assoc]) (ipMovesTo_some chose) p (came4_grows ?_ came)
     intro x there
     simp only [List.mem_flatMap] at there ⊢
@@ -97,10 +97,10 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
 /-- A hop is chosen at the time of an event, or at the clock of a change of the settings. -/
 theorem _root_.IpLayerTop.ChosenAt.le {T : Nat} (chosen : ChosenAt c₀ log f t)
     (times : ∀ e ∈ log, ∀ t, ipMovesTo c₀ e = some t → t ≤ T)
-    (clocks : ∀ e ∈ log, ∀ t, e.settingClock = some t → t.val ≤ T) : t.val ≤ T := by
+    (clocks : ∀ e ∈ log, ∀ t, e.settingClock = some t → t.val ≤ T) : t ≤ T := by
   obtain ⟨before, e, after, done, late, rest, rfl, -, -, split, at_⟩ := chosen
   have there : late ∈ before ++ e :: after := by simp [split]
-  exact at_.elim (times late there _) fun at_ => clocks late there t at_.1
+  exact at_.elim (times late there _) fun ⟨_, set_, is, _⟩ => is ▸ clocks late there _ set_
 
 #print axioms CameBy.grow
 #print axioms CameBy.chosen

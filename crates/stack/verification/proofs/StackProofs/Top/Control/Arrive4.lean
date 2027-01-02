@@ -5,7 +5,7 @@ import StackProofs.Top.Control.Quiet4
 
 /-! # Every event of a native IPv4 arrival
 
-`RunsAnswered4.control`: the call puts events in IP's record, one behind the other, and each is explained,
+`RunsAnswered4.more`: the call puts events in IP's log, one behind the other, and each is explained,
 its message goes by its own path, and what is said of a packet that arrived holds of it. The ends of
 the reassemblies whose time is over, of either version, are among them.
 
@@ -54,6 +54,10 @@ private theorem LostDue4.lossDue {st st' : IpEvolvedState} {e : IpNativeRoutedEv
     | v6 => cases due.1
   | ended => exact due.elim
 
+/-- A Redirect changes no settings. -/
+private theorem settingClock_of_redirect {e : IpNativeRoutedEv} (redirect : e.redirect4 ≠ none) : e.settingClock = none := by
+  cases e <;> first | rfl | exact absurd rfl redirect
+
 /-- One event of an IPv4 arrival, or of the end of its delivery, that hands no datagram back. -/
 theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (log : List IpNativeRoutedEv)
     (step : IpNativeRoutedStep c₀ st e st') (rule : AnswerRule4 c₀ st e st') (none_ : HandsNoneBack c₀ e) :
@@ -62,8 +66,8 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   | none =>
     exact ⟨by simp only [Explained, is_], fun some_ => absurd is_ some_, by simp only [Arrived, is_],
       .other (fun _ known => nomatch is_.symm.trans known), (fun _ _ _ _ _ _ known => nomatch is_.symm.trans known),
-      .of_none is_ (whole_of_outside rule.1.1)
-      fun _ set_ => nomatch rule.1.2.1.symm.trans set_⟩
+      .of_none is_ (whole_of_outside rule.1.1) (fun _ set_ =>
+        nomatch (settingClock_of_redirect (rule.1.2 (rule_of_none is_)).1).symm.trans set_) (rule.1.2 (rule_of_none is_)).2⟩
   | some ev =>
     by_cases answers : answer4 ev = []
     swap
@@ -83,18 +87,29 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     · cases is_.symm.trans known; rw [silent] at inside; cases inside
     · cases ev <;> first | rfl | exact kind.elim
 
-variable {start : IpEvolvedState → Prop} {l0 es : List IpNativeRoutedEv} {st last : IpEvolvedState}
+variable {l0 es : List IpNativeRoutedEv} {st last : IpEvolvedState}
 
-/-- A record in which every event is explained stays one behind such events. -/
-theorem RunsAnswered4.control (run : RunsAnswered4 c₀ st es last) (none_ : ∀ e ∈ es, HandsNoneBack c₀ e)
-    (before : AccountedLog c₀ start l0 st) : AccountedLog c₀ start (l0 ++ es) last := by
+/-- No event of such a run changes the settings. -/
+theorem RunsAnswered4.unset (run : RunsAnswered4 c₀ st es last) : ∀ e ∈ es, e.settingClock = none := by
   induction run with
-  | nil same => subst same; rw [List.append_nil]; exact before
+  | nil => exact List.forall_mem_nil _
+  | @snoc _ a b e _ one ih =>
+    refine List.forall_mem_append.mpr ⟨ih, List.forall_mem_singleton.mpr ?_⟩
+    rcases one.2 with ⟨⟨_, ends⟩, -⟩ | rule
+    · cases e with
+      | evolved e => cases e <;> first | rfl | cases ends
+      | _ => rfl
+    · cases is_ : wholeEvent e with
+      | some => exact Option.eq_none_iff_forall_ne_some.mpr fun _ => settingClock_of_whole is_
+      | none => exact settingClock_of_redirect (rule.1.2 (rule_of_none is_)).1
+
+/-- Behind any log, every event of such a run is explained. -/
+theorem RunsAnswered4.more (run : RunsAnswered4 c₀ st es last) (none_ : ∀ e ∈ es, HandsNoneBack c₀ e) :
+    AccountedMore c₀ l0 st es last := by
+  induction run with
+  | nil same => subst same; exact .nil
   | @snoc log a b e _ one ih =>
-    have accounted := one.2.elim
-      (fun ends => ends.2 (l0 ++ log))
-      fun rule => answerRule4_explained _ one.1 rule (none_ e (List.mem_append_right log (List.mem_singleton_self e)))
-    rw [← List.append_assoc]
-    exact .next (ih fun x inside => none_ x (List.mem_append_left _ inside)) one.1 accounted
+    exact .next (ih fun x inside => none_ x (List.mem_append_left _ inside)) one.1 (one.2.elim (fun ends => ends.2 _)
+      fun rule => answerRule4_explained _ one.1 rule (none_ e (List.mem_append_right log (List.mem_singleton_self e))))
 
 end StackGlue.Poll

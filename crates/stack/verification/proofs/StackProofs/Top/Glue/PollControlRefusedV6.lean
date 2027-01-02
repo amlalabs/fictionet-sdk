@@ -38,7 +38,8 @@ theorem judged_back6 (one : ReasonedStep c₀ st (routedEv ev t address none) st
       rw [ite_eq_left six]
       exact mt quietError6_reasons.mpr due
   rcases back with ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩ <;> (
-    refine ⟨one.1, fun _ log => ⟨explained _, fun _ more is f inside => ?_, ?_, .other fun ev known => ?_,
+    refine ⟨one.1, by unfold routedEv; split <;> rfl, fun _ log => ⟨explained _, fun _ more is f inside => ?_, ?_,
+      .other fun ev known => ?_,
       (fun _ _ _ _ _ _ known => nomatch is_.symm.trans known), .of_whole is_ rfl (by unfold routedEv; split <;> rfl)⟩⟩
     · obtain ⟨now, time, first⟩ := one.2.2 _ _ (rule_of_wholeEvent is_) more is f inside
       exact ⟨now, time.imp_left And.left, _, .inl rfl, by rw [← seen_eq_seenBy]; exact orderedFirstHop_tried6.mp first⟩

@@ -222,9 +222,9 @@ theorem echo4_holds : ∃ out, ∀ log owed, IpNativeRoutedStep built (host owed
     Arrived built (host owed) (asks out) := by
   obtain ⟨out, step⟩ := answered peer
   refine ⟨out, fun log owed => ⟨step owed, (arrival4_explained log (step owed) rfl (List.cons_ne_nil _ _) ?_).text⟩⟩
-  refine ⟨⟨rfl, rfl, nofun⟩, fun ev address is_ => ?_⟩
+  refine ⟨⟨rfl, fun no => nomatch no⟩, fun ev address is_ => ?_⟩
   cases is_
-  refine ⟨trivial, .icmp4 (by decide +kernel), fun _ => ⟨10, rfl, fun f inside => ?_⟩, fun _ => rfl, trivial⟩
+  refine ⟨trivial, .icmp4 (by decide +kernel), fun _ => ⟨10, rfl, fun f inside => ?_⟩, fun _ => ⟨rfl, rfl⟩, trivial⟩
   cases List.mem_singleton.mp inside
   refine ⟨by decide +kernel, (fun no => nomatch no), ?_⟩
   rw [hostConfigTaking_none]

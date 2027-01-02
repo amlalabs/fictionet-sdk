@@ -76,7 +76,7 @@ theorem IpNativeUnifiedRel.wraps (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six�
   have sent : JudgedStep c₀ st ev mid := by
     cases wrote with
     | v4 => exact judgedStep_plain first (by rintro _ ⟨⟩; rfl)
-    | v6 _ fits => exact judgedStep_plain first (by rintro _ ⟨⟩; rfl) ⟨rfl, rfl, nofun, by rintro _ _ ⟨⟩; exact fits⟩
+    | v6 _ fits => exact judgedStep_plain first (by rintro _ ⟨⟩; rfl) ⟨rfl, rfl, nofun, by rintro _ _ ⟨⟩; exact fits, trivial⟩
   have judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [ev, .evolved (.normal (.age (st.clock now) keep4 keep6))] _ :=
     .snoc (log := [ev]) (.snoc (log := []) (.nil rfl) sent) (judgedStep_plain second (by rintro _ ⟨⟩; rfl))
   have reached := atSt.goes_quietly (xs := [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)])
@@ -88,10 +88,9 @@ theorem IpNativeUnifiedRel.wraps (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six�
     (aged.trans (atSt.timed nofun each))
     (atSt.control.longer steps.runs
       (.inl (by cases wrote <;> simp [HandsNoneBack, ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps]))
-      (controlRun_covered · judged (by
-        cases wrote <;> exact List.forall_mem_cons.mpr ⟨by rintro _ _ ⟨⟩ ⟨⟩, List.forall_mem_singleton.mpr (by rintro _ _ ⟨⟩ ⟨⟩)⟩))
+      (fun _ => .of_judged judged) (unset_of_judged judged)
       (by cases wrote <;> rfl))
-    (atSt.passed.append (by simp)) (by cases wrote <;> rfl) (by cases wrote <;> rfl)
+    (atSt.passed.append (by simp)) (by cases wrote <;> rfl)
     (loopback := runs_same_loopback steps.runs (by cases wrote <;> rfl))
   exact ⟨s', out', _, run, ⟨c, e4, e6, r4, r6, st, _, hd, at_, ev, _, keep4, keep6, atSt, header, then_, wrote, first, rfl⟩,
     length, payload, ⟨_, _, _, _, _, _, reached⟩, ipOwnClock_at timed, fun _ => atSt.onTime_from reached timed reasm⟩

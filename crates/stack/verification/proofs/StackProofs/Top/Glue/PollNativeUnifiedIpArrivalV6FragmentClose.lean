@@ -22,7 +22,7 @@ variable {im : IpMemory} {c₀ : Config}
 theorem Arrived6.preservesSix (c₀ : Config) {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : e.PreservesSix := by
   rcases event with between | ⟨ev, address, router, ordinary, rfl⟩
   · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
-  · exact routedEv_preservesSix ordinary.1 _ _ _
+  · exact routedEv_preservesSix ordinary _ _ _
 
 /-- Nothing of an arrival from the link crossed inside the host. -/
 theorem Arrived6.outside {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : StackAccept.insideOnly e = false := by
@@ -34,16 +34,22 @@ theorem Arrived6.outside {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 no
 theorem Arrived6.quiet (c₀ : Config) {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : IpEvQuiet apart e :=
   ipEvQuiet_of_outside (event.preservesSix c₀) event.outside
 
-/-- An event of an arrival is one of the host's own. -/
-theorem Arrived6.ruled {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : HostRuled e := by
-  rcases event with between | ⟨ev, address, router, ordinary, rfl⟩
-  · exact .of_between between
-  · exact .inl ⟨ev, by unfold routedEv; split <;> [rfl; (cases router <;> rfl)], ordinary.2⟩
+/-- An event of an arrival changes no settings. -/
+theorem Arrived6.unset {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : e.settingClock = none := by
+  rcases event with between | ⟨_, _, _, _, rfl⟩
+  · exact settingClock_of_between between
+  · unfold routedEv; split <;> [rfl; (split <;> rfl)]
+
+/-- Nor does it take a Redirect. -/
+theorem Arrived6.inOrder4 {now : U64} {e : IpNativeRoutedEv} {st : IpEvolvedState} (event : Arrived6 now e) : e.InOrder4 st := by
+  rcases event with between | ⟨_, _, _, _, rfl⟩
+  · exact inOrder4_of_between between
+  · unfold routedEv; split <;> [trivial; (split <;> trivial)]
 
 /-- An event of an arrival with IP's reason, about no refused datagram, is a judged step. -/
 theorem Arrived6.judged {now : U64} {e : IpNativeRoutedEv} {st st' : IpEvolvedState} (event : Arrived6 now e)
     (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) : JudgedStep c₀ st e st' :=
-  .of_reasoned one untold (whole_of_outside event.outside) event.ruled.quiet.2
+  .of_reasoned one untold (whole_of_outside event.outside) event.unset event.inOrder4
 
 variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState im}
@@ -70,10 +76,7 @@ theorem IpNativeUnifiedAt.close_v6
       OnTime r l (es ++ extra) t t ∧
       (s'.host.now.val = t → ∃ e ∈ es ++ extra, ipNativeRoutedTime c₀ e = some t) :=
   have outside := outside_of_each fun e inside => let ⟨_, event⟩ := events e inside; event.outside
-  atSt.close quiet outside back ids run shows left table same limit4 redirect routes admitted timed sync fun plain fits =>
-    have ⟨before, here⟩ := List.forall_mem_append.mp plain
-    JudgedStep.hops4 run (fun e inside => let ⟨_, event⟩ := events e inside; event.ruled)
-      (exempt_of_outside outside) here fits (atSt.defaultHops before)
+  atSt.close quiet outside back ids run shows left table same limit4 redirect routes admitted timed sync
 
 #print axioms IpNativeUnifiedAt.close_v6
 

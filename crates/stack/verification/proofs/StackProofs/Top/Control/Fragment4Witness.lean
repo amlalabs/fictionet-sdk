@@ -19,7 +19,7 @@ namespace StackGlue.Poll.Fragment4Witness
 
 private def cfg : HostConfig := start.hostConfig settings
 
-private theorem normal {q q' : Whole.State} {ev : Whole.Ev} (reconfig : ¬ ev.Reconfig) (kind : ¬ ev.SetsHost)
+private theorem normal {q q' : Whole.State} {ev : Whole.Ev} (reconfig : ¬ ev.Reconfig) (kind : ¬ ev.OwnArm)
     (noEnd : endsReasm4 ev = false)
     (step : Whole.Step ((hostWith q).hostConfig settings) ipChoices q ev q')
     (stays : (hostWith q).after ev q' = hostWith q' := by rfl) :

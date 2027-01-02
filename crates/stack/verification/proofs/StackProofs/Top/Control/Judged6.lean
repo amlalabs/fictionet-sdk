@@ -41,15 +41,16 @@ def Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop :=
 def CoveredEvent (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
   ∀ ev p, wholeEvent e = some ev → judged6 ev = some p → Covered6 c₀ ev p
 
-/-- A step of the rules, accounted for when its packet is covered. -/
+/-- A step of the rules that changes no settings, accounted for when its packet is covered. -/
 def JudgedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  IpNativeRoutedStep c₀ st e st' ∧ (CoveredEvent c₀ e → ∀ log, Accounted c₀ log st e st')
+  IpNativeRoutedStep c₀ st e st' ∧ e.settingClock = none ∧ (CoveredEvent c₀ e → ∀ log, Accounted c₀ log st e st')
 
 /-- An event about no packet to be judged is accounted for. -/
 theorem judgedStep_plain (step : IpNativeRoutedStep c₀ st e st')
-    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : Orderly c₀ st e := by exact ⟨rfl, rfl, nofun, nofun⟩) :
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true)
+    (quiet : Orderly c₀ st e := by exact ⟨rfl, rfl, nofun, nofun, trivial⟩) (unset : e.settingClock = none := by rfl) :
     JudgedStep c₀ st e st' :=
-  ⟨step, fun _ _ => controlled_plain step plain quiet⟩
+  ⟨step, unset, fun _ _ => controlled_plain step plain quiet⟩
 
 /-- The steps of a judged run are steps of the rules. -/
 theorem steps_of_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st') :
@@ -57,9 +58,10 @@ theorem steps_of_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (�
   runs_step_imp And.left run
 
 /-- The event is about no packet to be judged (`plainEvent`), or is none of the rules' own, and no packet it sends leaves a
-route, nor is it a fragment that crossed inside the host, a change of the settings, or an IPv6 SEND. -/
+route, nor is it a fragment that crossed inside the host, a change of the settings, a Redirect, or an IPv6 SEND. -/
 def unjudged (e : IpNativeRoutedEv) : Bool :=
-  !(e.leavesRoute || e.partInside || e.settingClock.isSome || (sent6 e).isSome) && (wholeEvent e).all plainEvent
+  !(e.leavesRoute || e.partInside || e.settingClock.isSome || (sent6 e).isSome || e.redirect4.isSome) &&
+    (wholeEvent e).all plainEvent
 
 theorem plain_of_unjudged (about : unjudged e = true) : ∀ ev, wholeEvent e = some ev → plainEvent ev = true := by
   intro ev is_
@@ -68,7 +70,20 @@ theorem plain_of_unjudged (about : unjudged e = true) : ∀ ev, wholeEvent e = s
 theorem quiet_of_unjudged (about : unjudged e = true) : Orderly c₀ st e := by
   have quiet := (Bool.and_eq_true_iff.mp about).1
   simp only [Bool.not_eq_true', Bool.or_eq_false_iff] at quiet
-  exact ⟨quiet.1.1.1, quiet.1.1.2, fun t is_ => by simp [is_] at quiet, fun _ _ is_ => by simp [is_] at quiet⟩
+  exact ⟨quiet.1.1.1.1, quiet.1.1.1.2, fun t is_ => by simp [is_] at quiet, fun _ _ is_ => by simp [is_] at quiet,
+    by cases e <;> trivial⟩
+
+theorem unset_of_unjudged (about : unjudged e = true) : e.settingClock = none := by
+  have quiet := (Bool.and_eq_true_iff.mp about).1
+  simp only [Bool.not_eq_true', Bool.or_eq_false_iff] at quiet
+  simpa using quiet.1.1.2
+
+/-- Judged steps change no settings. -/
+theorem unset_of_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st') :
+    ∀ e ∈ es, e.settingClock = none := by
+  induction run with
+  | nil => exact List.forall_mem_nil _
+  | snoc _ one ih => exact List.forall_mem_append.mpr ⟨ih, List.forall_mem_singleton.mpr one.2.1⟩
 
 /-- A run of events about no packet to be judged is one of judged steps. -/
 theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
@@ -77,17 +92,16 @@ theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = 
   | nil same => exact .nil same
   | snoc _ step ih =>
     rw [List.all_append, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at about
-    exact (ih about.1).snoc (judgedStep_plain step (plain_of_unjudged about.2) (quiet_of_unjudged about.2))
+    exact (ih about.1).snoc (judgedStep_plain step (plain_of_unjudged about.2) (quiet_of_unjudged about.2)
+      (unset_of_unjudged about.2))
 
-/-- A record in which every event is accounted for grows by such steps. -/
-theorem controlRun_covered {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
-    (before : AccountedLog c₀ start l st) (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st')
-    (covered : ∀ e ∈ es, CoveredEvent c₀ e) : AccountedLog c₀ start (l ++ es) st' := by
+/-- Behind any log, such steps are accounted for. -/
+theorem AccountedMore.of_judged {l es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st')
+    (covered : ∀ e ∈ es, CoveredEvent c₀ e) : AccountedMore c₀ l st es st' := by
   induction run with
-  | nil same => subst same; rw [List.append_nil]; exact before
+  | nil same => subst same; exact .nil
   | @snoc log a b e _ one ih =>
-    rw [← List.append_assoc]
     exact .next (ih fun x inside => covered x (List.mem_append_left _ inside)) one.1
-      (one.2 (covered e (List.mem_append_right log (List.mem_singleton_self e))) _)
+      (one.2.2 (covered e (List.mem_append_right log (List.mem_singleton_self e))) _)
 
 end StackGlue.Poll

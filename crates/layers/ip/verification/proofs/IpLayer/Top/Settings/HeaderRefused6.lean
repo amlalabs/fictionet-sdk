@@ -97,7 +97,7 @@ theorem RoutedAt.header_refused6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.a
       (addrOf head.requested.next_hop) head.requested.bytes.val head.requested.tos.val) aged.symm
     (selected4 := none) (selected6 := selected) nofun (fun gw is => ⟨_, by subst is; exact sends.longest⟩) (.of_step
       (Whole.StepSend6UnsentFacts.step ⟨fun payload length => ?_, size ▸ (Nat.add_comm ..).trans_le room, rfl⟩))
-      ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      ⟨rfl, rfl, rfl, rfl, rfl⟩ (quiet := fun _ => sends.longest)⟩
   change payload.length = rq.payload.val at length
   obtain ⟨f, built, total⟩ := sends.built payload (by omega)
   exact ⟨sends_six to_ payload, .inr ⟨rfl, .inr (.inr (.inr rfl))⟩, fun _ _ => .inr (.inr (.inr (.inr ⟨rfl, rfl⟩))),

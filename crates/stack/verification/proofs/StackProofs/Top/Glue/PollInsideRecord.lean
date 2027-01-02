@@ -156,7 +156,8 @@ theorem IpNativeUnifiedAt.owed_inside
       quiet
     crossed (fun _ _ _ => arrivedBy_free)
     (atSt.control.own.still (owed := without.subset) (front := without.front.trans))
-        (.snoc (.one goes ids) arrives.step arrives.ids) judged
+        (List.forall_mem_cons.mpr ⟨fun _ _ is_ asks => by cases is_; exact asks.elim,
+          List.forall_mem_singleton.mpr (arrives.judged.exempt rfl)⟩) (.snoc (.one goes ids) arrives.step arrives.ids) judged
     { below := by rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> rfl
       above := by
         rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> simp [ipNativeRoutedAbove, untold, tookAbove, answer] <;> rfl
@@ -167,23 +168,9 @@ theorem IpNativeUnifiedAt.owed_inside
       crosses := crosses_answer arrives.named }
     arrives.left rfl ⟨.of (keeps_settled StackDriven.ipMem_laws settled), settled.groupsRead⟩ limit4 (redirOf_of_routing routed) rfl
     (by rw [here]) timed (by rw [clock])
-    fun plain _ => by
-      have old := atSt.defaultHops fun ev inside => plain ev (List.mem_append_left _ inside)
-      exact ⟨old.stored, ⟨old.routes.gateway, old.routes.learned⟩, old.hops.left .of_q fun _ inside _ => without.behind inside⟩
-  exact ⟨gone, packet, a, host, q, emitted, run, one, fewer, ⟨clock, table, _, record, tail, timed, onTime, ipOffTurn_between c₀
+  refine ⟨gone, packet, a, host, q, emitted, run, one, fewer, ⟨clock, table, _, record, tail, timed, onTime, ipOffTurn_between c₀
       between⟩, brings, routed,
     owedAway_taken (atSt.same_self record table) (owed ▸ without) (within ▸ self)⟩
-
-/-- An event with a rule of the host's own that sends nothing keeps what is known of the next hops. -/
-private theorem IpNativeUnifiedAt.hops_ruled
-    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) {e : IpNativeRoutedEv} {st' : IpEvolvedState}
-    (judged : JudgedStep c₀ st e st') (ruled : HostRuled e) (exempt : Exempt but e) :
-    (∀ x ∈ l ++ [e], TakesNoRedirect c₀ x) → (∀ x ∈ [e], FitsClock c₀ x) → DefaultHops4 c₀ (l ++ [e]) st' but :=
-  fun plain fits => JudgedStep.hops4 (.snoc (log := []) (.nil rfl) judged)
-    (fun x member => by rw [List.mem_singleton.mp member]; exact ruled)
-    (fun x member => by rw [List.mem_singleton.mp member]; exact exempt)
-    (fun x member => plain x (List.mem_append_right _ member)) fits
-    (atSt.defaultHops fun x member => plain x (List.mem_append_left _ member))
 
 /-- A datagram handed back inside the host is one event of the record, when no message owed had to go for the error. -/
 private theorem IpNativeUnifiedAt.record_back
@@ -193,20 +180,21 @@ private theorem IpNativeUnifiedAt.record_back
     (inside : RefusedInside (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st now ev taken host st.q.owed drops
       { st with q := { st.q with owed, errors6, refused } })
     (judged : JudgedStep c₀ st (.inHost now.val ev taken) { st with q := { st.q with owed, errors6, refused } })
-    (kept : SameHeld s { s with host } ∧ host.limit4 = s.host.limit4) (ruled : ¬ sendsOrRoutes ev)
+    (kept : SameHeld s { s with host } ∧ host.limit4 = s.host.limit4)
     (front : st.q.owed.takeWhile laterFragment = [] → owed.takeWhile laterFragment = [])
-    (moves : (IpNativeRoutedEv.inHost now.val ev taken).refusedInside = false) (exempt : Exempt but (.inHost now.val ev taken))
+    (moves : (IpNativeRoutedEv.inHost now.val ev taken).refusedInside = false) (made : ∀ f ∈ owedMadeBy ev, but f.bytes)
     (tells : Tells c₀ h [.above (.refusal why)] [.inHost now.val ev taken])
     (crossed : Crossed c₀ (l ++ [.inHost now.val ev taken])) :
     OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ [.above (.refusal why)])
       { st.q with owed, errors6, refused } .none but := by
   obtain ⟨record, tail, onTime⟩ := atSt.on_record (s' := { s with host }) (es := [.inHost now.val ev taken]) quiet crossed
-    (atSt.control.own.next judged.1 rfl (exempt rfl) front) (.one inside.step inside.ids) (.snoc (log := []) (.nil rfl) judged)
+    (atSt.control.own.next judged.1 rfl made front)
+    (List.forall_mem_singleton.mpr fun _ _ is_ _ => by cases is_; exact made) (.one inside.step inside.ids)
+    (.snoc (log := []) (.nil rfl) judged)
     { tells with quiet := List.forall_mem_singleton.mpr (ipEvQuiet_of_preservesSix trivial moves fun _ => trivial), quiet4 := rfl, crosses := by simp }
     inside.at_ rfl kept.1 kept.2 inside.redirect rfl
     (by rw [IpLayerTop.latest_append, ← atSt.now_eq, here, inside.clock, latest_singleton_some _ _ _ (ipMovesTo_outside moves), Nat.max_self])
     (by rw [inside.clock, ← here]; exact atSt.aged) at_inHost
-    (atSt.hops_ruled judged (.inl ⟨_, rfl, ruled⟩) exempt)
   exact ⟨inside.clock, rfl, _, record, tail, at_inHost, onTime, rfl⟩
 
 /-- So is one whose error the memory refused, though it was due. -/
@@ -223,7 +211,7 @@ private theorem IpNativeUnifiedAt.record_lost {p : List UInt8}
     (tells : [.handBack p .unicast lacks] = tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)]) :
     OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ [.above (.refusal why)])
       { st.q with refused := st.q.refused ++ [no] } .none but :=
-  atSt.record_back quiet here inside (judged_lost_inside inside.step rfl due) ⟨kept, still⟩ id id rfl (fun _ _ made => nomatch made)
+  atSt.record_back quiet here inside (judged_lost_inside inside.step rfl due) ⟨kept, still⟩ id rfl (fun _ made => nomatch made)
     ⟨rfl, tells, .nil, .nil⟩ (atSt.control.crossed.next (.handedBack rfl) (by rintro - ⟨_, _, no⟩; cases no))
 
 /-- **What a packet inside the host brought a transport is handed back**, and that goes on the record. The queue of the messages
@@ -276,9 +264,9 @@ theorem IpNativeUnifiedAt.back_inside
       have returns {f} (made : f ∈ owe) : st.ToSelf c₀ now.val (aimOf f.bytes) := by
         rw [aimOf_four (message.routed f made).1, (ipNativeRoutedStep_reports4 inside.step mtu made).2.1]; exact from_
       refine ⟨host, _, run, atSt.record_back quiet here inside (judged_handBack4_inside (limit' := host.limit4) inside.step ?_ ?_
-        (atSt.errors.kept ?_) alone_) ⟨limits run, message.still rfl⟩ id
+        (atSt.errors.kept ?_) alone_) ⟨limits run, message.still rfl⟩
         (front_append inside.step.back4.2).1.trans rfl
-        (fun _ _ made => aims _ (returns made)) ⟨rfl, tells.symm, .nil, .nil⟩
+        (fun _ made => aims _ (returns made)) ⟨rfl, tells.symm, .nil, .nil⟩
         (atSt.control.crossed.next (.handedBack rfl) (by rintro - ⟨_, _, no⟩; cases no)),
         ⟨owedAway_grows .rfl inside.step.back4.2 inside.step.back4.1 fun _ => returns, inside.free⟩, untrue⟩
       · rw [atSt.hostConfig_eq, atSt.routes4Eq, atSt.routes6Eq]; exact message
@@ -299,7 +287,7 @@ theorem IpNativeUnifiedAt.back_inside
         exact mt quietError6_reasons.mpr (by rw [atSt.routes4Eq, atSt.routes6Eq]; exact due)
       obtain rfl := inside.stays fits
       refine ⟨host, _, run, atSt.record_back quiet here inside (judged_handBack6_inside version inside.step rfl ?_ ?_)
-        ⟨limits run, limit4⟩ id (front_append inside.step.back6.2).1.trans rfl (fun _ f made => aims _ (by
+        ⟨limits run, limit4⟩ (front_append inside.step.back6.2).1.trans rfl (fun f made => aims _ (by
           rw [aimOf_returned6 inside.step made]; exact from_)) ⟨rfl, tells.symm, .nil, .nil⟩
         (atSt.control.crossed.next (.handedBack rfl) (by rintro - ⟨_, _, no⟩; cases no)),
         ⟨owedAway_grows .rfl inside.step.back6.2 inside.step.back6.1 fun f made => by rw [aimOf_returned6 inside.step made]; exact from_,
@@ -323,14 +311,13 @@ theorem IpNativeUnifiedAt.back_inside
       (xs := [.above (.refusal (.Neither (.Upward (.Error protocol e))))]) quiet
       (atSt.control.crossed.next (e := ev) (.other free (by simp [ev])
         (by simp [ev, ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps]) (by simp [ev, StackAccept.wholeEvent, StackAccept.completes]))
-        (by simp [ev, StackAccept.insideOnly]) (sends := sendsPlain_of_outside rfl)) atSt.control.own.still
+        (by simp [ev, StackAccept.insideOnly]) (sends := sendsPlain_of_outside rfl)) atSt.control.own.still (exempt_of_outside rfl)
       (.one judged.1 (.still rfl)) (.snoc (log := []) (.nil rfl) judged)
       { below := rfl
         above := by simp [ev, ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, RfcFormIpReading.ipReading, Whole.whole, Rfc.ofSteps]
         up := .nil, down := .nil, quiet := by simp [ev, IpEvQuiet, IpNativeRoutedEv.refusedInside], quiet4 := rfl, crosses := by simp }
       atSt.routedAt rfl (.refl s) rfl rfl rfl
       (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]; exact atSt.now_eq) atSt.aged timed
-      (atSt.hops_ruled judged (.inl ⟨_, rfl, id⟩) fun no => by cases no)
     exact ⟨s.host, st.q, by simp only [Host.refused_local, refusal_of, bind_ok], ⟨here, rfl, _, record, tail, timed, onTime, rfl⟩,
       ⟨rfl, .inl rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
 

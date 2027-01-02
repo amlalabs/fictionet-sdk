@@ -86,11 +86,9 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' due es xs was next but} {s' : StackDriven.IpState im}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q', due := due } (IpLayerId4.hostIds s'.host))
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q', due := due } but)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
-    (redirect : ∀ r, redirOf s'.host = some r → redirOf s.host = some r)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
     (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
     (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
@@ -119,8 +117,6 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     inv
     noStale4 := noStale
     clean6 := clean
-    redirects := atSt.redirects_after redirect
-    hops
     v6_entries := reasm
     kept := kept_native_routed_append runs atSt.kept below above up down
     now_eq := now
@@ -136,9 +132,8 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' due es xs was next but} {s' : StackDriven.IpState im}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
         (crossed : Crossed c₀ (l ++ es) next)
-    (own : OwnUntilCame c₀ (l ++ es) q' but)
+    (own : OwnUntilCame c₀ (l ++ es) q' but) (exempt : ∀ e ∈ es, Exempt but e)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q', due := due } (IpLayerId4.hostIds s'.host))
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q', due := due } but)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
@@ -159,20 +154,18 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (reports : ReportsAt s'.host due := by keeps_reports) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q', due := due } next but :=
-  atSt.of_routed_suffix_with_paths ids hops inv settled limit4
-    (fun _ => redirect.symm.trans)
+  atSt.of_routed_suffix_with_paths ids inv settled limit4
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
     (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4
-    (atSt.control.covered crossed own (about.elim (runs_judged ids.runs) id)) passes reports
+    (atSt.control.covered crossed own (about.elim (runs_judged ids.runs) id) exempt) passes reports
 
 /-- The same for events outside the host that bring no packet to be judged. -/
 theorem IpNativeUnifiedAt.of_unjudged_suffix
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' due es xs} {s' : StackDriven.IpState im}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q', due := due } (IpLayerId4.hostIds s'.host))
-    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q', due := due })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
@@ -197,7 +190,8 @@ theorem IpNativeUnifiedAt.of_unjudged_suffix
   atSt.of_routed_suffix (atSt.control.crossed.outside outside)
     (atSt.control.own.run ids.runs (fun _ inside _ _ _ is => by subst is; exact List.any_eq_false.mp outside _ inside rfl)
       (.inl (about.elim (fun plain e inside => handsNone_of_unjudged (List.all_eq_true.mp plain e inside)) And.right)))
-    ids hops inv settled limit4 redirect routes reasm now aged below above up down quiet4 (about.imp_right And.left) passes reports
+    (exempt_of_outside outside) ids inv settled limit4 redirect routes reasm now aged below above up
+      down quiet4 (about.imp_right And.left) passes reports
 
 /-- IP leaves an IPv6 packet alone while its ring of owed messages is full: the packet is an Echo Request, or has an
 error that ends its processing. -/

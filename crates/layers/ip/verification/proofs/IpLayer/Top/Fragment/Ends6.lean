@@ -44,7 +44,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
     {router : Option U128}
     (selected : ∀ gw, router = some gw →
       ∃ dst, LongestPrefixRoute6 (h.routes6.map toSpecRoute6) dst now.val (some gw.bv))
-    (silent : ¬ ev.SetsHost) (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false) (ends : Ends6 now.val ev)
+    (silent : ¬ ev.OwnArm) (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false) (ends : Ends6 now.val ev)
     (nothing : ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [])
     (step : ∀ qx, WithHeld k entry qx q →
       TakenStep (hostConfigTaking (hostConfigWithStatic h.host none router) (sty.takenFor6 c₀ now p))

@@ -98,7 +98,8 @@ theorem RoutedAt.header_refused4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.a
     (ev := .send4Unsent st.q.aged 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why)
       (addrOf head.requested.next_hop) head.requested.bytes.val head.requested.tos.val) aged.symm
     (fun gw is => ⟨_, by subst is; exact sends.longest⟩) (selected6 := none) nofun (.of_empty_same
-      (Whole.StepSend4UnsentFacts.step ⟨fun payload length => ?_, ?_, rfl⟩)) ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      (Whole.StepSend4UnsentFacts.step ⟨fun payload length => ?_, ?_, rfl⟩)) ⟨rfl, rfl, rfl, rfl, rfl⟩
+      (quiet := fun _ => sends.longest)⟩
   · change payload.length = rq.payload.val at length
     obtain ⟨dg, built, total⟩ := sends.built false payload (by omega)
     exact ⟨rfl, rfl, (sends.first payload _).mpr ⟨next, rfl, by rw [goes]; exact (addrOf_v4 next).2⟩, dg, built, by omega,

@@ -86,7 +86,7 @@ theorem IpNativeRoutedStep.linkMtu6 {e : IpNativeRoutedEv} (step : IpNativeRoute
     cases e with
     | normal e =>
       obtain ⟨⟨quiet, _, ⟨_, ran, rfl⟩, rfl⟩, -⟩ := step
-      exact (hostStep_linkMtu6 quiet ran :)
+      exact (hostStep_linkMtu6 (quiet ·.ownArm) ran :)
     | routed e =>
       obtain ⟨-, quiet, -, -, -, _, ⟨_, ran, rfl⟩, rfl⟩ := step
       exact (taken_linkMtu6 quiet (takenStep_of_step ran) :)

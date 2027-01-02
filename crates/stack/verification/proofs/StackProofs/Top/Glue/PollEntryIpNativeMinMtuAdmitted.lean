@@ -74,7 +74,7 @@ theorem IpNativeEvolvedAt.snoc_any
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.StepAnyIds4 (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (quiet : ¬ ev.OwnArm := by not_sets_host)
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
@@ -92,7 +92,7 @@ theorem IpNativeEvolvedAt.snoc_normal
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (quiet : ¬ ev.OwnArm := by not_sets_host)
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=

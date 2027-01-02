@@ -1,5 +1,9 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
-import StackProofs.Top.Glue.PollAnyIpSource4
+import StackProofs.Effect.Tx.Memory
+import StackProofs.Lemmas.StackMemory
+import StackProofs.Effect.Stack.DrainNotice
+import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Lemmas.V4.Base.Taken
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import IpLayer.Lemmas.PrepareMoves
 import IpLayer.Top.SetNow

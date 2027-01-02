@@ -4,8 +4,8 @@ import StackProofs.Top.Accept.StationsNextHop
 /-! # From the station of a hop to the station of a packet
 
 Link says to which hardware address the frame of a hop goes (`LinkLayerTop.Station`), IP which hop a packet takes
-(`hop4_right`). `GoesToStation` says the first in the words of the text, and `rightStation_of_hop` joins the two to the clause for a
-frame with a whole datagram or the first fragment of one. -/
+(`goesRight_of_goesBy4`). `GoesToStation` says the first in the words of the text, and `rightStation_of_hop` joins the two
+to the clause for a frame with a whole datagram or the first fragment of one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkLayerState IpLayerHost
@@ -63,31 +63,30 @@ theorem goesTo_of_station {frame : List U8} {link : lm.State} {told claimed : Li
     exact is ▸ heard row there live
 
 open Classical in
-/-- **The frame of a packet goes to the right station**, when its hop is the one the routes give at `made`: `made` is
-now, or for an ICMP message a time since the frame it answers came. No router is a group (`single`), which
-`set_routes` refuses. What is for the host itself is never put in a frame (`outside`). -/
+/-- **The frame of a packet goes to the right station**, when its hop is the one that the routes of `made` and the Redirects
+give: `made` is now, or for an ICMP message a time since the frame it answers came. What is for the host itself is never put in a
+frame (`outside`). -/
 theorem rightStation_of_hop {g : Program} {step : Step} {before : List (List U8)} {frame : List U8} {e4 : List Cidr4} {hop : U32}
     {made : Int} (first : word frame 20 % 2 ^ 13 = 0)
     (held : heldBy step.addressing false = netsOf e4) (valid : ∀ e ∈ e4, e.address.val / 2 ^ 24 < 224)
     (station : GoesToStation (netsOf e4) (toldBy g step) hop.val frame) (somewhere : long frame 30 ≠ 0)
     (outside : long frame 30 ∉ (heldBy step.addressing false).map Prod.fst)
-    (goes : if GoesDirect (netsOf e4) (long frame 26) (long frame 30) then hop.val = long frame 30
-      else NextHop (netsOf e4) g.routes made (long frame 26) (long frame 30) hop.val ∧ bcastHop4 e4 hop = false)
+    (goes : GoesRight (g.got.map Prod.snd ++ step.read) (netsOf e4) g.routes made (long frame 26) (long frame 30) hop.val)
     (timely : made = step.now ∨ octet frame 23 = 1 ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·),
-      RepliesTo came.2 frame ∧ came.1 ≤ made ∧ made ≤ step.now)
-    (single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14) :
+      RepliesTo came.2 frame ∧ came.1 ≤ made ∧ made ≤ step.now) :
     RightStation g step before frame := by
   unfold RightStation
   rw [held] at outside
   simp only [held, first, ne_eq, not_true_eq_false, ↓reduceIte]
   unfold GoesToStation at station
+  unfold GoesRight at goes
   split_ifs with all group
   · rw [ite_eq_left (.inr (.inr (.inl all)))] at goes
     have single := toAll_not_multicast (List.forall_mem_map.mpr valid) all
     rwa [goes, ite_eq_right single, ite_eq_left all] at station
   · rw [ite_eq_left (.inr (.inr (.inr (.inl group))))] at goes
     rwa [goes, ite_eq_left group] at station
-  · have hopIs : NextHop (netsOf e4) g.routes made (long frame 26) (long frame 30) hop.val ∧
+  · have hopIs : GoesBy (g.got.map Prod.snd ++ step.read) (netsOf e4) g.routes made (long frame 26) (long frame 30) hop.val ∧
         ¬ ToAll (netsOf e4) hop.val ∧ hop.val / 2 ^ 28 ≠ 14 := by
       split_ifs at goes with near
       · rw [goes]
@@ -96,13 +95,8 @@ theorem rightStation_of_hop {g : Program} {step : Step} {before : List (List U8)
           | .inr (.inl every) => all every
           | .inr (.inr (.inl many)) => group many
           | .inr (.inr (.inr here)) => outside here
-        exact ⟨.inl ⟨straight, rfl⟩, all, group⟩
-      · by_cases same : hop.val = long frame 30
-        · rw [same] at goes ⊢
-          exact ⟨goes.1, all, group⟩
-        · obtain ⟨-, r, there, leads, is, -⟩ := goes.1.resolve_left fun near => same near.2
-          exact ⟨goes.1, fun every => Bool.false_ne_true (goes.2.symm.trans ((bcastHop4_iff _ _).mpr every)),
-            is ▸ single r there leads.2.1⟩
+        exact ⟨⟨_, .inl ⟨straight, rfl⟩, .inl rfl⟩, all, group⟩
+      · exact goes
     obtain ⟨leads, single, alone⟩ := hopIs
     simp only [single, alone, ↓reduceIte] at station
     refine ⟨hop.val, station, ?_⟩

@@ -69,7 +69,6 @@ import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
-import StackProofs.Top.Glue.PollAnyIpSender4Refused
 import StackProofs.Top.Glue.PollAnyIpSendEvent
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.RefusedOwedOnly

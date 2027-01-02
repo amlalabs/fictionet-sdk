@@ -8,7 +8,7 @@ import IpLayer.Top.Inside.Native4
 import IpLayer.Top.Inside.Native6
 import IpLayer.Top.Routed.SettleOwed
 import IpLayer.Top.Runs.Counted4
-import IpLayer.Top.Runs.NoRedirect4
+import IpLayer.Top.Runs.NewRoute4
 import FictionetLayerIp.Groups.Host_arrive_local
 
 /-! # What the host sent to itself arrives

@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollLowerStepReplay
 import IpLayer.Lemmas.Host.StaticRouteLifetime
 import IpLayer.Top.SetNow
 
-/-! The static IPv4 routes of the rules and the IPv6 next hop IP remembers (`IpSendLast6Fresh`). -/
+/-! The IPv6 next hop IP remembers (`IpSendLast6Fresh`). -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -25,11 +25,6 @@ namespace StackGlue.Poll
 section ConfiguredSendInv
 
 variable {im : IpMemory}
-
-/-- Convert live IPv4 route rows to the RFC static-route representation used by
-`LongestPrefixRoute4`. -/
-def staticRoutes4Of (r4 : List routes.Route4) : List StaticRoute4 :=
-  r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
 
 /-- Boundary freshness predicate for reading `s.host.last6` during IPv6 header
 selection: vacuously true when `r6 = []` or `last6` is empty, and established

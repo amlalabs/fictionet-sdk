@@ -97,10 +97,7 @@ theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.front (atSt : IpNativeUnifiedAt 
   · have legal := legal_of_broadcast4 (cfg' := hostOf c e4 ⟨[], [], []⟩ [] []) (by rw [← atEnd.addrs4Eq]; rfl)
         (run.legal_hops none_ f owed)
     rw [key, key4_words four.long, is] at legal
-    simp only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop_hostOf, all, Bool.not_true, Bool.false_or,
-        beq_iff_eq] at legal
-    rw [← wireDestination4_val]
-    exact natBytes4_inj _ _ (u32_lt _) (u32_lt _) legal
+    rw [← wireDestination4_val, destination_of_legal4 legal all]
   · have is : laterFragment f = true := by simp [laterFragment, key, Whole.key4, later]
     cases queue : st'.q.owed with
     | nil => rw [queue] at first; cases first
@@ -133,7 +130,7 @@ theorem _root_.StackGlue.Poll.PublicReached.front (reached : PublicReached p sta
   obtain ⟨_, _, _, _, ran', atEnd, -, accounted, -⟩ := atSt.prepares (apart := True) _
   cases Library.ok_inj (ran'.symm.trans ran)
   rw [atSt.inv.live.1]
-  have run := accounted.extends (atSt.control.reasons reached.covered)
+  have run := accounted.more.extends (atSt.control.reasons reached.covered)
   exact atEnd.next_owed (fun f first => ⟨(run.own_hops (.start · nofun)).owed f (List.mem_of_mem_head? first),
       ipNativeRoutedRuns_ofNeither atEnd.runsInit f (List.mem_of_mem_head? first), atSt.front atEnd run nofun f first⟩)
     fun call _ reportable _ => ⟨frameFrom_own call .., call.frameFrom_ofNeither .., fun hop =>

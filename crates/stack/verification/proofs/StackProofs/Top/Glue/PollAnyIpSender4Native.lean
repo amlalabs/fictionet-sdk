@@ -1,9 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpSender4Built
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 
-/-! What the stack's host answers to an IPv4 send from any source, on its invariant and with
-`any_ip` on or off: the next hop from an address held or only taken in, and the header, which
-takes the same way for both. -/
+/-! What the stack's host reads of its configuration, addresses and routes, on its invariant. -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -19,31 +17,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 4#usize}
-
-/-- The next hop of a send with the longest live static route for its destination. -/
-def SenderHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (now : U64) (src dst : U32) (tos : U8) (hop : Option U32) : Prop :=
-  ∃ staticGateway : Option U32,
-    LongestPrefixRoute4 (staticRoutes4Of r4) dst.bv now.val (staticGateway.map UScalar.bv) ∧
-    hop = senderHop4 c e4 r4 router redir now staticGateway src dst tos
-
-/-- From an address held the next hop has no special case. -/
-theorem own_source4_of_any {host : StackDifftest.StackHost im}
-    (addr4 : ∃ addresses,
-      (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses ∧
-      host.v4_len.val ≤ addresses.length ∧ addresses.val.take host.v4_len.val = e4)
-    {src : U32} (held : e4.any (fun e => e.address == src) = true) : OwnSource4 (ipMem im) host src := by
-  obtain ⟨cidr, inside, same⟩ := List.any_eq_true.mp held
-  exact own_source4_of_held addr4 ⟨cidr, inside, congrArg UScalar.val (beq_iff_eq.mp same)⟩
-
-theorem senderHop4_none {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {selected : Option U32}
-    {src dst : U32} {tos : U8} (none_ : none = senderHop4 c e4 r4 router redir now selected src dst tos) :
-    none = hop4Routed c e4 router redir selected src dst tos := by
-  unfold senderHop4 at none_
-  split at none_
-  · cases none_
-  · exact none_
+  {s : StackDriven.IpState im} {q : Whole.State}
 
 /-- The stack's reading under the native invariant. -/
 theorem IpNativeEvolvedInv.sender_reads (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -57,95 +31,5 @@ theorem IpNativeEvolvedInv.sender_reads (inv : IpNativeEvolvedInv c e4 e6 r4 r6 
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
     by simpa [ipAdmissionView] using taken, inv.routes4_tried⟩
-
-/-- What the host only takes in and sends from, read off its own answers. -/
-theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U32) :
-    ∃ takes holds, v4.Host.any_ip_ours4 (ipMem im) s.host src = ok takes ∧
-      Host.holds4 (ipMem im) s.host src = ok holds ∧
-      v4.broadcast4 (ipMem im) s.host src = ok (bcast4 e4 src) ∧
-      holds = e4.any (fun cidr => decide (cidr.address = src)) ∧
-      takenSender4 c e4 r4 s.host.now src = (takes && !holds && !bcast4 e4 src) := by
-  obtain ⟨reads, config, held, rows⟩ := inv.sender_reads
-  refine ⟨_, _, reads.takes4_run src, reads.holds4_run src, ?_, ?_, ?_⟩
-  · rw [reads.broadcast4_run, held]
-  · rw [IpAdmissionView.holds4, held]
-  · have holds : (ipAdmissionView s.host).holds4 =
-        fun router => e4.any fun cidr => decide (cidr.address = router) := by
-      funext router; rw [IpAdmissionView.holds4, held]
-    unfold takenSender4 IpAdmissionView.takes4
-    rw [config, rows, holds]
-    rfl
-
-/-- The native next hop from a source the host sends from, with the row its table scan selects. -/
-theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8)
-    (own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem im) s.host src) :
-    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now =
-        ok (selectRoute4 r4 dst s.host.now) ∧
-      SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src dst tos
-        (senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) ∧
-      Host.next_hop4_for_at (ipMem im) s.host src dst tos s.host.now =
-        ok (senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) := by
-  obtain ⟨takes, holds, takesRun, holdsRun, _, holdsIs, is⟩ := inv.takenSender4_run src
-  obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
-  obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_taken_spec
-    (ipMem im) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos s.host.now takesRun
-  have rows : triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 := by
-    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4_tried
-  have chosen : selected = selectRoute4 r4 dst s.host.now := by
-    have scan := lookup4_eq_selectRoute4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now
-    rw [rows] at scan
-    exact Library.ok_inj (tableRun.symm.trans scan)
-  subst chosen
-  obtain ⟨hop, hopRun, hopIs⟩ := ok_of_spec hopSpec
-  rw [inv.cfgEq, entries] at hopIs
-  change hop = if takes && takenDirect4 e4 src dst then some dst else
-    hop4Routed c e4 s.host.redirect4_router (redirOf s.host) (selectRoute4 r4 dst s.host.now) src dst tos at hopIs
-  have same : hop = senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos := by
-    rw [hopIs]
-    unfold senderHop4
-    rcases own with yes | ⟨_, ours, held⟩
-    · rw [yes]
-      rw [yes] at is
-      cases takes with
-      | true => rfl
-      | false => cases is
-    · cases Library.ok_inj (ours.symm.trans takesRun)
-      cases takes with
-      | false => rw [is]; rfl
-      | true =>
-        cases Library.ok_inj ((held rfl).symm.trans holdsRun)
-        have far : takenDirect4 e4 src dst = false := by
-          unfold takenDirect4; rw [← holdsIs]; rfl
-        rw [far]; simp
-  exact ⟨tableRun, ⟨_, selectRoute4_longest r4 dst s.host.now, rfl⟩, by rw [hopRun, same]⟩
-
-/-- An answer for an address taken in, other than a refusal of the arguments, took that way, and
-the host sends from that address. -/
-theorem IpNativeEvolvedInv.taken_of_anyIp (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top src dst : U32}
-    (holdsRun : Host.holds4 (ipMem im) s.host src = ok false)
-    (oursRun : v4.Host.any_ip_ours4 (ipMem im) s.host src = ok true)
-    {r : layer.Sending (Frame U32) SendRefusal}
-    (header : Host.header_any_ip4 (ipMem im) s.host rq src dst = ok r)
-    (legal : r ≠ .Never .Arguments) :
-    takenSender4 c e4 r4 s.host.now src = true ∧ IpEffect.Route4 (ipMem im) s.host rq top src dst r := by
-  obtain ⟨takes, holds, takesRun, holdsRun', wideRun, _, same⟩ := inv.takenSender4_run src
-  cases Library.ok_inj (takesRun.symm.trans oursRun)
-  cases Library.ok_inj (holdsRun'.symm.trans holdsRun)
-  cases (IpEffect.header_any_ip4_effect (ipMem im) _ _ _ _ _).mp header with
-  | refused | broadcast => exact absurd rfl legal
-  | routed first notZero notLoopback hop made answer narrow =>
-    rw [Library.ok_inj (wideRun.symm.trans narrow)] at same
-    have is : takenSender4 c e4 r4 s.host.now src = true := same
-    have rows : r4 ≠ [] := by rintro rfl; rw [takenSender4_nil] at is; cases is
-    have noCache : IpEffect.cachedHop4 s.host.last4 dst = none := by
-      have empty := inv.routeCache.last4_empty rows
-      rcases h : s.host.last4 with ⟨_, hop⟩
-      rw [h] at empty
-      simp [IpEffect.cachedHop4, show hop = none from empty]
-    exact ⟨is, .routed first notZero notLoopback (.lookup (.inr noCache) hop) made answer⟩
-
-#print axioms IpNativeEvolvedInv.sender_lookup4
-#print axioms IpNativeEvolvedInv.taken_of_anyIp
 
 end StackGlue.Poll

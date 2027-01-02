@@ -29,8 +29,7 @@ variable {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {c₀ c : Config} {
 /-- More messages owed may be ones that a packet inside the host asked for. -/
 theorem IpNativeUnifiedAt.forget (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
     (more : ∀ b, but b → but' b) : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but' :=
-  { atSt with hops := fun plain f inside owed => (atSt.hops plain f inside owed).imp_left (more _)
-              control := { atSt.control with own := atSt.control.own.imp fun _ _ => more _ } }
+  { atSt with control := atSt.control.imp fun _ _ => more _ }
 
 /-- IP at its log and its history, while the host takes in at the time `now` what it sent itself. The next hop of an IPv4 message
 owed is read, and its length known, only where the message is not for the host itself. What it owes that is not for itself is
@@ -82,9 +81,7 @@ theorem IpNativeUnifiedAt.settled {t : Nat} (atSt : IpNativeUnifiedAt c₀ e4₀
       fun b => st.ToSelf c₀ t (aimOf b))
     (none_ : ∀ f ∈ st.q.owed.dropWhile laterFragment, ¬ st.ToSelf c₀ t (frameKey f).destination) : IpNativeUnifiedRel c₀ e4₀ g4 g6
         six₀ ctor s l h := by
-  exact ⟨_, _, _, _, _, _, { atSt with
-    hops := fun plain f inside owed => (atSt.hops plain f inside owed).imp_left (none_ f inside)
-    control := { atSt.control with own := atSt.control.own.imp none_ } }⟩
+  exact ⟨_, _, _, _, _, _, { atSt with control := atSt.control.imp none_ }⟩
 
 /-- **The stack finds no message owed to the host itself**, or IP owes nothing: IP is as at a boundary, and what
 it owes is `older`. The device does not bring every packet back. -/

@@ -1,8 +1,7 @@
 import IpLayer.Top.Settings.Time
-import StackProofs.Top.Control.Judged6
+import StackProofs.Top.Control.Reasoned6
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollIpCallsLog
-import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
@@ -28,7 +27,7 @@ variable {apart : Prop} {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4
 theorem IpNativeUnifiedAt.passes (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (here : CallsAt (ipMem im) c₀ limits hosted k s st) (counted : k.errors4 = errorTimes4 l)
     (time : TimePasses c₀ (st.clock now) st k.ids es st' k'.ids) (after : CallsAt (ipMem im) c₀ limits hosted' k' s' st')
-    (errors : k'.errors4 = k.errors4 := by rfl) (redirect : k'.redirect = k.redirect := by rfl) :
+    (errors : k'.errors4 = k.errors4 := by rfl) :
     let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor hosted'.config hosted'.addresses4 hosted'.addresses6 hosted'.routes4 hosted'.routes6
         s' (l ++ es) h st' ∧
@@ -55,14 +54,10 @@ theorem IpNativeUnifiedAt.passes (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
       List.flatMap_eq_nil_iff.mpr fun e inside => (silent e inside).2.1,
       by rw [List.flatMap_eq_nil_iff.mpr fun e inside => (silent e inside).2.2.1]; exact .nil,
       by rw [List.flatMap_eq_nil_iff.mpr fun e inside => (silent e inside).2.2.2.1]; exact .nil⟩
-    latest (by rw [errors, counted, quiet4]) (atSt.redirects_on here fun _ => redirect.symm.trans)
-    (fun plain =>
-      have ⟨old, new⟩ := List.forall_mem_append.mp plain
-      (accounted.hops4 (fun e inside => .of_between (time.between e inside)) (exempt_of_outside outside) new
-        (fitsClock_of_latest (after.aged.symm.trans latest) fun e inside =>
-          taken_of_outside (outside_of_between (time.between e inside)))
-        (atSt.defaultHops old)).hops)
-    (atSt.control.longer accounted.steps (.inl fun e inside => handsNone_of_silent (silent e inside).2.1) accounted.extends outside)
+    latest (by rw [errors, counted, quiet4]) 
+    (atSt.control.longer accounted.steps (.inl fun e inside => handsNone_of_silent (silent e inside).2.1)
+      (fun _ _ => accounted.more)
+      (fun e inside => settingClock_of_between (time.between e inside)) outside)
     (by rw [List.append_nil]; exact atSt.passed.append_log) (by rw [time.rest])
   rw [List.append_nil] at gone
   exact ⟨gone, by rw [errors, counted, quiet4], fun e inside => ipEvQuiet_of_between c₀ (time.between e inside), accounted,

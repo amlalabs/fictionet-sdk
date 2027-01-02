@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Reasm.ReassembledHeader
 import Ip.Facts.EncodeUnique
+import IpLayer.Inv.Reasm
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.Routed
@@ -10,6 +11,7 @@ put together has their sender and Identification, and the options of the first (
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open IpLayerReassemble (firstAt)
 
 set_option autoImplicit false
 
@@ -47,19 +49,45 @@ def FirstCame4 (came : List Whole.Below) (k : Key) (z : Zero) : Prop :=
   ∃ cfg p link, .input (.ipv4 p link) ∈ came ∧ Host.key4 p = k ∧ z = zero4of cfg p link ∧
     WellFormed4 p ∧ SourceRouteAllowed4 IpLayerHost.ipChoices p
 
+/-- The first of `fragments` has each octet of its own before any other does: a fragment that brings a part of what is there and a
+part of what is not is discarded (`dropPartialOverlap4`). -/
+def FirstAlone (fragments : List Fragment) : Prop :=
+  ∀ f pos, firstAt fragments 0 = some f → pos < f.finish → firstAt fragments pos = some f
+
 /-- The header and the fragments of each open IPv4 reassembly are of packets that came with its key, and one of these
 is a fragment. -/
 def Began4 (came : List Whole.Below) (q : Whole.State) : Prop :=
   ∀ k r, (k, r) ∈ q.reasm → (∃ s d pr i, k = .v4 s d pr i) →
     (∀ z, r.zero = some z → FirstCame4 came k z) ∧
-      (∀ f ∈ r.fragments, ∃ p link, .input (.ipv4 p link) ∈ came ∧ Host.key4 p = k ∧ piece4 p = f) ∧
+      (∀ f ∈ r.fragments, ∃ p link, .input (.ipv4 p link) ∈ came ∧ Host.key4 p = k ∧ piece4 p = f ∧ ¬ Whole4 p ∧ Aligned f ∧
+        f.bytes ≠ []) ∧ FirstAlone r.fragments ∧
       ∃ p link, .input (.ipv4 p link) ∈ came ∧ ¬ Whole4 p
+
+theorem FirstAlone.append {fragments : List Fragment} {g : Fragment} (alone : FirstAlone fragments)
+    (apart : ¬ g.PartialOverlap fragments) : FirstAlone (fragments ++ [g]) := by
+  have at_ (n : Nat) : firstAt (fragments ++ [g]) n =
+      (firstAt fragments n).or (if g.start ≤ n ∧ n < g.finish then some g else none) := by
+    simp [firstAt, List.find?_append, List.find?_cons]; grind
+  intro f pos first inside
+  rw [at_] at first ⊢
+  cases had : firstAt fragments 0 with
+  | some f' =>
+    obtain rfl : f' = f := by simpa [had] using first
+    simp [alone f' pos had inside]
+  | none =>
+    obtain ⟨start, rfl⟩ : (g.start ≤ 0 ∧ 0 < g.finish) ∧ g = f := by rw [had] at first; grind
+    have free : firstAt fragments pos = none := by
+      unfold firstAt at had ⊢
+      simp only [List.find?_eq_none, decide_eq_true_eq] at had ⊢
+      exact fun old member covers => apart ⟨⟨pos, by omega, inside, old, member, covers⟩, 0, start.1, start.2,
+        fun ⟨other, there, here⟩ => had other there here⟩
+    simp [free, inside]; omega
 
 theorem Began4.mono {came came' : List Whole.Below} {q : Whole.State} (h : Began4 came q) (sub : came ⊆ came') :
     Began4 came' q := by
   intro k r held v4
-  obtain ⟨first, all, p, link, input, part⟩ := h k r held v4
-  refine ⟨fun z zero => ?_, fun f member => ?_, p, link, sub input, part⟩
+  obtain ⟨first, all, alone, p, link, input, part⟩ := h k r held v4
+  refine ⟨fun z zero => ?_, fun f member => ?_, alone, p, link, sub input, part⟩
   · obtain ⟨cfg, p, link, input, rest⟩ := first z zero
     exact ⟨cfg, p, link, sub input, rest⟩
   · obtain ⟨p, link, input, rest⟩ := all f member
@@ -107,12 +135,15 @@ theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Wh
           · exact ⟨cfg, p, link, input, rfl,
               (Option.some.inj made).symm, facts.well_formed, facts.clean.2⟩
           · cases made
-        rcases facts.entry with ⟨_, _, rfl⟩ | ⟨r0, there, _, _, rfl⟩
-        · exact ⟨fun z zero => fresh _ zero, fun f member =>
-            ⟨p, link, input, rfl, (List.mem_singleton.mp member).symm⟩, p, link, input, facts.not_whole⟩
-        · obtain ⟨first, all, -⟩ := before _ r0 there v4
+        rcases facts.entry with ⟨_, _, rfl⟩ | ⟨r0, there, _, apart, rfl⟩
+        · exact ⟨fun z zero => fresh _ zero, fun f member => List.mem_singleton.mp member ▸
+            ⟨p, link, input, rfl, rfl, facts.not_whole, facts.aligned⟩,
+              .append (fragments := []) nofun
+                (fun over => by obtain ⟨⟨_, _, _, _, no, _⟩, _⟩ := over; cases no), p, link, input, facts.not_whole⟩
+        · obtain ⟨first, all, alone, -⟩ := before _ r0 there v4
           refine ⟨fun z zero => ?_, fun f member => (List.mem_append.mp member).elim (all f) fun last =>
-            ⟨p, link, input, rfl, (List.mem_singleton.mp last).symm⟩, p, link, input, facts.not_whole⟩
+            List.mem_singleton.mp last ▸ ⟨p, link, input, rfl, rfl, facts.not_whole, facts.aligned⟩, alone.append (apart rfl),
+            p, link, input, facts.not_whole⟩
           cases had : r0.zero with
           | none => rw [had] at zero; exact fresh _ zero
           | some z0 => rw [had] at zero; exact first z (had.trans zero)
@@ -246,5 +277,21 @@ theorem Began4.reassembled {came : List Whole.Below} {q : Whole.State} (h : Bega
   change (options4 (reassembledEcn4 (header4 p) n code ++ body)).any sourceRoute = false
   rw [options]
   exact allowed
+
+/-- The data of a datagram put together begins what the fragments held, and is all of it unless the header says less. -/
+theorem Began4.payload4_prefix {came : List Whole.Below} {q : Whole.State} (began : Began4 came q) {k : Key} {r : Reassembly}
+    {z : Zero} (held : (k, r) ∈ q.reasm) (v4 : ∃ s d pr i, k = .v4 s d pr i) (zero : r.zero = some z) (n code : Nat)
+    (body : List UInt8) : payload4 (reassembledEcn4 z.header n code ++ body) <+: body := by
+  obtain ⟨_, p, link, -, -, rfl, ⟨long, -, ihl, total, whole, -⟩, -⟩ := (began k r held v4).1 z zero
+  have width : (header4 p).length = v4Ihl p * 4 := by unfold header4; rw [List.length_take]; omega
+  have words : v4HeaderLen (header4 p) = (header4 p).length := by
+    rw [width, v4HeaderLen, v4Ihl, v4Ihl, byteAt, byteAt, header4, List.getElem?_take_of_lt (by omega)]
+  have size := (reassembledEcn4_octets (h := header4 p) (by omega) n code).1
+  have starts := reassembledEcn4_headerLen (by omega) words n code body
+  unfold v4HeaderLen at starts
+  change payload4 (reassembledEcn4 (header4 p) n code ++ body) <+: body
+  unfold payload4 slice
+  rw [starts, List.drop_append_of_le_length (by omega), List.drop_of_length_le (by omega), List.nil_append]
+  exact List.take_prefix ..
 
 end IpLayerTop

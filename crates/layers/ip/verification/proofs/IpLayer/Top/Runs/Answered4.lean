@@ -84,7 +84,7 @@ theorem takenStep_answers4 {wide cfg : HostConfig} {H : Whole.Hosts} {came : Lis
     | nil => cases member
     | cons =>
       obtain ⟨plain, r', held', piece, inside, start, block⟩ := block
-      obtain ⟨p, link, input, key, rfl⟩ := (began _ r' held' v4).2.1 piece inside
+      obtain ⟨p, link, input, key, rfl, -⟩ := (began _ r' held' v4).2.1 piece inside
       obtain ⟨source, number, -⟩ := same p key
       exact .inl ⟨p, ⟨link, List.mem_append_left _ input⟩,
         answer4_answers_fragment answer accepted.2.2.2 allowed source number plain block member⟩
