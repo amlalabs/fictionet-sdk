@@ -24,7 +24,7 @@ private def far : U32 := 0xc0000201#u32
 private def row (router : U32) : routes.Route4 := ⟨0xc0000200#u32, 24#u8, router, 1000#u64⟩
 private def rows : List routes.Route4 := [row 0x0a000002#u32, row 0x0a000003#u32]
 private def paths : HostPaths := (initialWholeState 4 4).paths
-private def toFar : PathKey := ⟨false, natBytes 4 (0xc6336407#u32 : U32).val, natBytes 4 far.val, 0⟩
+private def toFar : PathKey := PathKey.v4 (0xc6336407#u32 : U32).val far.val 0
 
 private theorem chosen : selectRoute4 rows far 5#u64 = some 0x0a000002#u32 := by decide
 

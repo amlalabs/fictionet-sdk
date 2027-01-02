@@ -96,14 +96,14 @@ theorem redirectHost_acceptable {cfg : HostConfig} {view : IpAdmissionView} {tak
     {source destination sender gateway : U32} {tos : Nat}
     (own : ∀ a : U32, cfg.local4 (natBytes 4 a.val) = view.holds4 a)
     (quiet : direct4 cfg (natBytes 4 source.val) (natBytes 4 destination.val) = false →
-      (LinkBroadcastLegal cfg ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos⟩ (natBytes 4 gateway.val) ↔
+      (LinkBroadcastLegal cfg (PathKey.v4 source.val destination.val tos) (natBytes 4 gateway.val) ↔
         bcastHop4 view.addresses4 gateway = false))
     (quoted : taken.quoted = if bcast4 view.addresses4 source then {} else view.takenFrom4 source destination)
     (aimed : taken.destination = view.takenFrom4 destination destination)
     (named : taken.gateway = view.takenFrom4 gateway gateway)
     (asked : ∀ d, taken.asked.v4 = some d → view.holds4 d = false ∧ view.sends4 d = true) :
     RedirectAcceptable4 (redirectHost cfg taken) paths (natBytes 4 sender.val)
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos⟩ (natBytes 4 gateway.val) ↔
+        (PathKey.v4 source.val destination.val tos) (natBytes 4 gateway.val) ↔
       cfg.onNet4 (natBytes 4 gateway.val) = true ∧ gateway.val / 2 ^ 24 ≠ 0 ∧ gateway.val / 2 ^ 28 ≠ 14 ∧
       bcastHop4 view.addresses4 gateway = false ∧ gateway ≠ sender ∧ view.sends4 gateway = false ∧
       view.sends4 source = true ∧
@@ -111,7 +111,7 @@ theorem redirectHost_acceptable {cfg : HostConfig} {view : IpAdmissionView} {tak
         (view.takes4 source && takenDirect4 view.addresses4 source destination)) = false ∧
       view.takes4 destination = false ∧
       FirstHop (hostConfigTaking cfg (view.takenFrom4 source destination)) paths
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos⟩ (natBytes 4 sender.val) := by
+        (PathKey.v4 source.val destination.val tos) (natBytes 4 sender.val) := by
   have fromIs {a b d : U32} (is : (view.takenFrom4 a b).v4 = some d) :
       d = a ∧ view.takes4 a = true ∧ view.holds4 a = false := by
     unfold IpAdmissionView.takenFrom4 at is
@@ -175,9 +175,9 @@ theorem redirectHost_acceptable {cfg : HostConfig} {view : IpAdmissionView} {tak
   have firstHops (sends : view.sends4 source = true) (free : view.takes4 destination = false)
       (away : taken.asked.v4 ≠ some destination)
       (apart : taken.gateway.v4 ≠ some destination) : FirstHop (redirectHost cfg taken) paths
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos⟩ (natBytes 4 sender.val) ↔
+        (PathKey.v4 source.val destination.val tos) (natBytes 4 sender.val) ↔
       FirstHop (hostConfigTaking cfg (view.takenFrom4 source destination)) paths
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos⟩ (natBytes 4 sender.val) :=
+        (PathKey.v4 source.val destination.val tos) (natBytes 4 sender.val) :=
     firstHop4_congr (onLink sends free away apart) rfl rfl
   have low : (gateway.val / 2 ^ 24 ≠ 0 ∧ gateway.val / 2 ^ 28 ≠ 14) ↔
       (((natBytes 4 gateway.val).headD 0).toNat ≠ 0 ∧ ((natBytes 4 gateway.val).headD 0).toNat / 16 ≠ 14) := by

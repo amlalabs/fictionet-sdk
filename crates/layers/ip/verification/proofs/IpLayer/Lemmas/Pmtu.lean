@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.PathKey
 import IpLayer.Lemmas.LowerPmtu4
 import IpLayer.Lemmas.Pmtu6Records
 import IpLayer.Top.MaxSizes4
@@ -120,7 +121,7 @@ theorem max_sizes4_observed
     (hpayload : s.host.payload_max.1.val = s.host.config.mtu.val - 20)
     (hrcv : cfg.emtu4 = min (max s.reasm.data_max.val (s.host.config.mtu.val - 20)) 65515 + 20)
     (hsnd : paths.sendLimit cfg
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
+        (PathKey.v4 query.1.val query.2.1.val query.2.2.val) =
       s.host.config.mtu.val)
     (entries : Slice PathMtu4) (view : Pmtu4View mem s.host entries)
     (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → min 552 s.host.config.mtu.val ≤ row.mtu.val) :
@@ -128,7 +129,7 @@ theorem max_sizes4_observed
       Ip.max_sizes4 mem s now query = ok ans ∧
       Whole.MaxSizesWithPmtu4 cfg paths
         (ipv4CacheAt entries s.host.path_mtu_entries.1.val s.host.now s.host.config.path_mtu_expiry_ms.1)
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ ans.1.val ans.2.val := by
+        (PathKey.v4 query.1.val query.2.1.val query.2.2.val) ans.1.val ans.2.val := by
   obtain ⟨ans, hquery, hr, hs⟩ := max_sizes4_native mem s now query entries view
   rw [hpayload] at hr hs
   refine ⟨ans, hquery, rfl, ?_, ?_⟩
@@ -137,7 +138,7 @@ theorem max_sizes4_observed
   · change ans.2.val + 20 =
       (ipv4CacheAt entries s.host.path_mtu_entries.1.val s.host.now s.host.config.path_mtu_expiry_ms.1).limit
         (paths.sendLimit cfg
-          ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩)
+          (PathKey.v4 query.1.val query.2.1.val query.2.2.val))
         (addr4 (natBytes 4 query.2.1.val))
     rw [hsnd, addr4_natBytes, ipv4CacheAt_limit, hs]
     split

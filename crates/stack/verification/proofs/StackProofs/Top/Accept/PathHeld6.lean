@@ -27,7 +27,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
 private theorem path_held6_read (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (waits : PathWaits6 state.ifaceState.stack t source destination)
     (out : StaysOut state.ifaceState.stack (.V6 source destination)) (tos : Nat) :
-    let path : PathKey := ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩
+    let path : PathKey := PathKey.v6 source.val destination.val tos
     NotHeld s r path.source ∨ (¬ StaysHere s r t.val path.destination ∧ ¬ ∃ hop, GoesTo s r t.val path hop) ∨
       ∃ hop : U128, GoesTo s r t.val path (bytes16 hop) ∧ state.ifaceState.stack.link.medium = .Ethernet ∧
         StillAsks6 state.ifaceState.stack.link hop state.ifaceState.stack.last_now ∧
@@ -60,7 +60,7 @@ private theorem path_held6_read (stood : Stood o s n state m g r) (rest : AtRest
 theorem path_held6_bare (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (bare : s.medium = .Ip) (waits : PathWaits6 state.ifaceState.stack t source destination)
     (out : StaysOut state.ifaceState.stack (.V6 source destination)) (tos : Nat) :
-    let path : PathKey := ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩
+    let path : PathKey := PathKey.v6 source.val destination.val tos
     NotHeld s r path.source ∨ (¬ StaysHere s r t.val path.destination ∧ ¬ ∃ hop, GoesTo s r t.val path hop) := by
   rcases path_held6_read stood rest small waits out tos with source | noHop | ⟨_, _, ethernet, _⟩
   · exact .inl source
@@ -70,7 +70,7 @@ theorem path_held6_bare (stood : Stood o s n state m g r) (rest : AtRest state t
 theorem path_held6 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (waits : PathWaits6 state.ifaceState.stack t source destination)
     (out : StaysOut state.ifaceState.stack (.V6 source destination)) (tos : Nat) :
-    Held s r False t.val ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ := by
+    Held s r False t.val (PathKey.v6 source.val destination.val tos) := by
   rcases path_held6_read stood rest small waits out tos with source | noHop | ⟨hop, goes, ethernet, asks, assigned⟩
   · exact .source source
   · exact .noHop noHop.1 noHop.2

@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 theorem CallsAt.max_sizes4 (here : CallsAt mem c₀ limits h k s st) (now : U64) (query : U32 × U32 × U8) :
     ∃ sizes, Ip.max_sizes4 mem s now query = ok sizes ∧
       IpNativeRoutedStep c₀ st (.evolved (.normal (.maxSizes
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ sizes.1.val sizes.2.val))) st := by
+        (PathKey.v4 query.1.val query.2.1.val query.2.2.val) sizes.1.val sizes.2.val))) st := by
   have inv := here.at_.inv
   obtain ⟨entries, learned, cache, floor, -⟩ := inv.pmtu4
   obtain ⟨sizes, run, -, send⟩ := max_sizes4_native mem s now query _ learned
@@ -28,7 +28,7 @@ theorem CallsAt.max_sizes4 (here : CallsAt mem c₀ limits h k s st) (now : U64)
   have link : 68 ≤ h.config.mtu.val := le_trans (by split <;> decide) inv.cfgOk.mtu_ge
   rw [inv.cfgEq] at floor
   have rule : Whole.MaxSizesWithPmtu4 { h.host with emtu4 := Whole.emtu4Of h.host st.q.reassembly_data4 } st.q.paths
-      (estimates4 st.q.pmtu4) ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ sizes.1.val sizes.2.val := by
+      (estimates4 st.q.pmtu4) (PathKey.v4 query.1.val query.2.1.val query.2.2.val) sizes.1.val sizes.2.val := by
     rw [cache, here.aged, ← ipv4CacheAt_eq_N]
     refine ⟨rfl, receive, ?_⟩
     show sizes.2.val + 20 = (ipv4CacheAt entries _ _ _).limit _ (addr4 (natBytes 4 query.2.1.val))

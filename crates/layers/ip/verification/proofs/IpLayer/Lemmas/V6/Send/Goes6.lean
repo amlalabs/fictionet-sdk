@@ -25,7 +25,7 @@ structure Goes6 (hop : Option U128) (dst : U128) (f : StackBoundary.Frame) : Pro
 
 /-- The path of such a frame. -/
 theorem Goes6.key {hop : Option U128} {dst : U128} {f : StackBoundary.Frame} (goes : Goes6 hop dst f) :
-    Whole.key6 f.bytes = ⟨true, natBytes 16 (v6Src f.bytes), natBytes 16 dst.val, 0⟩ := by
+    Whole.key6 f.bytes = PathKey.v6 (v6Src f.bytes) dst.val 0 := by
   unfold Whole.key6
   rw [source6_eq f.bytes goes.length_ge, destination6_eq f.bytes goes.length_ge, goes.destination,
     goes.traffic_class]

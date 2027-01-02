@@ -43,7 +43,7 @@ theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice rou
   let c := { hostCfg with gateway4 := first }
   have old : RoutedInv testMem c hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val, []⟩ [] [] g4 g6 routed q := .of_ipInv set.inv
   let entry : RouteEntry :=
-    ⟨⟨false, natBytes 4 hostV4.address.val, natBytes 4 destination.val, (0#u8 : U8).val⟩, natBytes 4 router.val, some (natBytes 4 first.val)⟩
+    ⟨PathKey.v4 hostV4.address.val destination.val (0#u8 : U8).val, natBytes 4 router.val, some (natBytes 4 first.val)⟩
   let ip := { routed with host := { routed.host with
     redirect4_set := true, redirect4_src := hostV4.address, redirect4_dst := destination, redirect4_tos := 0#u8
     redirect4_gw := router, redirect4_router := first, last4 := (0#u32, none) } }

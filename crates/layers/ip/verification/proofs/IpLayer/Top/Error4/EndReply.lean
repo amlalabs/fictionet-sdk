@@ -57,7 +57,7 @@ theorem RoutedInv.first_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (apart : ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination).v4 = some source → from_ = destination) :
     FirstHop (askedHost c e4 e6 r4 g4 g6 s.host.now source
         ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination)) q.paths
-      ⟨false, natBytes 4 from_.val, natBytes 4 source.val, tos.val⟩ hop ↔
+      (PathKey.v4 from_.val source.val tos.val) hop ↔
     ∃ next, (hostView c e4 e6 r4 r6 s.host).nextHop4 s.host.now from_ source tos = some next ∧
       hop = natBytes 4 next.val := by
   set view := hostView c e4 e6 r4 r6 s.host with viewIs

@@ -233,13 +233,13 @@ def PathsInv (c : Config) (redir : Option (U32 × U32 × U8 × U32)) (st : HostP
     (e.key.ipv6 = true → c.gateway6 ≠ 0#u128 ∧ e.gateway = natBytes 16 c.gateway6.val ∧ e.insteadOf = none) ∧
     (e.key.ipv6 = false →
       (∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧
-        e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
+        e.key = PathKey.v4 rs.val rd.val rt.val ∧
         e.gateway = natBytes 4 rg.val ∧ e.insteadOf = some (natBytes 4 c.gateway4.val)) ∨
       (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val ∧ e.insteadOf = none))) ∧
   (∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
     c.gateway4 ≠ 0#u32 ∧
-    st.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val,
+    st.route (PathKey.v4 rs.val rd.val rt.val) =
+      some ⟨PathKey.v4 rs.val rd.val rt.val, natBytes 4 rg.val,
         some (natBytes 4 c.gateway4.val)⟩)
 
 /-- The redirect a cached IPv4 route entry `e` came from (`PathsInv`), by name. -/
@@ -249,14 +249,14 @@ structure RedirectRoute (router : U32) (redir : Option (U32 × U32 × U8 × U32)
   rt : U8
   rg : U32
   redir_eq : redir = some (rs, rd, rt, rg)
-  key_eq : e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩
+  key_eq : e.key = PathKey.v4 rs.val rd.val rt.val
   gateway_eq : e.gateway = natBytes 4 rg.val
   router_eq : e.insteadOf = some (natBytes 4 router.val)
 
 /-- The redirect of a cached IPv4 route entry, read by name. -/
 theorem redirect_route {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {e : RouteEntry}
     (h : ∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
+      e.key = PathKey.v4 rs.val rd.val rt.val ∧
       e.gateway = natBytes 4 rg.val ∧ e.insteadOf = some (natBytes 4 router.val)) :
     Nonempty (RedirectRoute router redir e) := by
   obtain ⟨rs, rd, rt, rg, redir_eq, key_eq, gateway_eq, router_eq⟩ := h
@@ -346,7 +346,7 @@ and any `PathsInv` state (including active 1-entry Redirect cache)! -/
 theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (src dst : U32) (tos : U8) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+    let k : PathKey := PathKey.v4 src.val dst.val tos.val
     match hop4For c e4 redir src dst tos with
     | some y =>
       FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) ∧
@@ -384,7 +384,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
         | none => ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st k hop := by
       intro hno_red
       have hkey_ne_red : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
-          k ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := by
+          k ≠ PathKey.v4 rs.val rd.val rt.val := by
         intro rs rd rt rg hr heq
         apply hno_red rs rd rt rg hr
         have h1 := congrArg PathKey.source heq
@@ -506,7 +506,7 @@ theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (hredir : RedirUsable e4 c redir)
     (src dst : U32) (tos0 : U8)
     (hnone : hop4For c e4 redir src dst tos0 = none) (tos : Nat) :
-    ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ hop := by
+    ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st (PathKey.v4 src.val dst.val tos) hop := by
   obtain ⟨hf, _, hrt, hred⟩ := hp
   have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
       direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
@@ -541,7 +541,7 @@ theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       cases hb : bcastHop4 e4 c.gateway4 with
       | true => rfl
       | false => simp [gatewayHop4, hb] at hnone
-  have hk : (⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ : PathKey).ipv6 = false := rfl
+  have hk : (PathKey.v4 src.val dst.val tos).ipv6 = false := rfl
   rintro ⟨hop, hfh⟩
   cases hfh with
   | onLink h => rw [hdf] at h; exact Bool.noConfusion h
@@ -682,7 +682,7 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
         refine ⟨hgw4, ?_⟩
         unfold HostPaths.route at hst_r ⊢
         simp only [st', List.find?_cons]
-        have hne : k ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := by
+        have hne : k ≠ PathKey.v4 rs.val rd.val rt.val := by
           intro h; have := congrArg PathKey.ipv6 h; simp [k] at this
         simp [hne, hst_r]
 

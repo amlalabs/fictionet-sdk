@@ -590,7 +590,7 @@ theorem v4_expirable_of_zero
             FirstHop (hostOf c e4 e6 g4 g6) st' (Whole.key4 bout) f.nextHop ∧
             ∃ st'', CacheAfterSend (hostOf c e4 e6 g4 g6) st' (Whole.key4 bout) f.nextHop st'' ∧ PathsInv c redir st'' := by
           intro st' hp'
-          have hk_b : Whole.key4 bout = ⟨false, natBytes 4 e_src.address.val, natBytes 4 src.val, 0⟩ := by
+          have hk_b : Whole.key4 bout = PathKey.v4 e_src.address.val src.val 0 := by
             unfold Whole.key4; rw [hsrc4_b, hdst4_b, htos_v]
           rw [hk_b]
           have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 redir st' hp' e_src.address src 0#u8
@@ -676,7 +676,7 @@ theorem v4_expirable_of_zero
           | none => rfl
           | some nh => exact absurd ⟨e_src, nh, he_mem, hh⟩ hroute
         have hdst_o : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) := (herr.fields).dst_eq
-        have hk_eq : Whole.key4Datagram out = ⟨false, natBytes 4 e_src.address.val, natBytes 4 src.val, out.header.tos.toNat⟩ := by
+        have hk_eq : Whole.key4Datagram out = PathKey.v4 e_src.address.val src.val out.header.tos.toNat := by
           unfold Whole.key4Datagram; rw [he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
         rw [hk_eq]
         exact no_firstHop4_any_tos c e4 e6 g4 g6 redir st hp hru e_src.address src 0#u8 hnone_e out.header.tos.toNat

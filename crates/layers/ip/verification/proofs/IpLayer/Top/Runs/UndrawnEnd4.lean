@@ -94,7 +94,7 @@ private theorem reply4_undrawn {cfg : HostConfig} {paths : HostPaths} {z : Zero}
   obtain ⟨whole, y, _, out, bytes, valid, -, -, sent, fits, o⟩ := timeExceeded4_atomic floor response
   have limit : min cfg.mtu4 (paths.sendLimit cfg (key4Datagram whole)) = c₀.mtu.val := by
     simp [HostPaths.sendLimit, discovers, key4Datagram, alone, mtu]
-  have key : Whole.key4 bytes = ⟨false, natBytes 4 full.header.src.toNat, natBytes 4 full.header.dst.toNat, 0⟩ := by
+  have key : Whole.key4 bytes = PathKey.v4 full.header.src.toNat full.header.dst.toNat 0 := by
     rw [Whole.key4, o.source, o.destination, o.tos]; rfl
   refine ⟨⟨g.nextHop, bytes, 0⟩, fun f same d is => ?_, whole, out, y, valid, limit ▸ sent,
     .inl ⟨_, rfl, ⟨o.encodes, (congrArg (·.tos.toNat) o.header).symm⟩, limit ▸ fits⟩, fun f same => ?_⟩

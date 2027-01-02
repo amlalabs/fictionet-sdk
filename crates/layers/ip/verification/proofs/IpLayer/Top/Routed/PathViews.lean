@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- Some of the routes are routes that the host may have, when the one of the Redirect in force is among them. -/
 theorem RoutedPaths.filter {redirect : Option (U32 × U32 × U8 × U32)} {router : U32} {paths : HostPaths}
     (valid : RoutedPaths c redirect router paths) {keep : RouteEntry → Bool}
-    (kept : ∀ rs rd rt rg, redirect = some (rs, rd, rt, rg) → keep ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩,
+    (kept : ∀ rs rd rt rg, redirect = some (rs, rd, rt, rg) → keep ⟨PathKey.v4 rs.val rd.val rt.val,
       natBytes 4 rg.val, some (natBytes 4 router.val)⟩ = true) :
     RoutedPaths c redirect router { paths with routes := paths.routes.filter keep } where
   failed := valid.failed

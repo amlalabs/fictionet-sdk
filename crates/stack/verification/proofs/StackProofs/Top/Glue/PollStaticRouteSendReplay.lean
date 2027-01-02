@@ -14,6 +14,6 @@ namespace StackGlue.Poll
 
 /-- The path of an IPv4 Redirect. -/
 def redirectPathKey (rs rd : U32) (rt : U8) : PathKey :=
-  ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩
+  (PathKey.v4 rs.val rd.val rt.val)
 
 end StackGlue.Poll

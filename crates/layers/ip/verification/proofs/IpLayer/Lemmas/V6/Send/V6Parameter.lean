@@ -253,7 +253,7 @@ theorem v6_parameter_routed
         ⟨pk_w, 40, hbuilt.encodes _, hmay_w, hbuilt.pk_tail, by rw [hsrc_bv, hdst_bv]; exact hi_w, hquote⟩,
         by rw [hbuilt.destination, source_val], hsrc_addr⟩ hbuilt.traffic_class.symm
       refine .inl (silent (.inr (.inr (.inr ⟨f_w, answer, ?_⟩))) quiet)
-      have key : Whole.key6 out_w = ⟨true, natBytes 16 from_.val, natBytes 16 source.val, 0⟩ := by
+      have key : Whole.key6 out_w = PathKey.v6 from_.val source.val 0 := by
         unfold Whole.key6
         rw [source6_eq out_w (by omega), destination6_eq out_w (by omega), hbuilt.source, hbuilt.destination,
           hbuilt.traffic_class]

@@ -31,8 +31,8 @@ theorem CallsAt.next_hop4 (here : CallsAt mem c₀ limits h k s st) {destination
   obtain ⟨source, args, from_, next, is, goes⟩ := at_.inv.header_arguments4 reads to_ (header_ready.mp header).1 nofun
   refine ⟨s.host.now, here.aged.symm, fun payload hop => ?_⟩
   have first := (at_.sends_at4 reads args from_).first payload hop
-  have key : sendKey (sendOf request payload) = ⟨false, natBytes 4 (core.num.U32.from_be_bytes source).val,
-      natBytes 4 (core.num.U32.from_be_bytes destination).val, request.tos.val⟩ := by
+  have key : sendKey (sendOf request payload) =
+      PathKey.v4 (core.num.U32.from_be_bytes source).val (core.num.U32.from_be_bytes destination).val request.tos.val := by
     simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, args.source, to_, RfcFormIpReading.ipAddrOf,
       IpLayerSend.ipWire_eq_wire, ← u32_from_be_bytes_wire]
   rw [key, is] at first

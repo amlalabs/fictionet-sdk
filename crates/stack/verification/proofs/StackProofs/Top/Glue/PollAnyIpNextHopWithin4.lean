@@ -23,12 +23,12 @@ theorem nextHop4_firstHop_within {view : IpAdmissionView} {c : Config} {stored :
     (config : view.config = { c with reassembly_timeout_ms := stored }) (addresses : view.addresses4 = e4)
     (rows : view.tried4 = r4)
     (held : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 destination clock) none) paths
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+        (PathKey.v4 source.val destination.val tos.val) hop ↔
       ∃ next, hop4Routed c e4 view.router4 view.redirect4 (selectRoute4 r4 destination clock) source destination tos =
         some next ∧ hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 destination clock) none)
         (view.takenFrom4 source destination)) paths
-      ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+      (PathKey.v4 source.val destination.val tos.val) hop ↔
     ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
   subst addresses rows
   have wide := nextHop4_firstHop (view := view) (e6 := e6) (g4 := g4) (g6 := g6) (clock := clock) (paths := paths)

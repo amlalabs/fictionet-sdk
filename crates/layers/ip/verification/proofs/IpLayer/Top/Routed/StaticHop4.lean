@@ -23,7 +23,7 @@ preserved by every arrival, refusal, expiry, and IPv6 reconfiguration step. -/
 def NoStaleRoute4 (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) : Prop :=
   ∀ e ∈ st.routes, e.key.ipv6 = false →
     ∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
+      e.key = PathKey.v4 rs.val rd.val rt.val ∧
       e.gateway = natBytes 4 rg.val
 
 theorem noStaleRoute4_nil (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
@@ -93,13 +93,13 @@ theorem RoutedPaths.plain4 {r4 : List routes.Route4} (paths : RoutedPaths c redi
 /-- As `firstHop_hostConfigWithStatic_iff_hop4Routed`, from what it needs of the entries that no Redirect gave. -/
 private theorem firstHop_iff_of_plain (paths : RoutedPaths c redir router st) (usable : RedirUnicast e4 redir router)
     {sg : Option U32} {src dst : U32} {tos : U8}
-    (plain4 : ∀ e, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some e → e.insteadOf = none →
+    (plain4 : ∀ e, st.route (PathKey.v4 src.val dst.val tos.val) = some e → e.insteadOf = none →
       sg = none) (hop : List UInt8) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) st
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
+      (PathKey.v4 src.val dst.val tos.val) hop ↔
     ∃ y, hop4Routed c e4 router redir sg src dst tos = some y ∧ hop = natBytes 4 y.val := by
   let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
-  let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+  let k : PathKey := PathKey.v4 src.val dst.val tos.val
   have link : direct cfg false k.source k.destination = direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) k.source k.destination :=
     direct4_indep c e4 e6 g4 g6 _ _
   have alive (g : List UInt8) : ¬ Replaceable cfg st false g := fun no => by
@@ -172,7 +172,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4Routed {r4 : List routes.Route4}
     (fresh : r4 = [] ∨ NoStaleRoute4 redir st) (sg : Option U32) (none_ : r4 = [] → sg = none)
     (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) st
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
+      (PathKey.v4 src.val dst.val tos.val) hop ↔
     ∃ y, hop4Routed c e4 router redir sg src dst tos = some y ∧ hop = natBytes 4 y.val :=
   firstHop_iff_of_plain paths usable (fun _ found plain => none_ (paths.plain4 fresh rfl found plain).1) hop
 
@@ -181,12 +181,12 @@ on the path of a static route. -/
 theorem no_firstHop_of_hop4Routed_none (paths : RoutedPaths c redir router st) (usable : RedirUnicast e4 redir router)
     {sg : Option U32} {src dst : U32} {tos : U8} (missing : hop4Routed c e4 router redir sg src dst tos = none)
     (left_ : sg ≠ none →
-      (∀ e, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some e → e.insteadOf ≠ none) ∨
+      (∀ e, st.route (PathKey.v4 src.val dst.val tos.val) = some e → e.insteadOf ≠ none) ∨
         c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true) :
     ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) st
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop := by
+      (PathKey.v4 src.val dst.val tos.val) hop := by
   rintro ⟨hop, first⟩
-  by_cases plain4 : ∀ e, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some e →
+  by_cases plain4 : ∀ e, st.route (PathKey.v4 src.val dst.val tos.val) = some e →
       e.insteadOf = none → sg = none
   · obtain ⟨_, gives, _⟩ := (firstHop_iff_of_plain paths usable plain4 hop).mp first
     cases missing.symm.trans gives

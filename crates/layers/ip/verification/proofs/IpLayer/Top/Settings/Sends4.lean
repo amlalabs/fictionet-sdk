@@ -65,8 +65,8 @@ theorem RoutedAt.sends_at4 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem
     fun floorHeld payload fits => ?_⟩
   · rw [to4]
     exact longest4_set (first := st.default4) ((at_.routes4.trans tried.symm) ▸ order.toLongestPrefixRoute4)
-  · have key : sendKey (sendOf rq payload) = ⟨false, natBytes 4 (core.num.U32.from_be_bytes sa).val,
-        natBytes 4 (core.num.U32.from_be_bytes da).val, rq.tos.val⟩ := by
+  · have key : sendKey (sendOf rq payload) =
+        PathKey.v4 (core.num.U32.from_be_bytes sa).val (core.num.U32.from_be_bytes da).val rq.tos.val := by
       simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, args.source, to_, RfcFormIpReading.ipAddrOf,
         IpLayerSend.ipWire_eq_wire, ← u32_from_be_bytes_wire]
     have view_ : { view.toIpAdmissionView with stored := s.host.now } = view.toIpAdmissionView := by rw [← reads.stored]

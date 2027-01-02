@@ -62,7 +62,7 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
     · rw [to_, valueOf, AddressOctets.u32_from_to]
     · rw [← at_, from_, to_, ipAddrOf_v4, ipAddrOf_v4]
       have key : pathOf (natBytes 4 source.val) (natBytes 4 destination.val) 0 =
-          ⟨false, natBytes 4 source.val, natBytes 4 destination.val, 0⟩ := by simp [pathOf, natBytes]
+          PathKey.v4 source.val destination.val 0 := by simp [pathOf, natBytes]
       rw [key]
       exact orderedFirstHop_tried6.mp first
   · rw [four_octets, ← at_]

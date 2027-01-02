@@ -196,7 +196,7 @@ determined by `hop4For c e4 redir`. -/
 theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (src dst : U32) (tos : U8) (hop : List UInt8) :
-    FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
+    FirstHop (hostOf c e4 e6 g4 g6) st (PathKey.v4 src.val dst.val tos.val) hop ↔
       ∃ y, hop4For c e4 redir src dst tos = some y ∧ hop = natBytes 4 y.val := by
   constructor
   · intro hfh
@@ -213,7 +213,7 @@ theorem firstHop4_iff_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       have hremote := hrem
       rw [hdir_eq] at hrem
       have he_mem : e ∈ st.routes := List.mem_of_find?_eq_some hfound
-      have he_key : e.key = ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ := by
+      have he_key : e.key = PathKey.v4 src.val dst.val tos.val := by
         have := List.find?_some hfound
         simpa [HostPaths.route, beq_iff_eq] using this
       have hre := (hrt e he_mem).2 (by rw [he_key])

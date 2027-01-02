@@ -99,7 +99,7 @@ theorem routed_orderedFirstHopWithStatic_iff_orderedHop4
     (valid : RoutedPaths c redir router paths) (usable : RedirUnicast e4 redir router)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths)
     (hord : OrderedRoute4Match r4 dst.bv now.val sel) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+    let k : PathKey := PathKey.v4 src.val dst.val tos.val
     OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val k hop ↔
       ∃ y, hop4Routed c e4 router redir sel src dst tos = some y ∧ hop = natBytes 4 y.val := by
   have none_ : r4 = [] → sel = none := by

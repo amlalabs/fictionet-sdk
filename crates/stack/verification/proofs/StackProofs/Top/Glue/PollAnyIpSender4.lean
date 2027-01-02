@@ -89,9 +89,9 @@ theorem firstHop4_sender_far {paths : HostPaths} {hop : List UInt8}
     (far : (takenSender4 c e4 r4 clock src && takenDirect4 e4 src dst) = false) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
         (senderAddress4 c e4 r4 clock src dst)) paths
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
+      (PathKey.v4 src.val dst.val tos.val) hop ↔
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none) paths
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop := by
+      (PathKey.v4 src.val dst.val tos.val) hop := by
   cases is : takenSender4 c e4 r4 clock src with
   | false => rw [senderAddress4_of_no is, hostConfigTaking_none]
   | true =>

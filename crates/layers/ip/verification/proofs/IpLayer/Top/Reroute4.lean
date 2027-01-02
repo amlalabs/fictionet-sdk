@@ -19,7 +19,7 @@ structure Reroute4Post
     (src dst : U32) (tos : U8) (gw : U32) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop extends SameQueue mem [] q q' where
   run : icmp.Icmp.reroute4 mem q src dst tos gw = ok q'
   owes : Owes mem q' (moveOwed
-    (rerouteFrame ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)) fs)
+    (rerouteFrame (PathKey.v4 src.val dst.val tos.val) (natBytes 4 gw.val)) fs)
 
 private theorem keep_oneWay : OwedMessage.OneWay fun f => some f.nextHop where
   fragment _ _ := rfl
@@ -37,7 +37,7 @@ theorem reroute4_spec
   refine ⟨{ q with queue := queue }, ⟨rfl, rfl, rfl, rfl, Written.rfl.later⟩, ?_, _, moved, ?_⟩
   · unfold icmp.Icmp.reroute4
     simp only [loop, bind_ok, uncurry_apply_pair]
-  · let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+  · let k : PathKey := PathKey.v4 src.val dst.val tos.val
     have frames := OwedMessage.rehop_owed
       (pick := fun begun f => some (if begun then f.nextHop else reroutedHop k (natBytes 4 gw.val) f))
       (fun begun => by cases begun; exacts [reroute_oneWay k (length_natBytes 4 gw.val), keep_oneWay]) holds.sound holds.begun

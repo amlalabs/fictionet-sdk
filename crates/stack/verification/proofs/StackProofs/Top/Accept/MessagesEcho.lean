@@ -188,7 +188,7 @@ theorem echo_owed {ch : Choices} {now : Nat} {st st' : HostPaths} {act : Icmp4Ac
     (heads : ∀ f ∈ owe, OwedHead f) :
     (∃ f, owe = [f] ∧ ∀ b, f.bytes = ipWire b → AnswersEcho p b) ∨
       (owe = [] ∧ ∃ tos : U8, ¬ ∃ hop,
-        FirstHop cfg st ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), tos.val⟩ hop) := by
+        FirstHop cfg st (PathKey.v4 (long p 16) (long p 12) tos.val) hop) := by
   obtain ⟨plain, -, least, -⟩ := id echo
   have other := plain.2.2.2.2.2.2.2.2.2
   have dstWord : (BitVec.ofNat 32 (long p 16)).toNat = long p 16 := Nat.mod_eq_of_lt (long_lt p 16)

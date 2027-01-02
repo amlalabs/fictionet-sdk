@@ -86,7 +86,7 @@ theorem owedFrameOk_gateway4_v4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : A
     (f : StackBoundary.Frame)
     (is4 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)
     (valid : OwedFrameOk c e4 e6 g4 g6 redir f) (s d : U32) (t : U8)
-    (key : Whole.key4 f.bytes = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩) (y : U32)
+    (key : Whole.key4 f.bytes = PathKey.v4 s.val d.val t.val) (y : U32)
     (chosen : hop4For { c with gateway4 := g } e4 redir' s d t = some y) :
     OwedFrameOk { c with gateway4 := g } e4 e6 g4 g6 redir' { f with nextHop := natBytes 4 y.val } := by
   refine ⟨valid.1.goes4 is4 y, fun current currentPaths => ?_⟩

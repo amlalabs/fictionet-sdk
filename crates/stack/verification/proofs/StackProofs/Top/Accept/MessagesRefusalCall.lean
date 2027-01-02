@@ -134,7 +134,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
     · rw [ready.inv.ringFrozen, State.messages, ready.inv.owed.messages] at full
       omega
     · have found := ((firstHop_back refused.inv stale plain 0#u8).2 _).mpr ⟨hop, is, rfl⟩
-      rw [show ({ s with host := host' } : StackDriven.IpState im).host.now = at_ from clock, ← dest, ← src] at found
+      rw [show ({ s with host := host' } : StackDriven.IpState im).host.now = at_ from clock, PathKey.v4, ← dest, ← src] at found
       exact no ⟨_, found⟩
   · exact .inl ⟨f, rfl, by cases which <;> exact answers, hopBack_of_routed refused.inv stale plain answers
       (fun b is => ⟨is.1, by have := is.2.2.2.2.2.2.1; have := plain.2.2.2.1; omega⟩) (hops f (.head _)).2⟩

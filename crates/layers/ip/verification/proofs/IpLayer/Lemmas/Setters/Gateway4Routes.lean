@@ -65,7 +65,7 @@ theorem stands_iff_keeps (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresse
     simp only [direct]; exact direct4_indep _ e4 e6 g4 g6 _ _
   have hop : ∀ hop : List UInt8,
       FirstHop (hostOf { c with gateway4 := g } e4 e6 g4 g6) st
-          ⟨false, natBytes 4 r.source.val, natBytes 4 r.destination.val, r.tos.val⟩ hop ↔
+          (PathKey.v4 r.source.val r.destination.val r.tos.val) hop ↔
         ∃ y, hop4For { c with gateway4 := g } e4 none r.source r.destination r.tos = some y ∧
           hop = natBytes 4 y.val :=
     IpLayerV4.firstHop4_iff_hop4For _ e4 e6 g4 g6 none st hp r.source r.destination r.tos
@@ -103,7 +103,7 @@ theorem pathsInv_learned {c : Config} (g : U32) (e4 : List Cidr4) {redir : Optio
     (keeps : Keeps { c with gateway4 := g } e4 r) :
     PathsInv { c with gateway4 := g } (some (r.source, r.destination, r.tos, r.gateway))
       { st with routes :=
-          ⟨⟨false, natBytes 4 r.source.val, natBytes 4 r.destination.val, r.tos.val⟩,
+          ⟨PathKey.v4 r.source.val r.destination.val r.tos.val,
             natBytes 4 r.gateway.val, some (natBytes 4 r.router.val)⟩ :: st.routes.filter fun e => e.key.ipv6 } := by
   obtain ⟨hf, hpa, hrt, _⟩ := hp
   obtain ⟨configured, -, isRouter⟩ := staticOrDefault4_none_eq_some.mp keeps.2.2.2.2.1

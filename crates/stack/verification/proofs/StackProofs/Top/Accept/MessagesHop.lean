@@ -70,10 +70,10 @@ that know the whole table, that hop is the one the code finds. -/
 theorem firstHop_back (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) (plain : PlainPacket (netsOf e4) most p) (tos : U8) :
     ((∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 (wordAt p 12) s.host.now) none)
-        q.paths ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), tos.val⟩ hop) ↔
+        q.paths (PathKey.v4 (long p 16) (long p 12) tos.val) hop) ↔
       ∃ hop, hopBack s.host p tos = some hop) ∧
     ∀ to_, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val
-        ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), tos.val⟩ to_ ↔
+        (PathKey.v4 (long p 16) (long p 12) tos.val) to_ ↔
       ∃ hop, hopBack s.host p tos = some hop ∧ to_ = natBytes 4 hop.val := by
   obtain ⟨-, cfg⟩ := hostTaking4_plain inv plain.taken
   have own : (hostTaking4 c e4 e6 g4 g6 s.host (ipWire p)).local4 (natBytes 4 (wordAt p 16).val) = true := by
@@ -97,7 +97,7 @@ theorem hopBack_of_routed (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
   obtain ⟨b, bytes⟩ : ∃ b, f.bytes = ipWire b := ⟨toWire f.bytes, (ipWire_toWire _).symm⟩
   obtain ⟨⟨-, -, -, -, -, -, src, dst, -⟩, whole⟩ := returns b (answer b bytes)
   refine ⟨⟨BitVec.ofNat 8 (octet b 1)⟩, ((firstHop_back inv noStale plain _).2 _).mp ?_⟩
-  have key : Whole.key4 f.bytes = ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), octet b 1⟩ := by
+  have key : Whole.key4 f.bytes = PathKey.v4 (long p 16) (long p 12) (octet b 1) := by
     rw [bytes, Whole.key4, (addresses_wire whole).1, (addresses_wire whole).2, src, dst, v4Tos, byteAt_ipWire]
   rw [key] at hop
   rwa [show (⟨BitVec.ofNat 8 (octet b 1)⟩ : U8).val = octet b 1 from Nat.mod_eq_of_lt (octet_lt b 1)]

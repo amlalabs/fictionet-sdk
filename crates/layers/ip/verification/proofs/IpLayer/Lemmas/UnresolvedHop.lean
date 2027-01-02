@@ -81,10 +81,10 @@ theorem redirect_left {hop : List UInt8} {redir : Option (U32 × U32 × U8 × U3
 theorem redirect_entry_past {hop : List UInt8} {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {e : RouteEntry} (left : e ∈ (pathsPast hop st).routes) (v4 : e.key.ipv6 = false)
     (made : ∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val ∧
+      e.key = PathKey.v4 rs.val rd.val rt.val ∧ e.gateway = natBytes 4 rg.val ∧
       e.insteadOf = some (natBytes 4 router.val)) :
     ∃ rs rd rt rg, redirectPast hop redir = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val ∧
+      e.key = PathKey.v4 rs.val rd.val rt.val ∧ e.gateway = natBytes 4 rg.val ∧
       e.insteadOf = some (natBytes 4 router.val) := by
   obtain ⟨rs, rd, rt, rg, is, key, gateway, instead⟩ := made
   exact ⟨rs, rd, rt, rg, redirect_left left v4 is gateway, key, gateway, instead⟩

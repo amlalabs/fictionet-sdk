@@ -12,6 +12,7 @@ Where the poll had nothing more to send, UDP had put the datagram off: its hop h
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerTop LinkLayerState
 open FictionetSpec.Ip (natBytes)
+open FictionetSpec.Ip.Host (PathKey)
 open RfcFormIpReading (ipAddrOf)
 
 set_option autoImplicit false
@@ -101,7 +102,8 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
       obtain ⟨hop, goes⟩ := (path.held4 b d from_ to_ nonzero).2.routed hops _ reads' holds
       rw [from_, to_, ipAddrOf_v4, ipAddrOf_v4] at sole
       rw [to_, ipAddrOf_v4] at leaves
-      have is_ := sole (by simpa [pathOf, natBytes] using goes4_of_records c.there c.records c.holds reads' holds goes leaves)
+      have is_ := sole (by
+        simpa [pathOf, PathKey.v4, natBytes] using goes4_of_records c.there c.records c.holds reads' holds goes leaves)
       exact absurd (congrArg List.length is_) (by simp)
   | V6 b =>
     cases to_ : x.2.to_.remote.address with
@@ -119,7 +121,7 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
       · rw [from_, to_, ipAddrOf_v6, ipAddrOf_v6] at sole
         rw [to_, ipAddrOf_v6] at leaves
         have goes := goes6_of_records c.there c.records c.holds reads' b 0 ((routed.next_hop6 _ _).trans goes) leaves
-        have is_ := sole (by simpa [pathOf, natBytes] using goes)
+        have is_ := sole (by simpa [pathOf, PathKey.v6, natBytes] using goes)
         exact ⟨view, b, hop, reads, holds, (sixteen_octets hop).symm.trans is_, lacks⟩
 
 #print axioms datagram_left_behind

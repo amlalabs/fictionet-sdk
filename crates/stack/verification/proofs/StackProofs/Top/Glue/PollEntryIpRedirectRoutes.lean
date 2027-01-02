@@ -17,7 +17,7 @@ namespace StackGlue.Poll
 theorem mem_redirectRoutes {router : U32} {redirect : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
     (member : entry ∈ redirectRoutes router redirect) :
     ∃ rs rd rt rg, redirect = some (rs, rd, rt, rg) ∧
-      entry.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ entry.gateway = natBytes 4 rg.val := by
+      entry.key = PathKey.v4 rs.val rd.val rt.val ∧ entry.gateway = natBytes 4 rg.val := by
   cases redirect with
   | none => simp [redirectRoutes] at member
   | some r =>

@@ -48,7 +48,7 @@ structure SentFrame4 (c : Config) (from_ to_ : U32) (meaning : Icmp4Message) (wh
   total_length_eq : out.header.totalLength.toNat = 28 + whole.length
 
 /-- The way of a message from `from_` to `to_` that asks for no service. -/
-abbrev wayBack4 (from_ to_ : U32) : PathKey := ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩
+abbrev wayBack4 (from_ to_ : U32) : PathKey := PathKey.v4 from_.val to_.val 0
 
 /-- The octets are a datagram from `from_` to `to_` with the Identification of `out`. -/
 theorem SentFrame4.written {c : Config} {from_ to_ nh : U32} {meaning : Icmp4Message} {whole data : Slice U8}

@@ -48,13 +48,13 @@ theorem OrderedFirstHopWithStatic.hop4
     rfl
   have router {gateway : U32} (far : direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], [], []⟩ [] [])
         (natBytes 4 (wireSource4 bytes).val) (natBytes 4 (wireDestination4 bytes).val) = false)
-      (legal : LinkBroadcastLegal (hostConfigTaking (st.hostConfig c₀) address) ⟨false, natBytes 4 (wireSource4 bytes).val,
-        natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ (natBytes 4 gateway.val))
+      (legal : LinkBroadcastLegal (hostConfigTaking (st.hostConfig c₀) address)
+          (PathKey.v4 (wireSource4 bytes).val (wireDestination4 bytes).val (wireTos4 bytes).val) (natBytes 4 gateway.val))
       (chosen : (selectRoute4 st.tried4 (wireDestination4 bytes) clock).getD st.gateway4 = gateway)
       (set_ : selectRoute4 st.tried4 (wireDestination4 bytes) clock = none → gateway ≠ 0#u32) :
       ∃ next, st.hop4 c₀ clock bytes = some next ∧ natBytes 4 gateway.val = natBytes 4 next.val := by
     have open_ := not_bcastHop4_of_legal { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], [], []⟩ [] []
-      ⟨false, natBytes 4 (wireSource4 bytes).val, natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ rfl far gateway legal
+      (PathKey.v4 (wireSource4 bytes).val (wireDestination4 bytes).val (wireTos4 bytes).val) rfl far gateway legal
     refine ⟨gateway, ?_, rfl⟩
     unfold IpEvolvedState.hop4 hop4WithStatic
     rw [far]

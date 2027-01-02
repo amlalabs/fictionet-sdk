@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollAppliedHeld
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop IpLayerWire LinkLayerTop LinkLayerState
 open FictionetSpec.Ip (natBytes)
+open FictionetSpec.Ip.Host (PathKey)
 
 set_option autoImplicit false
 
@@ -95,7 +96,7 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
       rw [← at_, from_, to_, ipAddrOf_v6, ipAddrOf_v6, ← sixteen_octets hop]
       unfold GoesTo
       have path : pathOf (natBytes 16 source.val) (natBytes 16 destination.val) 0 =
-          ⟨true, natBytes 16 source.val, natBytes 16 destination.val, 0⟩ := by simp [pathOf, natBytes]
+          PathKey.v6 source.val destination.val 0 := by simp [pathOf, natBytes]
       rw [path]
       exact now_ ⟨fun keeps => leaves (now_ (P := (·.Keeps s.ip (s.medium = .Ip) t.val _)) keeps), routedHop⟩
 

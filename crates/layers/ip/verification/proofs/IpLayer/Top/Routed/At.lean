@@ -46,7 +46,7 @@ structure RoutedAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ :
   /-- With IPv4 routes, an IPv4 entry of the rules is the Redirect in force. -/
   entries4 : h.routes4 ≠ [] → ∀ e ∈ st.q.paths.routes, e.key.ipv6 = false →
     ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val
+      e.key = PathKey.v4 rs.val rd.val rt.val ∧ e.gateway = natBytes 4 rg.val
   /-- With IPv6 routes, the rules have no IPv6 entry. -/
   entries6 : h.routes6 ≠ [] → ∀ e ∈ st.q.paths.routes, e.key.ipv6 = false
 

@@ -10,6 +10,7 @@ hop of its path, and one from an address that any-IP takes waits for IP's own ho
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop
 open FictionetSpec.Ip (natBytes)
+open FictionetSpec.Ip.Host (PathKey)
 
 set_option autoImplicit false
 
@@ -37,7 +38,7 @@ private theorem datagrams_left4_held (stood : Stood codeOffsets s n state m g r)
   obtain ⟨next, goes⟩ := hop view reads held
   have asks := (path view next reads held goes).resolve_right (stood.link.over ▸ nofun)
   have key : pathOf (natBytes 4 source.val) (natBytes 4 destination.val) 0 =
-      ⟨false, natBytes 4 source.val, natBytes 4 destination.val, 0⟩ := by simp [pathOf, natBytes]
+      PathKey.v4 source.val destination.val 0 := by simp [pathOf, natBytes]
   rw [from_, to_, ipAddrOf_v4, ipAddrOf_v4, ← at_, key]
   exact ⟨_, stood.goes4 reads held goes leaves, still_asked stood (stood.lower rested) asks⟩
 

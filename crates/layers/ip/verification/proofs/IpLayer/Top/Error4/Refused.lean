@@ -215,7 +215,7 @@ theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : 
       long := fun _ => read.well_formed.1
       routed := List.forall_mem_singleton.mpr ⟨by rw [part.first], ?_⟩
       from_ := List.forall_mem_singleton.mpr ⟨(congrArg PathKey.source part.goes).trans to_.symm, ?_⟩ } }⟩
-  · rw [part.goes, wayBack4, ← to_, ← from_]
+  · rw [part.goes, wayBack4, PathKey.v4, ← to_, ← from_]
     exact (hops h read mine _).mpr ⟨next, found, frame.next_hop⟩
   · have := frame.length_eq
     omega

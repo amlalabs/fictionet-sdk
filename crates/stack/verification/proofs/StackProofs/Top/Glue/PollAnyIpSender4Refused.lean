@@ -19,12 +19,12 @@ variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Rout
 theorem sender4_firstHop_none (valid : RoutedPaths c redir router st) (usable : RedirUnicast e4 redir router)
     (found : SenderHop4 c e4 r4 router redir now src dst tos none)
     (fresh : (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) →
-      (∀ e, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some e → e.insteadOf ≠ none) ∨
+      (∀ e, st.route (PathKey.v4 src.val dst.val tos.val) = some e → e.insteadOf ≠ none) ∨
         c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true) :
     ∃ sg4, (∀ gw, sg4 = some gw →
         LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) ∧
       ¬ ∃ hop, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
-          (senderAddress4 c e4 r4 now src dst)) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop := by
+          (senderAddress4 c e4 r4 now src dst)) st (PathKey.v4 src.val dst.val tos.val) hop := by
   obtain ⟨sg4, longest, missing⟩ := found
   cases near : takenSender4 c e4 r4 now src && takenDirect4 e4 src dst with
   | true => simp [senderHop4, near] at missing

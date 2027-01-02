@@ -19,15 +19,15 @@ open StackGlue.Poll
 variable {p : PublicProfile} {s : Settings} {state : p.State} {m : PublicModel p} {r : Records} {st : IpEvolvedState}
 
 theorem path_v4 (source remote : Std.Array U8 4#usize) (tos : Nat) :
-    pathOf (ipAddrOf (.V4 source)) (ipAddrOf (.V4 remote)) tos = ⟨false,
-      natBytes 4 (core.num.U32.from_be_bytes source).val, natBytes 4 (core.num.U32.from_be_bytes remote).val, tos⟩ := by
+    pathOf (ipAddrOf (.V4 source)) (ipAddrOf (.V4 remote)) tos =
+        PathKey.v4 (core.num.U32.from_be_bytes source).val (core.num.U32.from_be_bytes remote).val tos := by
   rw [show ipAddrOf (.V4 source) = _ from (IpLayerWire.u32_from_be_bytes_wire source).symm,
     show ipAddrOf (.V4 remote) = _ from (IpLayerWire.u32_from_be_bytes_wire remote).symm]
   simp [pathOf, natBytes]
 
 theorem path_v6 (source remote : Std.Array U8 16#usize) (tos : Nat) :
-    pathOf (ipAddrOf (.V6 source)) (ipAddrOf (.V6 remote)) tos = ⟨true,
-      natBytes 16 (core.num.U128.from_be_bytes source).val, natBytes 16 (core.num.U128.from_be_bytes remote).val, tos⟩ := by
+    pathOf (ipAddrOf (.V6 source)) (ipAddrOf (.V6 remote)) tos =
+        PathKey.v6 (core.num.U128.from_be_bytes source).val (core.num.U128.from_be_bytes remote).val tos := by
   rw [show ipAddrOf (.V6 source) = _ from (IpLayerWire.u128_from_be_bytes_wire source).symm,
     show ipAddrOf (.V6 remote) = _ from (IpLayerWire.u128_from_be_bytes_wire remote).symm]
   simp [pathOf, natBytes]

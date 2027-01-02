@@ -400,10 +400,10 @@ theorem native_v4_redirect_taking
       rw [BitVec.toNat_ofNat, ← hgw_val, Nat.mod_eq_of_lt (u32_lt gw)])
   have sgIs : sg = selectRoute4 r4 qdst s.host.now := by simp only [sg, dstIs]
   have keyIs : (⟨false, source4 ((payload4 w).drop 8), natBytes 4 (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat,
-      v4Tos ((payload4 w).drop 8)⟩ : PathKey) = ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ := by
+      v4Tos ((payload4 w).drop 8)⟩ : PathKey) = PathKey.v4 qsrc.val qdst.val qtos.val := by
     rw [hqsrc_w, hqdst_bv, hqtos_w]
   have hopIs : ∀ hop, FirstHop (hostConfigTaking (hostConfigWithStatic cfg sg none) (view.takenFrom4 qsrc qdst)) q.paths
-        ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ hop ↔
+        (PathKey.v4 qsrc.val qdst.val qtos.val) hop ↔
       ∃ next, view.nextHop4 s.host.now qsrc qdst qtos = some next ∧ hop = natBytes 4 next.val := by
     intro hop
     rw [sgIs]
@@ -418,20 +418,20 @@ theorem native_v4_redirect_taking
     (fun far => by
       rw [show view.addresses4 = e4 from viewAddrs]
       exact ⟨fun legal => bcastHop4_false_of_legal (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
-        (k := ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩) legal rfl far,
+        (k := PathKey.v4 qsrc.val qdst.val qtos.val) legal rfl far,
         fun narrow => legal_of_not_bcastHop4 c e4 e6 g4 g6 _ rfl gw narrow⟩)
     (by show (if _ then _ else _ : TakenAddress) = _
         rw [srcIs, dstIs]; simp only [hqp_some, false_or])
     (by show view.takenFrom4 _ _ = _; rw [dstIs]) (by show view.takenFrom4 _ _ = _; rw [gatewayIs]) sent
   rw [← hsrc_nb] at acceptable
   have update (paths : HostPaths) (received : RedirectKept4 wide ipChoices q.paths (source4 w)
-      ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) paths) :
+      (PathKey.v4 qsrc.val qdst.val qtos.val) (natBytes 4 gw.val) paths) :
       Answer4 wide ipChoices t q.paths q.pmtu4 (emtu4Of wide q.reassembly_data4 - 20) w link
         (.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv (code.bv.toNat = 1 ∨ code.bv.toNat = 3)) []
         paths :=
     hanswer _ paths code gw hmean5 (.inr ⟨rfl, hcode_le3, hqp_some, by rw [keyIs, UScalar.bv_toNat]; exact received⟩) hno_err
   have refuse (run : v4.handle_redirect mem s.host sender msg = ok s.host)
-      (no : ¬ RedirectAcceptable4 wide q.paths (source4 w) ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+      (no : ¬ RedirectAcceptable4 wide q.paths (source4 w) (PathKey.v4 qsrc.val qdst.val qtos.val)
         (natBytes 4 gw.val)) :
       RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg arrived asked :=
     hkept _ run (update q.paths (redirect_let_go no))
@@ -516,7 +516,7 @@ theorem native_v4_redirect_taking
   | false =>
   rw [taken] at hstep_dir
   have senderHop (yes : RedirectAcceptable4 wide q.paths (source4 w)
-      ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) :
+      (PathKey.v4 qsrc.val qdst.val qtos.val) (natBytes 4 gw.val)) :
       view.nextHop4 s.host.now qsrc qdst qtos = some sender := by
     obtain ⟨next, is, same_⟩ := (hopIs _).mp (acceptable.mp yes).2.2.2.2.2.2.2.2.2
     rw [is, UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (hsrc_nb.symm.trans same_))]
@@ -535,7 +535,7 @@ theorem native_v4_redirect_taking
   have senderIs : hop = sender := by by_contra h; exact hne (bne_iff_ne.mpr h)
   subst senderIs
   have accepted : RedirectAcceptable4 wide q.paths (source4 w)
-      ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) :=
+      (PathKey.v4 qsrc.val qdst.val qtos.val) (natBytes 4 gw.val) :=
     acceptable.mpr ⟨hbon_spec.symm, fun h => hlow.1 (UScalar.eq_of_val_eq (htopv.trans h)),
       fun h => hlow.2 (UScalar.eq_of_val_eq (hnibv.trans h)), hbb_eq.symm, hself, gone, sends, farIs, taken,
       (hopIs _).mpr ⟨hop, hhop, hsrc_nb⟩⟩
@@ -551,7 +551,7 @@ theorem native_v4_redirect_taking
   have held := RoutedRedirect.of_view (view := ipAdmissionView s.host) sends hbb_eq.symm gives off
   have routed := gives
   rw [viewCfg, viewAddrs, viewRoutes] at held routed
-  have marked : MarkedFor wide q.paths (source4 w) ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+  have marked : MarkedFor wide q.paths (source4 w) (PathKey.v4 qsrc.val qdst.val qtos.val)
       (natBytes 4 router.val) :=
     .of_firstHop accepted.2.2.1 (defaultGateways_of_routed (e6 := e6) (g4 := g4) (g6 := g6) (sgIs ▸ routed))
       (fun e found plain => by
@@ -657,7 +657,7 @@ theorem native_v4_redirect_taking
   let view1 : IpAdmissionView := { view with redirect4 := redirOf h', router4 := router }
   have firstAfter : ∀ (src dst : U32) (tos : U8) (next : U32), view1.nextHop4 s.host.now src dst tos = some next →
       FirstHop (hostConfigTaking (hostConfigWithStatic cfg (selectRoute4 r4 dst s.host.now) none) (view.takenFrom4 src dst))
-        st' ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 next.val) := by
+        st' (PathKey.v4 src.val dst.val tos.val) (natBytes 4 next.val) := by
     intro src dst tos next is
     have heldIff := firstHop_hostConfigWithStatic_iff_hop4Routed (e6 := e6) (g4 := g4) (g6 := g6) (r4 := r4)
       hp' (redirUnicast_of_host hinv'.redirGateway) (Or.inr hno_stale') (selectRoute4 r4 dst s.host.now)

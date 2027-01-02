@@ -41,7 +41,7 @@ theorem RoutedInv.record_no_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
     (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf ip.host) q.paths) (reads : IpReads mem ip view)
     (no : { view.toIpAdmissionView with stored := now }.reaches4 source destination = false) (tos : U8) (hop : List UInt8) :
     ¬ OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths now.val
-      ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop := by
+      (PathKey.v4 source.val destination.val tos.val) hop := by
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
   obtain ⟨apart, none_⟩ := Bool.or_eq_false_iff.mp no
   have remote := (Bool.or_eq_false_iff.mp apart).2

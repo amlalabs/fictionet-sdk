@@ -40,7 +40,7 @@ private theorem owed_hop4_now (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
       (source4 (wire packet.val) = List.replicate 4 0 ∧
         FictionetSpec.Ip.v4Protocol (wire packet.val) = 2))
     (s d : U32) (t : U8)
-    (key : Whole.key4 (wire packet.val) = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩) :
+    (key : Whole.key4 (wire packet.val) = PathKey.v4 s.val d.val t.val) :
     nativeOwedPacketHop4 mem h packet begun (.V4 old) now =
       ok (if begun then
           if LinkBroadcastLegal (hostOf c0 e4 e6 g4 g6) (Whole.key4 (wire packet.val)) (addrOf (.V4 old)) then some (.V4 old) else
@@ -113,7 +113,7 @@ theorem rechecked4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws :
     {mtu : Nat} (wire_ : OwedWire mtu f) (held : OwedSourceHeld (hostOf c0 e4 e6 g4 g6) f) :
     let recheck := fun begun => (nativeObservedHop mem h .V4 begun now f).map fun hop => { f with nextHop := addrOf hop }
     f.nextHop.length ≠ 4 ∧ (∀ begun, recheck begun = some f) ∨
-    f.nextHop.length = 4 ∧ ∃ (s d : U32) (t : U8), Whole.key4 f.bytes = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ ∧
+    f.nextHop.length = 4 ∧ ∃ (s d : U32) (t : U8), Whole.key4 f.bytes = PathKey.v4 s.val d.val t.val ∧
       ∀ begun, recheck begun =
         if begun then if LinkBroadcastLegal (hostOf c0 e4 e6 g4 g6) (Whole.frameKey f) f.nextHop then some f else none
         else (hop4For h.config e4 (redirOf h) s d t).map fun y => { f with nextHop := natBytes 4 y.val } := by

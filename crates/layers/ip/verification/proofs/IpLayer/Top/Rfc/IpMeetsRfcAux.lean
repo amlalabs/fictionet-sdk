@@ -93,7 +93,7 @@ theorem ip_meets_rfc_aux
       have hkept := hrq.kept
       have hnow_eq := hrq.now_eq
       obtain ⟨ans, hans_ok, hstep⟩ := max_sizes4_spec mem c e4 e6 g4 g6 s q now qy hinv hrq.aged
-      let ev : Whole.Ev := .maxSizes ⟨false, natBytes 4 qy.1.val, natBytes 4 qy.2.1.val, qy.2.2.val⟩ ans.1.val ans.2.val
+      let ev : Whole.Ev := .maxSizes (PathKey.v4 qy.1.val qy.2.1.val qy.2.2.val) ans.1.val ans.2.val
       obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host) (.still rfl)
       have hrun' := hrun'C.runs
       have hkept' := kept_step (xs := [.above (.call (.maxSizes qy)), .up (.answer (.sizes ans))]) hrun' hkept

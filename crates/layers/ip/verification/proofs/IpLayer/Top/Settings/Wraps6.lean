@@ -80,8 +80,8 @@ theorem RoutedAt.wraps6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.h
   obtain ⟨_, out', wrote, built⟩ := args.written from_ h.addresses4 h.groups4 h.groups6 next out (by omega) (by omega)
   rw [addresses] at built
   obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source to_ args.bare wrote.write_eq now
-  have key : sendKey (sendOf rq (wire (out.val.drop 40))) = ⟨true, natBytes 16 (core.num.U128.from_be_bytes sa).val,
-      natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩ := by
+  have key : sendKey (sendOf rq (wire (out.val.drop 40))) =
+      PathKey.v6 (core.num.U128.from_be_bytes sa).val (core.num.U128.from_be_bytes da).val rq.tos.val := by
     simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, args.source, to_, RfcFormIpReading.ipAddrOf,
       IpLayerSend.ipWire_eq_wire, ← u128_from_be_bytes_wire]
   have path : out.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (sendKey (sendOf rq (wire (out.val.drop 40)))) := by

@@ -29,12 +29,12 @@ structure RoutedPaths (c : Config) (redirect : Option (U32 × U32 × U8 × U32))
     c.gateway6 ≠ 0#u128 ∧ e.gateway = natBytes 16 c.gateway6.val ∧ e.insteadOf = none
   entries4 : ∀ e ∈ paths.routes, e.key.ipv6 = false →
     (∃ rs rd rt rg, redirect = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val ∧
+      e.key = PathKey.v4 rs.val rd.val rt.val ∧ e.gateway = natBytes 4 rg.val ∧
       e.insteadOf = some (natBytes 4 router.val)) ∨
     (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val ∧ e.insteadOf = none)
   inForce : ∀ rs rd rt rg, redirect = some (rs, rd, rt, rg) →
-    paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val, some (natBytes 4 router.val)⟩
+    paths.route (PathKey.v4 rs.val rd.val rt.val) =
+      some ⟨PathKey.v4 rs.val rd.val rt.val, natBytes 4 rg.val, some (natBytes 4 router.val)⟩
 
 theorem RoutedPaths.of_pathsInv {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {router : U32}
     {paths : HostPaths} (h : PathsInv c redirect paths) (own : redirect = none ∨ router = c.gateway4) :

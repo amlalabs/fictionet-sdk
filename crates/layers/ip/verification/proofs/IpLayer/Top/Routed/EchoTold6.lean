@@ -217,8 +217,8 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   have limitOf : ∀ out : Bytes, 40 ≤ out.length → v6Src out = own.val → v6Dst out = header.source.val →
       trafficClass6 out = 0 → min (q.cfg6 cfg).mtu6 (q.paths.sendLimit (q.cfg6 cfg) (Whole.key6 out)) = limit.val + 40 := by
     intro out whole src dst class_
-    rw [show Whole.key6 out = ⟨true, natBytes 16 own.val, natBytes 16 header.source.val, 0⟩ by
-      unfold Whole.key6; rw [source6_eq out whole, destination6_eq out whole, src, dst, class_]]
+    rw [show Whole.key6 out = PathKey.v6 own.val header.source.val 0 by
+      unfold Whole.key6; rw [source6_eq out whole, destination6_eq out whole, src, dst, class_], PathKey.v6]
     have := inv.cfgOk.mtu_le
     have := inv.pmax.mtu6_le
     change min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) _) = _
@@ -313,7 +313,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     have none_ := sent.outcome.2
     have owes : Owes mem host.icmp (q.owed ++ []) := by simpa using sent.owes
     have counts : IpLayerId6.Counts6 host.ident6 q.sent6Frag := by rw [sent.outcome.1]; exact inv.counts6
-    have key : Whole.key6 out = ⟨true, natBytes 16 own.val, natBytes 16 header.source.val, 0⟩ := by
+    have key : Whole.key6 out = PathKey.v6 own.val header.source.val 0 := by
       have whole := built.length_ge
       unfold Whole.key6
       rw [source6_eq out (by omega), destination6_eq out (by omega), built.source, built.destination,

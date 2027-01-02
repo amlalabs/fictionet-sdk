@@ -202,7 +202,7 @@ theorem gateway4_learned (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
   · have ⟨held, net, bc, notHeld, gives, far⟩ := keeps
     obtain ⟨_, gatewayOk, isRouter⟩ := staticOrDefault4_none_eq_some.mp gives
     refine ⟨_, _, kept,
-      ⟨⟨false, natBytes 4 r.source.val, natBytes 4 r.destination.val, r.tos.val⟩,
+      ⟨PathKey.v4 r.source.val r.destination.val r.tos.val,
         natBytes 4 r.gateway.val, some (natBytes 4 r.router.val)⟩ :: q.paths.routes.filter fun e => e.key.ipv6,
       takeEq, run, ?_, ?_⟩
     · refine

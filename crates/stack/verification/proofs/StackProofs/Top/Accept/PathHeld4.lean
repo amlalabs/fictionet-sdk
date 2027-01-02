@@ -26,13 +26,13 @@ theorem Stood.goes4 (stood : Stood o s n state m g r) {view : IpHostView}
     (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view) (held : view.holds4 source = true)
     {hop : U32} (goes : view.nextHop4 t source destination tos = some hop)
         (leaves : ¬ StaysHere s r t.val (natBytes 4 destination.val)) :
-    GoesTo s r t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ (bytes4 hop) :=
+    GoesTo s r t.val (PathKey.v4 source.val destination.val tos.val) (bytes4 hop) :=
   four_octets hop ▸ goes4_of_records stood.with_.reached stood.with_.records stood.with_.holds reads held goes leaves
 
 private theorem path_held4_read (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos)
     (out : StaysOut state.ifaceState.stack (.V4 source destination)) :
-    let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    let path : PathKey := PathKey.v4 source.val destination.val tos.val
     NotHeld s r path.source ∨ (¬ StaysHere s r t.val path.destination ∧ ¬ ∃ hop, GoesTo s r t.val path hop) ∨
       ∃ hop : U32, GoesTo s r t.val path (bytes4 hop) ∧
         StillAsks state.ifaceState.stack.link hop t := by
@@ -57,7 +57,7 @@ private theorem path_held4_read (stood : Stood o s n state m g r) (rest : AtRest
 theorem path_held4_cases (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos)
     (out : StaysOut state.ifaceState.stack (.V4 source destination)) :
-    let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    let path : PathKey := PathKey.v4 source.val destination.val tos.val
     NotHeld s r path.source ∨ (¬ StaysHere s r t.val path.destination ∧ ¬ ∃ hop, GoesTo s r t.val path hop) ∨
       ∃ hop : U32, GoesTo s r t.val path (bytes4 hop) ∧
         (LinkWaits s r (bytes4 hop) ∨ NoRequestYet s r t.val (bytes4 hop)) := by
@@ -70,7 +70,7 @@ theorem path_held4_cases (stood : Stood o s n state m g r) (rest : AtRest state 
 theorem path_held4_bare (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (bare : s.medium = .Ip) (waits : PathWaits4 state.ifaceState.stack t source destination tos)
     (out : StaysOut state.ifaceState.stack (.V4 source destination)) :
-    let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    let path : PathKey := PathKey.v4 source.val destination.val tos.val
     NotHeld s r path.source ∨ (¬ StaysHere s r t.val path.destination ∧ ¬ ∃ hop, GoesTo s r t.val path hop) := by
   rcases path_held4_read stood rest small waits out with source | noHop | ⟨_, _, asks⟩
   · exact .inl source
@@ -81,7 +81,7 @@ theorem path_held4_bare (stood : Stood o s n state m g r) (rest : AtRest state t
 theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos)
     (out : StaysOut state.ifaceState.stack (.V4 source destination)) :
-    Held s r False t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
+    Held s r False t.val (PathKey.v4 source.val destination.val tos.val) := by
   rcases path_held4_cases stood rest small waits out with source | noHop | ⟨hop, goes, held⟩
   · exact .source source
   · exact .noHop noHop.1 noHop.2

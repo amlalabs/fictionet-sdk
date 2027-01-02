@@ -43,7 +43,7 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
   obtain ⟨_, _, here, counted⟩ := atSt.calls
   obtain ⟨sizes, ran, logged⟩ := here.max_sizes4 now query
   have at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [.evolved (.normal (.maxSizes
-      ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ sizes.1.val sizes.2.val))] :=
+      (PathKey.v4 query.1.val query.2.1.val query.2.2.val) sizes.1.val sizes.2.val))] :=
     List.forall_mem_singleton.mpr nofun
   have next := atSt.goes_quietly (xs := [.above (.call (.maxSizes query)), .up (.answer (.sizes sizes))]) here counted here
     (.one logged (.still rfl)) ⟨rfl, rfl, .cons ⟨rfl, rfl⟩ .nil, .nil⟩ (atSt.untimed (latest_singleton_none _ _ rfl))

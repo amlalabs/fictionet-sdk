@@ -67,8 +67,8 @@ theorem RoutedAt.sends_at6 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem
   obtain ⟨config, addresses, tried⟩ := at_.inv.reads6 reads
   have to6 : addr6 (RfcFormIpReading.ipAddrOf rq.destination) = (core.num.U128.from_be_bytes da).bv := by
     rw [to_, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, ← u128_from_be_bytes_wire, addr6_natBytes]
-  have key (payload : List UInt8) : sendKey (sendOf rq payload) = ⟨true, natBytes 16 (core.num.U128.from_be_bytes sa).val,
-      natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩ := by
+  have key (payload : List UInt8) : sendKey (sendOf rq payload) =
+      PathKey.v6 (core.num.U128.from_be_bytes sa).val (core.num.U128.from_be_bytes da).val rq.tos.val := by
     simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, args.source, to_, RfcFormIpReading.ipAddrOf,
       IpLayerSend.ipWire_eq_wire, ← u128_from_be_bytes_wire]
   have hops := at_.inv.paths.selected_hop6 at_.entries6 (core.num.U128.from_be_bytes da) s.host.now h.addresses4 h.addresses6

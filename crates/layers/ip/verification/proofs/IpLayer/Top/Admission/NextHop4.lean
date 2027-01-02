@@ -101,13 +101,13 @@ theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List 
     {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.tried4 destination clock) none) paths
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+        (PathKey.v4 source.val destination.val tos.val) hop ↔
       ∃ next, hop4Routed view.config view.addresses4 view.router4 view.redirect4
         (selectRoute4 view.tried4 destination clock) source destination tos = some next ∧
         hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.tried4 destination clock) none) (view.takenFrom4 source destination)) paths
-      ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+      (PathKey.v4 source.val destination.val tos.val) hop ↔
     ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
   set cfg := hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
     (selectRoute4 view.tried4 destination clock) none with cfgIs
@@ -176,13 +176,13 @@ theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : Addresses6} {g4 
     (from_ : view.SendsFrom4 address source destination)
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.tried4 destination clock) none) paths
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+        (PathKey.v4 source.val destination.val tos.val) hop ↔
       ∃ next, hop4Routed view.config view.addresses4 view.router4 view.redirect4
         (selectRoute4 view.tried4 destination clock) source destination tos = some next ∧
         hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.tried4 destination clock) none) address) paths
-      ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+      (PathKey.v4 source.val destination.val tos.val) hop ↔
     ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
   have onLink : direct4 (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
       (selectRoute4 view.tried4 destination clock) none) address) (natBytes 4 source.val) (natBytes 4 destination.val) =

@@ -67,7 +67,7 @@ theorem RoutedInv.record_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fr
     (reads : IpReads mem ip view) {source destination : U32} {tos : U8} {hop : List UInt8}
     (held : view.holds4 source = true) :
     OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths now.val
-        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+        (PathKey.v4 source.val destination.val tos.val) hop ↔
       ∃ y, view.nextHop4 now source destination tos = some y ∧ hop = natBytes 4 y.val := by
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
   rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4, reads.router4]
@@ -90,7 +90,7 @@ theorem RoutedInv.record_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip 
     {source destination : U32} {tos : U8} {hop : List UInt8} :
     let at_ := { view.toIpAdmissionView with stored := now }
     OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) (at_.takenFrom4 source destination))
-        r4 r6 q.paths now.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+        r4 r6 q.paths now.val (PathKey.v4 source.val destination.val tos.val) hop ↔
       ∃ y, at_.nextHop4 now source destination tos = some y ∧ hop = natBytes 4 y.val := by
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
   let at_ := { view.toIpAdmissionView with stored := now }

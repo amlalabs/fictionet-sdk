@@ -47,7 +47,7 @@ theorem wireDestination6_val (bytes : List UInt8) : (wireDestination6 bytes).val
 
 /-- The path of a datagram, by the words of its header. -/
 theorem key4_words {bytes : List UInt8} (long : 20 ≤ bytes.length) : Whole.key4 bytes =
-    ⟨false, natBytes 4 (wireSource4 bytes).val, natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ := by
+    PathKey.v4 (wireSource4 bytes).val (wireDestination4 bytes).val (wireTos4 bytes).val := by
   rw [Whole.key4, source4, destination4,
     slice4_word (word := wireSource4 bytes) (by omega) (wireSource4_val bytes),
     slice4_word (word := wireDestination4 bytes) (by omega) (wireDestination4_val bytes)]

@@ -71,7 +71,7 @@ theorem carries4Reply_of_carriesCut {c : Config} {e4 : List Cidr4} {e6 : Address
 /-- Every frame of a reply without a type of service goes from the reply's source to its destination. -/
 theorem key4_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List StackBoundary.Frame}
     (carries : Carries4Reply limit out frames) {f : StackBoundary.Frame} (inside : f ∈ frames) (tos : f.tos = 0) :
-    Whole.key4 f.bytes = ⟨false, natBytes 4 out.header.src.toNat, natBytes 4 out.header.dst.toNat, 0⟩ := by
+    Whole.key4 f.bytes = PathKey.v4 out.header.src.toNat out.header.dst.toNat 0 := by
   obtain ⟨d, carried, src, dst⟩ : ∃ d, Carries4 d f ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
     rcases carries with ⟨_, rfl, carried, _⟩ | ⟨_, pieces, fragments, length, each⟩
     · simp only [List.mem_singleton] at inside; subst inside; exact ⟨out, carried, rfl, rfl⟩

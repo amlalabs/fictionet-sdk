@@ -435,7 +435,7 @@ theorem header_spec_v4
                 have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
                   simp [hd, addrOf, u32_to_be_bytes_wire]
                 have hkey_eq : sendKey (sendOf rq (wire (out.val.drop 20))) =
-                    ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩ := by
+                    PathKey.v4 src32.val dst32.val rq.tos.val := by
                   simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
                     RfcFormIpReading.ipAddrOf, ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
                 let keep4 := IpLayerPmtu.keep4At entries t s.host.config.path_mtu_expiry_ms.1
@@ -561,7 +561,7 @@ theorem header_spec_v4
                   rw [wire_drop]; exact mkBuf_drop 20 _ _
                 rw [hdrop_buf] at hbuilt_buf
                 have hkey_eq : sendKey (sendOf rq pay) =
-                    ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩ := by
+                    PathKey.v4 src32.val dst32.val rq.tos.val := by
                   simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
                     RfcFormIpReading.ipAddrOf, ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
                 have hby_eq : hd.requested.bytes.val = dg.header.totalLength.toNat := by

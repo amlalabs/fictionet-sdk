@@ -7,6 +7,7 @@ import TcpLayer.Top.Calls.SegmentOnRecord
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip
+open FictionetSpec.Ip.Host (PathKey)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
@@ -36,13 +37,13 @@ theorem put_off_again_bare (stood : Stood codeOffsets s n state m g r) (rest : A
     cases network with
     | V4 source destination =>
       have path := path_held4_bare stood (time.symm ▸ rest) below bare waits out
-      have shape : connectionPath r d.nm c = ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
+      have shape : connectionPath r d.nm c = PathKey.v4 source.val destination.val tos.val := by
         simp [connectionPath, from_, to_, service, pathOf, wireOf, TcpLayerTop.localAddrOf, TcpLayerTop.remoteAddrOf]
       rw [← shape, joined, time] at path
       exact path
     | V6 source destination =>
       have path := path_held6_bare stood (time.symm ▸ rest) below bare waits out tos.val
-      have shape : connectionPath r d.nm c = ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos.val⟩ := by
+      have shape : connectionPath r d.nm c = PathKey.v6 source.val destination.val tos.val := by
         simp [connectionPath, from_, to_, service, pathOf, wireOf, TcpLayerTop.localAddrOf, TcpLayerTop.remoteAddrOf]
       rw [← shape, joined, time] at path
       exact path

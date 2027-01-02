@@ -27,7 +27,7 @@ theorem hostTaking4_orderedFirstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
     {hop : List UInt8} (asked : to_ = wireSource4 p) (from_is : from_ = wireDestination4 p)
     (own : (hostTaking4 c e4 e6 g4 g6 s.host p).local4 (natBytes 4 from_.val) = true) :
     OrderedFirstHopWithStatic (hostTaking4 c e4 e6 g4 g6 s.host p) r4 r6 q.paths s.host.now.val
-      ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, tos.val⟩ hop ↔
+      (PathKey.v4 from_.val to_.val tos.val) hop ↔
     ∃ next, (ipAdmissionView s.host).nextHop4 s.host.now from_ to_ tos = some next ∧ hop = natBytes 4 next.val := by
   subst asked
   unfold hostTaking4 takenFor4 at own ⊢

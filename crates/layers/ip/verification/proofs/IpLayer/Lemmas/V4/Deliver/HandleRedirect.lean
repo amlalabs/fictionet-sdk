@@ -73,7 +73,7 @@ theorem redirect_held_inv
           redirect4_set := true, redirect4_gw := gw, redirect4_router := router } }
       { q with
           paths := { q.paths with routes := routes }
-          owed := moveOwed (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+          owed := moveOwed (redirFrame back (PathKey.v4 qsrc.val qdst.val qtos.val)
             (natBytes 4 gw.val)) q.owed } :=
   IpInvFrame.inv_frame hinv [.last4, .icmp, .last4Until, .redirect4Src,
         .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw, .redirect4Router] [.paths, .owed]
@@ -424,7 +424,7 @@ theorem handle_redirect_spec
       exact hqdv.symm
     have hqdst_bv : (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat = qdst.val := by
       rw [hqdst_v, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt qdst)]
-    let kq : PathKey := ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+    let kq : PathKey := PathKey.v4 qsrc.val qdst.val qtos.val
     obtain ⟨bb, hbb, hbb_eq⟩ := ok_of_spec (broadcast_hop4_spec mem s.host s4 hs4 hs4le gw)
     rw [hs4eq] at hbb_eq
     cases bb
@@ -560,7 +560,7 @@ theorem handle_redirect_spec
               redirect4_set := true, redirect4_gw := gw, redirect4_router := c.gateway4 }
           let st' : HostPaths := { q.paths with routes := [⟨kq, natBytes 4 gw.val, some (natBytes 4 c.gateway4.val)⟩] }
           let owed' : List StackBoundary.Frame := moveOwed
-            (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) q.owed
+            (redirFrame back (PathKey.v4 qsrc.val qdst.val qtos.val) (natBytes 4 gw.val)) q.owed
           have hp' : PathsInv c (redirOf h') st' := by
             refine ⟨hinv.paths.1, hinv.paths.2.1, ?_, ?_⟩
             · intro e he

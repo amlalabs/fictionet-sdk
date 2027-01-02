@@ -81,7 +81,7 @@ theorem on_path4_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     {ms : Slice icmp.Message} {bs : Slice U8} {at' : Usize} {r : icmp.Message} {m : OwedMessage}
     (entry : Entry mem q ms bs at' r m) (src dst : U32) (tos : U8) :
     ∃ b, icmp.Icmp.on_path4 mem q at' src dst tos = ok b ∧
-      (b = true ↔ OnPath4 m.toFrame ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩) := by
+      (b = true ↔ OnPath4 m.toFrame (PathKey.v4 src.val dst.val tos.val)) := by
   obtain ⟨oct, hoct, hfb⟩ := entry.message_bytes
   unfold icmp.Icmp.on_path4
   rw [hoct, bind_ok]
@@ -166,7 +166,7 @@ theorem rerouteFrame_eq (k : PathKey) (gateway : List UInt8) (f : StackBoundary.
   split <;> rfl
 
 theorem key4_eq {b : List UInt8} (long : 20 ≤ b.length) :
-    Whole.key4 b = ⟨false, natBytes 4 (v4Src b), natBytes 4 (v4Dst b), v4Tos b⟩ := by
+    Whole.key4 b = PathKey.v4 (v4Src b) (v4Dst b) (v4Tos b) := by
   unfold Whole.key4 source4 destination4
   rw [IpLayerWireFacts.slice_natBytes b 12 4 (by omega), IpLayerWireFacts.slice_natBytes b 16 4 (by omega)]
   rfl
@@ -217,7 +217,7 @@ noncomputable def rerouteMessage (k : PathKey) (gateway : List UInt8) (m : OwedM
 theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem)
     (src dst : U32) (tos : U8) (gw : U32) : ∀ (newer : List OwedMessage) {older : List OwedMessage}
     {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {j : Usize}, j.val = older.length → Holds mem q (older ++ newer) →
-    let move := rerouteMessage ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)
+    let move := rerouteMessage (PathKey.v4 src.val dst.val tos.val) (natBytes 4 gw.val)
     ∃ queue, icmp.Icmp.reroute4_loop mem q src dst tos gw j =
         ok (queue, q.bytes, q.count, q.most, q.kept, q.limit, q.start, q.len, q.tail) ∧
       Holds mem { q with queue } (older ++ newer.map move) := by
@@ -249,7 +249,7 @@ theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     · simp only [whole, ↓reduceIte, step, bind_ok]
       exact passes (ite_eq_right fun none_ => whole (UScalar.eq_of_val_eq (gone.symm.trans none_)))
     have moved : move m = { m with
-        nextHop := reroutedHop ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val) m.toFrame } :=
+        nextHop := reroutedHop (PathKey.v4 src.val dst.val tos.val) (natBytes 4 gw.val) m.toFrame } :=
       ite_eq_left (gone.trans (congrArg UScalar.val whole))
     simp only [whole, ↓reduceIte, path, bind_ok]
     cases on with
@@ -263,7 +263,7 @@ theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       have next : move m = messageAt { r with hop := .V4 (core.num.U32.to_be_bytes gw) } bs := by
         rw [moved, entry.message, messageAt, messageAt, octets]
       have sound : (move m).Sound :=
-        (reroute_oneWay ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (length_natBytes 4 gw.val)).sound
+        (reroute_oneWay (PathKey.v4 src.val dst.val tos.val) (length_natBytes 4 gw.val)).sound
           (holds.sound m (by simp)) (by
             rw [moved, OwedMessage.rehop, reroutedHop, ite_eq_left (decides.mp rfl)]; rfl)
       obtain ⟨queue, write, holds⟩ := holds.set laws entry placed

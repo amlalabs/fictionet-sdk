@@ -64,13 +64,13 @@ theorem ex_u128 (l : List UInt8) (hl : l.length = 16) : ∃ x : U128, natBytes 1
 
 /-- The path of an IPv4 datagram's octets, as `U32` addresses and a TOS octet. -/
 theorem key4_form (b : List UInt8) (h : 20 ≤ b.length) :
-    ∃ (s d : U32) (t : U8), Whole.key4 b = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ := by
+    ∃ (s d : U32) (t : U8), Whole.key4 b = PathKey.v4 s.val d.val t.val := by
   obtain ⟨s, hs⟩ := ex_u32 (source4 b) (by unfold source4 slice; simp; omega)
   obtain ⟨d, hd⟩ := ex_u32 (destination4 b) (by unfold destination4 slice; simp; omega)
   have htos : v4Tos b < 256 := by unfold v4Tos; exact Ipv4Decode.byteAt_lt b 1
   refine ⟨s, d, ⟨BitVec.ofNat 8 (v4Tos b)⟩, ?_⟩
   unfold Whole.key4
-  rw [hs, hd]
+  rw [PathKey.v4, hs, hd]
   have hv : (⟨BitVec.ofNat 8 (v4Tos b)⟩ : U8).val = v4Tos b := by
     show (BitVec.ofNat 8 (v4Tos b)).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt htos]
@@ -85,8 +85,7 @@ theorem key6_form (b : List UInt8) (h : 40 ≤ b.length) :
   rw [hd]
 
 theorem key4_eq_iff (s d : U32) (t : U8) (rs rd : U32) (rt : U8) :
-    (⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ : PathKey) =
-      ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ↔ rs = s ∧ rd = d ∧ rt = t := by
+    PathKey.v4 s.val d.val t.val = PathKey.v4 rs.val rd.val rt.val ↔ rs = s ∧ rd = d ∧ rt = t := by
   constructor
   · intro h
     have h1 := congrArg PathKey.source h
@@ -102,7 +101,7 @@ theorem key4_eq_iff (s d : U32) (t : U8) (rs rd : U32) (rt : U8) :
 theorem owedHop4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st)
     (s d : U32) (t : U8) (nh : List UInt8)
-    (hfh : FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ nh) :
+    (hfh : FirstHop (hostOf c e4 e6 g4 g6) st (PathKey.v4 s.val d.val t.val) nh) :
     ∃ y, hop4For c e4 redir s d t = some y ∧ nh = natBytes 4 y.val :=
   (IpLayerV4.firstHop4_iff_hop4For c e4 e6 g4 g6 redir st hp s d t nh).mp hfh
 
@@ -111,7 +110,7 @@ theorem ok4_of_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U
     (redir0 redir : Option (U32 × U32 × U8 × U32)) (f : StackBoundary.Frame)
     (hf : OwedFrameOk c e4 e6 g4 g6 redir0 f)
     (hnot6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)
-    (s d : U32) (t : U8) (hk : Whole.key4 f.bytes = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩)
+    (s d : U32) (t : U8) (hk : Whole.key4 f.bytes = PathKey.v4 s.val d.val t.val)
     (y : U32) (hy : hop4For c e4 redir s d t = some y) :
     OwedFrameOk c e4 e6 g4 g6 redir { f with nextHop := natBytes 4 y.val } := by
   unfold OwedFrameOk at hf ⊢
@@ -198,7 +197,7 @@ theorem ok4_keep (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32
     (redir redir' : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st)
     (f : StackBoundary.Frame) (hf : OwedFrameOk c e4 e6 g4 g6 redir f)
     (hnot6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)
-    (s d : U32) (t : U8) (hk : Whole.key4 f.bytes = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩)
+    (s d : U32) (t : U8) (hk : Whole.key4 f.bytes = PathKey.v4 s.val d.val t.val)
     (hsame : hop4For c e4 redir' s d t = hop4For c e4 redir s d t) :
     OwedFrameOk c e4 e6 g4 g6 redir' f := by
   have h4 := hf
@@ -288,15 +287,15 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       (rs = qs ∧ rd = qd ∧ rt = qt))
     (hsome : ∀ K b, back = some (K, b) → ∃ rs rd rt rg, R1 = some (rs, rd, rt, rg) ∧
       ¬ (rs = qs ∧ rd = qd ∧ rt = qt) ∧
-      K = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
+      K = PathKey.v4 rs.val rd.val rt.val ∧
       hop4For c e4 none rs rd rt = some b)
     (f : StackBoundary.Frame) (hf : OwedFrameOk c e4 e6 g4 g6 R1 f) :
     OwedFrameOk c e4 e6 g4 g6 (some (qs, qd, qt, gw))
-      (redirFrame back ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩ (natBytes 4 gw.val) f) := by
+      (redirFrame back (PathKey.v4 qs.val qd.val qt.val) (natBytes 4 gw.val) f) := by
   by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
   · have h6 : byteAt f.bytes 0 / 16 = 6 := (of_decide_eq_true his6).2
     have hnot : ∀ K, ¬ OnPath4 f K := fun K h => by have := h.2.1; omega
-    have hrf : redirFrame back ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩
+    have hrf : redirFrame back (PathKey.v4 qs.val qd.val qt.val)
         (natBytes 4 gw.val) f = f := by
       unfold redirFrame redir1
       cases back with
@@ -313,7 +312,7 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     obtain ⟨s, d, t, hk⟩ := key4_form f.bytes hlen20
     have honp : ∀ K, OnPath4 f K ↔ Whole.key4 f.bytes = K :=
       fun K => ⟨fun h => h.2.2, fun h => ⟨hlen20, hnib, h⟩⟩
-    have hfh : FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩
+    have hfh : FirstHop (hostOf c e4 e6 g4 g6) st (PathKey.v4 s.val d.val t.val)
         f.nextHop := by
       have := (hf.2 st hp).1
       simp only [hnot6, Bool.false_eq_true, ↓reduceIte, hk] at this
@@ -331,19 +330,19 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
           rw [honp, hk, hKeq]
           intro h
           exact hne ((key4_eq_iff _ _ _ rs rd rt).mp h)
-      have hon2 : OnPath4 f ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩ :=
+      have hon2 : OnPath4 f (PathKey.v4 qs.val qd.val qt.val) :=
         (honp _).mpr hk
       unfold redirFrame
       rw [hr1, rerouteFrame_of _ _ _ hon2]
       exact ok4_of_hop c e4 e6 g4 g6 R1 _ f hf hnot6 qs qd qt hk gw (hop4_new c e4 qs qd qt gw hndir hgw)
-    · have hnotK2 : ¬ OnPath4 f ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩ := by
+    · have hnotK2 : ¬ OnPath4 f (PathKey.v4 qs.val qd.val qt.val) := by
         rw [honp, hk]
         intro h
         exact hk2 ((key4_eq_iff s d t qs qd qt).mp h)
       have hh2 : ¬ (qs = s ∧ qd = d ∧ qt = t) := hk2
       cases hbk : back with
       | none =>
-        have hrf : redirFrame none ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩
+        have hrf : redirFrame none (PathKey.v4 qs.val qd.val qt.val)
             (natBytes 4 gw.val) f = f := by
           show rerouteFrame _ _ f = f
           exact rerouteFrame_of_not _ _ _ hnotK2
@@ -361,7 +360,7 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
             have := (honp K).mp hkK
             rw [hk, hKeq] at this
             exact (key4_eq_iff s d t rs rd rt).mp this
-          have hr1 : redirFrame (some (K, b)) ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩
+          have hr1 : redirFrame (some (K, b)) (PathKey.v4 qs.val qd.val qt.val)
               (natBytes 4 gw.val) f = { f with nextHop := natBytes 4 b.val } := by
             show rerouteFrame _ _ (rerouteFrame K (natBytes 4 b.val) f) = _
             rw [rerouteFrame_of _ _ _ hkK]
@@ -375,7 +374,7 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
             rw [hop4_replaced c e4 none qs qd qt gw rs rd rt hh2 (fun _ _ _ _ h => by cases h)]
             exact hb
           exact ok4_of_hop c e4 e6 g4 g6 R1 _ f hf hnot6 rs rd rt hk b hsame
-        · have hrf : redirFrame (some (K, b)) ⟨false, natBytes 4 qs.val, natBytes 4 qd.val, qt.val⟩
+        · have hrf : redirFrame (some (K, b)) (PathKey.v4 qs.val qd.val qt.val)
               (natBytes 4 gw.val) f = f := by
             show rerouteFrame _ _ (rerouteFrame K (natBytes 4 b.val) f) = f
             rw [rerouteFrame_of_not _ _ _ hkK]
@@ -424,10 +423,10 @@ structure RedirectApplyPost
   reroute_run : icmp.Icmp.reroute4 mem i21 qsrc qdst qtos gw = ok i22
   sameQueue : SameQueue mem [] s.host.icmp i22
   owes : Owes mem i22 (moveOwed
-    (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) q.owed)
+    (redirFrame back (PathKey.v4 qsrc.val qdst.val qtos.val) (natBytes 4 gw.val)) q.owed)
   /-- Every owed frame that is rerouted can still be sent under the new redirect. -/
   owed_ok : ∀ f ∈ q.owed.dropWhile Whole.laterFragment, OwedFrameOk c e4 e6 g4 g6 (some (qsrc, qdst, qtos, gw))
-    (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) f)
+    (redirFrame back (PathKey.v4 qsrc.val qdst.val qtos.val) (natBytes 4 gw.val) f)
 
 /-- The two reroutes of `v4::handle_redirect` (the path the Redirect replaces goes back to its own first
 hop, then the redirected path goes to the new gateway) leave the ring owing the same frames, each
@@ -452,7 +451,7 @@ theorem redirect_apply
         (rs = qsrc ∧ rd = qdst ∧ rt = qtos)) ∧
       (∀ K b, back = some (K, b) → ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
         ¬ (rs = qsrc ∧ rd = qdst ∧ rt = qtos) ∧
-        K = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
+        K = PathKey.v4 rs.val rd.val rt.val ∧
         hop4For c e4 none rs rd rt = some b) := by
     by_cases hrep : (s.host.redirect4_set && (((s.host.redirect4_src != qsrc) || (s.host.redirect4_dst != qdst)) ||
         (s.host.redirect4_tos != qtos))) = true
@@ -487,8 +486,8 @@ theorem redirect_apply
       obtain ⟨b, hb⟩ := hsome_o1
       obtain ⟨i21, hreroutePost⟩ := reroute4_spec mem hinv.memLaws s.host.icmp q.owed
         s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos b hinv.owed
-      refine ⟨i21, some (⟨false, natBytes 4 s.host.redirect4_src.val, natBytes 4 s.host.redirect4_dst.val,
-        s.host.redirect4_tos.val⟩, b), ?_, hreroutePost.toSameQueue, hreroutePost.owes, (fun h => by cases h), ?_⟩
+      refine ⟨i21, some (PathKey.v4 s.host.redirect4_src.val s.host.redirect4_dst.val s.host.redirect4_tos.val, b),
+        ?_, hreroutePost.toSameQueue, hreroutePost.owes, (fun h => by cases h), ?_⟩
       · unfold redirStage1
         rw [ite_eq_left_iff.mpr (fun h => absurd hrep h), ho1, bind_ok, hb]
         exact hreroutePost.run
