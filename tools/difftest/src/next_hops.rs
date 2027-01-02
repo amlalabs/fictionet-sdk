@@ -97,7 +97,7 @@ impl Message {
 }
 
 /// A Router Advertisement of `by` (RFC 4861 4.2) for `lifetime` seconds.
-fn advertisement(by: u8, lifetime: u16, cur_hop_limit: u8) -> Message {
+pub(crate) fn advertisement(by: u8, lifetime: u16, cur_hop_limit: u8) -> Message {
     // Reachable Time and Retrans Timer unspecified; the Source Link-Layer
     // Address option.
     let mut data = vec![0; 8];
@@ -405,6 +405,36 @@ fn redirect_v4(w: &mut Walk<'_>) {
     w.goes(2, "both", &[Station(A)], Should, "RFC 1122 3.3.1.2");
 }
 
+/// Redirects of the first hop that Linux drops (`ipv4_redirect`
+/// and `__ip_do_redirect`, `net/ipv4/route.c`), and one that it takes.
+fn bad_redirects_v4(w: &mut Walk<'_>) {
+    use {Hop::Station, Word::Linux, Word::Must};
+    for station in [A, B] {
+        introduce(w, station);
+    }
+    // One guest goes through all cases and remembers the paths of 1 to 3.
+    w.goes(5, "the start", &[Station(A)], Must, "RFC 1122 3.3.1.2");
+    let gateways = [
+        ("the host itself", peer_ip(false)),
+        ("the router that sends it", near(false, A)),
+        ("the net's broadcast address", near(false, 255)),
+    ];
+    for (what, gateway) in gateways {
+        w.tell(&redirect(A, gateway, B, &w.reply));
+        let what = format!("a Redirect to {what}");
+        w.goes(5, &what, &[Station(A)], Linux, "__ip_do_redirect");
+    }
+    let good = redirect(A, near(false, B), B, &w.reply);
+    let mut other = good.clone();
+    other.data[12..16].copy_from_slice(&octets(near(false, C)));
+    w.tell(&good);
+    w.goes(5, "a Redirect to 12", &[Station(B)], Must, REDIRECT4);
+    // Fictionet has room for one, which this must not take.
+    w.tell(&other);
+    let what = "a Redirect about a datagram of another host";
+    w.goes(5, what, &[Station(B)], Linux, "__ip_do_redirect");
+}
+
 /// Redirects of two paths. Fictionet keeps the last (rfc/ip/DEVIATIONS.md,
 /// "The host keeps one IPv4 Redirect").
 fn two_redirects_v4(w: &mut Walk<'_>) {
@@ -533,6 +563,7 @@ type Case = (&'static str, bool, fn(&mut Walk<'_>));
 const CASES: &[Case] = &[
     ("next-hop-redirect", false, redirect_v4),
     ("next-hop-two-redirects", false, two_redirects_v4),
+    ("next-hop-bad-redirects", false, bad_redirects_v4),
     ("next-hop-advertisement-v6", true, advertisement_v6),
     ("next-hop-routers-go-v6", true, routers_go_v6),
     ("next-hop-hop-limit-v6", true, hop_limit_v6),

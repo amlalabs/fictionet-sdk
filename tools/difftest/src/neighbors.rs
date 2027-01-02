@@ -14,7 +14,7 @@ use fictionet_difftest_guest::{GUEST_MAC, GUEST_V6};
 use crate::dst::frames::{self, Ip4};
 use crate::left_out::{left_out, note};
 use crate::monitor::Violation;
-use crate::next_hops::{FAULTS, Fault, Message, mac};
+use crate::next_hops::{self, FAULTS, Fault, Message, mac};
 use crate::probe::{self, LinuxTarget, Role, SimTarget, Target};
 use crate::scenarios::{peer_host, peer_ip};
 use crate::stack::Stack;
@@ -120,12 +120,26 @@ impl Walk<'_> {
     /// An Echo Request of the neighbor. Gives the station that the reply goes to
     /// within 300 ms, if any.
     fn echo(&mut self) -> Option<u8> {
+        self.ask(b"where?");
+        self.replied()
+    }
+
+    /// An Echo Request of the neighbor with `data`.
+    fn ask(&mut self, data: &[u8]) {
         let (src, dst) = (neighbor(self.n).into(), peer_ip(true));
-        let request = frames::icmp(src, dst, (128, 0), u32::from(self.n), b"where?");
+        let request = frames::icmp(src, dst, (128, 0), u32::from(self.n), data);
         let packet = frames::ip_packet(src, dst, 58, &request, Ip4::default());
         self.target
             .send(frames::ethernet(mac(FIRST), GUEST_MAC, &packet));
-        self.replied()
+    }
+
+    /// What no RFC asks with a MUST: `line`, and whether it is right.
+    fn judge_softly(&mut self, line: String, is_right: bool, rule: &str) {
+        let missing = (!is_right).then(|| format!("{line} ({rule})"));
+        let (problems, notes) = left_out(self.pairing, missing);
+        self.lines.push(line);
+        self.problems.extend(problems);
+        self.notes.extend(notes);
     }
 
     /// The station that an Echo Reply to the neighbor goes to in the next 300 ms.
@@ -484,16 +498,93 @@ fn asked_alone_v6(w: &mut Walk<'_>) {
         let what = if is_known { "known" } else { "not known" };
         let what = format!("{what}, a solicitation without an address option");
         let line = format!("{what}: {did}");
-        let missing = (!has_answered).then(|| format!("{line} (RFC 4861 7.2.4)"));
-        w.lines.push(line);
-        if is_known {
-            let (problems, notes) = left_out(w.pairing, missing);
-            w.problems.extend(problems);
-            w.notes.extend(notes);
+        if is_known || has_answered {
+            w.judge_softly(line, has_answered, "RFC 4861 7.2.4");
         } else {
-            w.notes.extend(missing.map(note));
+            w.notes.push(note(format!("{line} (RFC 4861 7.2.4)")));
+            w.lines.push(line);
         }
     }
+}
+
+/// A router's Retrans Timer, and one that is unspecified: "The `RetransTimer` variable
+/// SHOULD be copied from the Retrans Timer field, if the received value is non-zero"
+/// (RFC 4861 6.3.4). "Retransmissions MUST be rate-limited to at most one solicitation
+/// per neighbor every `RetransTimer` milliseconds" (7.2.2).
+fn retrans_timer_v6(w: &mut Walk<'_>) {
+    w.settle();
+    for (what, timer) in [("of 3000 ms", 3000), ("unspecified", 0)] {
+        let mut router = next_hops::advertisement(next_hops::A, 1800, 0);
+        router.data[4..8].copy_from_slice(&u32::to_be_bytes(timer));
+        w.tell(&router);
+        w.n += 1;
+        let asked = neighbor(w.n).octets();
+        w.ask(b"where?");
+        let mut times = Vec::new();
+        for at in (0..8000).step_by(100) {
+            let sent = w.target.frames(100);
+            let asks = sent
+                .iter()
+                .filter(|f| is_about(f, SOLICITATION, asked, None));
+            times.extend(asks.map(|_| at));
+        }
+        // The guest runs in real time, and the harness may see one late.
+        let gaps = if w.pairing == Pairing::Linux {
+            2500..=4000
+        } else {
+            3000..=3100
+        };
+        let is_right = times.len() == 3 && times.windows(2).all(|t| gaps.contains(&(t[1] - t[0])));
+        let line = format!("a Retrans Timer {what}: solicitations at {times:?} ms");
+        w.judge_softly(line, is_right, "RFC 4861 6.3.4, 7.2.2");
+    }
+    restore(w);
+}
+
+/// A router's MTU option: "hosts SHOULD copy the option's value into `LinkMTU` so long as
+/// the value is greater than or equal to the minimum link MTU [IPv6] and does not exceed
+/// the maximum `LinkMTU` value" (RFC 4861 6.3.4).
+fn link_mtu_v6(w: &mut Walk<'_>) {
+    w.settle();
+    let steps = [(1300, 1300), (1279, 1300), (9000, 1300), (1500, 1500)];
+    for (told, limit) in steps {
+        w.tell(&router_mtu(told));
+        w.next(true);
+        // A packet of 1448 octets.
+        w.ask(&[7; 1400]);
+        let to = neighbor(w.n).octets();
+        // A fragment, or the whole reply.
+        let is_reply = |f: &[u8]| {
+            f.len() > 54 && f[38..54] == to && (f[20] == 44 || (f[20], f[54]) == (58, 129))
+        };
+        let sizes: Vec<_> = w
+            .until(is_reply)
+            .iter()
+            .filter(|f| is_reply(f))
+            .map(|f| frames::ip_of(f).len())
+            .collect();
+        let whole = if limit < 1448 { 2 } else { 1 };
+        let is_right = sizes.len() == whole && sizes.iter().all(|&size| size <= limit);
+        let line = format!("an MTU option of {told}: a reply of {sizes:?} octets, to fit {limit}");
+        w.judge_softly(line, is_right, "RFC 4861 6.3.4");
+    }
+    restore(w);
+}
+
+/// The advertisement of a router with an MTU option.
+fn router_mtu(mtu: u32) -> Message {
+    let mut router = next_hops::advertisement(next_hops::A, 1800, 0);
+    router.data.extend([5, 1, 0, 0]);
+    router.data.extend(mtu.to_be_bytes());
+    router
+}
+
+/// One guest goes through all cases: the router takes its values back and goes.
+fn restore(w: &mut Walk<'_>) {
+    let mut router = router_mtu(1500);
+    router.rest = 0;
+    router.data[4..8].copy_from_slice(&1000_u32.to_be_bytes());
+    w.tell(&router);
 }
 
 type Case = (&'static str, fn(&mut Walk<'_>));
@@ -504,6 +595,8 @@ const CASES: &[Case] = &[
     ("neighbor-claims-address-v6", claimed_v6),
     (DUPLICATE, duplicate_v6),
     ("neighbor-asked-alone-v6", asked_alone_v6),
+    ("neighbor-retrans-timer-v6", retrans_timer_v6),
+    ("neighbor-link-mtu-v6", link_mtu_v6),
 ];
 
 /// The guest's addresses are past their test when the harness comes, so Linux
@@ -541,7 +634,7 @@ pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
 pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     let only = options.only.as_ref();
     // One guest goes through its cases and remembers the neighbors.
-    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80, 0xc0, 0xd0, 0xe0]))
+    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80, 0xc0, 0xd0, 0xe0, 0xe8, 0xf0]))
         .filter(|(case, _)| only.is_none_or(|o| case.0.contains(&**o)))
         .collect();
     let mut cells = Vec::new();
