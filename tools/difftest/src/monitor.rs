@@ -2497,10 +2497,10 @@ impl Monitor {
             if advanced {
                 side.heard_una = Some(t.ack);
                 side.timer_from = Some(now);
-                side.rtt.acked(t.ack, now);
                 side.loss_window = None;
                 side.dupacks = 0;
             }
+            side.rtt.acked(t, now);
             // An ACK of octets only a segment it may have dropped whole
             // acknowledged before is new to it if that one was dropped: its
             // SND.UNA moves now, and the timer restarts (RFC 6298 5.3; DST
@@ -2812,8 +2812,12 @@ impl RoundTrip {
         }
     }
 
-    pub(crate) fn acked(&mut self, ack: u32, now: i64) {
-        let acked = self.timed.extract_if(.., |(end, _)| seq_le(*end, ack));
+    /// What `t` acknowledges or `SACKs` is timed (Linux `tcp_ack_update_rtt`).
+    pub(crate) fn acked(&mut self, t: &Tcp, now: i64) {
+        let acked = self.timed.extract_if(.., |(end, _)| {
+            let mut blocks = t.options.sack.iter();
+            seq_le(*end, t.ack) || blocks.any(|(l, r)| seq_lt(*l, *end) && seq_le(*end, *r))
+        });
         let sample = acked.map(|(_, at)| now - at).min();
         self.least = [self.least, sample].into_iter().flatten().min();
     }
@@ -6615,6 +6619,49 @@ mod tests {
             !is_probe(305_000, true),
             "control: a timer that began again"
         );
+    }
+
+    /// 500013969 (ours>smol): a segment is resent, and only the one after it,
+    /// which the peer `SACKed`, gives a round trip.
+    #[test]
+    fn a_sack_gives_a_round_trip() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.payload = vec![7; 1000];
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let least = |sack: Vec<(u32, u32)>| {
+            let mut monitor = Monitor::default();
+            let side = monitor.sides.entry(key_of(&ip, &t)).or_default();
+            (side.heard_una, side.snd_max) = (Some(t.seq), Some(t.seq));
+            side.heard_end = Some(500);
+            for k in [0, 1] {
+                let seq = t.seq + 1000 * k;
+                monitor.sent_tcp(0, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
+            }
+            let mut ack = Tcp {
+                sport: t.dport,
+                dport: t.sport,
+                seq: 500,
+                ack: t.seq,
+                payload: vec![],
+                ..t.clone()
+            };
+            ack.options.sack = sack;
+            monitor.delivered(15_000, &back, &ack);
+            monitor.sent_tcp(15_000, Direction::Out, &ip, &t);
+            monitor.sides[&key_of(&ip, &t)].rtt.least
+        };
+        assert_eq!(least(vec![(t.seq + 1000, t.seq + 2000)]), Some(15_000));
+        assert_eq!(
+            least(vec![(t.seq + 1000, t.seq + 1500)]),
+            None,
+            "a part of it"
+        );
+        assert_eq!(least(vec![]), None);
     }
 
     /// 500006806 (ours>smol): the same in the backoff of the timer, which the

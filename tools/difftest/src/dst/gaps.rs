@@ -484,7 +484,7 @@ fn sender_rules(
                         mended = Some(end);
                     }
                 }
-                rtt.acked(t.ack, g.at);
+                rtt.acked(t, g.at);
                 let shift = if t.has(flag::SYN) { None } else { a.peer_shift };
                 if acceptable_by_rfc(t, told) && window_update(t, &mut rfc_wl) {
                     rfc_edge = Some(t.ack.wrapping_add(scaled(t.window, shift)));
@@ -827,7 +827,7 @@ fn cwnd_rules_if(
                 rcv_nxt = Some(t.seq.wrapping_add(1));
             }
             if t.has(flag::ACK) {
-                rtt.acked(t.ack, g.at);
+                rtt.acked(t, g.at);
             }
             if !t.has(flag::ACK) || t.has(flag::RST) || t.has(flag::SYN) {
                 continue;
