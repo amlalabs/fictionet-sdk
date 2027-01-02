@@ -181,7 +181,7 @@ LinkLayer.Top.Places 7742076474252117416
 NetProofs.Acceptance.OpenCalls 11536444337890956715
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 8169342091406257207
-NetProofs.Acceptance.SocketMemory 146706046103507872
+NetProofs.Acceptance.SocketMemory 596223484498440660
 NetProofs.Lemmas.Calls.Base 16127381281721533915
 NetProofs.Lemmas.Calls.Between 3657060440246837496
 NetProofs.Lemmas.Calls.ListenFill 332841267844779984
@@ -245,6 +245,7 @@ StackProofs.Acceptance.PublicCall 10760495701045118676
 StackProofs.Acceptance.PublicNetStart 15026531191933867523
 StackProofs.Acceptance.PublicProfile 15931467171232715315
 StackProofs.Acceptance.Reads 8455831351831449632
+StackProofs.Acceptance.Refused 17919162925403570762
 StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498

@@ -20,7 +20,7 @@ CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
 NetProofs.Acceptance.Builder 10744844281505807550
 NetProofs.Acceptance.Heap 12383027598055492705
 NetProofs.Acceptance.HeapProfile 6361159360914448793
-NetProofs.Acceptance.NewMemory 11781656610485984677
+NetProofs.Acceptance.NewMemory 9934058583290309161
 NetProofs.Acceptance.RowsRead 212774915730771521
 NetProofs.Lemmas.Calls.GrowMessages 1267747182155795454
 NetProofs.Lemmas.Calls.OwnedMemory 15725694312749815355
