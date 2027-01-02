@@ -61,6 +61,7 @@ mod probe_text;
 pub mod rattle;
 pub mod reassemble;
 mod reopen_number;
+mod reopen_text;
 pub mod route_choice;
 pub mod router;
 pub mod run;

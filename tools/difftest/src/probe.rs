@@ -1056,6 +1056,8 @@ pub(crate) fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
 pub(crate) struct SimTarget {
     stack: Box<dyn Stack>,
     socket: Option<usize>,
+    /// The one that listens on once the program has closed `socket`.
+    next: Option<usize>,
     port: u16,
     role: Role,
     now: i64,
@@ -1070,6 +1072,7 @@ impl SimTarget {
         let mut t = Self {
             stack,
             socket: None,
+            next: None,
             port,
             role,
             now: 0,
@@ -1116,10 +1119,23 @@ impl SimTarget {
     }
 
     fn read_all(&mut self, socket: usize) {
-        let mut buffer = [0u8; 4096];
+        let more = self.drain(socket);
+        self.text.extend(more);
+    }
+
+    fn drain(&mut self, socket: usize) -> Vec<u8> {
+        let (mut text, mut buffer) = (Vec::new(), [0u8; 4096]);
         while let crate::stack::Received::Data(n) = self.stack.tcp_recv(socket, &mut buffer) {
-            self.text.extend_from_slice(&buffer[..n]);
+            text.extend_from_slice(&buffer[..n]);
         }
+        text
+    }
+
+    /// What was read on the connection, and what waits on the one after it, which
+    /// this takes.
+    pub(crate) fn texts(&mut self) -> [Vec<u8>; 2] {
+        let next = self.next.map_or_else(Vec::new, |s| self.drain(s));
+        [self.text.clone(), next]
     }
 
     fn app(&mut self) {
@@ -1152,6 +1168,7 @@ impl SimTarget {
                 let options = self.role.tcp_options();
                 let next = self.stack.tcp_socket(&options);
                 let _ = self.stack.tcp_listen(next, self.port);
+                self.next = Some(next);
             }
         }
     }
@@ -1555,6 +1572,7 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
             cells.extend(crate::fin_edge::run_sim(pairing, options));
             cells.extend(crate::fin_again::run_sim(pairing, options));
             cells.extend(crate::reopen_number::run_sim(pairing, options));
+            cells.extend(crate::reopen_text::run_sim(pairing, options));
             cells.extend(crate::idle_receiver::run_sim(pairing, options));
         }
     }
