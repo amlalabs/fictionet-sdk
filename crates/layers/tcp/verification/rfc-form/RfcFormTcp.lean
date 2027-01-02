@@ -96,6 +96,8 @@ inductive FromIp (Message : Type) where
   | interfaceMtus (mtus : List Nat)
   | sourceSelected (address : AddressesRoutes.Address)
   | memoryLost
+  /-- It refused a segment as too large: it takes `transportLimit` octets. -/
+  | sizeRefusal (transportLimit : Nat)
 
 /-- What TCP tells the application. -/
 inductive ToUser where
@@ -121,6 +123,7 @@ def Ev.below : Ev Message → List (FromIp Message)
   | .entry (.interfaceMtus _ mtus) => [.interfaceMtus mtus]
   | .entry (.sourceSelected _ a) => [.sourceSelected a]
   | .entry (.memoryLost _) => [.memoryLost]
+  | .entry (.sizeRefusal _ l) => [.sizeRefusal l]
   | .dropped _ s _ | .reset _ s _ => [.segment s]
   | _ => []
 

@@ -58,9 +58,18 @@ def IcmpOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Pro
 /-- A reducing explicit report supplies its limit in the same reaction.
 An old-style report can use any strictly smaller estimate at or above
 `flooredLimit`'s floor, 532 (`minPathMtu4` less the IPv4 header). A quote already larger than the current estimate can leave it
-unchanged. Ignored feedback cannot create another reduction. -/
+unchanged. Ignored feedback cannot create another reduction.
+
+And no path gets smaller for nothing: right before each reduction stands its
+cause, an ICMP error that the first part takes, or IP's refusal of a segment as
+too large (`Entry.sizeRefusal`), which names the new size. A reduction lets the
+segments above it go again at once. RFC 1191 §6.4 allows that "in immediate
+response to a notification that the Path MTU has changed"; without one they wait
+for the retransmission timer (RFC 6298 §5). A sender that finds a smaller size by
+probes of its own (RFC 4821, RFC 8899) is not described: this stack is none
+(DEVIATIONS.md). -/
 def IcmpPathMtuOk (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t e, tr[i]? = some (.icmp t e) →
+  (∀ i t e, tr[i]? = some (.icmp t e) →
     let p := proj (tr.take i)
     let noReduction := ∀ t' limit, tr[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit))
     match e.pathMtuFeedback a p (pathLimit (cfg.pathVersion (if e.ipv6 then .v6 else .v4)) p) with
@@ -69,37 +78,45 @@ def IcmpPathMtuOk (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) :
       (∃ limit, minPathMtu4 - 20 ≤ limit ∧ limit < current ∧
         tr[i + 1]? = some (.wire (.pathMtuReduced t limit))) ∨
       (alreadyBelowQuote = true ∧ noReduction)
-    | none => noReduction
+    | none => noReduction) ∧
+  ∀ i t limit, tr[i]? = some (.wire (.pathMtuReduced t limit)) →
+    ∃ j, i = j + 1 ∧ ((∃ e, tr[j]? = some (.icmp t e)) ∨ tr[j]? = some (.sizeRefusal t limit))
 
 theorem IcmpPathMtuOk.append_neutral {cfg : LocalConfig} {a : Agreed}
     {tr : List (Entry Message)} (h : IcmpPathMtuOk cfg a tr) (tail : List (Entry Message))
     (notIcmp : ∀ (i t : Nat) (e : IcmpError Message), tail[i]? ≠ some (Entry.icmp t e))
     (notReduction : ∀ (i t n : Nat), tail[i]? ≠ some (Entry.wire (.pathMtuReduced t n))) :
     IcmpPathMtuOk cfg a (tr ++ tail) := by
-  intro i t e he
-  by_cases hi : i < tr.length
-  · rw [List.getElem?_append_left hi] at he
-    have hold := h i t e he
-    dsimp only at hold ⊢
-    rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
-    by_cases hn : i + 1 < tr.length
-    · rw [List.getElem?_append_left hn]
-      exact hold
-    · rw [List.getElem?_append_right (Nat.le_of_not_gt hn)]
-      have absent : tr[i + 1]? = none := List.getElem?_eq_none (Nat.le_of_not_gt hn)
-      cases result : e.pathMtuFeedback a (proj (tr.take i))
-          (pathLimit (cfg.pathVersion (if e.ipv6 then .v6 else .v4)) (proj (tr.take i))) with
-      | none => exact notReduction _
-      | some feedback =>
-        rw [result, absent] at hold
-        cases feedback with
-        | explicit limit => cases hold
-        | legacy current below =>
-          rcases hold with ⟨limit, _, _, impossible⟩ | ⟨already, _⟩
-          · cases impossible
-          · exact Or.inr ⟨already, notReduction _⟩
-  · rw [List.getElem?_append_right (Nat.le_of_not_gt hi)] at he
-    exact False.elim (notIcmp _ t e he)
+  refine ⟨fun i t e he => ?_, fun i t limit reduced => ?_⟩
+  · by_cases hi : i < tr.length
+    · rw [List.getElem?_append_left hi] at he
+      have hold := h.1 i t e he
+      dsimp only at hold ⊢
+      rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
+      by_cases hn : i + 1 < tr.length
+      · rw [List.getElem?_append_left hn]
+        exact hold
+      · rw [List.getElem?_append_right (Nat.le_of_not_gt hn)]
+        have absent : tr[i + 1]? = none := List.getElem?_eq_none (Nat.le_of_not_gt hn)
+        cases result : e.pathMtuFeedback a (proj (tr.take i))
+            (pathLimit (cfg.pathVersion (if e.ipv6 then .v6 else .v4)) (proj (tr.take i))) with
+        | none => exact notReduction _
+        | some feedback =>
+          rw [result, absent] at hold
+          cases feedback with
+          | explicit limit => cases hold
+          | legacy current below =>
+            rcases hold with ⟨limit, _, _, impossible⟩ | ⟨already, _⟩
+            · cases impossible
+            · exact Or.inr ⟨already, notReduction _⟩
+    · rw [List.getElem?_append_right (Nat.le_of_not_gt hi)] at he
+      exact False.elim (notIcmp _ t e he)
+  · by_cases old : i < tr.length
+    · rw [List.getElem?_append_left old] at reduced
+      obtain ⟨j, rfl, cause⟩ := h.2 i t limit reduced
+      exact ⟨j, rfl, by rwa [List.getElem?_append_left (by omega)]⟩
+    · rw [List.getElem?_append_right (Nat.le_of_not_gt old)] at reduced
+      exact absurd reduced (notReduction _ t limit)
 
 /- RFC 9293 §3.9.2, verbatim:
 

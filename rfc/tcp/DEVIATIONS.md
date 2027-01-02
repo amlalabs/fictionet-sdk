@@ -1144,6 +1144,20 @@ Kinds:
   at the new segment size, and 2 when the peer's window is 600 octets.
 - **Goes away:** no.
 
+## A path gets smaller only by an ICMP error or a refusal of IP
+
+- **Does:** TCP takes a smaller size for a path only after an ICMP error, or after
+  IP refused a segment as too large, and the spec allows no other cause
+  (`IcmpPathMtuOk`). A sender that finds the smaller size by its own probes is
+  not described.
+- **RFC 9293 3.7.2:** "PLPMTUD [31] is a Standards Track improvement to PMTUD that
+  relaxes the requirement for ICMP support across a path", and its mechanisms
+  "are recommended to be included in TCP implementations" ([31] is RFC 4821).
+- **Kind:** Adds a limit.
+- **Why:** not built. Linux has it behind `net.ipv4.tcp_mtu_probing`, which is off
+  by default.
+- **Goes away:** when TCP finds sizes by probes.
+
 ## Challenge ACKs share the per-connection 500 ms pace
 
 - **Does:** under `LocalConfig.invalidAckPaceMs` (500 ms), RFC 5961 challenge

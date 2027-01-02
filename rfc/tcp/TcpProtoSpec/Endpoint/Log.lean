@@ -661,7 +661,8 @@ deriving DecidableEq, Repr
 * `sizeRefusal t limit`: IP refused a SEND of this connection as larger
   than it may send whole, naming the most transport octets it takes for
   that unit, `limit` (RFC 1122 §3.4; RFC 1191 §6.4, RFC 8201 §5.4). It is
-  an event TCP responds to (`Entry.input`); no rule asks anything of it.
+  an event TCP responds to (`Entry.input`), and the cause of a path
+  reduction right after it (`IcmpPathMtuOk`).
 * `memoryLost t`: the host lost knowledge of the sequence numbers it used
   (§3.4.3).
 * `optionReset t bytes e`: IP passed up `bytes` for this connection, whose
