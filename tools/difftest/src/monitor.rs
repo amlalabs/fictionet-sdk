@@ -191,7 +191,7 @@ struct Side {
     last_ack: Option<u32>,
     /// The acknowledgment number of its last SYN,ACK.
     syn_ack: Option<u32>,
-    last_tsval: Option<u32>,
+    last_tsval: Option<(i64, u32)>,
     reset: bool,
     /// The earliest delivery of each timestamp value from the peer.
     heard_tsvals: BTreeMap<u32, i64>,
@@ -1185,7 +1185,7 @@ impl Monitor {
         }
         let key = key_of(ip, t);
         if t.has(flag::SYN) {
-            self.sent_syn(key, t);
+            self.sent_syn(now, key, t);
             if let Some(side) = self.sides.get_mut(&key)
                 && (!t.has(flag::ACK) || side.syn_ack == Some(t.ack))
             {
@@ -1624,7 +1624,7 @@ impl Monitor {
         clippy::too_many_lines,
         reason = "what a SYN sent tells: a new connection, a resend, a crossing"
     )]
-    fn sent_syn(&mut self, key: Key, t: &Tcp) {
+    fn sent_syn(&mut self, now: i64, key: Key, t: &Tcp) {
         // The SYN the other end last sent, by the ACK that answers it.
         let answers = self.sides.get(&reverse(&key)).and_then(|o| {
             let first = o.isn?.wrapping_add(1);
@@ -1762,7 +1762,7 @@ impl Monitor {
         side.initial_flight.clear();
         side.initial_dupacks = 0;
         if let Some((val, _)) = t.options.timestamps {
-            side.last_tsval = Some(val);
+            side.last_tsval = Some((now, val));
         }
     }
 
@@ -1983,12 +1983,18 @@ impl Monitor {
                 !side.heard_tsvals.is_empty()
             }
         });
+        // RFC 7323 5.4 lets the clock tick once in 1 ms at the fastest. A value
+        // that looks earlier (5.3) is a later one only if so many ticks fit
+        // into the time since the last.
         let tsval_back = match (t.options.timestamps, side.last_tsval) {
-            (Some((val, _)), Some(last)) => seq_lt(val, last),
+            (Some((val, _)), Some((at, last))) => {
+                let ticks = i64::from(val.wrapping_sub(last));
+                seq_lt(val, last) && ticks > (now - at) / 1000 + 1
+            }
             _ => false,
         };
         if let Some((val, _)) = t.options.timestamps {
-            side.last_tsval = Some(val);
+            side.last_tsval = Some((now, val));
         }
         side.who = Some(who);
         self.late_acks(now, who, key, t);
@@ -2850,6 +2856,31 @@ mod tests {
     }
 
     #[test]
+    fn a_tsval_is_backward_unless_a_clock_of_1_ms_can_have_reached_it() {
+        const DAY_US: i64 = 24 * 3600 * 1_000_000;
+        let backward = |after_us: i64, ticks: u32| {
+            let mut monitor = Monitor::default();
+            let (mut t, ip) = syn_packet();
+            t.flags = flag::ACK;
+            for (now, value) in [(0, 1000), (after_us, 1000_u32.wrapping_add(ticks))] {
+                t.options.timestamps = Some((value, 0));
+                monitor.ack_rules(now, Direction::Out, key_of(&ip, &t), &t);
+            }
+            monitor
+                .violations
+                .iter()
+                .any(|v| v.rule == "tsval-backward")
+        };
+        let days_25 = 25 * 24 * 3600 * 1000;
+        assert!(!backward(25 * DAY_US, days_25));
+        assert!(backward(25 * DAY_US, days_25 + 1000));
+        assert!(backward(24 * DAY_US, days_25));
+        for after_us in [1000, 24 * DAY_US, 25 * DAY_US] {
+            assert!(backward(after_us, u32::MAX));
+        }
+    }
+
+    #[test]
     fn an_initial_window_under_a_tiny_mss_is_judged_at_linuxs_floor() {
         // Round 11, 10000087 (ours>smol): to a peer MSS of 28, three
         // segments of 48 octets: within IW for an SMSS of 48, the floor.
@@ -3278,10 +3309,10 @@ mod tests {
         let mut monitor = Monitor::default();
         monitor.delivered(0, &ip, &syn);
         monitor.delivered(0, &ip, &syn);
-        monitor.sent_syn(server, &syn_ack);
-        monitor.sent_syn(server, &syn_ack);
+        monitor.sent_syn(0, server, &syn_ack);
+        monitor.sent_syn(0, server, &syn_ack);
         assert_eq!(monitor.sides[&server].syn_resends, 0);
-        monitor.sent_syn(server, &syn_ack);
+        monitor.sent_syn(0, server, &syn_ack);
         assert_eq!(monitor.sides[&server].syn_resends, 1);
     }
 
@@ -3299,12 +3330,12 @@ mod tests {
         let server = reverse(&key_of(&ip, &syn));
         let mut monitor = Monitor::default();
         monitor.delivered(0, &ip, &syn);
-        monitor.sent_syn(server, &syn_ack);
+        monitor.sent_syn(0, server, &syn_ack);
         monitor.delivered(100, &ip, &syn);
-        monitor.sent_syn(server, &syn_ack);
+        monitor.sent_syn(0, server, &syn_ack);
         assert_eq!(monitor.sides[&server].syn_resends, 0);
 
-        monitor.sent_syn(server, &syn_ack);
+        monitor.sent_syn(0, server, &syn_ack);
         assert_eq!(monitor.sides[&server].syn_resends, 1);
     }
 

@@ -830,6 +830,22 @@ fn paths() -> Vec<(&'static str, &'static str, Script)> {
                 over(r, &[refused], None)
             },
         ),
+        // A path of 600 octets behind a router that names no size: the sender
+        // tries "the greatest plateau value that is less than the returned
+        // Total Length field" (RFC 1191 5), until one fits.
+        (
+            "recovery-refused-unnamed-600-reno",
+            "recovery-refused-unnamed-600-cubic",
+            |r| {
+                let refused = Fault::Refused {
+                    nth: 300,
+                    sending: 1,
+                    mtu: 600,
+                    is_old: true,
+                };
+                over(r, &[refused], None)
+            },
+        ),
         // 5 Mbit/s one way and 100 kbit/s back, and a queue that the window
         // overflows.
         ("recovery-rates-reno", "recovery-rates-cubic", |r| {

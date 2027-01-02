@@ -11,6 +11,7 @@
 //! checks on every frame. Runs on the in-process stacks on a simulated
 //! clock, and on Linux in the guest (column `linux`) as the reference.
 
+mod idle;
 mod prr;
 mod recovery;
 
@@ -3356,6 +3357,7 @@ pub fn all() -> Vec<Case> {
         });
     }
     all.extend(recovery::cases(case));
+    all.extend(idle::cases(case));
     all.sort_by_key(|c| c.name);
     all
 }
