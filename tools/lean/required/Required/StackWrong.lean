@@ -62,6 +62,7 @@ import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnit
 import StackProofs.Acceptance.WrongUnreachable
+import StackProofs.Acceptance.WrongUdpAnswer
 import StackProofs.Acceptance.WrongUdpClose
 import StackProofs.Acceptance.WrongUdpSizes
 import StackProofs.Acceptance.WrongUnsent
@@ -135,6 +136,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.taken_away_refuted
   StackAccept.refuses_every_opening_refuted
   StackAccept.closes_another_refuted
+  StackAccept.hidden_close_refuted
+  StackAccept.closed_another_refuted
   StackAccept.sent_more_refuted
   StackAccept.took_second_refuted
   StackAccept.gives_up_after_taught_refuted

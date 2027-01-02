@@ -112,7 +112,7 @@ StackProofs.Acceptance.Answered 16079436517569354988
 StackProofs.Acceptance.ControlArrivals 8333002441927335530
 StackProofs.Acceptance.ControlOwed 4483074496074320994
 StackProofs.Acceptance.DatagramSizes 17512315814490813400
-StackProofs.Acceptance.Datagrams 2083000097891591119
+StackProofs.Acceptance.Datagrams 14103542715782565394
 StackProofs.Acceptance.Device 6541677575654029331
 StackProofs.Acceptance.Inside 15021795724849762831
 StackProofs.Acceptance.IpOptions 7722130828538299356
@@ -345,7 +345,7 @@ StackProofs.Acceptance.Answered 16079436517569354988
 StackProofs.Acceptance.ControlArrivals 8333002441927335530
 StackProofs.Acceptance.ControlOwed 4483074496074320994
 StackProofs.Acceptance.DatagramSizes 17512315814490813400
-StackProofs.Acceptance.Datagrams 2083000097891591119
+StackProofs.Acceptance.Datagrams 14103542715782565394
 StackProofs.Acceptance.Device 6541677575654029331
 StackProofs.Acceptance.Inside 15021795724849762831
 StackProofs.Acceptance.IpOptions 7722130828538299356
@@ -578,7 +578,7 @@ StackProofs.Acceptance.Answered 16079436517569354988
 StackProofs.Acceptance.ControlArrivals 8333002441927335530
 StackProofs.Acceptance.ControlOwed 4483074496074320994
 StackProofs.Acceptance.DatagramSizes 17512315814490813400
-StackProofs.Acceptance.Datagrams 2083000097891591119
+StackProofs.Acceptance.Datagrams 14103542715782565394
 StackProofs.Acceptance.Device 6541677575654029331
 StackProofs.Acceptance.Inside 15021795724849762831
 StackProofs.Acceptance.IpOptions 7722130828538299356
@@ -813,7 +813,7 @@ StackProofs.Acceptance.Answered 16079436517569354988
 StackProofs.Acceptance.ControlArrivals 8333002441927335530
 StackProofs.Acceptance.ControlOwed 4483074496074320994
 StackProofs.Acceptance.DatagramSizes 17512315814490813400
-StackProofs.Acceptance.Datagrams 2083000097891591119
+StackProofs.Acceptance.Datagrams 14103542715782565394
 StackProofs.Acceptance.Device 6541677575654029331
 StackProofs.Acceptance.Inside 15021795724849762831
 StackProofs.Acceptance.IpOptions 7722130828538299356
