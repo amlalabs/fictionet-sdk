@@ -5,12 +5,12 @@
 //! late copy of the old segment, and then twenty of its own. RFC 9293
 //! 3.10.7.4, first check: "If an incoming segment is not acceptable, an
 //! acknowledgment should be sent in reply". A late copy without an answer is
-//! therefore a note. Each program reads what was sent on its own connection, all that its host
+//! therefore a note, and fails only Fictionet, whose own rules ask for it. Each
+//! program reads what was sent on its own connection, all that its host
 //! acknowledged and nothing else. Linux isn't asked: the guest doesn't say what
 //! its programs read.
 
-use crate::link::Direction;
-use crate::monitor::Violation;
+use crate::left_out::left_out;
 use crate::probe::{Ctx, Role, SimTarget, Target, cell, frame_of};
 use crate::probe_text::Stream;
 use crate::scenarios::peer_host;
@@ -56,7 +56,7 @@ impl Talk<'_> {
 }
 
 /// What is wrong, and what a "should" asks and the host did not do.
-type Found = (Vec<String>, Vec<Violation>);
+type Found = (Vec<String>, Option<String>);
 
 fn run(target: &mut SimTarget, c: Ctx) -> Result<Found, String> {
     let stream = Stream::new(c.snd_nxt);
@@ -75,21 +75,15 @@ fn run(target: &mut SimTarget, c: Ctx) -> Result<Found, String> {
     t.c.snd_nxt = last.wrapping_add(50_000);
     // A host MAY open it again (RFC 9293 3.6.1, MAY-2).
     if t.open().is_none() {
-        return Ok((problems, Vec::new()));
+        return Ok((problems, None));
     }
     let ack = t.c.seg(flag::ACK, t.c.snd_nxt, t.c.rcv_nxt, 0);
     t.ask(&ack, |_| false);
     let (late, next) = (t.c.seg(flag::ACK, old.seq, t.c.rcv_nxt, 10), t.c.snd_nxt);
-    let mut notes = Vec::new();
-    if t.ask(&late, |a| a.ack == next).is_none() {
-        let what = "no ACK in answer to a late segment (RFC 9293 3.10.7.4 should)";
-        notes.push(Violation::new(
-            "late-segment",
-            Direction::Out,
-            0,
-            what.into(),
-        ));
-    }
+    let note = match t.ask(&late, |a| a.ack == next) {
+        Some(_) => None,
+        None => Some("no ACK in answer to a late segment".into()),
+    };
     t.text(20);
     let [_, second] = t.target.texts();
     problems.extend(t.stream.problem(&second));
@@ -99,7 +93,7 @@ fn run(target: &mut SimTarget, c: Ctx) -> Result<Found, String> {
             second.len()
         ));
     }
-    Ok((problems, notes))
+    Ok((problems, note))
 }
 
 /// The case on a stack in this process.
@@ -117,8 +111,10 @@ pub fn run_sim(pairing: Pairing, options: &Options) -> Option<Cell> {
             snd_nxt: 1_000_000,
             ..Ctx::default()
         };
-        let (problems, violations) = run(&mut target, c).unwrap_or_else(|e| (vec![e], Vec::new()));
+        let (mut problems, note) = run(&mut target, c).unwrap_or_else(|e| (vec![e], None));
         let events = target.take_events();
+        let (asked, violations) = left_out(pairing, note);
+        problems.extend(asked);
         Cell {
             violations,
             ..cell(NAME, pairing, Vec::new(), problems, events, options)

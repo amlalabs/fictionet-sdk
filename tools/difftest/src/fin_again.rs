@@ -1,9 +1,9 @@
 //! A FIN goes again until a right segment acknowledges it.
 //!
 //! In one case the harness answers with segments whose checksum is wrong, first
-//! for the SYN,ACK and then for the FIN. RFC 9293 3.1: "The TCP checksum is never
-//! optional. The sender MUST generate it (MUST-2) and the receiver MUST check it
-//! (MUST-3)." So the connection is not open after the first, and the FIN is not
+//! for the SYN,ACK and then for a FIN that has already come twice. RFC 9293 3.1:
+//! "The TCP checksum is never optional. The sender MUST generate it (MUST-2) and
+//! the receiver MUST check it (MUST-3)." So the connection is not open after the first, and the FIN is not
 //! acknowledged by the second.
 //!
 //! In the other two SYNs cross and the program closes before its own is
@@ -14,9 +14,27 @@
 //! 6298 5.3: "When an ACK is received that acknowledges new data, restart the
 //! retransmission timer". Linux isn't asked: its guest's program closes only once
 //! it is connected.
+//!
+//! In the last a router refuses the packet with the end of the text and the FIN
+//! (RFC 1191 4), and yet an ACK of the text comes: a copy of it took another way.
+//! The FIN alone is then outstanding. RFC 6298 5.4: "Retransmit the earliest
+//! segment that has not been acknowledged by the TCP receiver." It may carry text:
+//! RFC 1191 6.4 lets the host send the packet again at once, before it reads the
+//! ACK. So only its place is judged, right after the text.
+//!
+//! No sentence with MUST asks for a FIN again. So a FIN that stays away is a note,
+//! and fails only Fictionet, whose own rules ask for it (`RetransmittedOnExpiry`,
+//! `RetransmittedInRun`). A FIN that is late, or comes after its ACK, is a note on
+//! every stack: no rule of Fictionet's forbids it either.
 
-use crate::probe::{Ctx, LinuxTarget, Role, SimTarget, Target, cell, frame_of, start_linux};
-use crate::scenarios::peer_host;
+use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
+
+use crate::dst::frames::{self, Ip4};
+use crate::left_out::{left_out, note};
+use crate::probe::{
+    Ctx, HARNESS_IP, LinuxTarget, Role, SimTarget, Target, cell, frame_of, start_linux, tcp_to,
+};
+use crate::scenarios::{SUBJECT_MAC, peer_host};
 use crate::suite::{Cell, Options, Pairing};
 use crate::vm::Vm;
 use crate::wire::{Segment, Tcp, flag};
@@ -24,19 +42,39 @@ use crate::wire::{Segment, Tcp, flag};
 /// How long the harness waits for what must come: the first RTO SHOULD be 1 s
 /// (RFC 6298 2.1), and the one after the SYN,ACK's may have doubled.
 const WAIT_MS: u64 = 4000;
+/// How long it looks on for a FIN before it says that none comes: twice the
+/// least upper bound an RTO may have (RFC 6298 2.5).
+const NEVER_MS: u64 = 120_000;
 /// How long it looks for what must not come, less than an RTO.
 const QUIET_MS: u64 = 100;
 const STEP_MS: u64 = 10;
 
 const ACK: u8 = flag::ACK;
 
+/// Why a case ends early.
+enum End {
+    /// The host did what an RFC forbids with MUST, or didn't open.
+    Wrong(String),
+    /// It left out what an RFC asks without a MUST, and Fictionet's rules ask.
+    Note(String),
+    /// It did what neither an RFC nor Fictionet's rules forbid, but no host needs.
+    Seen(String),
+}
+
+type Done = Result<(), End>;
+
 struct Case {
     name: &'static str,
     role: Role,
-    run: fn(&mut Talk<'_>) -> Result<(), String>,
+    run: fn(&mut Talk<'_>) -> Done,
 }
 
-const CASES: [Case; 2] = [
+/// The text of the case with a router.
+const OCTETS: u32 = 1000;
+/// The path that the router names.
+const NARROW: u32 = 600;
+
+const CASES: [Case; 3] = [
     Case {
         name: "fin-acked-with-wrong-checksum",
         role: Role::ListenCloseFirst,
@@ -46,6 +84,13 @@ const CASES: [Case; 2] = [
         name: "fin-before-syn-is-acked",
         role: Role::ConnectCloseFirst,
         run: early,
+    },
+    Case {
+        name: "fin-refused-by-a-router",
+        role: Role::ListenSendReopen {
+            octets: OCTETS as usize,
+        },
+        run: refused,
     },
 ];
 
@@ -77,50 +122,100 @@ impl Talk<'_> {
         })
     }
 
-    fn must(&mut self, flags: u8, what: &str) -> Result<Tcp, String> {
-        self.next(flags, WAIT_MS)
-            .ok_or_else(|| format!("no {what}"))
+    /// The SYN,ACK or the SYN, without which there is no case.
+    fn opens(&mut self) -> Result<Tcp, End> {
+        let got = self.next(flag::SYN, WAIT_MS);
+        got.ok_or_else(|| End::Wrong("no SYN".into()))
     }
 
-    fn must_not(&mut self, flags: u8, what: &str) -> Result<(), String> {
-        let got = self.next(flags, QUIET_MS);
-        got.map_or(Ok(()), |_| Err(what.into()))
+    fn fin(&mut self, when: &str) -> Result<Tcp, End> {
+        if let Some(fin) = self.next(flag::FIN, WAIT_MS) {
+            return Ok(fin);
+        }
+        Err(match self.next(flag::FIN, NEVER_MS) {
+            Some(_) => End::Seen(format!("the FIN {when} took more than {WAIT_MS} ms")),
+            None => End::Note(format!("no FIN {when}: the connection never closes")),
+        })
     }
 
     /// The FIN is acknowledged, and does not come again.
-    fn end(&mut self, fin: &Tcp) -> Result<(), String> {
-        self.ack(fin.seq.wrapping_add(1), false);
+    fn end(&mut self, fin: &Tcp) -> Done {
+        self.ack(fin.seq.wrapping_add(fin.len()), false);
         let again = self.next(flag::FIN, WAIT_MS);
-        again.map_or(Ok(()), |_| Err("the FIN came after its ACK".into()))
+        again.map_or(Ok(()), |_| {
+            Err(End::Seen("the FIN came after its ACK".into()))
+        })
     }
 }
 
-fn damaged(t: &mut Talk<'_>) -> Result<(), String> {
+/// The FIN takes the number `at`, after the SYN or the text in its segment.
+fn is_at(fin: &Tcp, at: u32) -> Done {
+    let place = fin.seq.wrapping_add(fin.len()).wrapping_sub(1);
+    if place == at {
+        return Ok(());
+    }
+    Err(End::Wrong(format!("the FIN is at {place}, not {at}")))
+}
+
+fn damaged(t: &mut Talk<'_>) -> Done {
     let syn = t.c.seg(flag::SYN, t.c.snd_nxt, 0, 0);
     t.send(&syn);
     t.c.snd_nxt = t.c.snd_nxt.wrapping_add(1);
-    let open = t.must(flag::SYN, "SYN,ACK")?;
+    let open = t.opens()?;
     let first = open.seq.wrapping_add(1);
     t.ack(first, true);
-    t.must_not(flag::FIN, "a wrong checksum opened the connection")?;
+    if t.next(flag::FIN, QUIET_MS).is_some() {
+        return Err(End::Wrong("a wrong checksum opened the connection".into()));
+    }
     t.ack(first, false);
-    let fin = t.must(flag::FIN, "FIN")?;
+    t.fin("once it is open")?;
+    let fin = t.fin("again")?;
     t.ack(first.wrapping_add(1), true);
-    t.must(flag::FIN, "FIN after an ACK of it with a wrong checksum")?;
+    // The host may also have given up, which no answer of its own would tell.
+    t.next(flag::FIN, NEVER_MS).ok_or_else(|| {
+        End::Note("no FIN after an ACK of it with a wrong checksum: taken, or given up".into())
+    })?;
     t.end(&fin)
 }
 
-fn early(t: &mut Talk<'_>) -> Result<(), String> {
-    let first = t.must(flag::SYN, "SYN")?.seq.wrapping_add(1);
+fn early(t: &mut Talk<'_>) -> Done {
+    let first = t.opens()?.seq.wrapping_add(1);
     let syn = t.c.seg(flag::SYN, t.c.snd_nxt, 0, 0);
     t.send(&syn);
     t.c.snd_nxt = t.c.snd_nxt.wrapping_add(1);
-    let fin = t.must(flag::FIN, "FIN before the SYN's ACK")?;
-    if fin.seq != first {
-        return Err(format!("the FIN is at {}, not {first}", fin.seq));
-    }
+    let fin = t.fin("before the SYN's ACK")?;
+    is_at(&fin, first)?;
     t.ack(first, false);
-    t.must(flag::FIN, "FIN again after the SYN's ACK")?;
+    is_at(&t.fin("again after the SYN's ACK")?, first)?;
+    t.end(&fin)
+}
+
+/// The router's word that `packet` was too long for the next link.
+fn too_long(packet: &[u8]) -> Vec<u8> {
+    let (src, dst) = (HARNESS_IP.into(), GUEST_V4.into());
+    let message = frames::icmp(src, dst, (3, 4), NARROW, &packet[..28]);
+    let packet = frames::ip_packet(src, dst, 1, &message, Ip4::default());
+    frames::ethernet(SUBJECT_MAC, GUEST_MAC, &packet)
+}
+
+fn refused(t: &mut Talk<'_>) -> Done {
+    let mut syn = t.c.seg(flag::SYN, t.c.snd_nxt, 0, 0);
+    // An MSS of 1460, so the text and the FIN go in one packet.
+    syn.options = vec![2, 4, 0x05, 0xb4];
+    t.send(&syn);
+    t.c.snd_nxt = t.c.snd_nxt.wrapping_add(1);
+    let first = t.opens()?.seq.wrapping_add(1);
+    t.ack(first, false);
+    let ours = t.c.ours;
+    let is_fin = |f: &Vec<u8>| tcp_to(f, ours).is_some_and(|s| s.has(flag::FIN));
+    let last = (0..WAIT_MS / STEP_MS)
+        .find_map(|_| t.target.frames(STEP_MS).into_iter().find(is_fin))
+        .ok_or_else(|| End::Note("no FIN after the text: the connection never closes".into()))?;
+    let at = first.wrapping_add(OCTETS);
+    t.target.send(too_long(frames::ip_of(&last)));
+    t.ack(at, false);
+    let fin = t.fin("after the router's word")?;
+    is_at(&fin, at)?;
     t.end(&fin)
 }
 
@@ -138,9 +233,17 @@ fn row(
         ..Ctx::default()
     };
     let got = (case.run)(&mut Talk { target, c });
-    let problems = got.err().into_iter().collect();
+    let (problems, violations) = match got {
+        Ok(()) => (Vec::new(), Vec::new()),
+        Err(End::Wrong(what)) => (vec![what], Vec::new()),
+        Err(End::Note(what)) => left_out(pairing, Some(what)),
+        Err(End::Seen(what)) => (Vec::new(), vec![note(what)]),
+    };
     let events = target.take_events();
-    cell(case.name, pairing, Vec::new(), problems, events, options)
+    Cell {
+        violations,
+        ..cell(case.name, pairing, Vec::new(), problems, events, options)
+    }
 }
 
 fn wanted(options: &Options) -> impl Iterator<Item = (u16, &'static Case)> + '_ {

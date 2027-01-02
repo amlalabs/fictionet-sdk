@@ -90,6 +90,7 @@ impl Violation {
                 | "read-after-end"
                 | "wrong-octet-sent"
                 | "wrong-octet-unsettled"
+                | "left-out"
         )
     }
 }

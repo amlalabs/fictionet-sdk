@@ -6,8 +6,14 @@
 //! segment is accepted, regardless of the failure of the timestamp check, and rule
 //! R3 updates TS.Recent with the `TSval` from the new segment." So the octets are
 //! acknowledged, and the ACK echoes the new timestamp. `snd-idle-25-days-ts` has
-//! the host send. Linux isn't asked: its clock is the real one.
+//! the host send. The RFC has no MUST here ("We therefore require"), so what is
+//! missing after the idle time is a note, and fails only Fictionet, whose own
+//! rules ask for it (`InvalidateOk`). Before it, the ACK and its echo have a MUST:
+//! the delay of an ACK "MUST be less than 0.5 seconds (MUST-40)" (RFC 9293
+//! 3.8.6.3), and "the sender MUST echo a recently received `TSval`" (RFC 7323 3.2).
+//! Linux isn't asked: its clock is the real one.
 
+use crate::left_out::left_out;
 use crate::probe::{Ctx, Role, SimTarget, Target, cell, frame_of};
 use crate::scenarios::peer_host;
 use crate::suite::{Cell, Options, Pairing};
@@ -53,7 +59,8 @@ impl Talk<'_> {
     }
 }
 
-fn run(t: &mut Talk<'_>) -> Result<(), String> {
+/// What the host did not do after the idle time, or what was wrong before it.
+fn run(t: &mut Talk<'_>) -> Result<Option<String>, String> {
     const START: u32 = 1000;
     let syn = t.answer(|t| t.has(flag::SYN)).ok_or("no SYN")?;
     t.c.rcv_nxt = syn.seq.wrapping_add(1);
@@ -65,8 +72,10 @@ fn run(t: &mut Talk<'_>) -> Result<(), String> {
     t.c.snd_nxt = t.c.snd_nxt.wrapping_add(1);
     t.octets(10, START + 1, "before the idle time")?;
     let _ = t.target.frames(IDLE_MS.into());
-    t.octets(10, START + IDLE_MS, "after 25 idle days")?;
-    t.octets(10, START + IDLE_MS + 1, "that follow them")
+    let after = t
+        .octets(10, START + IDLE_MS, "after 25 idle days")
+        .and_then(|()| t.octets(10, START + IDLE_MS + 1, "that follow them"));
+    Ok(after.err())
 }
 
 /// The case on a stack in this process.
@@ -85,8 +94,13 @@ pub fn run_sim(pairing: Pairing, options: &Options) -> Option<Cell> {
         };
         let target: &mut dyn Target = &mut target;
         let got = run(&mut Talk { target, c });
-        let problems = got.err().into_iter().collect();
         let events = target.take_events();
-        cell(NAME, pairing, Vec::new(), problems, events, options)
+        let (wrong, note) = got.map_or_else(|e| (Some(e), None), |note| (None, note));
+        let (mut problems, violations) = left_out(pairing, note);
+        problems.extend(wrong);
+        Cell {
+            violations,
+            ..cell(NAME, pairing, Vec::new(), problems, events, options)
+        }
     })
 }
