@@ -263,10 +263,11 @@ fn the_rest_keeps_its_hop_when_the_new_route_expires() {
     );
 }
 
-/// The lookup of the router failed, so the first fragment can't go. The rest
-/// goes with it: no receiver can put it together.
-#[test]
-fn nothing_goes_of_a_datagram_whose_first_fragment_was_refused() {
+/// A reply in fragments waits for the router, whose lookup has failed, and a
+/// datagram for another neighbor waits for the device, which takes nothing.
+/// Then the router says hello. With `sent_last` a datagram went just before,
+/// and the reply has the turn. What goes to the peer.
+fn after_a_failed_lookup(sent_last: bool) -> Vec<([u8; 6], usize)> {
     let (mut net, mut slow) = host(false, &[3]);
     // A short reply first: the host asks for the router, and gives up.
     let mut short = vec![8, 0, 0, 0, 0, 7, 0, 1];
@@ -281,10 +282,12 @@ fn nothing_goes_of_a_datagram_whose_first_fragment_was_refused() {
         poll(&mut net, &mut slow, now, usize::MAX);
         now += 1;
     }
-    // A datagram for another neighbor waits for the device, so the poll ends
-    // at the refusal.
     let udp = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(near(false, 3), 9);
+    if sent_last {
+        net.udp_mut(&udp).send_to(b"x", to).unwrap();
+        poll(&mut net, &mut slow, now, usize::MAX);
+    }
     net.udp_mut(&udp).send_to(b"x", to).unwrap();
     slow.link.rx.extend(long_echo_request(false));
     poll(&mut net, &mut slow, now, 0);
@@ -292,7 +295,22 @@ fn nothing_goes_of_a_datagram_whose_first_fragment_was_refused() {
     for later in 1..5 {
         poll(&mut net, &mut slow, now + later, usize::MAX);
     }
-    assert_eq!(for_the_peer(&slow.link.sent), []);
+    for_the_peer(&slow.link.sent)
+}
+
+/// The reply has the turn, so its first fragment is tried and refused. The
+/// rest goes with it: no receiver can put it together.
+#[test]
+fn nothing_goes_of_a_datagram_whose_first_fragment_was_refused() {
+    assert_eq!(after_a_failed_lookup(true), []);
+}
+
+/// The datagram has the turn, and the poll ends at it. The reply is first
+/// tried when the router is known, and goes whole.
+#[test]
+fn a_datagram_not_tried_while_the_device_was_full_goes_whole() {
+    let whole = [(station(2), 0), (station(2), 1480)];
+    assert_eq!(after_a_failed_lookup(false), whole);
 }
 
 /// Only the hop is kept: when the host gives up the address that the first
