@@ -317,12 +317,9 @@ struct Side {
     /// a Timestamps option.
     handshake_ended: bool,
     handshake_echo: Option<u32>,
-    /// When this side last sent its SYN or SYN,ACK, and the round trip from
-    /// it to the segment that ended the handshake when it went only once
-    /// (RFC 6298 2.2's first sample; Karn's rule takes none from a resent
-    /// one, but with Timestamps the echo tells which was answered, RFC 7323 4.1).
-    syn_sent_at: Option<i64>,
-    handshake_rtt: Option<i64>,
+    /// The round trip from its SYN or SYN,ACK to the segment that ended the
+    /// handshake (RFC 6298 2.2's first sample).
+    handshake_rtt: RoundTrip,
     rtt: RoundTrip,
     /// The ACK number that answers the latest delivered SYN without ACK.
     syn_reply_ack: Option<u32>,
@@ -1202,14 +1199,11 @@ impl Monitor {
         let key = key_of(ip, t);
         if t.has(flag::SYN) {
             self.sent_syn(now, key, t);
-            if let Some(side) = self.sides.get_mut(&key)
-                && (!t.has(flag::ACK) || side.syn_ack == Some(t.ack))
-            {
-                side.syn_sent_at = Some(now);
-            }
+            let side = self.sides.entry(key).or_default();
+            side.handshake_rtt.sent_syn(t, now);
             // Who sent it: a side may send nothing after its SYN, and what
             // it owes (an ACK) is still its own.
-            self.sides.entry(key).or_default().who = Some(who);
+            side.who = Some(who);
             return;
         }
         // A half-open connection answers a segment it cannot take with an
@@ -1564,7 +1558,7 @@ impl Monitor {
                 .iter()
                 .all(|s| s.is_some_and(|s| s.syn.as_ref().is_some_and(|o| o.sack_permitted)));
             let probe = has_sack
-                .then(|| tail_loss_probe(&side.initial_flight, side.handshake_rtt, hi))
+                .then(|| tail_loss_probe(&side.initial_flight, side.handshake_rtt.least, hi))
                 .flatten();
             let flight = &side.initial_flight;
             for (k, sent) in flight.iter().enumerate() {
@@ -2321,17 +2315,8 @@ impl Monitor {
         {
             side.handshake_ended = true;
             side.handshake_echo = t.options.timestamps.map(|(_, e)| e);
-            // From the last SYN, if the echo names it and not the first.
-            let sent = side.syn.as_ref().and_then(|syn| syn.timestamps);
-            let last = sent
-                .map(|(val, _)| val)
-                .filter(|val| side.syn_tsval != Some(*val));
-            let is_last = last.is_some() && last == side.handshake_echo;
-            side.handshake_rtt = side
-                .syn_sent_at
-                .filter(|_| side.syn_sends == 1 || is_last)
-                .map(|at| now - at);
-            side.rtt.least = side.handshake_rtt;
+            side.handshake_rtt.acked(t, now);
+            side.rtt.least = side.handshake_rtt.least;
         }
         side.agreed_bare |= t.has(flag::SYN)
             && side.heard_end.is_none()
@@ -3945,8 +3930,9 @@ mod tests {
     /// tail loss probe is due two of them after the first segment.
     #[test]
     fn a_keep_alive_below_rcv_nxt_gives_a_handshake_no_round_trip() {
-        // The keep-alive's number, and the SYN,ACK that the last ACK echoes.
-        let run = |keep_alive: u32, echo: u32| {
+        // The keep-alive's number, the timestamp of the second of three SYN,ACKs,
+        // and the one that the last ACK echoes.
+        let run = |keep_alive: u32, second: u32, echo: u32| {
             let (mut syn, back) = syn_packet();
             syn.options = wire::TcpOptions {
                 sack_permitted: true,
@@ -3987,11 +3973,11 @@ mod tests {
             heard(&mut monitor, 100, &syn);
             let syn_ack = |val| stamped(ours(500, flag::SYN | flag::ACK, 0), val, 1);
             monitor.sent_tcp(150, Direction::Out, &ip, &syn_ack(11));
-            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn_ack(12));
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn_ack(second));
             heard(
                 &mut monitor,
                 2_500_000,
-                &stamped(theirs(keep_alive, 1), 2, 12),
+                &stamped(theirs(keep_alive, 1), 2, second),
             );
             monitor.sent_tcp(3_000_000, Direction::Out, &ip, &syn_ack(13));
             heard(&mut monitor, 3_000_100, &stamped(theirs(301, 0), 3, echo));
@@ -4001,9 +3987,10 @@ mod tests {
             let mut rules = monitor.violations.iter().map(|v| v.rule);
             rules.any(|rule| rule == "initial-window-syn-lost")
         };
-        assert!(!run(300, 13));
-        assert!(run(301, 13), "control: new text in the window opens it");
-        assert!(run(300, 11), "control: the first SYN,ACK is answered");
+        assert!(!run(300, 12, 13));
+        assert!(run(301, 12, 13), "control: new text in the window opens it");
+        assert!(run(300, 12, 11), "control: the first SYN,ACK is answered");
+        assert!(run(300, 13, 13), "control: the second may be");
     }
 
     #[test]
