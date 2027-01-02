@@ -190,7 +190,10 @@ def baseStack : StdStack :=
     link := baseLink
     ip := baseIp
     turn := fictionet_core.layer.Turn.First
-    lookups := .Last }
+    lookups := .Last
+    own_last := false
+    sent := false
+    lookup_at := 0#u64 }
 
 /-- Its IP owes no report of a group and no ICMP message. -/
 theorem baseIp_quiet : baseIp.host.reports.len = 0#usize ∧ baseIp.host.icmp.len = 0#usize := by
@@ -301,6 +304,8 @@ theorem ready_owed_prepares :
     scalar_tac
   have hnot_due : ¬ (s1.now ≥ s1.due) := by
     rw [hs1_now]; change ¬ (core.num.U64.MAX ≤ 1000#u64); decide
+  have harp : s1.now < s1.arp_due := by
+    rw [hs1_now]; change 1000#u64 < core.num.U64.MAX; decide
   have hpos : s1.owed_len > 0#usize := by
     change 0#usize < 1#usize; decide
   have h8 : Slice.len s1.owed.to_slice = 8#usize :=
@@ -339,7 +344,8 @@ theorem ready_owed_prepares :
   obtain ⟨n_len, hn_post⟩ := LinkLayerNdWire.owed_len_of_spec readyNdOwed
   refine ⟨⟨n_len, (), 0#usize⟩, s1, ?_⟩
   exact (LinkEffect.prepare_effect LinkMem stackWithReadyOwed.link stackWithReadyOwed.last_now _ _).mpr
-    (.owed ⟨hadv, .early hnot_due, .owed hpos hprune⟩ (by rfl) hne0 (LinkLayerState.mem_owed_ref s1.owed) hidx0 hn_post.run)
+    (.owed ⟨hadv, .early hnot_due, .owed hpos hprune⟩ (by rfl) (.idle hnot_due (.quiet harp)) hne0
+      (LinkLayerState.mem_owed_ref s1.owed) hidx0 hn_post.run)
 
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 

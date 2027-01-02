@@ -734,6 +734,7 @@ def owedRst : Owed where
   ts_present := false
   ts_val := 0#u32
   ts_ecr := 0#u32
+  goes_first := false
 
 
 def zeroSack : fictionet_proto_tcp.segment.SackBlock := { left := 0#u32, right := 0#u32 }
@@ -766,6 +767,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   owed_start := 0#usize
   owed_len := 1#usize
   owed_behind := 0#usize
+  reply_last := false
   key := Std.Array.repeat 32#usize 0#u8
   cookies := none
   cookie_sent_at := none

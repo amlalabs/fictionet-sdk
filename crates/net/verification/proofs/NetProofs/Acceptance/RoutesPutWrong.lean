@@ -82,12 +82,12 @@ theorem lost_keep_alive_refused : ∃ (n : NetOf Net) (slot : Usize) (row : _), 
   obtain ⟨-, -, settings, -, -⟩ := opened.tcpEntrySettings entry other (table ▸ entries)
   have quiet := established.serverQuiet
   obtain ⟨_, _, _, _, _, _, polled⟩ := Reached.standing
-    (n := (⟨⟨{ third.iface3 with local_turns := 0#u8 }⟩, established.polled.ss4⟩ : NetOf Net))
+    (n := (⟨⟨loopBegun third.iface3⟩, established.polled.ss4⟩ : NetOf Net))
     ⟨_, _, ⟨began.start⟩, ⟨began.handshake server client first.poll1 second.poll2 third.poll3 established.polled.poll4 (.nil _)⟩⟩
   obtain ⟨after, _, _, set, kept, told, waits⟩ := loopback_set_keep_alive polled.with_.reached.tcpLive
     (handle := fixture.server) (slot := 0#usize) (entry := entry) (row_of_of_same_entries table opened.rowOfServer) named.read
     named.opened settings
-  have reached : Reached (⟨⟨{ third.iface3 with local_turns := 0#u8 }⟩,
+  have reached : Reached (⟨⟨loopBegun third.iface3⟩,
       { established.polled.ss4 with tcp := after }⟩ : NetOf Net) :=
     ⟨_, _, ⟨began.start⟩, ⟨began.handshake server client first.poll1 second.poll2 third.poll3 established.polled.poll4
       (.cons (.setTcpOptions fixture.server server keepAliveOptions (.Ok ()) after
