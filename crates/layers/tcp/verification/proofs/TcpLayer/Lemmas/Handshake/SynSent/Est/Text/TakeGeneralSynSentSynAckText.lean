@@ -116,7 +116,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
                 max_window := core.convert.num.FromU64U16.from seg.window,
                 taken := core.convert.num.FromU64U16.from seg.window,
                 edge := core.num.U64.saturating_add ack (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked ∧
-      arrive.Conn.offer_window bR bM eR eM
+      arrive.Conn.offer_syn_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
               ack_owed := true },
@@ -143,7 +143,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (UScalar.add_spec (x := irs) (y := 1#u64)
       (by rw [hirsv, hcast, hcyc]; simp only [UScalar.max, UScalarTy.numBits]; scalar_tac))
   obtain ⟨agreedRow, hagree, -, -, -, -, -, -, -, -, -, -, -, -, -, a_send, a_recv, -, -, -, -,
-      -, -, -, a_rs, -, -, -, -, -, a_rbuf, -⟩ :=
+      -, -, -, -, -, -, -, -, -, a_rbuf, -⟩ :=
     TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
       { heardRow with
         incarnation :=
@@ -213,15 +213,9 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     refine k3.recv.trans (a_recv.trans ?_)
     dsimp only
     rw [k0.recv]
-  have rsA : acked.incarnation.agreed.receive_shift.val ≤ 14 := by
-    rw [k3.agreed]
-    show (synAckAgreed agreedRow.incarnation.agreed agreedRow.incarnation.ecn.enabled
-      seg.flags).receive_shift.val ≤ 14
-    rw [synAckAgreed_receive_shift]
-    exact a_rs
   have one : (1#u64 : U64).val = 1 := rfl
   have nxtBound : nxt.val < 2 ^ 34 := by rw [hnxtv, hirsv, hcast, hcyc, one]; omega
-  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM
+  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_syn_window_spec bR bM eR eM
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
@@ -229,23 +223,9 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (by
       show acked.recv_buffer.len.val ≤ acked.recv_buffer.size.val
       rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)
-    rsA
     (by
-      show (acked.incarnation.recv.edge.val - acked.incarnation.recv.next.val) +
-        acked.incarnation.agreed.send_mss.val ≤ U64.max
-      rw [recvA]
-      have := acked.incarnation.agreed.send_mss.hBounds
-      simp only [Nat.sub_self, Nat.zero_add]
-      scalar_tac)
-    (by
-      show acked.incarnation.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max
+      show acked.incarnation.recv.next.val + 65535 ≤ U64.max
       rw [recvA]; scalar_tac)
-    (by
-      show acked.incarnation.recv.next.val ≤ seq.LIMIT.val - 2
-      rw [recvA]
-      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-      dsimp only
-      omega)
   refine ⟨heardRow, agreedRow, _, acked, { acked with
     incarnation := { acked.incarnation with
       ack_owed := true
@@ -557,7 +537,7 @@ theorem synAck_after_facts {B E : Type}
                 max_window := core.convert.num.FromU64U16.from seg.window,
                 taken := core.convert.num.FromU64U16.from seg.window,
                 edge := core.num.U64.saturating_add ack (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked ∧
-      arrive.Conn.offer_window bR bM eR eM
+      arrive.Conn.offer_syn_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
               ack_owed := true },
@@ -566,7 +546,8 @@ theorem synAck_after_facts {B E : Type}
       ColdMaskSound offered ∧
       offered.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin ∧
       nxt.val ≤ offered.incarnation.recv.edge.val ∧
-      offered.incarnation.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 ∧
+      offered.incarnation.recv.edge.val ≤ nxt.val +
+        min c.recv_buffer.size.val 65535 ∧
       SynAckTextStage bR bM eR eM offered seg bytes after ∧
       SynAckAfter lwB lwE seg offered after := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, ack1, next, hheard, hirsv,

@@ -244,7 +244,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hO_rnext : offered.recv.next = nxt := by rw [hO_recv]
   have hO_irs : offered.recv.irs = irs := by rw [hO_recv]
   have lower' : nxt.val ≤ offered.recv.edge.val := lower
-  have upper' : offered.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := upper
+  have upper' : offered.recv.edge.val ≤ _ := upper
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
@@ -266,9 +266,9 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hO_una, hO_iss] at h1
     omega
   ------------------------------------------------------------------
-  -- RCV.WND: offered from the empty receive ring (`offer_window`).
+  -- RCV.WND: offered from the empty receive ring (`offer_syn_window`).
   have k0 := TcpLayerTopHandshakeSynSentEstRow.heard_kept _ _ _ _ _ _ _ hheard
-  obtain ⟨a0, ha0, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_recv, -, -, -, -, -, -, -, a_rs,
+  obtain ⟨a0, ha0, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_recv, -, -, -, -, -, -, -, -,
       -, -, -, -, -, a_rbuf, -⟩ :=
     TcpLayerTopHandshakeConnOps.agree_spec _ _ _ _ _ mss ws seg.stamps sack shift shiftOk
   rw [hagree] at ha0
@@ -276,25 +276,15 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hmasked
   have k3 := TcpLayerTopHandshakeSynSentEstRow.syn_acked_kept _ _ _ _ _ acked seg hacked
   have recvA := k3.recv.trans a_recv
-  have hdE : acked.incarnation.recv.edge = nxt := by rw [recvA]
-  have hdN : acked.incarnation.recv.next = nxt := by rw [recvA]
   have hdbuf : acked.recv_buffer = row.recv_buffer :=
     k3.recv_buffer.trans (a_rbuf.trans k0.recv_buffer)
-  have rsA : acked.incarnation.agreed.receive_shift.val ≤ 14 := by
-    rw [k3.agreed]
-    show (TcpLayerTopHandshakeSynSentEstRow.synAckAgreed agreedRow.incarnation.agreed
-      agreedRow.incarnation.ecn.enabled seg.flags).receive_shift.val ≤ 14
-    rw [TcpLayerTopHandshakeSynSentEstRow.synAckAgreed_receive_shift]
-    exact a_rs
-  obtain ⟨-, e_room, e_win⟩ := TcpLayerTopHandshakeSynSentEstProcRow.offer_window_room _ _ _ _
+  obtain ⟨-, e_room, e_win⟩ := TcpLayerTopHandshakeSynSentEstProcRow.offer_syn_window_room _ _ _ _
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
         changed := true }
     offered
     (by show acked.recv_buffer.len.val ≤ _; rw [hdbuf]; exact o_rwf.sized.2.1)
-    rsA
-    (show acked.incarnation.recv.edge = acked.incarnation.recv.next by rw [hdE, hdN])
     hoffered
   ------------------------------------------------------------------
   -- The SACK scoreboard: empty before any processed segment.
@@ -445,7 +435,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have nextEq : offered.incarnation.recv.next = nxt := by rw [o_recv]
   have finEq : offered.incarnation.recv.fin = false := by rw [o_recv]; exact o_rfin
   have edgeLim : offered.incarnation.recv.edge.val < seq.LIMIT.val := by
-    have : offered.incarnation.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := upper
+    have : offered.incarnation.recv.edge.val ≤ _ := upper
     rw [hlim]; omega
   have keep := synAck_text_keep (bufLaw laws) (runsLaw laws) hf.state sound
     (by rw [hO_rbuf]; exact o_rwf) hrunsO finEq
@@ -683,7 +673,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hv_rs : after.agreed.receive_shift = offered.incarnation.agreed.receive_shift := by
         rw [e_agreed]
       have ew : offered.recv.edge.val - offered.recv.next.val ≤
-          65535 * 2 ^ offered.incarnation.agreed.receive_shift.val := e_win
+          65535 * 2 ^ offered.incarnation.agreed.receive_shift.val :=
+        e_win.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
       have er : offered.recv.edge.val - offered.recv.next.val ≤
           offered.recv_buffer.size.val - offered.recv_buffer.len.val :=
         e_room

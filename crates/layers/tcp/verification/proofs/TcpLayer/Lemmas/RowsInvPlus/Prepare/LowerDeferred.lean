@@ -367,7 +367,7 @@ theorem rowMatches_put_off {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.
     · dsimp only [Obs.Kept, keptOf]
       exact ⟨hsendS, by unfold written; rw [hsendS], hsn, hrecvS, hurg⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, fun _ _ _ hs => hs⟩
+    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, fun _ _ _ hs => hs, fun _ hs => hs⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨id, fun tc' htc => ⟨tc', htc, rfl, rfl, rfl, rfl⟩⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl⟩
     · have none := lowerDeferred_noSegment now.val y syn

@@ -105,7 +105,8 @@ structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (
     s (rxInWin c s)
   eff_wnd : ∀ x : Rx, x.d.rcvNxt = rxRcvNxt c → x.d.rcvWnd = rxRcvWnd c →
     effectiveRcvWnd a p x = rxRcvWnd c
-  wnd_bound : rxRcvWnd c ≤ 65535 * 2 ^ rcvShiftNow a p
+  /-- RCV.WND is within a window we offered (`RowMatchesInc.window_offered`). -/
+  offered : RcvWndOffered 0 a p (rxRcvNxt c) (rxRcvWnd c)
   snd_una : (sndState a p).una = UInt32.ofNat c.send.una.val
   snd_nxt : (sndState a p).nxt = UInt32.ofNat c.send.max.val
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
@@ -271,7 +272,7 @@ theorem recvOk_unprocessed (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     fun x _ => crossingSynAck_false_of_synchronized a p x env.phase
   refine recvOk_open_with_throttle net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv env.phase
     env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next
-    (env.in_window _) env.wnd_bound ?_ hdisc hact
+    (env.in_window _) (env.offered.wider (Nat.zero_le _)) ?_ hdisc hact
     (receiveQueueOk_unprocessed a p _ rs env.rcv hne rfl) (rttmOk_none net _ a p _ rfl) hce1
     (fun _ _ h => absurd h hne)
   · have hb : (act == .process) = false := by simpa using hne

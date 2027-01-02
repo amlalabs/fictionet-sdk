@@ -313,7 +313,9 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
       rcvUpOffset_snoc_nonProcess _ _ _ hne, rcvdData_snoc_rxQuiet hx,
       by unfold peerOctets; rw [hro], acceptedBytes_snoc_nonProcess _ _ _ hne, hro⟩
   case sentAcks =>
-    refine ⟨hrecv, fun n e hn hok => ?_⟩
+    refine ⟨hrecv, fun n e hn hok => ?_, fun window offered => ?_⟩
+    swap
+    · exact offered.unmoved hx.rcvNxt (peerSyn_snoc_nonProcess _ _ hne) hrecv
     obtain ⟨rs, hrs, hnx⟩ := hn
     have hrx : x.d.rcvNxt = UInt32.ofNat n := (hx.rcvNxt rs hrs).trans hnx
     unfold SentAcksOk at hok ⊢
@@ -507,7 +509,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
       TcpLayerTopHandshakeSynRecvRstObs.acceptedBytes_snoc_quiet inc.agreed inc.proto x,
       TcpLayerTopHandshakeSynRecvRstObs.recvOctets_snoc_quiet inc.agreed inc.proto x hrs⟩
   case sentAcks =>
-    refine ⟨hrs, fun n e _ hok => ?_⟩
+    refine ⟨hrs, fun n e _ hok => ?_, fun window offered => offered.reset hq.rst hq.syn hrs⟩
     unfold SentAcksOk at hok ⊢
     rw [TcpLayerTopHandshakeSynRecvRstObs.sentAcks_snoc_quiet inc.agreed inc.proto x hq]
     exact hok

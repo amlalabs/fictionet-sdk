@@ -413,6 +413,11 @@ theorem close_sync_rowMatch
       rw [hinc1_proto, receiveState_snoc_closeRequested, peerFinSeq_snoc_closeRequested,
         sentAcks_snoc_closeRequested, hr1_eq']
       exact hm.rcv_sync hft_r hr_ne_ss
+  case window_offered =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .window_offered
+    exact fun _ _ => by
+      rw [hinc1_proto, hr1_eq']
+      exact (hm.window_offered hft_r hr_ne_ss).quiet (by simp [Event.tx?, Event.rx?]) (receiveState_snoc_closeRequested ..)
   case rx_ack_window_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rx_ack_window_sync
     exact fun _ => by

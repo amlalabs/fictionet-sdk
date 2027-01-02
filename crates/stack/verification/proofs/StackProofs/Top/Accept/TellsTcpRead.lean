@@ -30,7 +30,7 @@ theorem receiveRefused_of_looked (stands : StandsWith codeOffsets s n before m g
   | over row named runs empty asked =>
     have none_ := TcpTop.readable_second_nil_of_first_nil
       (tcpRel_of_reached stands.reached stands.records stands.holds) runs empty
-    exact receiveRefused_of_empty stands (recv_name_says stands.program minted row named) runs ⟨empty, none_⟩ asked
+    exact receiveRefused_of_empty stands minted row named runs ⟨empty, none_⟩ asked
 
 /-- The caller was shown the first of the unread octets, and none only if it asked for none. -/
 private theorem tellsTcp_shown_octets (stands : StandsWith codeOffsets s n before m g r)

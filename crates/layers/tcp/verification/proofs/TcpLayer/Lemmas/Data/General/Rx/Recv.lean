@@ -138,7 +138,7 @@ theorem recvOk_open_with_throttle (net : Network) (rb : Usize) (key : Std.Array 
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
     (hinw : InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
       arv.segment (rxInWin c arv.segment))
-    (hwnd : rxRcvWnd c ≤ 65535 * 2 ^ rcvShiftNow a p)
+    (hwnd : RcvWndOffered (min rb.val (65535 * 2 ^ 14)) a p (rxRcvNxt c) (rxRcvWnd c))
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
@@ -158,7 +158,7 @@ theorem recvOk_open_with_throttle (net : Network) (rb : Usize) (key : Std.Array 
   refine ⟨hrecv, ?_, pawsTsInput_open a p c arv.segment hts_now, ?_,
     invalidateOk_open a p c x hts_now hts_some hts_sync hlr_le hpaws ht rfl rfl,
     hrq, hrttm, hact, fun h => ⟨(hce1 h).1, trivial, (hce1 h).2⟩, fun h => absurd h (by decide), hinw,
-    rcvNxtOk_open a p c rs hrs hnext, hwnd, fun h1 h2 h3 h4 h5 => hce2 h1 h2 h3 h4 h5⟩
+    rcvNxtOk_open a p c rs hrs hnext, .inl hwnd, fun h1 h2 h3 h4 h5 => hce2 h1 h2 h3 h4 h5⟩
   · show (if arv.segment.header.flags.rst then OptionChoice (arv.segment.tsValues.map (·.2))
         (rxRstEcho arv.segment) else rxRstEcho arv.segment = none)
     unfold rxRstEcho
@@ -186,7 +186,7 @@ theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
     (hinw : InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
       arv.segment (rxInWin c arv.segment))
-    (hwnd : rxRcvWnd c ≤ 65535 * 2 ^ rcvShiftNow a p)
+    (hwnd : RcvWndOffered (min rb.val (65535 * 2 ^ 14)) a p (rxRcvNxt c) (rxRcvWnd c))
     (hhs : isHandshakeSyn p (openRx c t bts arv act ceHon q samp) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act ceHon q samp))

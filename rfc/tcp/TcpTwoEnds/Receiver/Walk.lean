@@ -20,8 +20,7 @@ def Walked (a : Agreed) (p : List Event) : Prop :=
   | some s => ∃ q, receiveState a p = some q ∧ At a p (s.seg.header.seq + 1) q (recvOctets a p) ∧
       Announced a p (s.seg.header.seq + 1) ((peerOctets a p).length + q.finDone.toNat)
 
-private theorem Walked.received (walked : Walked a p) (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
-    (ok : RecvOk net cfg a p r) : Walked a (p ++ [.received r]) := by
+private theorem Walked.received (walked : Walked a p) (ok : RecvOk net cfg a p r) : Walked a (p ++ [.received r]) := by
   have queue := ok.2.2.2.2.2.1
   unfold Walked at walked ⊢
   rw [peerSyn_received]
@@ -83,7 +82,7 @@ private theorem Walked.received (walked : Walked a p) (events : ∀ pe ∈ withP
       have process : r.d.action = .process := by
         unfold Rx.taken at taken
         exact beq_iff_eq.mp ((Bool.and_eq_true _ _).mp taken).2
-      have offered := announced.positions is_ next ((window_le events small).trans_lt (by decide))
+      have offered := announced.positions is_ next (announced.window_lt small)
       rw [open_] at offered announced_
       obtain ⟨c, d, now_, moved, short, at'⟩ := at_.busy (by rw [state]; rfl) queue taken open_
         (fun y there => (offered y there).1)
@@ -183,7 +182,7 @@ theorem walk (p : List Event) (events : ∀ pe ∈ withPrefix p, EventOk net cfg
   · have ⟨before, now_⟩ := allOk_snoc events
     cases e with
     | sent t => exact (ih before).sent before now_.sent_rules
-    | received r => exact (ih before).received before now_.recv_ok
+    | received r => exact (ih before).received now_.recv_ok
     | _ => exact (ih before).other (fun _ is => by cases is) fun _ is => by cases is
 
 end TcpProtoSpec.TwoEnds.Receiver

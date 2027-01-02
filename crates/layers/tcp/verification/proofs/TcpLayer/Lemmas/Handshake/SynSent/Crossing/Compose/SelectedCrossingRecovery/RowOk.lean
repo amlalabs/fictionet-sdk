@@ -683,7 +683,7 @@ theorem crossingRowOk_of
     rw [rnextAfter, hcyc]
     have maxLarge : 8590000128 ≤ U64.max := by scalar_tac
     omega
-  obtain ⟨_, edgeWidth, _⟩ :=
+  obtain ⟨_, edgeWidth, edgeRoom⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.crossing_window_bounds (bufLaw laws)
       { row with now := clock } after.recv.next after.recv.edge
       (rows.slot_wf at_ row slot).recv_wf windowLimit edgeAfter
@@ -858,6 +858,10 @@ theorem crossingRowOk_of
       rw [← windowTaken, hwin, windowAfter]
       omega)
     (edge := hedge)
+    (offered := by
+      have room : after.recv.edge.val - after.recv.next.val ≤ row.recv_buffer.size.val :=
+        edgeRoom.trans (Nat.sub_le _ _)
+      omega)
     (hsendPos := crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

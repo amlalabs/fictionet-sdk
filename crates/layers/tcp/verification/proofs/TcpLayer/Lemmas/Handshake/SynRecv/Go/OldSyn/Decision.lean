@@ -151,7 +151,7 @@ theorem recvOk_processedRx {deviceMtu : Aeneas.Std.U32} (rb : Usize) (key : Std.
     (rxReplyPaced c arv.segment .process) rs _
     (fun on => by simp only [rxTsVal, on, ↓reduceIte, ite_self]) rfl received
     (synced_of_sr a p env.phase) (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some
-    env.ts_sync env.lr_le now env.rcv env.rcv_next (env.in_window _) env.wnd_bound option kept
+    env.ts_sync env.lr_le now env.rcv env.rcv_next (env.in_window _) (env.offered.wider (Nat.zero_le _)) option kept
     action queue rtt (fun h => ⟨ceOn h, rst⟩)
     (fun marked accepted _ _ required => ceTaken marked (rxInWin_of_accept accepted) required)
 

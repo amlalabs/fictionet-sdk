@@ -1632,6 +1632,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall, `TcpProtoSpec.PeerEndpoint,
     `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses, `TcpProtoSpec.SackedSkipWitnesses,
     `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses,
+    `TcpProtoSpec.OfferedWindowWitnesses,
     `TcpProtoSpec.R1R2TimeWaitWitnesses, `TcpProtoSpec.RetransmitEntryWitnesses,
     `TcpProtoSpec.RetransmitPartialWitnesses, `TcpProtoSpec.R1SameSegmentWitnesses,
     `TcpProtoSpec.R1ProbeRunWitnesses,

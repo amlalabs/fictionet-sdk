@@ -105,7 +105,7 @@ structure TwPre2GHyp {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg)
   sentAcks_bounded : SentAcksBounded inc.agreed inc.proto
     (UInt32.ofNat row.recv.next.val) (row.recv.edge.val - row.recv.next.val)
   crossing_settled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true
-  edge_shift_bound : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
+  offered : RcvWndOffered 0 inc.agreed inc.proto (UInt32.ofNat row.recv.next.val) (row.recv.edge.val - row.recv.next.val)
   paws_enabled : inc.agreed.pawsEnabled = true
   ts_isSome : row.agreed.stamps = .On → (tsState inc.agreed inc.proto).isSome = true
   ecn_req : ecnRequired inc.proto = true → row.agreed.ecn = .On

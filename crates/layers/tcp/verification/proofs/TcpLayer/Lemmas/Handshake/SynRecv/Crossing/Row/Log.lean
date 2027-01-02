@@ -325,11 +325,17 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     simp only [Obs.KeptTo, keptOf]
     show receiveState a' (crossingInc inc a' x m).proto = receiveState inc.agreed inc.proto ∧ _
     rw [crossingInc_agreed, hpro, hrs', F.rcv]
-    refine ⟨rfl, fun n e hn hok => ?_⟩
-    obtain ⟨rs0, hrs, hnx⟩ := hn
-    obtain rfl := Option.some.inj hrs
     have hsa : sentAcks a' inc.proto = sentAcks inc.agreed inc.proto :=
       (TcpLayerTopAgreedSameBase.sentAcks_agreed_same _ _ _ hS).symm
+    refine ⟨rfl, fun n e hn hok => ?_, fun window offered =>
+      (offered.agreed (hrs0.trans F.rcv.symm) hsa).unmoved (fun _ is => ?_) (peerSyn_snoc_nonProcess _ _ hne)
+        (hrs'.trans hrs0.symm)⟩
+    swap
+    · rw [hrs0] at is
+      obtain rfl := Option.some.inj is
+      exact F.rcvNxt
+    obtain ⟨rs0, hrs, hnx⟩ := hn
+    obtain rfl := Option.some.inj hrs
     obtain ⟨hs1, hs2⟩ := hok
     unfold SentAcksOk
     simp only [sentAcks_snoc_rx, hsa, F.peer, ↓reduceIte, F.rcvNxt, hnx]

@@ -612,7 +612,7 @@ theorem recvOk_crossing (net : Network) (rb : Usize) (key : Std.Array U8 32#usiz
     (arv.segment.tsValues.map (·.1)).head? (fun on => by simp only [rxTsVal, on, ↓reduceIte]) rfl
     hrecv (TcpLayerTopHandshakeSynRecvClassifyRfc.synced_of_sr a p env.phase)
     (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p env.phase) env.paws env.ts_now
-    env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) env.wnd_bound
+    env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) (env.offered.wider (Nat.zero_le _))
     (by rw [ite_eq_left hhs]; exact TcpLayerTopDataGeneralRxRecv.optionChoice_head _) hdisc hact
     (TcpLayerTopDataGeneralRxRecv.receiveQueueOk_unprocessed a p _ rs env.rcv
       (by show RxAction.replyAck ≠ .process; decide) rfl)

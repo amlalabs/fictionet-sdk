@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.WindowOffered
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Inv.TopInv.RtoFloor
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
@@ -250,6 +251,14 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | edge_sync => exact hedge
   | unsent_syn_no_syns => exact logf.unsent_syn_no_syns
   | rcv_sync => exact hrcv
+  | window_offered =>
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, up, -, edge, -⟩ :=
+      synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0)
+        hverd hrfin hnoKept hbytes hgo hrun
+    obtain ⟨_, syn, -⟩ := env.peer_irs
+    exact TcpLayerTopDataGeneralGoAckObs.window_offered_arrival hm.window_offered hm.rcv_sync hft
+      (by rw [hst]; nofun) rfl hes (by rw [syn]; rfl) hnxt
+      (fun live synced => let ⟨q, is, at_, _⟩ := hrcv live synced; ⟨q, is, at_⟩) up edge hwnd
   | rx_ack_window_sync => exact logf.rx_ack_window_sync
   | rx_urgent_sync => exact hrxurg
   | agreed_sync => exact logf.agreed_sync

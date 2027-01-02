@@ -412,8 +412,11 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
         unfold acceptedBytes
         rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
         rfl
-    · refine ⟨rcvRead, fun n edge _ accepted => ?_⟩
-      simpa only [TcpLayerTopFrame.SentAcksOk, sentAcksRead] using accepted
+    · refine ⟨rcvRead, fun n edge _ accepted => by
+        simpa only [TcpLayerTopFrame.SentAcksOk, sentAcksRead] using accepted, fun window offered => ?_⟩
+      have offered := offered.agreed (b := incPath.agreed) rfl rfl
+      rw [protocolRead]
+      exact offered.quiet (by simp [pathEvent, Event.tx?, Event.rx?]) (by rw [← protocolRead]; exact rcvRead)
     · have stampRead : tsState next.agreed next.proto =
           tsState incPath.agreed incPath.proto := by
         rw [protocolRead]

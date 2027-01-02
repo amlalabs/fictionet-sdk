@@ -615,7 +615,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     · unfold urgentEndOffset
       rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
   case rcv => simp
-  case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
+  case sentAcks => exact ⟨trivial, fun _ _ _ h => h, fun _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
   case alive =>

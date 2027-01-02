@@ -155,7 +155,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     obtain ⟨b, hb⟩ := h2
     exact ⟨a ++ b, by rw [hb, ha, List.append_assoc]⟩
   case sentAcks =>
-    refine ⟨h2.1.trans h1.1, fun n e hn hok => h2.2 n e ?_ (h1.2 n e hn hok)⟩
+    refine ⟨h2.1.trans h1.1, fun n e hn hok => h2.2.1 n e ?_ (h1.2.1 n e hn hok), fun w => h2.2.2 w ∘ h1.2.2 w⟩
     obtain ⟨rs, hrs, hnx⟩ := hn
     exact ⟨rs, by rw [h1.1]; exact hrs, hnx⟩
   case ts =>
@@ -383,6 +383,7 @@ def Fld.all : List Fld :=
     .repair_sack_sync, .live_sync, .state_sync,
     .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .edge_sync, .unsent_syn_no_syns, .rcv_sync,
+    .window_offered,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
     .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .v6_device, .smss_le_send_mss, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,

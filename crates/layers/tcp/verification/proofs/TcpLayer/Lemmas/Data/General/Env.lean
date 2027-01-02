@@ -114,7 +114,7 @@ theorem openEnv_of_slot
   have hchal := hwf.challenge_le
   have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, hsh, -,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, hW_sh, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, -,
+    hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, -,
     hcong, -⟩ := hY hft
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
@@ -126,7 +126,10 @@ theorem openEnv_of_slot
     rcases hst with h | h | h | h | h | h <;> rw [h]
   obtain ⟨rs, hrs, hrs_nxt, -, -, -, -, -, -⟩ := hm.rcv_sync hft hnss
   obtain ⟨hs_iss, hs_una, hs_nxt, hs_acked, hs_mw, -⟩ := hm.snd_sync hft htr.iss_lt_max
-  obtain ⟨-, hrcv_sh, -, -, hpaws, -⟩ := hm.agreed_sync hft hnss
+  obtain ⟨-, -, -, -, hpaws, -⟩ := hm.agreed_sync hft hnss
+  have sent : ourSyns inc.proto ≠ [] := fun none_ => by
+    rw [TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto none_] at hs_iss
+    cases hs_iss
   have hts_some : rxTsOn row = true → (tsState inc.agreed inc.proto).isSome = true := by
     intro hon
     have hon' : row.agreed.stamps = .On := stamps_on_of hon
@@ -170,21 +173,16 @@ theorem openEnv_of_slot
       rcv_next := hrs_nxt
       in_window := htr.in_window
       eff_wnd := htr.eff_wnd
-      wnd_bound := by
-        rw [htr.rcv_shift]
-        unfold rxRcvWnd
-        omega
+      offered := by
+        have offered := (hm.window_offered hft hnss).once_sent sent hrs
+        rw [hrs_nxt] at offered
+        exact offered
       snd_una := hs_una
       snd_nxt := hs_nxt
       snd_max_wnd := hs_mw
       syn_acked := hs_acked
       acked := htr.acked
-      our_syns := by
-        cases hnil : ourSyns inc.proto with
-        | nil =>
-          have h0 := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
-          rw [hs_iss] at h0; cases h0
-        | cons _ _ => rfl
+      our_syns := by simpa using sent
       invalid_ack_sync := hm.invalid_ack_sync hft
       clock_far := hfar
       probe_late := late }

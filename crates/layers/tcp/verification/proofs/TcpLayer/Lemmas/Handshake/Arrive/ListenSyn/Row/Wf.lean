@@ -281,7 +281,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
         by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [h1_iss, h1_una, h1_sbl, h1_fin]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩, hwnd, hmw, h1_ss, h1_rs,
       by rw [h1_irs]; exact Nat.le_add_right _ _,
       by rw [h1_irs, h1_rnxt]; exact Nat.le_succ _,
-      h1_red, hed_diff, hed_sh, hed_lim,
+      h1_red, hed_diff.trans (by decide), hed_sh, hed_lim,
       hrtt_v (hrows.next_rtt_default at_ row hslot),
       hrtt_b (hrows.next_rtt_default at_ row hslot),
       hrto_lo (hrows.next_rtt_default at_ row hslot),
@@ -294,7 +294,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       hkad, hutd,
       hrtt_min (hrows.next_rtt_default at_ row hslot),
       hrcfg_eq (hrows.next_rtt_default at_ row hslot),
-      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_, h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
+      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_, h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff.trans (by decide), h1_isn,
     h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss, stamped⟩
   · rw [synR2Eq]
     exact hrows.retrans_limits_wf at_ row hslot

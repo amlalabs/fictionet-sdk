@@ -210,6 +210,9 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hecn : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync)
+    (offered : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .window_offered)
     (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
       tx.seg.hasSackPermitted = true)
     (hsyn_ws : tx.seg.isSynAck = true →
@@ -688,6 +691,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     case unsent_syn_no_syns => exact hPart2_unsent_syn_no_syns
     case rcv_sync =>
       exact rcv_sync_after_emit hrm0 hcore hpost hloc hno_rst hack_iff hack_val hwin_le hedge_lt' hearly_fin
+    case window_offered => exact offered
     case rx_ack_window_sync =>
       intro _
       have hrx : ((rxs (inc.proto ++ [.sent tx])).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)) =

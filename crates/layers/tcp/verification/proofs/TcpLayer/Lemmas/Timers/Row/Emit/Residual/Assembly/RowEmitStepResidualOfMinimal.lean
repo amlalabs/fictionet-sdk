@@ -93,6 +93,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SynCursorKept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SynAckTs
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.EmitTouchedStateSync
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.RowMatchesIncAfterEmitOfMinimal
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.WindowOffered
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Urgent
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Stream.Push
@@ -887,6 +888,13 @@ theorem rowEmitStepResidual_of_minimal
     exact row_ecn_after_emit_of_prepared hRows hslot hprep ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hreads hno_rst rfl htr0
       hsendP hend_span hbuf_lt hcnq hfin_cursor hfin_resent_at
+  have offered : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .window_offered := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, a_shift, _, _, a_next_edge, _, _, a_edge_lt, _⟩ := w_ft0 hft
+    exact window_offered_after_emit hrm0 hreads ready hspan hwr hencs hff hcore hpost rfl hsyn hack f_una_nxt
+      (hRows.syn_una_iss_sync at_ row hslot hft).2 hwf0.recv_ring a_shift a_edge_lt
+      (by change row.recv.next.val ≤ seq.LIMIT.val - 2; omega)
+      (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
+      (fun hss => (rshift_on_off (hRows.receive_shift_sync at_ row hslot hft) hss).2) hvu0.2.2.2.2.2.2.2.2.2.2
   obtain ⟨hsyn_sack, hsyn_ws⟩ :=
     emit_syn_sack_and_ws ready hspan hwr hencs hsyn hack_bit hff
   obtain ⟨hsss, hstk⟩ :=
@@ -903,7 +911,7 @@ theorem rowEmitStepResidual_of_minimal
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
-        hack_iff) hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
+        hack_iff) hecn offered hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
       hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss hrecRow.fast_gate
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)

@@ -416,7 +416,7 @@ theorem sent_post_spec {B E : Type}
     obtain ⟨hcms4, hs4_snd, hs4_st, hs4_reop, hs4_rcv, hs4_ag, hs4_cg, hs4_cc, hs4_ecn, hs4_rtt,
       hs4_tm, hs4_ret, hs4_idl, hs4_ao, hs4_las, hs4_pa, hs4_kao, hs4_pu, hs4_kaf,
       hs4_kaa, hs4_uta, hs4_sc, hs4_set, hs4_ow, hs4_rst, hs4_sb, hs4_rb⟩ := hs4_f
-    -- Step 5: next1, max1, ACK/offered/offer_window
+    -- Step 5: next1, max1, ACK/offered/offer_syn_window
     obtain ⟨next1, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next hskip_run
     have hs5_f := sent_ack_step c self4 self5 b end1 next1 f1 idle tc0 ready.built_ok hcms4
       (hs4_rcv.trans hs3_rcv) (hs4_ag.trans hs3_ag) (hs4_ao.trans hs3_ao) (hs4_las.trans hs3_las)

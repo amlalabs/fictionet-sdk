@@ -595,6 +595,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           cases member
         · intro position member
           cases member
+  case window_offered =>
+    exact fun _ _ _ _ => by rw [hproto']; exact .inr (.inl ⟨rfl, h2_edge⟩)
   case rx_ack_window_sync =>
     exact fun _ => by
         rw [hproto', h2_hraw]
@@ -709,7 +711,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           fun tc htc => by
             dsimp only [inc'] at htc; rw [hproto', hts_eq, Option.some.injEq] at htc; subst htc
             exact ⟨by rw [hts_r], by rw [h2_las, hrnxt_u32], by rw [hts_at, ht_eff],
-              (fun h => by cases h), by rw [h2_las], by rw [h2_las]; exact h2_edge⟩⟩
+              (fun h => by cases h), by rw [h2_las], by rw [h2_las]; exact h2_edge.trans (by decide)⟩⟩
   case settings_sync =>
         obtain ⟨newNagle, newCubic, newR2, newTimeout, newKeep, newReports, newClass, newHop, newOpened⟩ := hset_snoc
         refine ⟨by rw [hlog', newNagle, h2_nag]; exact oldNagle,

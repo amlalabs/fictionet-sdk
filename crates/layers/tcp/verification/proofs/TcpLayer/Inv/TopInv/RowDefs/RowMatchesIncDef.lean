@@ -6,6 +6,7 @@ import TcpLayer.Inv.TopInv.OurSynsWs
 import TcpLayer.Inv.TopInv.RowDefs.KeepAliveRests
 import TcpLayer.Inv.TopInv.RowDefs.PlacesOf
 import TcpLayer.Inv.TopInv.RowDefs.WholeRto
+import TcpLayer.Inv.TopInv.RowDefs.WindowOffered
 import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Conn.DeviceMss
@@ -184,6 +185,9 @@ structure RowMatchesInc {Bf Rn : Type}
       (∀ y ∈ rs.queued,
         (∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
           ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y)
+  /-- The receive window is one this end has offered (RFC 9293 §3.8.6). -/
+  window_offered : HasFourTuple row.state → row.state ≠ .SynSent →
+    WindowOffered inc.agreed inc.proto (row.recv.edge.val - row.recv.next.val)
   rx_ack_window_sync : HasFourTuple row.state →
     (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map

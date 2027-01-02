@@ -82,6 +82,8 @@ inductive Fld where
   | edge_sync
   | unsent_syn_no_syns
   | rcv_sync
+  /-- The receive window is one this end has offered. -/
+  | window_offered
   | rx_ack_window_sync
   | rx_urgent_sync
   | agreed_sync
@@ -302,6 +304,8 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
       (∀ y ∈ rs.queued,
         (∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
           ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y)
+  | .window_offered => HasFourTuple row.state → row.state ≠ .SynSent →
+    WindowOffered inc.agreed inc.proto (row.recv.edge.val - row.recv.next.val)
   | .rx_ack_window_sync => HasFourTuple row.state →
     (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
@@ -681,7 +685,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.agreed_sack_sync,
       h.repair_sack_sync, h.live_sync,
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync, h.edge_sync,
-      h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
+      h.unsent_syn_no_syns, h.rcv_sync, h.window_offered, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.cubic_sync, h.ecn_sync, h.owed_sync,
       h.receive_mss_ok, h.device_mss_sync, h.v6_device, h.smss_le_send_mss, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync, h.ack_owed_read,
@@ -705,7 +709,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.syn_recv_listen_carried, h Fld.agreed_scaling_sync, h Fld.agreed_sack_sync,
       h Fld.repair_sack_sync, h Fld.live_sync,
       h Fld.state_sync, h Fld.fin_called_iff, h Fld.fin_in_closing, h Fld.fin_sent_iff,
-      h Fld.snd_sync, h Fld.edge_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
+      h Fld.snd_sync, h Fld.edge_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.window_offered, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,
       h Fld.settings_sync, h Fld.cong_sync, h Fld.cubic_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.device_mss_sync, h Fld.v6_device, h Fld.smss_le_send_mss, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,

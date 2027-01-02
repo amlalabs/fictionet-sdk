@@ -20,7 +20,7 @@ import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SynAcked
-import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Arrive.Agree
 
 open Aeneas Aeneas.Std Result
@@ -150,17 +150,6 @@ theorem syn_acked_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     have p2 : Kept s1b s2 :=
       Kept.trans (by kept_rfl) (set_retransmit_kept iR iM eR eM _ s2 _ hs2)
     exact p1.trans (p1b.trans (p2.trans (idleKept hidle)))
-
-/-- `arrive.Conn.offer_window` sets only the receive edge. -/
-theorem offer_window_shape {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
-    (h : arrive.Conn.offer_window iR iM eR eM c = ok c') :
-    ∃ edge : U64, c' = { c with incarnation :=
-      { c.incarnation with recv := { c.incarnation.recv with edge := edge } } } := by
-  rw [TcpEffect.offer_window_effect] at h
-  cases h
-  exact ⟨_, rfl⟩
 
 /-! ## The run exists -/
 

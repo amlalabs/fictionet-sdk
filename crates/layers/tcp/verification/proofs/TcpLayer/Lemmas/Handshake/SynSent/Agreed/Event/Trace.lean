@@ -137,8 +137,7 @@ theorem recvOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
     tsState_none a p h, tsState_none a' p h, rxEffect_agreed a a' h,
     missingTs_false a h, missingTs_false a' h, invalidateOk_agreed a a' h,
     receiveQueueOk_agreed a a' h hne, rttmOk_agreed net cfg a a' hx,
-    actionOk_agreed cfg a a' h, sentAcks_agreed a a' h, rcvShiftNow_agreed a a' h,
-    rcvNxtOk_true a h, rcvNxtOk_true a' h]
+    actionOk_agreed cfg a a' h, Bool.false_eq_true, false_implies]
 
 /-! ## Sent segments -/
 

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.WindowOffered
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -266,6 +267,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hwl2 : x.seg.header.ack = UInt32.ofNat row'.send.wl2.val)
     (hirs : x.seg.header.seq = UInt32.ofNat row'.recv.irs.val)
     (hrnext : row'.recv.next.val = row'.recv.irs.val + 1)
+    (offered : row'.recv.edge.val ≤ row'.recv.next.val + min row.recv_buffer.size.val 65535)
     (hurg : row'.recv.urgent = row'.recv.next)
     (hrfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none)
     (hefar : row'.recv_cold.early_fin = seq.FAR)
@@ -329,7 +331,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   intro f hf
   rw [TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds_eq] at hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -355,6 +357,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_unsent_syn_no_syns
       (by rw [hiss, hmx]; exact hsent)
   · exact crossing_rcv_sync hnp hrcv hq hsa0 hirs hrnext hrfin hkf
+  · exact TcpLayerTopHandshakeSynSentWindow.syn_window_offered hm hst hnp hact hsyn (crossingInc_proto inc a' x m) hv
+      hirs hrnext (crossing_rcv_sync hnp hrcv hq hsa0 hirs hrnext hrfin hkf) (Nat.le_refl _) offered
   · exact crossing_rx_ack_window_sync hm hst hackf hhas hlast
   · exact crossing_rx_urgent_sync hup0 hsig (by omega)
   · exact crossing_agreed_sync hs hnp hact hackf hinit hsm hr hsd htsok hpaws

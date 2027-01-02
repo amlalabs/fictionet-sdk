@@ -67,7 +67,7 @@ and fast-path bypass for `SYN` segments):
 
 * `quads_spec`, `pseudo_const_spec`, `max_segment_len_spec`
 * `initial_window_spec`, `congestion_new_spec`, `congestion_opened_spec`
-* `start_sending_spec`, `window_offered_spec`, `offer_window_spec`, `agree_spec`
+* `start_sending_spec`, `offer_syn_window_spec`, `agree_spec`
 * `open_active_ok_spec`, `accept_syn_spec`
 -/
 

@@ -67,7 +67,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         | .insufficientResources, .openActive .. => ¬ live ∨ listening tr = true
         | .insufficientResources, .openPassive .. => ¬ live
         | .insufficientResources, .send .. => live ∧ ¬ closing ∧ listening tr = false
-        | .insufficientResources, .receive .. => live ∧ (peerFinSeq a (proj tr)).isNone = true
+        | .insufficientResources, .receive .. => live ∧ (peerFinSeq a (proj tr)).isNone = true ∧ allReceived a tr
         | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closing
         | .connectionClosing, .receive .. =>
           (live ∨ heldAfterEnd tr = true) ∧ (peerFinSeq a (proj tr)).isSome = true ∧

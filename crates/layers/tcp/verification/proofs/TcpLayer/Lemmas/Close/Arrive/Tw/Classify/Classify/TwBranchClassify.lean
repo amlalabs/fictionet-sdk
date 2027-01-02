@@ -237,9 +237,9 @@ theorem tw_branch_classify
     cases ho : ourSyns inc.proto with
     | nil => exact absurd ho hos_ne
     | cons _ _ => simp [hps_some]
-  obtain ⟨hrcv_sh_eq, hsnd_sh_eq, hts_ok_eq⟩ :=
+  obtain ⟨-, hsnd_sh_eq, hts_ok_eq⟩ :=
     TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled hAg0 hhs h2g.crossing_settled
-  obtain ⟨-, hag_rcv, hag_snd, hag_ts, -, -⟩ := hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)
+  obtain ⟨-, -, hag_snd, hag_ts, -, -⟩ := hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)
   -- Idle deadlines on a TIME-WAIT row are FAR (`idle_deadlines_exact`); the tick keeps them
   -- or clears them.
   have hid_ex := hNb.idle_deadlines_exact i row hslot
@@ -483,7 +483,7 @@ theorem tw_branch_classify
     · intro _
       refine ⟨inWindowOk_of_sentAcksBounded h2g.sentAcks_bounded, ?_, ?_, ?_⟩
       · unfold RcvNxtOk; rw [hrs]; exact hrs_nxt.symm
-      · rw [hrcv_sh_eq, hag_rcv]; exact h2g.edge_shift_bound
+      · exact .inl (h2g.offered.wider (Nat.zero_le _))
       · intro hce hacc hact_p _ hreq
         have hecn_on : row.agreed.ecn = conn.Ecn.On := h2g.ecn_req hreq
         have hrst_f : segSpec.header.flags.rst = false := hproc_nrst hact_p

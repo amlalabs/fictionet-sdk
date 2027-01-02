@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
-import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
@@ -322,105 +322,24 @@ theorem arrive_text_synAck_plain (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
 
-/-- The window a row offers when it has just set RCV.NXT and the edge to the
-same value with an empty receive buffer (the `<SYN,ACK>`'s steps): the whole
-buffer (`window_offered` takes the room once it exceeds the kept window by the
-update step, RFC 9293 section 3.8.6.2.2). -/
-theorem window_offered_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
-    (hwf : RingWf lwB c.recv_buffer) (hlen0 : c.recv_buffer.len = 0#usize)
-    (hedge : c.recv.edge = c.recv.next) (hnext : c.recv.next.val < 2 ^ 34) :
-    ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
-      w.val = c.recv_buffer.size.val := by
-  have hlen0v : c.recv_buffer.len.val = 0 := by rw [hlen0]; rfl
-  rewrite [conn.Conn.window_offered_eq]
-  obtain ⟨kept, hkept, hkeptv⟩ := receive_window_spec bR bM eR eM c
-  change kept.val = c.recv.edge.val - c.recv.next.val at hkeptv
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM c hwf.sized
-  rw [hkept, bind_ok, hrm, bind_ok]
-  have hkept0 : kept.val = 0 := by rw [hkeptv, hedge]; omega
-  by_cases hcap0 : c.recv_buffer.size.val = 0
-  · have heq : rm = kept := UScalar.eq_of_val_eq (by omega)
-    simp only [heq, ↓reduceIte]
-    exact ⟨kept, rfl, by omega⟩
-  have hne : ¬ (rm = kept) := fun e => by
-    have := congrArg UScalar.val e
-    omega
-  simp only [hne, ↓reduceIte]
-  obtain ⟨st, hst, hstv⟩ := update_step_spec eR eM c
-  rw [hst, bind_ok]
-  have hstle : st.val ≤ c.recv_buffer.size.val := by
-    rw [hstv]
-    have : c.recv_buffer.size.val ⌈/⌉ 2 ≤ c.recv_buffer.size.val := by
-      rw [Nat.ceilDiv_eq_add_pred_div]; omega
-    omega
-  have hcap64 : c.recv_buffer.size.val ≤ U64.max := by
-    have := hwf.sized.1
-    have := usize_max_le_u64_max
-    omega
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-    (UScalar.add_spec (x := kept) (y := st) (by rw [u64_max_eq]; omega))
-  rw [hi1, bind_ok]
-  have hge : rm >= i1 := by show i1.val ≤ rm.val; omega
-  simp only [hge, ↓reduceIte]
-  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-  have hi2_val : i2.val = 2147483648 := by
-    rw [hi2v, Nat.shiftLeft_eq]
-    have h1 : (1#u64 : U64).val = 1 := rfl
-    have h31 : (31#i32 : I32).toNat = 31 := by decide
-    have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-    rw [h1, h31, hsz]
-    norm_num
-  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) (by omega))
-  rw [hi2, bind_ok, hi3, bind_ok]
-  have hnl : ¬ (c.recv.next >= i3) := by
-    show ¬ (i3.val ≤ c.recv.next.val); omega
-  simp only [hnl, ↓reduceIte]
-  exact ⟨rm, rfl, by omega⟩
-
-/-- `offer_window` on such a row: RCV.NXT + the buffer, scaled down by the
-receive shift and capped at 65535, scaled back up (RFC 7323 section 2.3). -/
-theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
-    (hwf : RingWf lwB c.recv_buffer) (hlen0 : c.recv_buffer.len = 0#usize)
-    (hedge : c.recv.edge = c.recv.next) (hnext : c.recv.next.val < 2 ^ 34)
-    (hsh : c.agreed.receive_shift.val ≤ 14) :
+/-- `offer_syn_window` on a row with an empty receive buffer: RCV.NXT + the
+buffer, at most 65535 octets (RFC 7323 section 2.2). -/
+theorem offer_syn_window_fresh (c : conn.Conn B E)
+    (hwf : RingSized c.recv_buffer) (hlen0 : c.recv_buffer.len = 0#usize)
+    (hnext : c.recv.next.val < 2 ^ 34) :
     ∃ edge' : U64,
-      arrive.Conn.offer_window bR bM eR eM c =
+      arrive.Conn.offer_syn_window bR bM eR eM c =
         ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
-      edge'.val = c.recv.next.val +
-        min (c.recv_buffer.size.val / 2 ^ c.agreed.receive_shift.val) 65535 *
-          2 ^ c.agreed.receive_shift.val := by
-  obtain ⟨w, hw, hwv⟩ := window_offered_fresh lwB c hwf hlen0 hedge hnext
-  have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
-    simp [UScalarTy.numBits]; omega
-  obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
-    (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
-  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-  have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
-  have hwshv' : wsh.val = c.recv_buffer.size.val / 2 ^ c.agreed.receive_shift.val := by
-    rw [hwshv, Nat.shiftRight_eq_div_pow, hwv]
-  have hfsh_val : fsh.val = fld.val * 2 ^ c.agreed.receive_shift.val := by
-    rw [hfshv, Nat.shiftLeft_eq]
-    have hlt64 : fld.val * 2 ^ c.agreed.receive_shift.val < UScalar.size .U64 := by
-      have h1 : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf1 hpow
-      have h2 : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-      omega
-    exact Nat.mod_eq_of_lt hlt64
-  obtain ⟨ed, hed, hedv⟩ := ok_of_spec
-    (UScalar.add_spec (x := c.recv.next) (y := fsh) (by
-      have : fsh.val ≤ 65535 * 2 ^ 14 := by
-        rw [hfsh_val]; exact Nat.mul_le_mul hf1 hpow
-      rw [u64_max_eq, U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega))
-  obtain ⟨mx, hmx, hmxv⟩ := TcpEffect.max64_exists c.recv.edge ed
-  refine ⟨mx, (TcpEffect.offer_window_effect bR bM eR eM c _).mpr (.offered hw hwsh hfld hfsh hed hmx), ?_⟩
-  rw [hmxv, hedv, hfsh_val, hfldv, hwshv', hedge]
-  have : (65535#u64 : U64).val = 65535 := rfl
-  rw [this]
-  omega
+      edge'.val = c.recv.next.val + min c.recv_buffer.size.val 65535 := by
+  obtain ⟨room, hroom, roomVal⟩ := conn_room_spec eR eM c hwf
+  obtain ⟨window, hwindow, windowVal⟩ := TcpEffect.min64_exists room 65535#u64
+  have full : (65535#u64 : U64).val = 65535 := rfl
+  have empty : c.recv_buffer.len.val = 0 := by rw [hlen0]; rfl
+  obtain ⟨edge, hedge, edgeVal⟩ := ok_of_spec
+    (UScalar.add_spec (x := c.recv.next) (y := window) (by rw [u64_max_eq, U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega))
+  refine ⟨edge, (TcpEffect.offer_syn_window_effect bR bM eR eM c _).mpr
+    (.offer hroom hwindow hedge), ?_⟩
+  rw [edgeVal, windowVal, roomVal, empty, full, Nat.sub_zero]
 
 /-- `note_urgent` keeps the receive record's timestamp time and early FIN
 marker. -/
@@ -659,80 +578,6 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
       exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨rfl, rfl⟩, fun _ => rfl, rfl, rfl⟩
 
-/-! ## The window the `<SYN,ACK>`'s text is taken into -/
-
-theorem tcpShiftFor_go_low (C : Nat) : ∀ n s, 14 - s = n → s ≤ 14 →
-    (1 ≤ s → 65535 * 2 ^ (s - 1) < C) →
-    1 ≤ TcpProtoSpec.HostCalls.tcpShiftFor.go C s →
-      65535 * 2 ^ (TcpProtoSpec.HostCalls.tcpShiftFor.go C s - 1) < C := by
-  intro n
-  induction n with
-  | zero =>
-    intro s hn hs hlow
-    have h14 : s = 14 := by omega
-    subst h14
-    unfold TcpProtoSpec.HostCalls.tcpShiftFor.go
-    simp only [ge_iff_le, Nat.le_refl, ↓reduceIte]
-    intro _
-    exact hlow (by omega)
-  | succ n ih =>
-    intro s hn hs hlow
-    unfold TcpProtoSpec.HostCalls.tcpShiftFor.go
-    have hs14 : ¬ (s ≥ 14) := by omega
-    simp only [hs14, ↓reduceIte]
-    split
-    · exact hlow
-    · rename_i hlt
-      rw [Nat.shiftLeft_eq] at hlt
-      exact ih (s + 1) (by omega) (by omega) (fun _ => by
-        rw [show s + 1 - 1 = s by omega]; omega)
-
-/-- The shift chosen for a buffer of `C` octets is the least that fits it: one
-less would not cover `C` (RFC 7323 section 2.3, `shift_for`). -/
-theorem tcpShiftFor_low (C : Nat) (h : 1 ≤ TcpProtoSpec.HostCalls.tcpShiftFor C) :
-    65535 * 2 ^ (TcpProtoSpec.HostCalls.tcpShiftFor C - 1) < C := by
-  unfold TcpProtoSpec.HostCalls.tcpShiftFor at h ⊢
-  exact tcpShiftFor_go_low C (14 - 0) 0 rfl (by omega) (by omega) h
-
-/-- With a positive shift `t` that is the least one fitting `C`, the scaled
-window min(C >> t, 65535) << t is at least 65535. -/
-theorem scaled_window_ge (C t : Nat) (ht : 1 ≤ t) (hC : 65535 * 2 ^ (t - 1) < C) :
-    65535 ≤ min (C / 2 ^ t) 65535 * 2 ^ t := by
-  have hP : 2 ^ t = 2 * 2 ^ (t - 1) := by
-    rw [← Nat.pow_succ']; congr 1; omega
-  have hQ : 1 ≤ 2 ^ (t - 1) := Nat.one_le_two_pow
-  have hPpos : 0 < 2 ^ t := Nat.two_pow_pos t
-  have hdm := Nat.div_add_mod C (2 ^ t)
-  have hmod := Nat.mod_lt C hPpos
-  by_cases hd : C / 2 ^ t ≤ 65535
-  · rw [Nat.min_eq_left hd, Nat.mul_comm]
-    generalize 2 ^ t * (C / 2 ^ t) = X at hdm ⊢
-    generalize 2 ^ (t - 1) = Q at hP hQ hC
-    omega
-  · rw [Nat.min_eq_right (by omega)]
-    generalize 2 ^ (t - 1) = Q at hP hQ hC
-    omega
-
-/-- The text of a `<SYN,ACK>` (at most 65534 octets) fits the window our SYN
-offered, min(C, 65535), exactly as far as it fits the scaled window
-min(C >> s, 65535) << s the row offers after it, for the shift `s` the
-`<SYN,ACK>` leaves (0, or the least shift fitting `C`). -/
-theorem synText_window (C s text : Nat)
-    (hs : s = 0 ∨ s = TcpProtoSpec.HostCalls.tcpShiftFor C) (ht : text < 65535) :
-    min text (min (C / 2 ^ s) 65535 * 2 ^ s) = min text (min C 65535) ∧
-      (text < min (C / 2 ^ s) 65535 * 2 ^ s ↔ text < min C 65535) := by
-  rcases hs with rfl | rfl
-  · simp
-  · by_cases h0 : TcpProtoSpec.HostCalls.tcpShiftFor C = 0
-    · rw [h0]; simp
-    · have hlow := tcpShiftFor_low C (by omega)
-      have hge := scaled_window_ge C _ (by omega) hlow
-      have hbig : 65535 < C := by
-        have : 1 ≤ 2 ^ (TcpProtoSpec.HostCalls.tcpShiftFor C - 1) := Nat.one_le_two_pow
-        omega
-      rw [Nat.min_eq_right (show 65535 ≤ C by omega)]
-      constructor <;> omega
-
 end
 
 end TcpLayerTopHandshakeSynSentEstTextNative
@@ -741,5 +586,4 @@ end TcpLayerTopHandshakeSynSentEstTextNative
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_plain
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_fin_closeWait
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finPast
-#print axioms TcpLayerTopHandshakeSynSentEstTextNative.offer_window_fresh
-#print axioms TcpLayerTopHandshakeSynSentEstTextNative.synText_window
+#print axioms TcpLayerTopHandshakeSynSentEstTextNative.offer_syn_window_fresh

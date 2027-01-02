@@ -112,7 +112,7 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
     exact ⟨sendStream_snoc_icmp _ t err, written_snoc_icmp _ t err, sentNew_snoc_icmp _ _ t err,
       receivedStream_snoc_icmp _ t err, urgentEndOffset_snoc_icmp _ t err⟩
   case rcv => simp
-  case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
+  case sentAcks => exact ⟨trivial, fun _ _ _ h => h, fun _ h => h⟩
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
   case alive =>

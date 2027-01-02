@@ -425,7 +425,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨by rw [h1_una, h1_max, Nat.sub_self]; have := finRoom_le_one row'.send.fin; omega,
         by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [h1_iss, h1_una, h1_sbl, h1_fin]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩,
       hwnd, hmw, h1_ss, h1_rs, by rw [h1_irs]; exact Nat.le_add_right _ _, by rw [h1_irs, h1_rnxt]; exact Nat.le_succ _,
-      h1_red, hed_diff, hed_sh, hed_lim,
+      h1_red, hed_diff.trans (by decide), hed_sh, hed_lim,
       hrtt_v hcl_row.next_rtt_default, hrtt_b hcl_row.next_rtt_default,
       hrto_lo hcl_row.next_rtt_default, hrto_hi hcl_row.next_rtt_default,
       by rw [hka_fr, h1_now], by rw [huna_s, h1_now], by rw [hout_s, h1_now], by rw [hlh, h1_now],
@@ -435,7 +435,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       hrcfg_eq hcl_row.next_rtt_default, by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩,
     by rw [synR2Eq]; exact hcl_row.retrans_limits_wf,
     by rw [receivedShift, receiveSize, hcl_row.rx_shift_eq]; rfl,
-    h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
+    h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff.trans (by decide), h1_isn,
     h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss, stamped⟩
 
 theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}

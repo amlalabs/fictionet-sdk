@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Data.Recv.ReceiveUnchanged
 import TcpLayer.Lemmas.Data.User.Helpers.LiveLast
 import TcpLayer.Top.Answers.Receive
 import TcpLayer.Top.Calls.ReceiveAnswers
+import TcpLayer.Top.Calls.RowAsLogClosed
 import TcpLayer.Top.Calls.UnnamedRow
 
 /-! # What TCP's receive reads and calls say against its RFC log
@@ -185,84 +186,32 @@ theorem read_refusal_answers (rel : TcpRel mem laws config key cookieKey deviceM
       obtain rfl := Option.some.inj refusal
       exact stale other
 
-/-- A RECEIVE on a connection in LISTEN may be refused for want of resources: the refusal joins its trace. -/
-private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List LayerEv} {nm : TcpName}
-    {row : conn.Conn Bf Rn} (related : TcpTopRel mem laws config key cookieKey deviceMtu s log before)
-    (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation) (listens : row.state = .Listen) :
-    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    form.Allowed (log ++ [.host (.conn (tcpNameId nm) ⟨none, none,
-      .entry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources)⟩)]) := by
-  intro form
-  obtain ⟨cs, reads, rows, -⟩ := related.witness
-  obtain ⟨-, ⟨_, owed⟩, ⟨_, reports⟩, ordered, unmatched, -, sizes⟩ := related.kept.allowed
-  obtain ⟨init, last, split, matched, -, trace, time⟩ :=
-    live_last 0#u64 related reads rows slot owned (by rw [listens]; nofun)
-  obtain ⟨-, listening_, silent, -⟩ := matched.listen_sync listens
-  have user : IsDataUserEntry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources : Entry Msg) :=
-    .inr (.inr (.inr ⟨_, [], _, rfl⟩))
-  let last' : Inc Msg := { last with own := last.own ++
-    [.entry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources)] }
-  have goesOn : last'.Ok (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key 0 tcpEndpointConfig
-      (hostStaleOffer (toHostLog log) cs (tcpNameId nm) last)
-        (hostHandedOff (toHostLog log) cs (tcpNameId nm) last) := by
-    obtain ⟨net, known, shape, -⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 last (by rw [split]; simp)
-    refine ⟨net, known, fun e member => ?_, ?_⟩
-    · rcases List.mem_append.mp member with old | new
-      · exact shape e old
-      · obtain rfl := List.mem_singleton.mp new; trivial
-    · dsimp only [Conn.log, last']
-      rw [← List.append_assoc, entries_snoc_entry]
-      exact (endpointTraceUntimed_snoc_dataUser user (trace net known) matched.no_pending_obl time trivial trivial
-        trivial ⟨connectionLive_of_listening listening_, by
-          change (peerFinSeq last.agreed last.proto).isNone = true; rw [silent]; rfl⟩).cookie_eq
-        (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
-  have past {e : HostEv Msg} (member : e ∈ toHostLog log) (t : Nat) (at_ : e.time = some t) :
-      t ≤ form.clock log 0#u64 :=
-    Nat.le_trans (related.clock_inv.host_time_le e member t at_)
-      (related.clock_inv.clock_eq ▸ latest_le_clock log 0#u64)
-  refine ⟨⟨fun n => if n = tcpNameId nm then init ++ [last'] else cs n, by
-      rw [toHostLog_append]
-      exact hostReads_snoc_conn_dataUser user reads matched.in_names split (fun e member => past member)
-        (fun over => by rw [matched.not_ended] at over; cases over) goesOn rows.handOffs_complete,
-      (rows.timers_kept.last (inc' := last') split (ite_eq_left rfl)
-        (TcpLayerTopRecoverable.subLog_length_last reads matched.in_names split) rfl rfl (fun _ _ => rfl)
-        fun _ other _ => ite_eq_right other).append⟩,
-    ⟨_, owedState_snoc_host owed rfl⟩, ⟨_, pendingReports_snoc_host reports⟩,
-    nonDecreasing_snoc ordered (fun e member t at_ => time_le_clock_of_mem 0#u64 member at_)
-      (fun _ at_ => (Option.some.inj at_).symm),
-    unmatchedIcmpOk_append unmatched (by simp),
-    TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-    lastRulesOk_append sizes (by simp [CallsEv.sizeQuiet])⟩
-
-/-- In LISTEN on a live owned row, nothing is readable and TCP's rules allow RECEIVE to answer
-`Refused .InsufficientResources` (RFC 9293 3.10.3). -/
-theorem listen_refusal_answers (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {nm : TcpName} (owns : RowOwnsName mem s nm)
-    (listens : stream.Tcp.row_state mem s nm.row = ok (some .Listen)) :
-    (∀ first second, stream.Tcp.readable mem s nm = ok (first, second) → first.val = [] ∧ second.val = []) ∧
-    ∃ steps data out,
-      Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle (l ++ steps)
-        (h ++ [.above (.call (.inl (.ReceiveRead nm 1#usize, data))),
-               .up (.answer (.inl (.Refused .InsufficientResources, out)))]) := by
-  obtain ⟨-, row, read, owned⟩ := owns
-  have at_ : row.incarnation.state = .Listen := by
-    rw [row_state_some read] at listens
-    cases is : row.incarnation.state <;> rw [is] at listens <;> cases Library.ok_inj listens
-  have before := rel
-  obtain ⟨kept, _, base⟩ := before
-  have opened := open_resolution_kept base
-  obtain ⟨invariant, names, waits, trace, -, -, -, -, skips, -⟩ := base
-  obtain ⟨_, -, rows, -⟩ := invariant.witness
-  have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
-  refine ⟨no_runs rel read owned ((rows.rows.pre_sync_clean nm.row row slot).2.1 at_).2.2.1, ?_⟩
-  have allowed := listen_refusal_allowed invariant.toRel slot owned at_
-  have after := kept_strict (kept_snoc_call_refused invariant.kept _ (.ReceiveRead nm 1#usize, Slice.from [] (by simp))
-    _ (.receive []) .InsufficientResources .insufficientResources [] trivial rfl allowed).1
-    (hostReceiveRefusedOk_append names.refused (by simp [CallsEv.receiveQuiet]))
-  exact ⟨[.base _], _, [], kept_append_base kept opened (es := [_])
-    ⟨⟨after.allowed, ⟨waits, by
-        rw [resolutions_append]; exact (List.append_nil _).symm ▸ trace⟩, skips.append invariant rfl⟩,
-      after.below, after.above, after.up, after.down⟩⟩
+/-- `Tcp::read_refusal` never says that memory is short: no RECEIVE waits in a queue that could be full. -/
+theorem read_refusal_not_memory (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
+    {e : TcpError} (refusal : stream.Tcp.read_refusal mem s nm = ok (some e)) : e ≠ .InsufficientResources := by
+  rintro rfl
+  obtain ⟨found, _, read, _⟩ := laws.rows.1 s.rows nm.row
+  rw [read_refusal_eq read] at refusal
+  have refusal := Library.ok_inj refusal
+  cases found with
+  | none => cases refusal
+  | some row =>
+    dsimp only at refusal
+    split at refusal
+    · rename_i owned
+      split at refusal
+      · cases refusal
+      obtain ⟨why, ends, told⟩ := Option.map_eq_some_iff.mp refusal
+      obtain rfl : why = .InsufficientResources := by cases why <;> cases told; rfl
+      unfold TcpEffect.receiveEnd at ends
+      split at ends
+      · cases ends
+      split at ends <;> try cases ends
+      rename_i closed
+      have never := ended_not_memory rel read owned closed
+      cases is : row.incarnation.ended <;> rw [is] at ends never <;> cases ends
+      exact never rfl
+    · cases refusal
 
 /-- When `Tcp::read_refusal` returns `none` with nothing ready, the row owns `nm` and the RFC log
 is live with no peer FIN received yet. -/

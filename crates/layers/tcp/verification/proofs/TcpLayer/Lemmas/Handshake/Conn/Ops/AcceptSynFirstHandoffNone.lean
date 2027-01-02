@@ -36,7 +36,6 @@ import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 import TcpLayer.Effect.Conn.UpdateStep
 import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferSynWindow
-import TcpLayer.Effect.Arrive.OfferWindow
 import TcpSegmentRfc.Constants
 
 open Aeneas Aeneas.Std Result
@@ -188,7 +187,7 @@ theorem congestion_opened_spec (mss iss : U64) (repair : congestion.Repair) (hle
   obtain ⟨c0, hc0, hm, hp, hs, _, hr, _, hd, hcw⟩ := congestion_new_spec mss hle
   exact ⟨_, TcpEffect.Congestion.opened_of_new hc0, hm, hp, hs, rfl, hr, rfl, hd, hcw⟩
 
-/-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
+/-! ## `start_sending`, `offer_syn_window`, `agree`, `open_active`, and `accept_syn` specs -/
 
 theorem settle_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -198,81 +197,6 @@ theorem settle_idle_spec {B E : Type}
       incarnation.idle := if (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR
         then .Off else .On } := by
   rw [TcpLayerSettleIdle.settle_idle_eq]; rfl
-
-theorem window_offered_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E)
-    (hbuf_le : c.recv_buffer.len.val ≤ c.recv_buffer.size.val)
-    (hsh : c.agreed.receive_shift.val ≤ 14)
-    (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
-    (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
-    ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
-  simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq, conn.Conn.update_step_eq]
-  simp only [TcpEffect.sub0_eq, bind_ok, TcpEffect.room_eq, TcpEffect.capacity_eq]
-  obtain ⟨rm, hrm, -⟩ := ok_of_spec
-    (UScalar.sub_spec (x := c.recv_buffer.size) (y := c.recv_buffer.len)
-      hbuf_le)
-  rw [hrm, bind_ok]
-  simp only [bind_ok]
-  by_cases heq : UScalar.cast .U64 rm = core.num.U64.saturating_sub c.recv.edge c.recv.next
-  · simp only [heq, ↓reduceIte]
-    exact ⟨_, rfl⟩
-  · simp only [heq, ↓reduceIte]
-    obtain ⟨half, hhalf, _⟩ := ok_of_spec
-      (core.num.Usize.div_ceil.spec c.recv_buffer.size 2#usize (by decide))
-    rw [hhalf, bind_ok]
-    simp only [lift, bind_ok]
-    obtain ⟨step, hstep, hstepv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 half) c.agreed.send_mss
-    rw [hstep, bind_ok]
-    have hkept_val : (core.num.U64.saturating_sub c.recv.edge c.recv.next).val =
-        c.recv.edge.val - c.recv.next.val := TcpLayerScoreboard.sat_val c.recv.edge c.recv.next
-    obtain ⟨sum, hsum, _⟩ := ok_of_spec
-      (UScalar.add_spec (x := core.num.U64.saturating_sub c.recv.edge c.recv.next) (y := step) (by
-        have : step.val ≤ c.agreed.send_mss.val := by omega
-        scalar_tac))
-    rw [hsum, bind_ok]
-    by_cases hge : UScalar.cast .U64 rm >= sum
-    · simp only [hge, ↓reduceIte]
-      obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
-        (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-      have hi2_le : i2.val ≤ seq.LIMIT.val := by
-        rw [hi2v, Nat.shiftLeft_eq]
-        have h1 : (1#u64 : U64).val = 1 := rfl
-        have h31 : (31#i32 : I32).toNat = 31 := by decide
-        have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-        have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-        rw [h1, h31, hsz]
-        have hlt : 1 * (2 : Nat) ^ 31 < 2 ^ 64 := by norm_num
-        rw [Nat.mod_eq_of_lt hlt]
-        have hpow : 1 * (2 : Nat) ^ 31 = 2147483648 := by norm_num
-        omega
-      obtain ⟨i3, hi3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) hi2_le)
-      rw [hi2, bind_ok, hi3, bind_ok]
-      by_cases hnl : c.recv.next >= i3
-      · simp only [hnl, ↓reduceIte]
-        rewrite [conn.Conn.window_offered_near_limit_eq]
-        have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
-          simp [UScalarTy.numBits]; omega
-        obtain ⟨j0, hj0, -⟩ := ok_of_spec
-          (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-        obtain ⟨j1, hj1, -⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) j0
-        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
-        obtain ⟨j3, hj3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
-        rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
-        split
-        · exact ⟨_, rfl⟩
-        · have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
-          obtain ⟨j4, hj4, hj4v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
-          rw [hj4, bind_ok]
-          obtain ⟨j5, hj5, -⟩ := ok_of_spec (UScalar.sub_spec (x := j4) (y := c.recv.next) (by
-            have h2 : (2#u64 : U64).val = 2 := rfl
-            omega))
-          exact ⟨j5, hj5⟩
-      · simp only [hnl, ↓reduceIte]
-        exact ⟨_, rfl⟩
-    · simp only [hge, ↓reduceIte]
-      exact ⟨_, rfl⟩
 
 /-- The SYN,ACK's window, unscaled: RCV.NXT + min(room, 65535). -/
 theorem offer_syn_window_bounds {B E : Type}
@@ -318,56 +242,6 @@ theorem offer_syn_window_spec {B E : Type}
       edge'.val ≤ c.recv.next.val + 65535 := by
   obtain ⟨edge, run, lower, upper, _⟩ := offer_syn_window_bounds bR bM eR eM c hbuf_le hnxt_add
   exact ⟨edge, run, lower, upper⟩
-
-theorem offer_window_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E)
-    (hbuf_le : c.recv_buffer.len.val ≤ c.recv_buffer.size.val)
-    (hsh : c.agreed.receive_shift.val ≤ 14)
-    (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
-    (hnxt_add : c.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max)
-    (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
-    ∃ edge' : U64,
-      arrive.Conn.offer_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
-      c.recv.edge.val ≤ edge'.val ∧
-      c.recv.next.val ≤ edge'.val ∧
-      edge'.val ≤ max c.recv.edge.val (c.recv.next.val + 65535 * 2 ^ c.agreed.receive_shift.val) := by
-  obtain ⟨w, hw⟩ := window_offered_spec bR bM eR eM c hbuf_le hsh hkept_add hnxt_lim
-  have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
-    simp [UScalarTy.numBits]; omega
-  obtain ⟨wsh, hwsh, -, -⟩ := ok_of_spec
-    (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
-  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  have hfsh_le : fsh.val ≤ 65535 * 2 ^ c.agreed.receive_shift.val := by
-    rw [hfshv, Nat.shiftLeft_eq]
-    have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
-    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-    have hlt64 : fld.val * 2 ^ c.agreed.receive_shift.val < UScalar.size .U64 := by
-      have h1 : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf1 hpow
-      have h2 : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-      omega
-    rw [Nat.mod_eq_of_lt hlt64]
-    exact Nat.mul_le_mul_right _ hf1
-  have hpow14 : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-  obtain ⟨ed, hed, hedv⟩ := ok_of_spec
-    (UScalar.add_spec (x := c.recv.next) (y := fsh) (by
-      have : fsh.val ≤ 65535 * 2 ^ 14 := le_trans hfsh_le (Nat.mul_le_mul_left _ hpow14)
-      scalar_tac))
-  have hmax : seq.max64 c.incarnation.recv.edge ed = ok (TcpEffect.greater c.incarnation.recv.edge ed) :=
-    TcpEffect.max64_eq c.incarnation.recv.edge ed
-  have hrun : arrive.Conn.offer_window bR bM eR eM c =
-      ok { c with incarnation.recv := { c.recv with edge := TcpEffect.greater c.incarnation.recv.edge ed } } :=
-    (TcpEffect.offer_window_effect bR bM eR eM c _).mpr (.offered hw hwsh hfld hfsh hed hmax)
-  simp only [TcpEffect.greater] at hrun
-  by_cases hlt : c.recv.edge < ed
-  · simp only [hlt, ↓reduceIte] at hrun
-    refine ⟨ed, hrun, by scalar_tac, by omega, ?_⟩
-    exact le_trans (by omega) (Nat.le_max_right _ _)
-  · simp only [hlt, ↓reduceIte] at hrun
-    exact ⟨c.recv.edge, hrun, le_rfl, by scalar_tac, Nat.le_max_left _ _⟩
 
 theorem bind_eq_ok {α β : Type} {x : Result α} {k : α → Result β} {v : α}
     (h : x = ok v) : (do let a ← x; k a) = k v := by

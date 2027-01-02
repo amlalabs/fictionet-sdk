@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Tells
+import StackProofs.Top.Accept.ReadsListener
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StandsStep
@@ -97,9 +98,9 @@ theorem shown_nil_of_noneWaits (program : ProgramOf codeOffsets s before g r)
 
 /-- `sockets.tcp_data.recv_error` maps every `TcpError` to a matching `RecvError` under `endOf`. -/
 theorem endOf_recv_error {e : TcpError} {re : sockets.tcp.RecvError}
-    (mapped : sockets.tcp_data.recv_error e = ok re) : endOf re e := by
+    (mapped : sockets.tcp_data.recv_error e = ok re) (memory : e ≠ .InsufficientResources) : endOf re e := by
   unfold sockets.tcp_data.recv_error at mapped
-  cases e <;> obtain rfl := Library.ok_inj mapped <;> simp [endOf]
+  cases e <;> obtain rfl := Library.ok_inj mapped <;> simp [endOf] at memory ⊢
 
 /-- When `read_refusal` returns `some e` on an owned empty row, `ReceiveRefused` holds for
 `recv_error e`. -/
@@ -119,36 +120,24 @@ theorem receiveRefused_of_read_refusal (reached : PublicReached p before m) (rec
   have rel := tcpRel_of_reached reached records base
   obtain ⟨steps, data, out, kept⟩ := TcpTop.read_refusal_answers rel refusal
   refine .over re nm e hasNm (noneWaits_of_empty_readable rel owns runs empty)
-    ⟨1#usize, by decide, steps, data, out, rfl, ?_⟩ (endOf_recv_error mapped)
+    ⟨1#usize, by decide, steps, data, out, rfl, ?_⟩
+    (endOf_recv_error mapped (TcpTop.read_refusal_not_memory rel refusal))
   rw [tcpRules_code]; exact kept
 
-/-- When `TcpSockets.listens` returns `true` on an owned row, `ReceiveRefused` holds for
-`.InvalidState`. -/
-theorem receiveRefused_of_listen (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : HoldsSettings s m) {handle : sockets.TcpHandle} {nm : TcpName}
-    (hasNm : g.nm handle = some nm)
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
-    {first second : Slice U8}
-    (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host nm = ok (first, second))
-    (listens : sockets.tcp_data.TcpSockets.listens p.tcp before.sockets.tcp nm.row = ok true)
-    (count : Option Usize) :
-    ReceiveRefused codeOffsets s r g handle count .InvalidState := by
-  have hState : fictionet_layer_tcp.stream.Tcp.row_state p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host nm.row = ok (some .Listen) := by
-    unfold sockets.tcp_data.TcpSockets.listens at listens
-    obtain ⟨st, hst, listens⟩ := Library.bind_ok_inv listens
-    cases st with
-    | none => cases Library.ok_inj listens
-    | some s0 =>
-      cases s0 <;> simp at listens
-      exact hst
-  have rel := tcpRel_of_reached reached records base
-  obtain ⟨hEmpty, steps, data, out, kept⟩ := TcpTop.listen_refusal_answers rel owns hState
-  refine .over .InvalidState nm .InsufficientResources hasNm
-    (noneWaits_of_empty_readable rel owns runs (hEmpty first second runs))
-    ⟨1#usize, by decide, steps, data, out, rfl, ?_⟩ (by simp [endOf])
-  rw [tcpRules_code]; exact kept
+/-- A read of a socket that listens is refused as `ReceiveRefused.listens` says. -/
+theorem receiveRefused_of_listen (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {at_ : Usize}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (listens : sockets.tcp_data.TcpSockets.listens p.tcp before.sockets.tcp at_ = ok true) :
+    ReceiveRefused codeOffsets s r g handle none .InvalidState := by
+  refine .listens (stands.state_now minted ⟨row, ?_⟩).2
+  unfold sockets.tcp_data.TcpSockets.listens at listens
+  obtain ⟨state, read, listens⟩ := Library.bind_ok_inv listens
+  unfold sockets.tcp.TcpSockets.state_at
+  rw [read, Std.bind_ok]
+  rcases state with _ | state
+  · cases Library.ok_inj listens
+  · cases state <;> first | rfl | cases Library.ok_inj listens
 
 /-- When `read_refusal` returns `none` on an empty `Tcp::readable`, `NoneYet` holds. -/
 theorem noneYet_of_read_refusal_none (reached : PublicReached p before m) (records : RecordsOf n m r)
@@ -165,31 +154,6 @@ theorem noneYet_of_read_refusal_none (reached : PublicReached p before m) (recor
   obtain ⟨owns, going, hLog⟩ := TcpTop.read_refusal_none_log rel runs empty.1 noRefusal
   have hNoneWaits := noneWaits_of_empty_readable rel owns runs empty
   exact ⟨shown_nil_of_noneWaits program hasNm hNoneWaits going, hNoneWaits, connectionNow_of_log hLog⟩
-
-/-- A read that found no octet is refused: the connection listens, gives no more octets, or has none yet. -/
-theorem receiveRefused_of_empty (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
-    {nm : TcpName} (hasNm : g.nm handle = some nm) {first second : Slice U8}
-    (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host nm = ok (first, second))
-    (empty : first.val = [] ∧ second.val = []) {e : sockets.tcp.RecvError}
-    (asked : sockets.tcp_data.TcpSockets.recv_empty p.tcp before.sockets.tcp nm = ok e) :
-    ReceiveRefused codeOffsets s r g handle none e := by
-  have owns := stands.program.row_owns stands.table hasNm
-  unfold sockets.tcp_data.TcpSockets.recv_empty at asked
-  obtain ⟨listens, heard, asked⟩ := Library.bind_ok_inv asked
-  cases listens with
-  | true =>
-    obtain rfl := Library.ok_inj asked
-    exact receiveRefused_of_listen stands.reached stands.records stands.holds hasNm owns runs heard none
-  | false =>
-    obtain ⟨refusal, read, asked⟩ := Library.bind_ok_inv asked
-    cases refusal with
-    | none =>
-      obtain rfl := Library.ok_inj asked
-      exact .none_ nm hasNm (noneYet_of_read_refusal_none stands.reached stands.records stands.holds stands.program
-        hasNm runs empty read)
-    | some why =>
-      exact receiveRefused_of_read_refusal stands.reached stands.records stands.holds hasNm owns runs empty read asked none
 
 /-- If every RFC reading has `ended = false` and `userEnded = false`, then `g.over handle = none`. -/
 theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)
@@ -244,6 +208,36 @@ theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {han
     obtain rfl := Option.some.inj (Library.ok_inj (place.symm.trans there))
     rw [opened] at kept
     exact kept.generation
+
+/-- A read that found no octet is refused: the connection listens, gives no more octets, or has none yet. -/
+theorem receiveRefused_of_empty (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {at_ : Usize} {nm : TcpName}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (named : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp at_ = ok (.Ok nm)) {first second : Slice U8}
+    (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      before.sockets.tcp.host nm = ok (first, second))
+    (empty : first.val = [] ∧ second.val = []) {e : sockets.tcp.RecvError}
+    (asked : sockets.tcp_data.TcpSockets.recv_empty p.tcp before.sockets.tcp nm = ok e) :
+    ReceiveRefused codeOffsets s r g handle none e := by
+  have hasNm := recv_name_says stands.program minted row named
+  rcases stands.found minted row with ⟨none_, -⟩ | ⟨_, same, rfl, owns⟩
+  · exact nomatch none_.symm.trans hasNm
+  obtain rfl := Option.some.inj (same.symm.trans hasNm)
+  unfold sockets.tcp_data.TcpSockets.recv_empty at asked
+  obtain ⟨listens, heard, asked⟩ := Library.bind_ok_inv asked
+  cases listens with
+  | true =>
+    obtain rfl := Library.ok_inj asked
+    exact receiveRefused_of_listen stands minted row heard
+  | false =>
+    obtain ⟨refusal, read, asked⟩ := Library.bind_ok_inv asked
+    cases refusal with
+    | none =>
+      obtain rfl := Library.ok_inj asked
+      exact .none_ _ hasNm (noneYet_of_read_refusal_none stands.reached stands.records stands.holds stands.program
+        hasNm runs empty read)
+    | some why =>
+      exact receiveRefused_of_read_refusal stands.reached stands.records stands.holds hasNm owns runs empty read asked none
 
 /-- The row a handle was found at. It is held for the connection the program knows for the handle, or no OPEN has named
 it and the handle has none. -/

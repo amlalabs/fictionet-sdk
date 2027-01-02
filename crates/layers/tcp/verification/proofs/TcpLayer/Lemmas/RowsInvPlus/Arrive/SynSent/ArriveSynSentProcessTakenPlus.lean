@@ -554,7 +554,6 @@ theorem arrive_synSent_synAck_bare_taken_plus
         rw [hpa]; exact matched.not_pending_abort)
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.lastAck_false a' noProc)
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false a' noProc) hports hcap agreedOk receive
-  have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
   have hle : nxt.val ≤ after.recv.next.val := by
     show nxt.val ≤ after.incarnation.recv.next.val; rw [o_recv]
   have hedge : after.recv.edge.val - nxt.val ≤ 1073741824 := by
@@ -614,7 +613,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       (hnext0 := ((rows.slot_wf at_ row slot).connected (by rw [state]; trivial)).next_le_max) (hnoCong := hnoCong) (es := es) matchedC state
       sent maxBound una maxLimit early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted good
       echoOk accepts noRst synSet roomAll shiftBound hlt hfit arrival bare noProc phaseEq hfin0 hrs rfl
-      specAckOn specUrgOff htaken hlen hackw specSeq hw specWindow.symm validNew hest fx.ack_far
+      specAckOn (by exact specSynOn) specUrgOff htaken hlen hackw specSeq hw specWindow.symm validNew hest fx.ack_far
       fx.unacked_zero fx.urgent_clear fx.no_owed hten
   let afterHost : Tcp M Bf Rn Rw Ow :=
     { base with

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.WindowOffered
 import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.SndShift
 import TcpLayer.Lemmas.Row.Edge.GoEdge
@@ -687,6 +688,10 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (open_data_state6 hst) hlast hmatch0
       have h1 := congrArg UScalar.val hmax'; have h2 := congrArg UScalar.val hiss'; omega
     case rcv_sync => exact hrecv_fields.1
+    case window_offered =>
+      exact TcpLayerTopDataGeneralGoAckObs.window_offered_arrival hmatch0.window_offered hmatch0.rcv_sync hft hnss rfl hes
+        env.peer_syn rfl (fun live synced => let ⟨q, is, at_, _⟩ := hrecv_fields.1 live synced; ⟨q, is, at_⟩)
+        hrecv_move.1 hrecv_move.2 env.wnd_le
     case unacked_rx_le =>
       obtain ⟨hnx, hed⟩ := hrecv_move
       have hwnd := env.wnd_le

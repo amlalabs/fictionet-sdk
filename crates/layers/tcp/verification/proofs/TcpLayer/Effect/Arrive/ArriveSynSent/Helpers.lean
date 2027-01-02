@@ -32,7 +32,7 @@ handles an incoming segment in `SYN-SENT` (RFC 9293 section 3.10.7.3):
      recovery when a resent SYN arrives without an acceptable ACK, negotiates ECN,
      and refreshes the cold mask.
    - With an acceptable `ACK`, the row moves to `ESTABLISHED` via `syn_acked` and
-     `offer_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
+     `offer_syn_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
    - Otherwise, the row moves to `SYN-RECEIVED` and sets `ack_owed`, `SND.NXT := SND.ISS`,
      and `SND.WL2 := CYCLE + u64::from(seg.ack)`.
 
@@ -253,7 +253,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (reply, { self with owes := true })
   /-- `SYN,ACK` with acceptable `ACK` and nonzero MSS, and no `URG`, text, or `FIN`:
-  transitions to `ESTABLISHED` via `syn_acked` and `offer_window`. -/
+  transitions to `ESTABLISHED` via `syn_acked` and `offer_syn_window`. -/
   | established {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
       {self5 self6 : conn.Conn B E}
       (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
@@ -267,7 +267,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
       (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
         seg = ok self5)
-      (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
+      (offer_syn_window_ok : arrive.Conn.offer_syn_window iR iM eR eM
         { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
         ok self6)
       (no_urg : (seg.flags &&& arrive.URG) = 0#u8)
@@ -290,7 +290,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
       (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
         seg = ok self5)
-      (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
+      (offer_syn_window_ok : arrive.Conn.offer_syn_window iR iM eR eM
         { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
         ok self6)
       (has_text_or_ctrl : (seg.flags &&& arrive.URG) ≠ 0#u8 ∨ 0#usize < seg.text ∨

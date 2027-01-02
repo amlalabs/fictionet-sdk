@@ -72,7 +72,7 @@ theorem synAckNeeds_bare :
     synAckNeeds synAckChanged .Established =
       [.no_owed_rst, .no_pending_obl, .phase_eq, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync, .snd_sync, .edge_sync,
-        .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .ts_sync, .cong_sync,
+        .rcv_sync, .window_offered, .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .ts_sync, .cong_sync,
         .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .alive_sync, .ack_allowance_sync,
         .ack_owed_read, .ack_timer_unacked, .retrans_sync, .window_probe_sync,
         .rto_sync, .retrans_timer_ge_lastSend,

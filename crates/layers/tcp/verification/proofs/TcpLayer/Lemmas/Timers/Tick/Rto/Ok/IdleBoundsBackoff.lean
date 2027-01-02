@@ -181,9 +181,8 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     simp only [receiveState_cw, peerFinSeq_cw, rcvUpOffset_cw, rcvdData_cw,
       peerOctets_cw, acceptedBytes_cw, recvOctets_cw, and_self]
   case sentAcks =>
-    refine ⟨receiveState_cw _ _ _ _, ?_⟩
-    intro n e _ accepted
-    simpa only [SentAcksOk, sentAcks_cw] using accepted
+    refine ⟨receiveState_cw _ _ _ _, fun n e _ accepted => by
+      simpa only [SentAcksOk, sentAcks_cw] using accepted, fun _ => windowOffered_cw _ _ _ _⟩
   case ts =>
     rw [tsState_cw]
     exact ⟨id, fun state stateEq => ⟨state, stateEq, rfl, rfl, rfl, rfl⟩⟩

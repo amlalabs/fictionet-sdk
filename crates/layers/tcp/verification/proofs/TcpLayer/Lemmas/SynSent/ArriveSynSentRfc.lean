@@ -350,7 +350,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     rw [ite_eq_right hnb, ite_eq_right hnu]
     simp only [TcpProtoSpec.Rx.seg] at hroom
     simp [hrst, hsyn, hroom]
-  | @established _ self4 ack1 self5 _ ack_status no_rst is_syn _ _ handshake _ syn_acked_ok offer_window_ok _ _
+  | @established _ self4 ack1 self5 _ ack_status no_rst is_syn _ _ handshake _ syn_acked_ok offer_syn_window_ok _ _
       _ =>
     have hrst := rst_flag_false hf no_rst
     have hsyn := syn_flag_true hf is_syn
@@ -361,7 +361,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     have hnb := hnot_bad ack_status
     have hnu := hnot_unsent ack_status
     have p3 := syn_acked_preserves iR iM eR eM _ self5 sg syn_acked_ok
-    have p4 := offer_window_preserves iR iM eR eM _ c' offer_window_ok
+    have p4 := offer_syn_window_preserves iR iM eR eM _ c' offer_syn_window_ok
     have hwv4 : c'.incarnation.send.window.val = sg.window.val := by
       rw [p4.1, p3.1]
       simp only [TcpEffect.synSentSynAckedInput, core.convert.num.FromU64U16.from, UScalar.val,
@@ -377,7 +377,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     rw [ite_eq_right hnb, ite_eq_right hnu]
     simp [hrst, hsyn]
   | @established_text _ self4 ack1 self5 self6 _ ack_status no_rst is_syn _ _ handshake _
-      syn_acked_ok offer_window_ok _ arrive_text_ok =>
+      syn_acked_ok offer_syn_window_ok _ arrive_text_ok =>
     have hrst := rst_flag_false hf no_rst
     have hsyn := syn_flag_true hf is_syn
     have hackf : x.seg.header.flags.ack = true := by
@@ -393,7 +393,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
         sg.stamps d.options.sack_permitted shift hs1
       have p2 := refresh_cold_mask_preserves iR iM eR eM _ self4 hs2m
       have p3 := syn_acked_preserves iR iM eR eM _ self5 sg syn_acked_ok
-      have p4 := offer_window_preserves iR iM eR eM _ self6 offer_window_ok
+      have p4 := offer_syn_window_preserves iR iM eR eM _ self6 offer_syn_window_ok
       have hi2v : nxt.val = seq.CYCLE.val + sg.seq.val + 1 := by
         have ha1 := TcpLayerArrive.add_ok seq.CYCLE (core.convert.num.FromU64U32.from sg.seq) irs hi1
         have ha2 := TcpLayerArrive.add_ok irs 1#u64 nxt hi2

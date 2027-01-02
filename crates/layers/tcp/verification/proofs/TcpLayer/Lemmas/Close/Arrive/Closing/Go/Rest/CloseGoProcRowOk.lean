@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.WindowOffered
 import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralDeferredFirst
 import TcpLayer.Lemmas.Row.Edge.GoEdge
@@ -278,6 +279,11 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         hrst hsyn hack hverd hgo hrun).1 hes
   case unsent_syn_no_syns => exact lf.unsent_syn_no_syns
   case rcv_sync => exact rf1
+  case window_offered =>
+    exact TcpLayerTopDataGeneralGoAckObs.window_offered_arrival hm.window_offered hm.rcv_sync hft
+      (by rcases hst with h | h | h <;> rw [h] <;> nofun) rfl hes env.peer_syn hnxt
+      (fun live synced => let ⟨q, is, at_, _⟩ := rf1 live synced; ⟨q, is, at_⟩) (Nat.le_of_eq (by rw [k.recv]))
+      (by rw [k.recv]) env.wnd_le
   case rx_ack_window_sync => exact lf.rx_ack_window_sync
   case rx_urgent_sync => exact lf.rx_urgent_sync
   case agreed_sync => exact lf.agreed_sync

@@ -1,10 +1,9 @@
 import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Top.Accept.AcceptWaits
-import StackProofs.Top.Accept.Final
 import StackProofs.Top.Accept.PassedOverWrong
+import StackProofs.Top.Accept.RunStands
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleReached
 import StackProofs.Top.Glue.PollPublicNetAcceptOne
-import TcpLayer.Top.Calls.EstablishedEveryReading
 
 /-! # Runs that meet the premises of `PassedOverWrong.lean`
 
@@ -27,38 +26,6 @@ namespace StackAccept
 
 open StackGlue.Poll StackGlue.Poll.TcpLoopback
 
-/-- A socket in ESTABLISHED waits for no handshake and is not CLOSED, whichever way TCP's record is read. -/
-theorem StandsWith.established {p : PublicProfile} {before : p.State} {m : PublicModel p} {n : Nat} {s : Settings} {g : Program}
-    {r : Records} (stands : StandsWith codeOffsets s n before m g r) {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64)
-    {status : sockets.tcp.TcpStatus} (ran : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok status))
-    (is : status.state = .Established) : ¬ Young codeOffsets s r g h ∧ ¬ TcpStateNow codeOffsets s r g h .Closed := by
-  obtain ⟨_, at_, -⟩ := tcpSockets_status_ok_spec ran
-  have now := (stands.state_now minted ⟨at_, tcp_status_state at_ ran⟩).2
-  cases has : g.nm h with
-  | none => rw [TcpStateNow, has, is] at now; cases now
-  | some nm =>
-    obtain ⟨row, read, owned, state, -⟩ := stands.status_row minted has ran
-    have state : row.incarnation.state = .Established := by
-      cases st : row.incarnation.state <;> simp_all [tcpSocketState]
-    have every {P} (log : ConnectionNow codeOffsets s r nm P) : ∃ c log, P c log ∧ handshakeDone c.agreed log = true ∧
-        ended (proj (entries log)) = false ∧ awaitingRstClose (proj (entries log)) = false := by
-      obtain ⟨_, c, log, -, reads, now, -, holds⟩ := log
-      rw [tcpHost_code, codeOffsets_cookie] at reads
-      exact ⟨c, log, holds, TcpTop.established_every_reading (tcpRel_of_reached stands.reached stands.records stands.holds)
-        read owned.1 state reads now⟩
-    constructor
-    · rintro ⟨_, is, young⟩
-      cases has.symm.trans is
-      obtain ⟨_, _, young, done, -⟩ := every young
-      cases young.1.symm.trans done
-    · intro closed
-      rw [TcpStateNow, has] at closed
-      obtain ⟨_, _, closed, done, going, quiet⟩ := every closed
-      rcases closed with closed | ⟨waits, -⟩
-      · simp only [stateOf, going, phase_synchronized_of_established done] at closed
-        split at closed <;> grind
-      · cases waits.symm.trans quiet
-
 /-- The listener that has one socket `h`, on the port 80. -/
 private def holding (h : sockets.TcpHandle) : sockets.listener.Listening :=
   listenerOfOne (some h) ⟨none, 80#u16⟩ loopbackTcpBuffers listenerOptions
@@ -71,18 +38,6 @@ private theorem holding_minted {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64
   buffers := by
     simp only [TcpMisfit, holding, listenerOfOne, loopbackTcpBuffers]
     scalar_tac
-
-/-- Calls from the constructors have steps, a replay of them, and what stands after it. -/
-private theorem replay_of {p : PublicProfile} {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) :
-    ∃ s n steps g r, MadeAsAsked codeOffsets start s ∧ StepsOf (fun _ _ => StepOf) calls steps ∧ Replay codeOffsets s steps g r ∧
-      Stands codeOffsets s n final.ifaceState final.sockets g r := by
-  obtain ⟨s, run⟩ := made_as_run start
-  obtain ⟨m, made, reached⟩ := public_net_constructed_reached start
-  obtain ⟨steps, g, r, listed, replay, stands⟩ := CallReplays.through (callReplays (p := p) s m.linkLog.length)
-    (Done := Replay codeOffsets s) (fun step more told tcpNow before => .next before step more told tcpNow) (onOneDevice calls)
-    .nil (stands_start start run made reached)
-  exact ⟨s, _, steps, g, r, run.asked, (onOneDevice_steps calls listed).mono fun _ _ _ _ step => step.shown, replay, stands⟩
 
 variable (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey)
 
@@ -97,8 +52,9 @@ theorem later_first_run : ∃ (initial final : Net.State) (start : PublicNetStar
   obtain ⟨iface0, ss, start, o, _, _, _, _, -, facts, -⟩ := full_echoed sources ports ipv4Ids 0#u32 (Array.repeat 32#usize 0#u8)
     80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨s, _, steps, g, r, asked, listed, replay, _, _, stood⟩ := replay_of start o.calls
+  obtain ⟨young, closed, -⟩ := stood.with_.established o.mintedServer o.status facts.accepted
   refine ⟨_, _, start, o.calls, s, steps, g, r, o.server, o.client, holding o.server, asked, listed,
-    holding_minted o.mintedServer, replay, fun same_ => ?_, rfl, stood.with_.established o.mintedServer o.status facts.accepted⟩
+    holding_minted o.mintedServer, replay, fun same_ => ?_, rfl, young, closed⟩
   exact absurd (facts.serverRow.symm.trans ((congrArg (·.row) same_).trans facts.clientRow)) (by decide)
 
 theorem left_closed_run : ∃ (p : PublicProfile) (initial final : p.State) (start : PublicNetStart p initial)

@@ -283,6 +283,11 @@ theorem RowMatchesIncButKarn.rcv_sync (h : RowMatchesIncButKarn deviceMtu lwB lw
             ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y) :=
   h .rcv_sync (by decide)
 
+theorem RowMatchesIncButKarn.window_offered (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    HasFourTuple row.state → row.state ≠ .SynSent →
+      WindowOffered inc.agreed inc.proto (row.recv.edge.val - row.recv.next.val) :=
+  h .window_offered (by decide)
+
 theorem RowMatchesIncButKarn.rx_ack_window_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
       (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =

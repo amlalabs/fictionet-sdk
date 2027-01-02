@@ -120,4 +120,20 @@ theorem closed_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s
       simpa using congrArg List.length (own.1 _ inNames).2.2.2.2.2.1
     exact ⟨inc, length ▸ Uniq.current_last _ _ last, over, ownReads over held⟩
 
+/-- No connection ends for want of memory. -/
+theorem ended_not_memory (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (owned : TcpEffect.ownsName row nm.generation) (closed : row.incarnation.state = .Closed) :
+    row.incarnation.ended ≠ some .InsufficientResources := fun is => by
+  obtain ⟨unnamed, gone, kept⟩ := closed_row_reads rel read owned closed
+  by_cases zero : nm.generation = 0#u64
+  · exact nomatch (unnamed zero).2.2.2.symm.trans is
+  by_cases given : RecordGivenUp (subLog (tcpNameId nm) (toHostLog (project l)))
+  · exact nomatch (gone zero given).2.2.symm.trans is
+  obtain ⟨-, _, -, _, -, -, reads⟩ := kept zero given
+  have why := reads.why
+  rw [is] at why
+  obtain ⟨_, none_, -⟩ := why
+  cases none_
+
 end TcpTop

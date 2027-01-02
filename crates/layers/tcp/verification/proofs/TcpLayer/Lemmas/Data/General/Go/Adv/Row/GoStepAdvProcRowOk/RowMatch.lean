@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.WindowOffered
 import TcpLayer.Lemmas.OpenGo.Reads.ProbeAfterAck
 import TcpLayer.Lemmas.Row.Edge.GoEdge
 import TcpLayer.Lemmas.OurSynsWs
@@ -223,7 +224,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
       f ≠ .settings_sync → f ≠ .path_room → f ≠ .our_syns_ws → f ≠ .rx_ack_window_sync →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_owed_rst →
       f ≠ .listening_eq → f ≠ .phase_eq →
-      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync → f ≠ .repair_sack_sync →
+      f ≠ .rcv_sync → f ≠ .window_offered → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync → f ≠ .repair_sack_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
@@ -645,6 +646,17 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         unfold TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt at h ⊢
         rw [hproto, hagreed, o_rs, o_pfin, o_sa]
         exact h
+      case window_offered =>
+        obtain ⟨-, -, -, ⟨up, -, edge⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
+          (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack
+          hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
+        exact TcpLayerTopDataGeneralGoAckObs.window_offered_arrival hmatch0.window_offered hmatch0.rcv_sync hft
+          hest.takesText.ne_synSent hinc' hes env.peer_syn (by rw [hx]; rfl)
+          (fun _ _ => by
+            have h := t_rcv
+            rw [← hx] at h
+            obtain ⟨q, is, at_, -⟩ := h
+            exact ⟨q, by rw [hproto, hagreed, o_rs]; exact is, at_⟩) up edge env.wnd_le
       case recv_buf_bytes =>
         refine fun _ _ => TcpLayerTopDataGeneralGoTextSpec.RecvBufAt.clause (lwB := bufLaw laws) ?_
         have h := t_buf

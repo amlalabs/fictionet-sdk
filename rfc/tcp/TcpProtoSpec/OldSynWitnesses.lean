@@ -1,3 +1,4 @@
+import TcpProtoSpec.OfferedWindowSteps
 import TcpProtoSpec.R1R2TimeWaitWitnesses
 import TcpProtoSpec.SendStream
 
@@ -132,16 +133,15 @@ theorem sentAcks_width {a : Agreed} (shift : a.rcvShift ≤ 14) (p : List Event)
 
 /-- A SYN at RCV.NXT - 1, where the peer's opening SYN lies, is never in the window: not in the
 current one, which begins at RCV.NXT, and not in what is left of one this side announced, which
-begins at RCV.NXT or after it. `RecvOk` has the width: RCV.WND ≤ 65535 * 2 ^ shift. -/
+begins at RCV.NXT or after it. `RecvOk` has the width (`rcvWnd_le`). -/
 theorem syn_before_rcvNxt_not_in_window {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {x : Rx} (recv : RecvOk net cfg a p x) (sync : synced a p = true)
     (shift : a.rcvShift ≤ 14) (old : x.seg.header.seq = x.d.rcvNxt - 1) :
     synInWindow a p x = false := by
   have width : x.d.rcvWnd ≤ 2 ^ 30 := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, window⟩ := recv
-    have announced := (window sync).2.2.1
-    have pow := rcvShiftNow_pow_le shift p
-    omega
+    exact rcvWnd_le (window sync).2.2.1 (Nat.le_trans (Nat.min_le_right _ _) (by decide)) (by decide)
+      (sentAcks_width shift p)
   have cur : ∀ n ≤ 2 ^ 30, inRange32 x.d.rcvNxt n (x.d.rcvNxt - 1) = false := by
     intro n hn
     rw [SendStream.inRange32_toNat, decide_eq_false_iff_not, UInt32.toNat_sub, UInt32.toNat_sub]

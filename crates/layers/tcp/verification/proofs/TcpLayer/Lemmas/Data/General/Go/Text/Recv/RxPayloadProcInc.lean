@@ -103,7 +103,7 @@ theorem recvOk_go {B E : Type}
     exact ⟨rfl, hack, hrst, hts, han, v, hv, htv, hsv⟩
   refine recvOk_open net rb key a p c t bts arv .process (ce && ecnOn c) q samp rs hrecv env.phase
     env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next
-    (env.in_window _) env.wnd_bound hhs hdisc hact hrq hrttm ?_ ?_
+    (env.in_window _) (env.offered.wider (Nat.zero_le _)) hhs hdisc hact hrq hrttm ?_ ?_
   · intro h
     simp only [Bool.and_eq_true] at h
     exact ⟨hce h.1, hrst⟩

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.WindowOffered
 import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckDeviceMssSync
 import FictionetLayerTcp
@@ -90,7 +91,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     (hrecv : offered.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hnxt : nxt.val = irs.val + 1)
-    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
+    (hedgeN : offered.recv.edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535)
     -- the text stage
     (hM : mid = { offered with
       changed := true
@@ -232,12 +233,17 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     rw [hsendM]; exact this
   have unprobed := TcpLayerTopRowReads.no_probes_of_una_le_iss hm hft (by rw [hst]; nofun)
     (congrArg UScalar.val huna0).le
+  have sync : Fld.rcv_sync.holds deviceMtu lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
+      (synAckInc inc a' x m rtt cg urg) :=
+    synAck_textFin_rcv_sync hnp htaken hfinx hlenx hpos hd hest hq hsa0
+      (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
+      hnextM hfinM
   refine TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc hm hst hst' hrow ⟨rfl, rfl⟩ hkept
     hackA ?_
   intro f hf
   rw [TcpLayerTopHandshakeSynSentEstStep.synAckNeeds_bare] at hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl
@@ -253,9 +259,10 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact frs _ (by decide) (by decide) (synAck_edge_sync hs hnp hact hackf hackv (by omega) hackw hw
       (by rw [TcpLayerTopHandshakeConnOps.fromU64U16_val]
           exact Nat.le_of_lt_succ (show seg.window.val < 65536 from seg.window.hBounds)) hsend)
-  · exact synAck_textFin_rcv_sync hnp htaken hfinx hlenx hpos hd hest hq hsa0
-      (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
-      hnextM hfinM
+  · exact sync
+  · exact TcpLayerTopHandshakeSynSentWindow.syn_window_offered hm hst hnp hact hsyn synAckInc_proto hv hseqw hnxt sync
+      (by show nxt.val ≤ mid.recv.next.val; omega)
+      (by show mid.recv.edge.val ≤ _; rw [show mid.recv.edge = offered.recv.edge by rw [hM]]; exact hedgeN)
   · exact frs _ (by decide) (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
       (by show UInt16.ofNat offered.incarnation.last_rx_ack_window.val = _
           rw [h.last_rx_ack_window]; exact hwin))
@@ -316,9 +323,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
   · have e : mid.recv.edge = offered.recv.edge := by rw [hM]
     exact synAck_unacked_rx_le hm hst (fun h0 => by cases h0)
-      (synAck_textFin_rcv_sync hnp htaken hfinx hlenx hpos hd hest hq hsa0
-        (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
-        hnextM hfinM)
+      sync
       (by show mid.recv.edge.val ≤ mid.recv.next.val + 1073741824; rw [e]; omega)
   · show StreamClosed deviceMtu _ _ _
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
@@ -359,7 +364,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hrecv : offered.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hnxt : nxt.val = irs.val + 1)
-    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
+    (hedgeN : offered.recv.edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535)
     -- the text stage
     (hM : mid = { offered with
       changed := true
@@ -451,7 +456,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hearly : offered.early = c.early)
     (hnxt : nxt.val = irs.val + 1)
-    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
+    (hedgeN : offered.recv.edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535)
     -- the text stage
     (hA : after = { offered with
       changed := after.changed
@@ -583,12 +588,16 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     rw [hsendA]; exact this
   have unprobed := TcpLayerTopRowReads.no_probes_of_una_le_iss hm hft (by rw [hst]; nofun)
     (congrArg UScalar.val huna0).le
+  have sync : Fld.rcv_sync.holds deviceMtu lwB lwE (l ++ es) nm after
+      (synAckInc inc a' x m rtt cg urg) :=
+    synAck_textOff_rcv_sync hnp htaken hnofin hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
+      hnextA hfinA hkf
   refine TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc hm hst hst' hrow ⟨rfl, rfl⟩ hkept
     hackA ?_
   intro f hf
   rw [TcpLayerTopHandshakeSynSentEstStep.synAckNeeds_bare] at hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl
@@ -604,8 +613,10 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact fr _ (by decide) (synAck_edge_sync hs hnp hact hackf hackv (by omega) hackw hw
       (by rw [TcpLayerTopHandshakeConnOps.fromU64U16_val]
           exact Nat.le_of_lt_succ (show seg.window.val < 65536 from seg.window.hBounds)) hsend)
-  · exact synAck_textOff_rcv_sync hnp htaken hnofin hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
-      hnextA hfinA hkf
+  · exact sync
+  · exact TcpLayerTopHandshakeSynSentWindow.syn_window_offered hm hst hnp hact hsyn synAckInc_proto hv hseqw hnxt sync
+      (by show nxt.val ≤ after.recv.next.val; omega)
+      (by show after.recv.edge.val ≤ _; rw [show after.recv.edge = offered.recv.edge by rw [hA]]; exact hedgeN)
   · exact fr _ (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
       (by show UInt16.ofNat offered.incarnation.last_rx_ack_window.val = _
           rw [h.last_rx_ack_window]; exact hwin))
@@ -666,8 +677,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
   · have e : after.recv.edge = offered.recv.edge := by rw [hA]
     exact synAck_unacked_rx_le hm hst (by rw [hstA]; intro h0; cases h0)
-      (synAck_textOff_rcv_sync hnp htaken hnofin hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
-        hnextA hfinA hkf)
+      sync
       (by rw [e]; omega)
   · show StreamClosed deviceMtu _ _ _
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]

@@ -1,4 +1,5 @@
 import TcpTwoEnds.Receiver.Arrival
+import TcpProtoSpec.OfferedWindowSteps
 
 /-! # The places a segment offers are in the window
 
@@ -15,20 +16,6 @@ variable {net : Network} {cfg : LocalConfig} {a : Agreed} {p : List Event} {base
 /-- Each window this side announced began at a place that RCV.NXT, now at `n`, has not left by more than a window. -/
 def Announced (a : Agreed) (p : List Event) (base : UInt32) (n : Nat) : Prop :=
   ∀ w ∈ sentAcks a p, w.2 < 2 ^ 30 ∧ ∃ m, w.1 = base + .ofNat m ∧ m ≤ n ∧ n ≤ m + 2 ^ 30
-
-theorem sentAcks_snoc (a : Agreed) (p : List Event) (e : Event) :
-    sentAcks a (p ++ [e]) = match e with
-      | .sent t => if (t.seg.header.flags.ack && !t.seg.header.flags.rst) = true then
-          (sentAcks a p).filterMap (remainingWindow t.seg.header.ack) ++ [(t.seg.header.ack,
-            if t.seg.isSyn = true then t.seg.header.window.toNat
-            else t.seg.header.window.toNat * 2 ^ rcvShiftNow a p)]
-        else sentAcks a p
-      | .received r => if (peerSyn p).isSome = true then (sentAcks a p).filterMap (remainingWindow r.d.rcvNxt)
-        else sentAcks a p
-      | _ => sentAcks a p := by
-  unfold sentAcks
-  rw [Progress.withPrefix_append, List.foldl_append]
-  rfl
 
 /-- What is left of them begins at RCV.NXT. -/
 theorem Announced.left (announced : Announced a p base n) :
@@ -116,6 +103,13 @@ private theorem scale_le (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe
 theorem window_le (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) {w : Nat} (small : w ≤ 65535 * 2 ^ rcvShiftNow a p) :
     w ≤ flight :=
   small.trans (Nat.mul_le_mul_left 65535 (Nat.pow_le_pow_right (by decide) (scale_le events)))
+
+/-- The window of a correct log is less than 2 ^ 30 wide. -/
+theorem Announced.window_lt (announced : Announced a p base n) {space : Nat} {next : UInt32} {wnd : Nat}
+    (held : RcvWndOffered (min space (65535 * 2 ^ 14)) a p next wnd ∨ RcvWndUnscaled (min space (65535 * 2 ^ 14)) a p wnd) :
+    wnd < 2 ^ 30 := by
+  have := rcvWnd_le (bound := 2 ^ 30 - 1) held (by omega) (by decide) fun w ack => Nat.le_sub_one_of_lt (announced w ack).1
+  omega
 
 theorem synced_of_syn (syn : (peerSyn p).isSome = true) : synced a p = true := by
   unfold synced phase

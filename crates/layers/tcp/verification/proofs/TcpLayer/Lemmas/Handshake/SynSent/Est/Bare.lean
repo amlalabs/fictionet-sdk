@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.WindowOffered
 import TcpLayer.Lemmas.Row.Reads.ProbeClockAtIss
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckDeviceMssSync
 import FictionetLayerTcp
@@ -111,6 +112,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hearly : row.early = c.early) (hrbuf : row.recv_buffer = c.recv_buffer)
     (hnxt : nxt.val = irs.val + 1)
+    (hedge : row.recv.edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535)
     -- the log before the `<SYN,ACK>`
     (hnp : NoProc inc.proto)
     (hph : phase inc.agreed inc.proto = .synSent)
@@ -119,7 +121,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
-    (hurg : x.seg.header.flags.urg = false)
+    (hsyn : x.seg.isSyn = true) (hurg : x.seg.header.flags.urg = false)
     (htaken : x.taken = true) (hlen : x.seg.segLen = 1)
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hseqw : x.seg.header.seq = UInt32.ofNat irs.val)
@@ -193,7 +195,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   intro f hf
   rw [TcpLayerTopHandshakeSynSentEstStep.synAckNeeds_bare] at hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl
@@ -210,6 +212,9 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
       (by rw [TcpLayerTopHandshakeConnOps.fromU64U16_val]
           exact Nat.le_of_lt_succ (show seg.window.val < 65536 from seg.window.hBounds)) hsend
   · exact hten _ (by simp [synAckTen])
+  · exact TcpLayerTopHandshakeSynSentWindow.syn_window_offered hm hst hnp hact hsyn
+      TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto hv hseqw hnxt (hten _ (by simp [synAckTen]))
+      (congrArg (·.next.val) hrecv).ge hedge
   · exact synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
       (by show UInt16.ofNat row.incarnation.last_rx_ack_window.val = _
           rw [h.last_rx_ack_window]; exact hwin)

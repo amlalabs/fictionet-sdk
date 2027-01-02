@@ -245,7 +245,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     CongestionWf c'.congestion c'.cc.cubic ∧
     c'.send.max_window.val ≤ 1073725440 ∧
     c'.send.window.val ≤ 1073741824 ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 65535 ∧
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧
@@ -378,7 +378,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
       s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift, s2_settings, s2_buffer, s2_far, agreedMarker,
       s2_sack⟩ := hs2_facts
-  -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
+  -- Unpack ECN + `refresh_cold_mask` + `offer_syn_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
     ⟨_, TcpLayerHas.has_eq _ _⟩
@@ -450,8 +450,6 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     have bound := Nat.mul_le_mul_left 65535 positive
     rw [Nat.mul_one] at bound
     exact hedge_diff_raw.trans bound
-  have hedge_diff : edge'.val - i8.val ≤ 1073741824 := by
-    omega
   have hedge_lim : edge'.val < seq.LIMIT.val - 1 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     clear * - edgeBound nextBound hlim
@@ -467,7 +465,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     s2_cgwf,
     by show i9.val ≤ 1073725440; omega,
     by show i9.val ≤ 1073741824; omega,
-    by show edge'.val - s2.recv.next.val ≤ 1073741824; rw [s2_rcv]; exact hedge_diff,
+    by show edge'.val - s2.recv.next.val ≤ 65535; rw [s2_rcv]; exact hedge_diff_raw,
     hedge_lim,
     by rw [s2_kaf]; exact s1_kaf,
     by rw [s2_ret]; exact s1_unas,
@@ -601,7 +599,7 @@ theorem accept_syn_with_mtu_listen_spec {B E : Type}
     CongestionWf c'.congestion c'.cc.cubic ∧
     c'.send.max_window.val ≤ 1073725440 ∧
     c'.send.window.val ≤ 1073741824 ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 65535 ∧
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧

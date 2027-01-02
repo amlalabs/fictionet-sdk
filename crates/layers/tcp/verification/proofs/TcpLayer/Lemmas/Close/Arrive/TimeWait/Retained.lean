@@ -121,7 +121,7 @@ theorem retained_time_wait_taken
   obtain ⟨huna_max, nextUna, noText, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, finAt, finSent, -, finAcked⟩ :=
     timeWait_send_facts hR hRows hNb hact htw
   have hnss : row.state ≠ .SynSent := by rw [htw]; exact conn.State.noConfusion
-  obtain ⟨receive, hreceive, _, hreceiveDone, _, _, _, hsent, _⟩ := hrmi.rcv_sync h4t hnss
+  obtain ⟨receive, hreceive, receiveNext, hreceiveDone, _, _, _, hsent, _⟩ := hrmi.rcv_sync h4t hnss
   have hinc_mem := List.mem_of_getLast? hinc_last
   obtain ⟨recordNet, recordNetwork, _, het_inc⟩ :=
     (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
@@ -132,14 +132,19 @@ theorem retained_time_wait_taken
     rw [hreceive] at trace
     exact trace.symm
   have hiss_lt : row.send.iss.val < row.send.max.val := by rw [← huna_max]; exact hiss_lt_una
-  have hack := (hrmi.snd_sync h4t hiss_lt).2.2.2.1
+  have sending := hrmi.snd_sync h4t hiss_lt
+  have hack := sending.2.2.2.1
+  have sent : ourSyns inc.proto ≠ [] := fun none_ => by
+    have unset := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto none_
+    rw [sending.1] at unset; cases unset
   have hest : established inc.agreed inc.proto = true := by
     simp [established, hpeer, hack, hiss_lt_una]
   have hagreed := hrmi.agreed_sync h4t hnss
   have settled := hagreed.2.2.2.2.2 hest
-  have hpow : 0 < 2 ^ row.agreed.receive_shift.val := Nat.pow_pos (by decide)
+  have offered := (hrmi.window_offered h4t hnss).once_sent sent hreceive
+  rw [receiveNext] at offered
   have h2g : TwPre2GHyp row inc seg segSpec :=
-    ⟨hsent, settled, by omega, hagreed.2.2.2.2.1,
+    ⟨hsent, settled, offered, hagreed.2.2.2.2.1,
       fun on => (hrmi.ts_sync h4t on).1 hnss, fun h0 => (hrmi.ecn_sync h4t).2.2.1 h0 hpeer⟩
   -- the offer the host read, as the host log reads it
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem _ net decoded.fields.source_port

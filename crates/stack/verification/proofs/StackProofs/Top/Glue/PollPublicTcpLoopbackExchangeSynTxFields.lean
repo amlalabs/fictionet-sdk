@@ -601,46 +601,12 @@ theorem loopback_three_syn_tx_row_after_fields
       p1.synTx.iss64 p1.synTx.next64 :=
   (loopback_three_syn_tx_row_after_fields_and_mask p1).1
 
-/-- When the 8192-byte receive ring is empty and `RCV.NXT = RCV.EDGE` well below
-`seq.LIMIT`, `conn.Conn.window_offered` returns `8192#u64`. -/
-theorem loopback_window_offered_8192_at_eq (row : LoopbackTcpRow)
-    (hBuf : LoopbackRing row.recv_buffer)
-    (hLen : row.recv_buffer.len = 0#usize)
-    (hNext : row.incarnation.recv.next = row.incarnation.recv.edge)
-    (hEdgeLim : row.incarnation.recv.edge.val ≤ seq.CYCLE.val + 2 ^ 32 + 1) :
-    conn.Conn.window_offered bRef bMut eRef eMut row = ok 8192#u64 := by
-  have hCap8192 : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize := hBuf.capacity
-  have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := hBuf.room_empty hLen
-  simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq,
-    conn.Conn.update_step_eq, TcpEffect.sub0_eq, Std.bind_ok, hRoom8192, hCap8192, hNext]
-  have hHalf : core.num.Usize.div_ceil 8192#usize 2#usize = ok 4096#usize := by
-    obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (core.num.Usize.div_ceil.spec 8192#usize 2#usize (by decide))
-    rwa [show v = 4096#usize from UScalar.eq_of_val_eq (by rw [hvv]; decide)] at hv
-  rw [show core.num.U64.saturating_sub row.incarnation.recv.edge row.incarnation.recv.edge = 0#u64 from
-      UScalar.eq_of_val_eq (by simp [TcpLayerScoreboard.sat_val]),
-    show UScalar.cast .U64 8192#usize = 8192#u64 from UScalar.eq_of_val_eq (by scalar_tac)]
-  simp only [show ¬ ((8192#u64 : U64) = 0#u64) by decide, ↓reduceIte, hHalf, Std.bind_ok, lift,
-    show UScalar.cast .U64 4096#usize = 4096#u64 from UScalar.eq_of_val_eq (by scalar_tac)]
-  obtain ⟨step, hStep, hStepVal⟩ := TcpEffect.min64_exists 4096#u64 row.incarnation.agreed.send_mss
-  have hStepBound : step.val ≤ 4096 := by rw [hStepVal]; exact Nat.min_le_left _ _
-  obtain ⟨sum, hSum, hSumVal⟩ := Library.ok_of_spec (U64.add_spec (x := 0#u64) (y := step) (by scalar_tac))
-  rw [hStep, Std.bind_ok, hSum, Std.bind_ok]
-  simp only [show sum ≤ 8192#u64 by scalar_tac, ↓reduceIte]
-  obtain ⟨sh, hSh, hShVal⟩ := Library.ok_of_spec
-    (U64.ShiftLeft_IScalar_spec (x := 1#u64) (y := 31#i32) (by scalar_tac) (by scalar_tac))
-  have hS : sh.val = 2147483648 := by
-    have hSz : U64.size = 18446744073709551616 := by scalar_tac
-    have := hShVal.1; rw [hSz] at this; simpa using this
-  obtain ⟨lim, hLim, hLimVal⟩ := Library.ok_of_spec
-    (U64.sub_spec (x := seq.LIMIT) (y := sh) (by
-      have hL : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
-      omega))
-  have hNotNear : ¬ (row.incarnation.recv.edge ≥ lim) := by
-    have hL : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
-    have hC : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
-    scalar_tac
-  rw [hSh, Std.bind_ok, hLim, Std.bind_ok]
-  simp [hNotNear]
+/-- An empty 8192-octet receive ring has room for 8192 octets. -/
+theorem loopback_room_8192 (row : LoopbackTcpRow)
+    (hBuf : LoopbackRing row.recv_buffer) (hLen : row.recv_buffer.len = 0#usize) :
+    conn.Conn.room bRef bMut eRef eMut row = ok 8192#u64 := by
+  rw [conn.Conn.room_eq, hBuf.room_empty hLen, Std.bind_ok]
+  exact congrArg ok (UScalar.eq_of_val_eq (by scalar_tac))
 
 #print axioms loopback_native_syn_tx_row_after_fields_and_mask
 #print axioms loopback_syn_tx_row_after_fields_and_mask
@@ -649,6 +615,6 @@ theorem loopback_window_offered_8192_at_eq (row : LoopbackTcpRow)
 #print axioms loopback_native_syn_tx_row_after_fields
 #print axioms loopback_syn_tx_row_after_fields
 #print axioms loopback_three_syn_tx_row_after_fields
-#print axioms loopback_window_offered_8192_at_eq
+#print axioms loopback_room_8192
 
 end StackGlue.Poll

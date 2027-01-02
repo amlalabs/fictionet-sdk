@@ -4,7 +4,7 @@ import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Effect.RowKept.Alive.Heard
 import TcpLayer.Effect.RowKept.Arrive.Agree
 import TcpLayer.Effect.RowKept.Arrive.ArriveText
-import TcpLayer.Effect.RowKept.Arrive.OfferWindow
+import TcpLayer.Effect.RowKept.Arrive.OfferSynWindow
 import TcpLayer.Effect.RowKept.Arrive.Reset
 import TcpLayer.Effect.RowKept.Arrive.SynAcked
 import TcpLayer.Effect.RowKept.Conn.RefreshColdMask

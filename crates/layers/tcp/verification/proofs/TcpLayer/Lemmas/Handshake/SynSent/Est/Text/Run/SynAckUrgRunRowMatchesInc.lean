@@ -99,14 +99,13 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (room : ∀ v, arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
       (core.option.Option.is_some seg.stamps) = ok v → v ≠ 0#u64)
     (shiftOk : shift.val ≤ 14)
-    (hshiftC : shift.val = tcpShiftFor c.recv_buffer.size.val)
     (hfit : seg.at.val + seg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift = ok (rep, after))
     (urgSet : ((seg.flags &&& arrive.URG) != 0#u8) = true)
     (finOk : (((seg.flags &&& arrive.FIN) != 0#u8) = false ∧ x.seg.header.flags.fin = false) ∨
       (((seg.flags &&& arrive.FIN) != 0#u8) = true ∧ x.seg.header.flags.fin = true ∧
         min c.recv_buffer.size.val 65535 ≤ seg.text.val))
-    (htext65 : seg.text.val < 65535)
+    (short : seg.text.val < 65535)
     -- the log before the `<SYN,ACK>`
     (hnp : NoProc inc.proto)
     (hph : phase inc.agreed inc.proto = .synSent)
@@ -203,14 +202,10 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         ack_owed := true },
       changed := true }
     with hY
-  obtain ⟨e0, hshape⟩ := TcpLayerTopHandshakeSynSentEstRow.offer_window_shape bR bM eR eM _ _ hoffered
-  have hYagreed : Y.agreed = offered.agreed := by rw [hshape]
-  obtain ⟨e', hwrun, he'⟩ := TcpLayerTopHandshakeSynSentEstTextNative.offer_window_fresh lwB Y
-    (by show RingWf lwB acked.recv_buffer; rw [ybuf]; exact hwf)
+  obtain ⟨e', hwrun, he'⟩ := TcpLayerTopHandshakeSynSentEstTextNative.offer_syn_window_fresh Y
+    (by show RingSized acked.recv_buffer; rw [ybuf]; exact hwf.sized)
     (by show acked.recv_buffer.len = 0#usize; rw [ybuf]; exact hrbuf0)
-    (by show acked.incarnation.recv.edge = acked.incarnation.recv.next; rw [yrecv])
     (by show acked.incarnation.recv.next.val < 2 ^ 34; rw [yrecv]; exact nxtBound)
-    (by rw [hYagreed]; exact o_rs)
   rw [hwrun] at hoffered
   have hoff := ok_inj hoffered
   have hedgeEq : offered.recv.edge = e' := by rw [← hoff]
@@ -221,23 +216,9 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     show acked.recv_buffer.size.val = _; rw [ybuf]
   have hYnext : Y.recv.next = nxt := by
     show acked.incarnation.recv.next = nxt; rw [yrecv]
-  -- The receive shift after `agree`: 0, or the one `shift_for` picks.
-  have hshiftO : offered.agreed.receive_shift =
-      (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws shift).2.1 := by
-    show offered.incarnation.agreed.receive_shift = _
-    rw [hf.agreed, TcpLayerTopHandshakeSynSentEstRow.synAckAgreed_receive_shift]
-  set s := offered.agreed.receive_shift.val with hs_def
-  have hsCases : s = 0 ∨ s = tcpShiftFor C := by
-    rw [hs_def, hshiftO]
-    unfold TcpLayerTopHandshakeSynSentEstFacts.agreeWs
-    cases ws with
-    | none => exact Or.inl rfl
-    | some _ => exact Or.inr hshiftC
-  have hW : offered.recv.edge.val - offered.recv.next.val = min (C / 2 ^ s) 65535 * 2 ^ s := by
-    rw [hedgeEq, he', hYcap, hYnext, hnextO, hYagreed, ← hs_def]
+  have hW : offered.recv.edge.val - offered.recv.next.val = min C 65535 := by
+    rw [hedgeEq, he', hYcap, hYnext, hnextO]
     omega
-  have hWC : min (C / 2 ^ s) 65535 * 2 ^ s ≤ C :=
-    le_trans (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)) (Nat.div_mul_le_self _ _)
   -- The text stage.
   have synFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = true := by
     have h1 := TcpLayerArrive.has_syn seg.flags
@@ -259,9 +240,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     · right
       refine ⟨by rw [← ok_inj h1]; exact finSet, ?_, ?_⟩
       · rw [hW]
-        have hiff := (TcpLayerTopHandshakeSynSentEstTextNative.synText_window C s seg.text.val
-          hsCases htext65).2
-        exact Nat.le_of_not_lt (fun hlt => (Nat.not_lt.mpr finOut) (hiff.mp hlt))
+        exact finOut
       · by_cases ht : 0 < seg.text.val
         · exact Or.inl ht
         · right
@@ -285,8 +264,6 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
   obtain ⟨syn, hlast, hsynwin⟩ := hsynw
   have hkEq : k = min x.seg.data.length syn.header.window.toNat := by
     rw [hk_def, hW, hdlen, hsynwin]
-    exact (TcpLayerTopHandshakeSynSentEstTextNative.synText_window C s seg.text.val hsCases
-      htext65).1
   have hkle : k ≤ seg.text.val := Nat.min_le_left _ _
   have hposOff : receivePositions a' inc.proto x =
       TcpLayerTopHandshakeSynSentEstTextRecv.synTextPositions x.seg.header.seq k ∧
@@ -320,11 +297,10 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
       show after.incarnation.recv_cold.early_fin.val = _
       rw [show after.incarnation.recv_cold.early_fin = offered.incarnation.recv_cold.early_fin
         from hefv, markerKept, far]; rewrite [seq.FAR_eq]; rfl
-    have hed : after.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := by
+    have hed : after.recv.edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535 := by
       have : after.incarnation.recv.edge = offered.incarnation.recv.edge := by rw [hA]
       show after.incarnation.recv.edge.val ≤ _
       rw [this]; exact upper
-    have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
     unfold keptPeerFin
     split
     · rename_i hc
@@ -414,8 +390,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     omega
   refine ⟨rfl, by rw [hA]; exact hf.state, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv,
     hnxtv, hnextO,
-    by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
-       show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
+    by show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2, hsmss,
     by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
@@ -427,7 +402,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) hm hst
     hsent hmax1 huna0 maxLim hearly0 hrfin0 hf good o_recv o_early hnxtv
-    (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) hA hrtA htsv hefv
+    upper hA hrtA htsv hefv
     (TcpEffect.arrive_text_invalid_ack_at bR bM eR eM (by rw [o_st]; intro h; cases h) htextRun) hupv hurgA
     hsigA hconsA
     (by rw [hnextA, hnextO]) hlenA hnewA

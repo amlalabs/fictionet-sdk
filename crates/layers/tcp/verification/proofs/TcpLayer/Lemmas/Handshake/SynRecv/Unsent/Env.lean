@@ -107,6 +107,8 @@ structure UnsentEnv (deviceMtu : Aeneas.Std.U32) (c : conn.Conn B E) (a : Agreed
     w.1 = rxRcvNxt c ∧ w.2 ≤ rxRcvWnd c
   /-- RCV.WND fits the unscaled window field. -/
   wnd_bound : rxRcvWnd c ≤ 65535
+  /-- `RowMatchesInc.window_offered`: nothing of ours has gone but resets. -/
+  offered : RcvWndOffered 65535 a p (rxRcvNxt c) (rxRcvWnd c)
   /-- `RowMatchesInc.invalid_ack_sync`. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
@@ -217,6 +219,10 @@ theorem unsentEnv_of_slot
       wnd_bound := by
         show row.recv.edge.val - row.recv.next.val ≤ 65535
         omega
+      offered := by
+        have offered := hm.window_offered hft hnss rs hrs
+        rw [unsentSpace, ite_eq_left syns, hrs_nxt] at offered
+        exact offered
       invalid_ack_sync := hm.invalid_ack_sync hft }
 
 #print axioms UnsentEnv.recv_bounds

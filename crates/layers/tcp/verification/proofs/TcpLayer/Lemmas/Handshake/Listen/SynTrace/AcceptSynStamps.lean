@@ -44,7 +44,7 @@ theorem accept_syn_full_spec {B E : Type}
     CongestionWf c'.congestion c'.cc.cubic ∧
     c'.send.max_window.val ≤ 1073725440 ∧
     c'.send.window.val ≤ 1073741824 ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 65535 ∧
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧
@@ -134,7 +134,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     CongestionWf c'.congestion c'.cc.cubic ∧
     c'.send.max_window.val ≤ 1073725440 ∧
     c'.send.window.val ≤ 1073741824 ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 65535 ∧
     c'.recv.edge.val < seq.LIMIT.val - 1 ∧
     c'.keep_alive_from = now ∧
     c'.retrans.una_since = now ∧

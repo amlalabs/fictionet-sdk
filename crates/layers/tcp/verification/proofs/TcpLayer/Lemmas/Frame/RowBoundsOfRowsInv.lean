@@ -179,11 +179,12 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     obtain ⟨rs, hrs, hn, hfd, hfn, hpf, hs1, hs2, hq⟩ := h hft hss
     have hok : SentAcksOk inc.agreed inc.proto row.recv.next.val row.recv.edge.val := by
       unfold SentAcksOk; exact ⟨hs1, hs2⟩
-    have hok' := ks.2 row.recv.next.val row.recv.edge.val
+    have hok' := ks.2.1 row.recv.next.val row.recv.edge.val
       ⟨rs, hrs, hn⟩ hok
     unfold SentAcksOk at hok'
     obtain ⟨t1, t2⟩ := hok'
     exact ⟨rs, by rw [kr.1]; exact hrs, hn, hfd, hfn, by rw [kr.2.1]; exact hpf, t1, t2, hq⟩
+  case window_offered => exact fun live sent => (hk .sentAcks (by decide)).2.2 _ (h live sent)
   case syn_recv_reopen_log =>
     have ks := hk .syns (by decide)
     simp only [Obs.KeptTo, keptOf] at ks

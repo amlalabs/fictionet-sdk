@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.WindowOffered
 import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -408,6 +409,17 @@ theorem go_slice_match_fields
     intro _ _
     rw [hproto, hagreed, hx]
     exact t_rcv
+  by_cases hwo : f = .window_offered
+  · subst f
+    obtain ⟨-, -, -, ⟨up, -, edge⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
+      (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+      hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+    exact TcpLayerTopDataGeneralGoAckObs.window_offered_arrival hmatch0.window_offered hmatch0.rcv_sync hft hnss hinc'
+      (fun _ h => by cases h) env.peer_syn (by rw [hx]; rfl)
+      (fun _ _ => by
+        rw [hproto, hagreed, hx]
+        obtain ⟨q, is, at_, -⟩ := t_rcv
+        exact ⟨q, is, at_⟩) up edge env.wnd_le
   by_cases hb : f = .recv_buf_bytes
   · subst f
     refine fun _ _ => RecvBufAt.clause (lwB := bufLaw laws) ?_
@@ -855,7 +867,7 @@ theorem go_slice_match_fields
     rw [hrel, owner, sameEnd]
     exact hmatch0.release_orphaned
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hedge_f hobl hcong_f hecn_f howed_f halive_f
-    hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
+    hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hwo hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
     hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed helnew same hka_rxs hpbs hro hsmss hiak

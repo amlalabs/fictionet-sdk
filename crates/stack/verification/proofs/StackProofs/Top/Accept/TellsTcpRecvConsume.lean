@@ -114,7 +114,7 @@ theorem tellsCall_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag
     have none_ := not_not.mp (mt (TcpTop.row_ready_readable
       (tcpRel_of_reached stands.reached stands.records stands.holds) owns ready runs).mpr Bool.false_ne_true)
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,
-      receiveRefused_of_empty stands has runs (List.append_eq_nil_iff.mp none_) asked⟩
+      receiveRefused_of_empty stands minted row held runs (List.append_eq_nil_iff.mp none_) asked⟩
   | given row ready read named =>
     exact tellsTcp_recvSlice_given stands minted row ready read named (Records.and_silent _ silent) step
   | refused row read mapped =>

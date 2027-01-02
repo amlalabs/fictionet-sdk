@@ -220,19 +220,12 @@ private theorem note_urgent_preserves {B E : Type} (iR : core.convert.AsRef B (S
   obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem offer_window_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+theorem offer_syn_window_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
-    (h : arrive.Conn.offer_window iR iM eR eM c = ok c') :
+    (h : arrive.Conn.offer_syn_window iR iM eR eM c = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
     c'.incarnation.recv.next = c.incarnation.recv.next ∧ c'.early = c.early ∧ c'.incarnation.recv.fin = c.incarnation.recv.fin := by
-  unfold arrive.Conn.offer_window at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result _ _ _ _ _ _ h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem text_taken_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))

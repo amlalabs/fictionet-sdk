@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Effect.Arrive.OfferedSyn
 import FictionetLayerTcp
@@ -256,15 +256,6 @@ theorem scIW_count_congr {B E : Type} (c d : conn.Conn B E)
       (TcpLayerTopTimersEmitSent.scIW d pl prevMax endSeq).iw_sent := by
   unfold TcpLayerTopTimersEmitSent.scIW
   split <;> simp only [same]
-
-theorem offer_window_fields {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E)
-    (h : arrive.Conn.offer_window iR iM eR eM c = ok c') :
-    c' = { c with incarnation.recv := c'.incarnation.recv } := by
-  cases (TcpEffect.offer_window_effect iR iM eR eM c c').mp h with
-  | offered => rfl
 
 theorem offered_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

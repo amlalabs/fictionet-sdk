@@ -92,6 +92,7 @@ def Fld.rowReads : Fld → List Part
     [.state, .sendIss, .sendUna, .sendWl, .sendWindow, .sendTaken, .sendEdge]
   | .unsent_syn_no_syns => [.state, .sendMax, .sendIss, .sendMaxWindow, .sendWl, .recvIrs]
   | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
+  | .window_offered => [.state, .recvNext, .recvEdge]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .invalid_ack_sync => [.state, .recvColdInvalidAck]
   | .passive_binding_sync => [.listenerPort, .bound]
@@ -395,8 +396,9 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
     recvOctets a' inc'.proto = recvOctets inc.agreed inc.proto
   | .sentAcks =>
     receiveState a' inc'.proto = receiveState inc.agreed inc.proto ∧
-    ∀ n e, (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ rs.next = UInt32.ofNat n) →
-      SentAcksOk inc.agreed inc.proto n e → SentAcksOk a' inc'.proto n e
+    (∀ n e, (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ rs.next = UInt32.ofNat n) →
+      SentAcksOk inc.agreed inc.proto n e → SentAcksOk a' inc'.proto n e) ∧
+    ∀ window, WindowOffered inc.agreed inc.proto window → WindowOffered a' inc'.proto window
   | .ts =>
     ((tsState inc.agreed inc.proto).isSome = true →
       (tsState a' inc'.proto).isSome = true) ∧
@@ -497,6 +499,7 @@ def Fld.logReads : Fld → List Obs
   | .fin_sent_iff | .sent_before | .edge_sync => [.snd]
   | .snd_sync => [.snd, .syns]
   | .rcv_sync => [.rcv, .sentAcks]
+  | .window_offered => [.sentAcks]
   | .rx_ack_window_sync | .unacked_rx_le => [.rxProc]
   | .rx_urgent_sync | .recv_buf_bytes | .rx_urgent_floor => [.rcv, .streams]
   | .ts_sync => [.ts, .bytesSent]

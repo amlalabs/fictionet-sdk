@@ -412,9 +412,11 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     exact ⟨hrecv.1, hrecv.2.1, hrecv.2.2.2.2.2.2.1, hrecv.2.2.1, hrecv.2.2.2.2.1,
       hrecv.2.2.2.2.2.1, hrecv.2.2.2.1⟩
   case sentAcks =>
-    refine ⟨hrecv.1, ?_⟩
-    intro n e _ accepted
-    simpa only [SentAcksOk, hrecv.2.2.2.2.2.2.2.1] using accepted
+    refine ⟨hrecv.1, fun n e _ accepted => by
+      simpa only [SentAcksOk, hrecv.2.2.2.2.2.2.2.1] using accepted, fun window offered =>
+      offered.quiet (fun e member => ?_) hrecv.1⟩
+    obtain ⟨_, rfl⟩ := hws e member
+    exact ⟨rfl, rfl⟩
   case ts =>
     rw [cw_list (tsState inc.agreed) (fun t p => tsState_cw true t p inc.agreed) _ _ hws]
     exact ⟨id, fun state stateEq => ⟨state, stateEq, rfl, rfl, rfl, rfl⟩⟩

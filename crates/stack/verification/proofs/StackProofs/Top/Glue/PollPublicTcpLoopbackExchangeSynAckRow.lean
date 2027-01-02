@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTxFields
 import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Effect.Arrive.SynAcked
-import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Arrive.ObserveRtt
@@ -393,31 +393,10 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
   let clientEstab : LoopbackTcpRow :=
     { preOffer with incarnation := { preOffer.incarnation with
       recv := { preOffer.incarnation.recv with edge := srvEdge64 } } }
-  have hWin8192 : conn.Conn.window_offered bRef bMut eRef eMut preOffer = ok 8192#u64 :=
-    loopback_window_offered_8192_at_eq preOffer hC.recvBufRing hC.recvBufLen rfl
-      (by change srvNext64.val ≤ seq.CYCLE.val + 2 ^ 32 + 1
-          have hB : srvIss32.val < 2 ^ 32 := srvIss32.hBounds; omega)
-  have hShiftZero : preOffer.incarnation.agreed.receive_shift = 0#u8 := by
-    change TcpEffect.agreeReceiveShift decoded.options.window_scale 0#u8 = 0#u8
-    rw [hWs]; rfl
-  have hOfferWin : arrive.Conn.offer_window bRef bMut eRef eMut preOffer = ok clientEstab := by
-    have hShr0 : (8192#u64 >>> 0#u8 : Result U64) = ok 8192#u64 := by
-      obtain ⟨v, hv, hvv, _⟩ := Library.ok_of_spec (U64.ShiftRight_spec 8192#u64 0#u8 (by decide))
-      rwa [show v = 8192#u64 from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
-    have hShl0 : (8192#u64 <<< 0#u8 : Result U64) = ok 8192#u64 := by
-      obtain ⟨v, hv, hvv, _⟩ := Library.ok_of_spec
-        (UScalar.ShiftLeft_spec 8192#u64 0#u8 (UScalar.size .U64) (by decide) rfl)
-      rwa [show v = 8192#u64 from UScalar.eq_of_val_eq (by
-        have hSz : UScalar.size .U64 = 2 ^ 64 := by simp only [UScalar.size, UScalarTy.numBits]
-        rw [hvv, hSz]; decide)] at hv
-    refine (TcpEffect.offer_window_effect bRef bMut eRef eMut _ _).mpr ?_
-    refine .offered hWin8192 (by rw [hShiftZero]; exact hShr0)
-      (by rw [TcpEffect.min64_eq])
-      (by rw [hShiftZero]; exact hShl0) hAddEdge
-      (by unfold seq.max64
-          change (if srvNext64 < srvEdge64 then ok srvEdge64 else ok srvNext64) = ok srvEdge64
-          have h8192 : (8192#u64 : U64).val = 8192 := rfl
-          rw [ite_eq_left (by change srvNext64.val < srvEdge64.val; omega)])
+  have hOfferWin : arrive.Conn.offer_syn_window bRef bMut eRef eMut preOffer = ok clientEstab :=
+    (TcpEffect.offer_syn_window_effect bRef bMut eRef eMut _ _).mpr
+      (.offer (loopback_room_8192 preOffer hC.recvBufRing hC.recvBufLen)
+        (by rw [TcpEffect.min64_eq]; exact congrArg ok (by unfold TcpEffect.lesser; decide)) hAddEdge)
   have hArriveSynSent : arrive.Conn.arrive_syn_sent bRef bMut eRef eMut clientRow
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       seg synAckBytes clientRow.incarnation.agreed.receive_shift = ok (.None, clientEstab) := by
@@ -596,7 +575,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     sack := by change TcpEffect.agreeSack decoded.options.sack_permitted = .On; rw [hSack]; rfl
     agreedEcn := hC.agreedEcn
     sendShift := by change TcpEffect.agreeSendShift decoded.options.window_scale = 0#u8; rw [hWs]; unfold TcpEffect.agreeSendShift; decide
-    receiveShift := hShiftZero, sendMss := rfl, receiveMss := rfl,
+    receiveShift := by change TcpEffect.agreeReceiveShift decoded.options.window_scale 0#u8 = 0#u8; rw [hWs]; rfl, sendMss := rfl, receiveMss := rfl,
     ecn := hC.ecn, urgentActive := hC.urgentActive, recvBufRing := hC.recvBufRing,
     recvBufLen := hC.recvBufLen, sendBufLen := hC.sendBufLen,
     recvBufOrigin := hC.recvBufOrigin, emptyFlight := hC.emptyFlight, sackedLen := hC.sackedLen,

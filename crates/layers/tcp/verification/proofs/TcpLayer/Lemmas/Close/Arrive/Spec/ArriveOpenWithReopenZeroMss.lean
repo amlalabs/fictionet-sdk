@@ -186,7 +186,7 @@ theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
       exact congrArg (fun p => p.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
   · exact congrArg (fun p => p.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
 
-private theorem reopen_offer_window_settings (c d : conn.Conn B E)
+private theorem reopen_offer_syn_window_settings (c d : conn.Conn B E)
     (h : arrive.Conn.offer_syn_window iR iM eR eM c = ok d) : d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM c d h
@@ -223,7 +223,7 @@ theorem reopen_accept_syn_settings (c d : conn.Conn B E) (mss : Option U16)
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked hmasked
   obtain ⟨hstartSettings, hstartFin⟩ := reopen_start_sending_settings iR iM eR eM _ started hstarted
   obtain ⟨hagreeSettings, hagreeFin⟩ := reopen_agree_settings iR iM eR eM _ agreed _ _ _ _ _ hagreed
-  obtain ⟨hofferSettings, hofferFin⟩ := reopen_offer_window_settings iR iM eR eM _ offered hoffered
+  obtain ⟨hofferSettings, hofferFin⟩ := reopen_offer_syn_window_settings iR iM eR eM _ offered hoffered
   exact ⟨hofferSettings.trans (hagreeSettings.trans hstartSettings),
     hofferFin.trans (hagreeFin.trans hstartFin)⟩
 
@@ -299,38 +299,6 @@ theorem shift_for_loop_ok (capacity : Usize) (shift : U8)
   rw [UScalar.ofNatCore_val_eq]
   have := TcpEffect.shiftForGo_le capacity.val (14 - shift.val) shift.val
   omega
-
-theorem offer_window_fresh_ok (c : conn.Conn B E)
-    (hlen0 : c.recv_buffer.len = 0#usize)
-    (hnext : c.incarnation.recv.next.val < 2 ^ 34) :
-    ∃ edge : U64,
-      arrive.Conn.offer_syn_window iR iM eR eM c = ok { c with incarnation.recv := { c.incarnation.recv with edge := edge } } ∧
-      c.incarnation.recv.next.val ≤ edge.val ∧
-      edge.val - c.incarnation.recv.next.val ≤ 1073725440 ∧
-      edge.val < seq.LIMIT.val - 1 ∧
-      edge.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
-      edge.val - c.incarnation.recv.next.val ≤ c.recv_buffer.size.val := by
-  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  unfold arrive.Conn.offer_syn_window; rewrite [conn.Conn.room_eq]
-  rw [TcpEffect.room_eq, hlen0]
-  obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := c.recv_buffer.size) (y := 0#usize) (Nat.zero_le _))
-  rw [hrm, bind_ok, bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) 65535#u64
-  have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
-  have hfld_cap : fld.val ≤ c.recv_buffer.size.val := by
-    have hc : (UScalar.cast .U64 rm : U64).val ≤ c.recv_buffer.size.val := by
-      rw [UScalar.cast_val_eq]
-      exact Nat.le_trans (Nat.mod_le _ _) (by omega)
-    omega
-  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.incarnation.recv.next) (y := fld)
-    (by rw [hmax64]; omega))
-  rw [hfld, bind_ok, hedge, bind_ok]
-  have hpow : 1 ≤ 2 ^ c.incarnation.agreed.receive_shift.val := Nat.one_le_two_pow
-  refine ⟨edge, rfl, by omega, by omega, by omega, ?_, by omega⟩
-  have : edge.val - c.incarnation.recv.next.val ≤ 65535 := by omega
-  exact Nat.le_trans this (Nat.le_mul_of_pos_right _ hpow)
 
 def negotiatedStamp (offer : Bool) (stamps : Option (U32 × U32)) : Option U32 :=
   if offer then stamps.map Prod.fst else none

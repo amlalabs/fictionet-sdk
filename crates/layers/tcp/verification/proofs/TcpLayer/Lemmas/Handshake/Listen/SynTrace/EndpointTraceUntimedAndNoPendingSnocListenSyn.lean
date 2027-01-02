@@ -365,7 +365,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
         rw [live]
         rw [empty] at previous ⊢
         cases reason <;> cases call <;> simp [ListenEntryOk, UserCall.isSetting] at allowed <;>
-          (simp [NothingLeft, EndReportOk, notHeld, peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
+          (simp [NothingLeft, EndReportOk, notHeld, allReceived, empty, peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
             try exact previous)
       | _ => trivial
     · exact ⟨fun i t present => absurd present (noWire i (.closed t .userClose)),
@@ -736,7 +736,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
           rw [hcl_eq]
           rw [hp_nil] at h0 ⊢
           cases ec <;> cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok <;>
-            (simp [NothingLeft, EndReportOk, notHeld, peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at h0 ⊢; try exact h0)
+            (simp [NothingLeft, EndReportOk, notHeld, allReceived, hp_nil, peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at h0 ⊢; try exact h0)
         | _ => trivial
       · rw [h2]; trivial
     -- 35. CloseCallOk

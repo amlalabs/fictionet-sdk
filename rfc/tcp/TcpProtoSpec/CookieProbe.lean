@@ -1,4 +1,5 @@
 import TcpProtoSpec.Cookie
+import TcpProtoSpec.OfferedWindowSteps
 import TcpSerialEquivalence
 
 /-!
@@ -82,12 +83,6 @@ theorem timeWait_rs (a : Agreed) (synAckFlags : s.seg.header.flags = synAckOnly)
   simp [timeWait, activeClose, ourFinAcked, peerFinSeq, withPrefix, withPrefixAux, synAckFlags,
     synAckOnly]
 
-/-- No window scaling after them: the <SYN,ACK> offers none. -/
-theorem rcvShiftNow_rs (a : Agreed) (m : Nat)
-    (synAckOpts : s.seg.options = [.mss (UInt16.ofNat m)]) :
-    rcvShiftNow a [.received r, .sent s] = 0 := by
-  simp [rcvShiftNow, windowScaleSeen, ourSyns, txs, Event.tx?, Segment.wsValues, synAckOpts]
-
 /-- The one window announced is the <SYN,ACK>'s, closed. -/
 theorem sentAcks_rs (a : Agreed) (synAckWnd : s.seg.header.window = 0)
     (synAckFlags : s.seg.header.flags = synAckOnly) :
@@ -113,7 +108,7 @@ theorem succ_ne (k : UInt32) : k ≠ k + 1 := by
 /-- The probe at the ISN is outside the window: empty and below RCV.NXT =
 ISN+1, or not empty at RCV.WND 0. -/
 theorem probe_outside {overlap rightEdge : Bool} {irs : UInt32} {w : Nat} {x : Segment}
-    (seq : x.header.seq = irs) (closed : x.segLen = 0 ∨ w = 0) (small : w < 65536) :
+    (seq : x.header.seq = irs) (closed : x.segLen = 0 ∨ w = 0) (small : w ≤ 65535 * 2 ^ 14) :
     acceptableWith overlap rightEdge (irs + 1) w x = false := by
   unfold acceptableWith
   rcases closed with len | zero
@@ -162,27 +157,25 @@ theorem cookie_probe_trace {net : Network} {cfg : LocalConfig} {a : Agreed} {tag
   have synAckFlags : s.seg.header.flags = synAckOnly := by rw [synAckSeg]; rfl
   have synAckWnd : s.seg.header.window = 0 := by rw [synAckSeg]; rfl
   have synAckAck : s.seg.header.ack = irs + 1 := by rw [synAckSeg]; rfl
-  have synAckOpts : s.seg.options = [.mss (UInt16.ofNat localMss)] := by rw [synAckSeg]; rfl
   have ph := phase_rs (s := s) a synFlags synTaken synAckFlags
   have recv := event.recv_ok
   have sy : synced a [.received r, .sent s] = true := by simp [synced, ph]
   obtain ⟨_, _, _, _, _, _, _, act, _, _, window⟩ := recv
-  obtain ⟨inWin, nxtOk, wndLt, -⟩ := window sy
+  obtain ⟨inWin, nxtOk, offered, -⟩ := window sy
   have nxt : y.d.rcvNxt = irs + 1 := by
     have h := rcvNext_rs (s := s) a synTaken synAccepted
     unfold RcvNxtOk at nxtOk
     revert nxtOk h
     cases receiveState a [.received r, .sent s] <;> simp [synSeq]
     intro h1 h2; rw [h1, h2]
-  have shift := rcvShiftNow_rs (r := r) a localMss synAckOpts
   have acks := sentAcks_rs (r := r) a synAckWnd synAckFlags
-  rw [shift] at wndLt
+  have small := rcvWnd_le offered (Nat.min_le_right _ _) (by decide) (by simp [acks])
   have outside : y.d.inWindow = false := by
     cases w : y.d.inWindow
     · rfl
     · exfalso
       have h := (inWin.mp w)
-      rw [nxt, acks, synAckAck, probe_outside probe closed (Nat.lt_succ_of_le (by simpa using wndLt))] at h
+      rw [nxt, acks, synAckAck, probe_outside probe closed small] at h
       simp [remainingWindow, le32] at h
   have tw := timeWait_rs (r := r) a synAckFlags
   have action : y.d.action = .replyAck ∨ y.d.action = .dropSilent := by

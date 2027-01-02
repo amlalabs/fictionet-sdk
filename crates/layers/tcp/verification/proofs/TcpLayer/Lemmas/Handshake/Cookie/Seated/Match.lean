@@ -112,6 +112,7 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case edge_sync => exact seat_edge_sync h
   case unsent_syn_no_syns => exact seat_unsent_syn_no_syns h
   case rcv_sync => exact seat_rcv_sync h
+  case window_offered => exact fun _ _ _ _ => .inl (Nat.sub_self accepted.recv.next.val)
   case rx_ack_window_sync => exact seat_rx_ack_window_sync h
   case rx_urgent_sync => exact seat_rx_urgent_sync h
   case agreed_sync => exact seat_agreed_sync h

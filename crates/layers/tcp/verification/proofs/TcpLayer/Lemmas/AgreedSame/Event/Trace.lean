@@ -141,6 +141,14 @@ theorem actionOk_agreed {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a a' :
     peerFinSeq_agreed a a' h, rfc6191Honor_agreed _ a a' h,
     syncedActionOk_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h]
 
+theorem rcvWndOffered_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (space : Nat) (next : UInt32)
+    (wnd : Nat) : RcvWndOffered space a p next wnd = RcvWndOffered space a' p next wnd := by
+  unfold RcvWndOffered; rw [sentAcks_agreed a a' h]
+
+theorem rcvWndUnscaled_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (space wnd : Nat) :
+    RcvWndUnscaled space a p wnd = RcvWndUnscaled space a' p wnd := by
+  unfold RcvWndUnscaled; rw [TcpLayerTopAgreedSameUserCommon.peerOctets_same a a' h]
+
 /-- `RecvOk` of a segment, after a log `a` and `a'` read the same with the
 segment appended. -/
 theorem recvOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
@@ -152,8 +160,8 @@ theorem recvOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
     tsState_agreed_same a a' p h, rxEffect_agreed a a' hx,
     missingTs_agreed a a' h, invalidateOk_agreed a a' h,
     receiveQueueOk_agreed a a' h, rttmOk_agreed net cfg a a' hx,
-    actionOk_agreed cfg a a' h, sentAcks_agreed a a' h, rcvShiftNow_agreed a a' h,
-    rcvNxtOk_agreed a a' h]
+    actionOk_agreed cfg a a' h, sentAcks_agreed a a' h, rcvNxtOk_agreed a a' h,
+    rcvWndOffered_agreed a a' h, rcvWndUnscaled_agreed a a' h]
 
 /-- The verdict a received segment gets reads the log before it only: under
 `Same a a' p` it is the same, whatever the segment does to the timestamp
@@ -187,7 +195,7 @@ theorem recvOk_agreed_of_noSample (net : Network) (cfg : LocalConfig) (a a' : Ag
   · rwa [← synced_agreed a a' h]
   · rwa [← synced_agreed a a' h]
   · rwa [← synced_agreed a a' h, ← sentAcks_agreed a a' h, ← rcvNxtOk_agreed a a' h,
-      ← rcvShiftNow_agreed a a' h]
+      ← rcvWndOffered_agreed a a' h, ← rcvWndUnscaled_agreed a a' h]
 
 /-! ## Sent segments -/
 

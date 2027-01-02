@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Arrive.AckTimerStep
 import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.ArriveSynSent
-import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Arrive.SynAcked
 import TcpLayer.Effect.Arrive.TextTimerStep
 
@@ -129,7 +129,7 @@ theorem arrive_syn_sent_timer {row next : conn.Conn B E} {mss : Option U16} {sca
       (handshake : SynSentHandshake iR iM eR eM row mss scaling sack seg shift true shaken)
       (lift : seq.lift_seq shaken.incarnation.send.una seg.ack = ok ack)
       (syn : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput shaken seg ack) seg = ok acked)
-      (offer : arrive.Conn.offer_window iR iM eR eM
+      (offer : arrive.Conn.offer_syn_window iR iM eR eM
         { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true } = ok offered) :
       TimerStep offered row := by
     obtain ⟨kept, send, -, persist, retrans⟩ := syn_handshake_timer handshake
@@ -145,7 +145,7 @@ theorem arrive_syn_sent_timer {row next : conn.Conn B E} {mss : Option U16} {sca
       have rest : row.send.max = row.send.una := kept.max.symm.trans (rest.1.trans una)
       rw [← rest]
       exact inside
-    cases (offer_window_effect iR iM eR eM _ _).mp offer
+    cases (offer_syn_window_effect iR iM eR eM _ _).mp offer
     obtain ⟨rest, since, still, probe, owed⟩ := syn_acked_timer syn
     have past : ack.val ≤ acked.send.una.val := rest.una
     have now := moved.now.trans kept.now

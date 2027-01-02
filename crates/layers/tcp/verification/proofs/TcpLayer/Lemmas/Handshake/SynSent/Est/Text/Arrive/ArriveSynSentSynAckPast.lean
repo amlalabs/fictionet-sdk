@@ -345,7 +345,6 @@ theorem arrive_synSent_synAck_past
     (recordsB.records at_ row slot).last inc (by rw [list]; simp)
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
-  have htext65 : sg.text.val < 65535 := by rw [textEq]; omega
   have hfit : sg.at.val + sg.text.val ≤ bytes.length := by rw [atEq, textEq]; omega
   have textual : TcpLayerTopHandshakeSynSentEstText.Textual sg = true := by
     unfold TcpLayerTopHandshakeSynSentEstText.Textual
@@ -397,19 +396,16 @@ theorem arrive_synSent_synAck_past
   have hs : SynSentSnd c inc :=
     TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matchedC state sent maxBound una
   -- The native row.
-  have hshiftC : row.agreed.receive_shift.val =
-      tcpShiftFor c.recv_buffer.size.val :=
-    shiftWanted.trans (rows.rx_shift_eq at_ row slot).symm
   obtain ⟨-, offered, irs, nxt, edge, ours, smss, cgN, rttN, kact, hf, o_recv, o_early, o_rbuf,
       hirsv, hnxtv, lower, hedgeB, hA, hrtA, hnextA, hlenA, hbytesA, hun1, hackt, haoA, hkf,
       hsmss⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_plainPast_after (lwB := bufLaw laws) (runsLaw laws)
       (c := c) state maxBound early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted
-      good echoOk accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgClear finOk
+      good echoOk accepts noRst synSet roomAll shiftBound hfit arrival urgClear finOk
       (htextPos.imp id fun ⟨finSet, win0⟩ => ⟨finSet, by
         show row.recv_buffer.size.val = 0
         omega⟩)
-      htext65 fx.ack_far fx.unacked_zero
+      hlt fx.ack_far fx.unacked_zero
   have hcongA : after.incarnation.congestion = offered.incarnation.congestion := by rw [hA]
   have hrttA : after.incarnation.rtt = offered.incarnation.rtt := by rw [hA]
   -- The processed `<SYN,ACK>`.
@@ -607,12 +603,11 @@ theorem arrive_synSent_synAck_past
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false a' noProc) hports hcap agreedOk
       receive
   -- The new row against the new log.
-  have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
   have hle : nxt.val ≤ offered.recv.next.val := by
     show nxt.val ≤ offered.incarnation.recv.next.val
     rw [o_recv]
-  have hedge : offered.recv.edge.val - nxt.val ≤ 1073741824 := by
-    show offered.incarnation.recv.edge.val - nxt.val ≤ _
+  have hedge : offered.recv.edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535 := by
+    show offered.incarnation.recv.edge.val ≤ _
     rw [o_recv]
     exact hedgeB
   have heq : offered.send.una = offered.send.max := by
@@ -659,7 +654,7 @@ theorem arrive_synSent_synAck_past
   have hnine := TcpLayerTopHandshakeSynSentEstTextRun.synAck_nine (l' := (l ++ prelude) ++ es)
     (rtt := rtt) (cg := cg) (urg := none) (m := m) matchedC state hs maxEq una
     fxc.ts_bytes_zero fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
-    (notBefore.rtt_min_floor at_ row slot).2 hf ackVal hle hedge heq
+    (notBefore.rtt_min_floor at_ row slot).2 hf ackVal hle (by omega) heq
     ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩

@@ -100,7 +100,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
-    (hurg : x.seg.header.flags.urg = false)
+    (hsyn : x.seg.isSyn = true) (hurg : x.seg.header.flags.urg = false)
     (htaken : x.taken = true) (hlen : x.seg.segLen = 1)
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hseq : x.seg.header.seq = UInt32.ofNat seg.seq.val)
@@ -147,8 +147,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _
       rw [markerKept, far]; rewrite [seq.FAR_eq]; rfl
-    have hed : after.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := upper
-    have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
+    have hed : after.recv.edge.val ≤ _ := upper
     unfold keptPeerFin
     split
     · rename_i hc
@@ -157,7 +156,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       omega
     · rfl
   exact ⟨rfl, hf.state, synAck_bare_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 maxLim hearly0 hrbuf0 hrfin0
-    hf good o_recv o_early o_rbuf hnxtv hnp hph hfin0 hrs hact hackf hurg htaken hlen hackw hseqw
+    hf good o_recv o_early o_rbuf hnxtv upper hnp hph hfin0 hrs hact hackf hsyn hurg htaken hlen hackw hseqw
     hw hwin hv hest hackFar hunack hsig hnoOwed hkf hten (hres0 := hres0) (hnext0 := hnext0)⟩
 
 end

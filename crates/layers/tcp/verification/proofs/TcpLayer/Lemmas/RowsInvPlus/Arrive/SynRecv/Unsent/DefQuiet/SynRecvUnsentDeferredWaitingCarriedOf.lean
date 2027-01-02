@@ -680,8 +680,12 @@ theorem synRecv_unsent_quiet_selected_plus
       rw [F.disc, Bool.false_or]
       have localUnicast := (Bool.or_eq_false_iff.mp unicast).2
       rw [localUnicast, Bool.and_false]
+    have wf := hRows.slot_wf slot row selected
+    have room : TcpLayerTopDataGeneralRx.rxRcvWnd { row with now := eff } ≤
+        (config.receive_bytes (slotRecordId slot row)).val :=
+      ((wf.connected (by rw [state]; trivial)).window_storage.trans (Nat.sub_le _ _)).trans_eq wf.recv_storage
     have hO := TcpLayerTopHandshakeSynRecvUnsentClassify.classify_unsent (config.receive_bytes (slotRecordId slot row)) key
-      (netSwap (netOf net)) uenv eff.val input.bytes (arrOf src dst input wireSeg).arrival
+      (netSwap (netOf net)) uenv room eff.val input.bytes (arrOf src dst input wireSeg).arrival
       hseg rfl hrecvR hdisc hgen
       (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega)
     exact unsent_of_outcome_selected_plus F hRel hR hRowsPlus hNB hDue

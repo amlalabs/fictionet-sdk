@@ -169,6 +169,7 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hbuf : row'.send_buffer = row.send_buffer) (hnext : row'.send.next = row'.send.iss)
     (hirs : x.seg.header.seq = UInt32.ofNat row'.recv.irs.val)
     (hrnext : row'.recv.next.val = row'.recv.irs.val + 1)
+    (none_offered : row'.recv.edge = row'.recv.next)
     (hurg : row'.recv.urgent = row'.recv.next)
     (hrfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none)
     (hefar : row'.recv_cold.early_fin = seq.FAR)
@@ -239,7 +240,7 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   intro f hf
   rw [TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds_eq] at hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -307,6 +308,7 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rcv_sync hnp hrcv hq hsa0 hirs
       hrnext hrfin hkf
+  · exact fun _ _ _ _ => .inl (by rw [none_offered, Nat.sub_self])
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rx_ack_window_sync hm hst hackf hhas hlast
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rx_urgent_sync hup0 hsig (by omega)
   · simp only [TcpLayerTopFrame.Fld.holds,

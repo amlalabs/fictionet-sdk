@@ -182,7 +182,7 @@ private theorem synAcceptable {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment
 
 theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : UnsentEnv deviceMtu c a p rs)
+    (env : UnsentEnv deviceMtu c a p rs) (room : rxRcvWnd c ≤ rb.val)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -204,7 +204,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
   have hv2 : rxVerd (offRow c) arv.segment ≠ .dropMissingTs := rxVerd_off_ne_missing c arv.segment
   have hunproc := fun act throttled (hne : act ≠ .process) hact =>
     recvOk_unsent (deviceMtu := deviceMtu) net rb key a p c t bts arv act false throttled rs hrecv env.phase env.syns env.paws
-      env.lr_le ht env.rcv env.rcv_next env.windows env.wnd_bound hdisc hne (fun hh => by cases hh) hact
+      env.lr_le ht env.rcv env.rcv_next env.windows (env.offered.within (Nat.le_min.mpr ⟨room, env.wnd_bound.trans (by decide)⟩)) hdisc hne (fun hh => by cases hh) hact
   have hrun := unsent_run iR iM eR eM c sg bytes sack sack_len ce reply c' hst env.max_iss env.una_iss
     env.iss_lt hB2 h
   have inWindow : ∀ act throttled,

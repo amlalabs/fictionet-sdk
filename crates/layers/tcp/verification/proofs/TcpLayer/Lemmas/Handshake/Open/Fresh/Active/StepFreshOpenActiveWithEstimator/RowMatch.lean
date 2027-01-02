@@ -152,6 +152,8 @@ theorem step_fresh_open_active_row_match
         rw [hinc_proto, hr'_mwnd]; exact ⟨rfl, rfl, fun _ h _ => by cases h⟩
   case rcv_sync =>
     exact fun _ hns => False.elim (hns hr'_st)
+  case window_offered =>
+    exact fun _ hns => False.elim (hns hr'_st)
   case rx_ack_window_sync =>
     exact fun _ => by rw [hinc_proto, hr'_hrx]; rfl
   case rx_urgent_sync =>

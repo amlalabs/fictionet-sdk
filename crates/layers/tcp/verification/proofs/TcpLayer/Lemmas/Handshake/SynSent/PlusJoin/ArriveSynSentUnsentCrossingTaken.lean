@@ -718,7 +718,7 @@ theorem arrive_synSent_unsent_crossing_taken
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hreo hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs
-    hrnext urgentAfter (rfinAfter.trans rfin0) hkf
+    hrnext edgeAfter urgentAfter (rfinAfter.trans rfin0) hkf
     (by
       show after.incarnation.recv_cold.early_fin = _
       have erEq : rowSeat.incarnation.recv_cold = row.incarnation.recv_cold := sb.recv_cold_eq

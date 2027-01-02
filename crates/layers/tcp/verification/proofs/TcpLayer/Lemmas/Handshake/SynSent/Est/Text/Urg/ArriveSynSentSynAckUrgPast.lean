@@ -265,7 +265,6 @@ theorem arrive_synSent_synAck_urgPast
     (records.records at_ row slot).last inc (by rw [list]; simp)
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
-  have htext65 : sg.text.val < 65535 := by rw [textEq]; omega
   have hfit : sg.at.val + sg.text.val ≤ bytes.length := by rw [atEq, textEq]; omega
   have textual : TcpLayerTopHandshakeSynSentEstText.Textual sg = true := by
     unfold TcpLayerTopHandshakeSynSentEstText.Textual
@@ -313,10 +312,6 @@ theorem arrive_synSent_synAck_urgPast
     inc.agreed
   have hs : SynSentSnd c inc :=
     TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matchedC state sent maxBound una
-  -- The native row.
-  have hshiftC : row.agreed.receive_shift.val =
-      tcpShiftFor c.recv_buffer.size.val :=
-    shiftWanted.trans (rows.rx_shift_eq at_ row slot).symm
   -- The processed `<SYN,ACK>`.
   have hackmod : ack.val % 4294967296 = sg.ack.val := by
     have hl : ack.val = TcpLayerAcceptable.lifted row.send.una.val sg.ack.val := by
@@ -516,8 +511,8 @@ theorem arrive_synSent_synAck_urgPast
       (hnext0 := bound.next_le_max) (hnoCong := hnoCong) (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) matchedC state sent maxBound una maxLimit early0 rbuf0 rfin0 fx.early_far hwf rttValid
-      rttBounded ackSet lifted good echoOk accepts noRst synSet roomAll shiftBound hshiftC hfit arrival
-      urgSet finOkX htext65 noProc phaseEq hfin0 hrs hsa0 ⟨syn, hlastSyn, hsynWin⟩ rfl
+      rttBounded ackSet lifted good echoOk accepts noRst synSet roomAll shiftBound hfit arrival
+      urgSet finOkX (by rw [textEq]; omega) noProc phaseEq hfin0 hrs hsa0 ⟨syn, hlastSyn, hsynWin⟩ rfl
       specAckOn specUrgOn hurgx specSynOn rfl rfl hdlen hdataX hackw hseqx hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
   obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=

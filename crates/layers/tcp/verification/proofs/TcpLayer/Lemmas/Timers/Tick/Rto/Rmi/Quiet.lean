@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowOffered
 import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.Progress
 import RfcFormTcpUniq
@@ -218,6 +219,12 @@ theorem sentAcks_cw : sentAcks a (cwOpt cr t p) = sentAcks a p := by
   · unfold sentAcks
     change (withPrefix (p ++ [.cwndReduced t])).foldl _ [] = _
     rw [wp, List.foldl_append]; rfl
+
+theorem windowOffered_cw {window : Nat} (offered : TcpLayerTopInv.WindowOffered a p window) :
+    TcpLayerTopInv.WindowOffered a (cwOpt cr t p) window := by
+  cases cr
+  · exact offered
+  · exact offered.quiet (by simp [Event.tx?, Event.rx?]) (receiveState_cw true t p a)
 
 theorem rcvUpOffset_cw : rcvUpOffset a (cwOpt cr t p) = rcvUpOffset a p := by
   cases cr

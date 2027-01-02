@@ -127,10 +127,7 @@ theorem seated_synRecvEnv
         apply TcpLayerTopDataProcRecvOk.effectiveRcvWnd_eq_of_remainingWindow_le
         rw [hxn, hxw]
         exact hrem
-      wnd_bound := by
-        show accepted.recv.next.val - accepted.recv.next.val ≤ _
-        rw [Nat.sub_self]
-        exact Nat.zero_le _
+      offered := .inl (Nat.sub_self accepted.recv.next.val)
       snd_una := by rw [huna]; exact op.synAck_seq hstart
       snd_nxt := by
         rw [hnxt, op.synAck_seq hstart]

@@ -131,8 +131,8 @@ structure SynRecvEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM
   /-- The endpoint trace. -/
   eff_wnd : ∀ x : Rx, x.d.rcvNxt = rxRcvNxt c → x.d.rcvWnd = rxRcvWnd c →
     effectiveRcvWnd a p x = rxRcvWnd c
-  /-- The window field can announce RCV.WND (`RowsInv.slot_wf`, the shift in force). -/
-  wnd_bound : rxRcvWnd c ≤ 65535 * 2 ^ rcvShiftNow a p
+  /-- RCV.WND is within a window we offered (`RowMatchesInc.window_offered`). -/
+  offered : RcvWndOffered 0 a p (rxRcvNxt c) (rxRcvWnd c)
   /-- `RowMatchesInc.snd_sync` (its SND.ISS < SND.MAX: the SYN,ACK sent). -/
   snd_una : (sndState a p).una = UInt32.ofNat c.send.una.val
   /-- `RowMatchesInc.snd_sync`. -/
@@ -319,7 +319,7 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   have hsy : synced a p = true := synced_of_sr a p env.phase
   refine recvOk_sr net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv hsy
     (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv
-    env.rcv_next (env.in_window _) env.wnd_bound ?_ hdisc hact
+    env.rcv_next (env.in_window _) (env.offered.wider (Nat.zero_le _)) ?_ hdisc hact
     (receiveQueueOk_unprocessed a p _ rs env.rcv hne rfl) (rttmOk_none net _ a p _ rfl) hce1
     (fun _ _ h => absurd h hne)
   · have hb : (act == .process) = false := by simpa using hne

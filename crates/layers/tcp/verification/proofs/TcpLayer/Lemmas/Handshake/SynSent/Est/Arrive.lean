@@ -133,7 +133,7 @@ theorem synAck_bare_after {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawf
         next := nxt, edge := edge, irs := irs, urgent := nxt } ∧
       after.early = c.early ∧ after.recv_buffer = c.recv_buffer ∧
       irs.val = seq.CYCLE.val + seg.seq.val ∧ nxt.val = irs.val + 1 ∧
-      nxt.val ≤ edge.val ∧ edge.val ≤ nxt.val + 65535 * 2 ^ 14 ∧
+      nxt.val ≤ edge.val ∧ edge.val ≤ nxt.val + min c.recv_buffer.size.val 65535 ∧
       keptPeerFin after = none ∧ smss.val ≤ 65535 := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
@@ -161,8 +161,7 @@ theorem synAck_bare_after {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawf
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _
       rw [markerKept, far]; rewrite [seq.FAR_eq]; rfl
-    have hed : after.recv.edge.val ≤ nxt.val + 65535 * 2 ^ 14 := upper
-    have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
+    have hed : after.recv.edge.val ≤ _ := upper
     have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
     unfold keptPeerFin

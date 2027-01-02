@@ -202,12 +202,15 @@ theorem ListenerAlong.passes (start : ListenerAlong s n i began r step ss₀ g�
       obtain ⟨closed, e, kind, no⟩ := with₀.closed_shows (minted h rfl) still.2.2
         (still.1.nothing_to_hand_over.symm.trans nothing)
       have named : g.nm h = (g₀.heard {} step began.tcpNow).nm h := still.2.1
-      refine .again ?_ ⟨e, kind, ?_⟩ ?_ (done.passes onward end_ apart_)
-      · unfold TcpStateNow at closed ⊢
+      have same_ {state : sockets.tcp.State} (now : TcpStateNow codeOffsets s r (g₀.heard {} step began.tcpNow) h state) :
+          TcpStateNow codeOffsets s r g h state := by
+        unfold TcpStateNow at now ⊢
         rwa [named]
+      refine .again (same_ closed) ⟨e, kind, ?_⟩ ?_ (done.passes onward end_ apart_)
       · cases no with
         | handle unknown => exact absurd (same ▸ held) unknown
         | never none_ => exact .never (named.trans none_)
+        | listens waits => exact .listens (same_ waits)
         | over _ nm why has rest gives reads => exact .over _ nm why (named.trans has) rest gives reads
         | none_ => rcases kind with is | is | is <;> cases is
         | count _ said => cases said

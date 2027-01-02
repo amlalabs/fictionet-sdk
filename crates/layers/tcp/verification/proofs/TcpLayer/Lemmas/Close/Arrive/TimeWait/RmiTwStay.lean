@@ -313,6 +313,13 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
             exact ⟨rfl, hsa2'⟩
           · simp only [hpos, ↓reduceIte] at hrw
             cases hrw
+  case window_offered =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .window_offered
+    exact fun _ _ => by
+      rw [hag', hproto', hstay.recv]
+      exact (hrmi.window_offered h4t hnsr).unmoved
+        (fun q is => by rw [Option.some.inj (is.symm.trans hrs)]; exact hrn) (peerSyn_snoc_tw hnsyn)
+        ((receiveState_snoc_tw hrs hdone hq).trans hrs.symm)
   case rx_ack_window_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .rx_ack_window_sync
     exact fun _ => by

@@ -114,8 +114,8 @@ theorem synRecvEnv_of_slot
   have hearly := hwf.early_runs
   have hchal := hwf.challenge_le
   have hY := hwf.connected
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, hwin, hmaxw, hsh, hrsh,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, hW_sh, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, htxc,
+  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, hwin, hmaxw, hsh, -,
+    hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, htxc,
     hcong, -⟩ := hY hft
   have hcold := hRows.cold_mask_sound i row hslot
   have hph : phase inc.agreed inc.proto = .synReceived := by
@@ -125,7 +125,7 @@ theorem synRecvEnv_of_slot
     rw [(hm.state_sync hft).1, hsr]
   obtain ⟨rs, hrs, hrs_nxt, -, -, -, -, hrem, -⟩ := hm.rcv_sync hft hnss
   obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, -⟩ := hm.snd_sync hft hsent
-  obtain ⟨-, hag_rcv, -, hag_ts, hpaws, hag_set⟩ := hm.agreed_sync hft hnss
+  obtain ⟨-, -, -, hag_ts, hpaws, hag_set⟩ := hm.agreed_sync hft hnss
   -- The log's trace: valid, our SYN in it, the handshake seen.
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 (slotRecordId i row) hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
@@ -143,7 +143,7 @@ theorem synRecvEnv_of_slot
     | cons _ _ => rfl
   have hAg := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid hvu
     (by intro h; rw [h] at hps; simp [peerSyn, rxs] at hps)
-  obtain ⟨hws, hts⟩ := hAg.2 hhs
+  obtain ⟨-, hts⟩ := hAg.2 hhs
   have hopen : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = false →
       established inc.agreed inc.proto = false := by
     intro hcs hset
@@ -177,35 +177,6 @@ theorem synRecvEnv_of_slot
             rw [h1, h2] at hb; cases hb
           · simp only [hset, ↓reduceIte] at hts; rw [htk] at hts; cases hts
         · rfl
-  -- The receive shift in force.
-  have hrcv_sh : rcvShiftNow inc.agreed inc.proto = row.agreed.receive_shift.val := by
-    unfold rcvShiftNow
-    rw [hhs, Bool.true_and]
-    by_cases hw : windowScaleSeen inc.proto = true
-    · simp only [hw, ↓reduceIte]; exact hag_rcv
-    · simp only [hw, Bool.false_eq_true, ↓reduceIte]
-      cases hcs : crossingSyns inc.proto
-      · simp only [hcs, Bool.false_eq_true, ↓reduceIte] at hws
-        rcases hws with ⟨⟨h0, -⟩, -⟩ | ⟨-, ⟨ps, hps', sc, hsc, -⟩, hours⟩
-        · rw [← hag_rcv, h0]
-        · exfalso
-          apply hw
-          unfold windowScaleSeen
-          rw [Bool.and_eq_true]
-          exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps', by cases h : ps.wsValues <;> simp_all⟩⟩
-      · simp only [hcs, hw, Bool.false_eq_true, ↓reduceIte] at hws
-        cases hset : crossingOptionsSettled inc.proto
-        · have hours := (hco (hopen hcs hset) hcs hset).1
-          have hpeer : ¬ (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true := by
-            intro hpeer; apply hw; unfold windowScaleSeen; rw [hours, hpeer]; rfl
-          have hoff : row.agreed.scaling = .Off := by
-            cases hsc : row.agreed.scaling with
-            | On => exact absurd (any_of_peerWsOffered ((hm.agreed_scaling_sync hft hnss).1.mp hsc)) hpeer
-            | Off => rfl
-          have h := hRows.receive_shift_sync i row hslot hft
-          rw [hoff, hsr] at h
-          exact h.symm
-        · simp only [hset, ↓reduceIte] at hws; rw [← hag_rcv, hws.1]
   -- SYN-RECEIVED: SND.UNA is ISS, no FIN sent.
   have huna : row.send.una = row.send.iss := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
   have hfin : row.send.fin = .None ∨ row.send.fin = .Queued := by
@@ -295,11 +266,10 @@ theorem synRecvEnv_of_slot
         apply TcpLayerTopDataProcRecvOk.effectiveRcvWnd_eq_of_remainingWindow_le
         rw [hxn', hxw']
         exact hrem
-      wnd_bound := by
-        show rxRcvWnd row ≤ 65535 * 2 ^ rcvShiftNow inc.agreed inc.proto
-        rw [hrcv_sh]
-        unfold rxRcvWnd
-        omega
+      offered := by
+        have offered := (hm.window_offered hft hnss).once_sent hsyns hrs
+        rw [hrs_nxt] at offered
+        exact offered
       snd_una := hs_una
       snd_nxt := hs_nxt
       snd_max_wnd := hs_mw

@@ -20,14 +20,9 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Ring.Room
-import TcpLayer.Effect.Seq.Sub0
-import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.Room
-import TcpLayer.Effect.Conn.WindowOffered
-import TcpLayer.Effect.Conn.WindowOfferedNearLimit
-import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Arrive.OfferSynWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,14 +51,14 @@ reactions (`TcpLayerTopHandshakeSynSentEstOut.synAckRest`, here unfolded), given
 new row owes its ACK (`owes`, `ack_owed`), which discharges the `DueInv`
 clauses; the send side is SND.UNA = SND.NXT = SND.MAX = ISS + 1 with the
 retransmission timer stopped; the receive window is offered from an empty
-ring (`offer_window_room`).
+ring (`offer_syn_window_room`).
 
 * `closeCall_false_of_trace`: a log with no processed segment has no CLOSE
   while the connection lives on: RFC 9293 section 3.10.4 deletes the TCB on
   a CLOSE in SYN-SENT (`CloseCallOk`), so the FIN of a SYN-SENT row is
   `None` (`est_fin_none`).
-* `window_offered_le`, `offer_window_room`: the window `offer_window` offers
-  is at most the larger of the window already offered and the ring's room.
+* `offer_syn_window_room`: the window `offer_syn_window` offers
+  is at most the ring's room.
 * `sackedBlocks_nil_of_noProc`: no SACK block is taken before a segment is
   processed, so the scoreboard of a SYN-SENT row is empty
   (`RowSackCong`).
@@ -188,167 +183,38 @@ variable {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-! ## The window `offer_window` offers -/
+/-! ## The window `offer_syn_window` offers -/
 
-/-- `conn.Conn.window_offered` returns the window already offered or the
-ring's room (RFC 9293 section 3.8.6.2.2, receiver SWS avoidance). -/
-theorem window_offered_le (c : conn.Conn B E) {w : U64}
-    (hbuf_le : c.recv_buffer.len.val ≤ c.recv_buffer.size.val)
-    (h : conn.Conn.window_offered bR bM eR eM c = ok w) :
-    w.val ≤ max (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
-      (c.recv_buffer.size.val - c.recv_buffer.len.val) := by
-  rewrite [conn.Conn.window_offered_eq] at h
-  obtain ⟨kept, hk, h⟩ := bind_ok_inv h
-  obtain ⟨room, hr, h⟩ := bind_ok_inv h
-  have hkv : kept.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-    rewrite [conn.Conn.receive_window_eq] at hk; simp only [TcpEffect.sub0_eq] at hk
-    rw [← ok_inj hk]
-    exact TcpLayerScoreboard.sat_val _ _
-  have hrv : room.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
-    rewrite [conn.Conn.room_eq] at hr
-    simp only [bind_ok, TcpEffect.room_eq] at hr
-    obtain ⟨rm, hrm, hrmv⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.sub_spec (x := c.recv_buffer.size) (y := c.recv_buffer.len) hbuf_le)
-    rw [hrm] at hr
-    simp only [bind_ok] at hr
-    rw [← ok_inj hr, UScalar.cast_val_eq, ← hrmv.1]
-    exact Nat.mod_le _ _
-  have key : w = kept ∨ w = room ∨ w.val ≤ room.val := by
-    split at h
-    · exact Or.inl (ok_inj h).symm
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · rewrite [conn.Conn.window_offered_near_limit_eq] at h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨b, hb, h⟩ := bind_ok_inv h
-          obtain ⟨sm, hsm, h⟩ := bind_ok_inv h
-          obtain ⟨l, hl, h⟩ := bind_ok_inv h
-          split at h
-          · exact Or.inr (Or.inl (ok_inj h).symm)
-          · rename_i hcap
-            have hfin := h
-            clear h
-            right; right
-            have hbv : b.val ≤ room.val := by
-              simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hb
-              split at hb
-              · cases ok_inj hb; exact Nat.le_refl _
-              · rename_i hlt; cases ok_inj hb; have : ¬ room.val < _ := hlt; omega
-            simp only [lift] at hsm
-            cases ok_inj hsm
-            have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-            have h1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
-            obtain ⟨l', hl', hl'v⟩ := TcpLayerAcceptable.ok_of_spec
-              (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) h1)
-            rw [hl'] at hl
-            have hll : l' = l := ok_inj hl
-            subst hll
-            have hcapv : ¬ (core.num.U64.saturating_add c.incarnation.recv.next b).val < l'.val := hcap
-            rw [core.num.U64.saturating_add_val_eq] at hcapv
-            obtain ⟨e, he, hfin⟩ := bind_ok_inv hfin
-            have h2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
-            obtain ⟨e', he', he'v⟩ := TcpLayerAcceptable.ok_of_spec
-              (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) h2)
-            rw [he'] at he
-            have hee : e' = e := ok_inj he
-            subst hee
-            have hone : (1#u64 : U64).val = 1 := rfl
-            have htwo : (2#u64 : U64).val = 2 := rfl
-            by_cases hle : c.incarnation.recv.next.val ≤ e'.val
-            · obtain ⟨w', hw', hw'v⟩ := TcpLayerAcceptable.ok_of_spec
-                (UScalar.sub_spec (x := e') (y := c.incarnation.recv.next) hle)
-              rw [hw'] at hfin
-              have hww : w' = w := ok_inj hfin
-              subst hww
-              have hmax : UScalar.max .U64 = 18446744073709551615 := by
-                simp only [UScalar.max, UScalarTy.numBits]; decide
-              rw [hmax] at hcapv
-              omega
-            · exfalso
-              have hs := UScalar.sub_equiv e' c.incarnation.recv.next
-              rw [hfin] at hs
-              obtain ⟨h1, -⟩ := hs
-              omega
-        · exact Or.inr (Or.inl (ok_inj h).symm)
-      · exact Or.inl (ok_inj h).symm
-  rcases key with rfl | rfl | hle
-  · rw [hkv]; exact Nat.le_max_left _ _
-  · exact le_trans hrv (Nat.le_max_right _ _)
-  · exact le_trans (hle.trans hrv) (Nat.le_max_right _ _)
-
-#print axioms window_offered_le
-
-/-- `arrive.Conn.offer_window` on a row offering no window (RCV.WND = 0) sets
-RCV.WND's edge to RCV.NXT plus the window `window_offered` gives, rounded down
-to the scale and at most the largest scaled window: at most the ring's room and
-at most 65535 * 2^Rcv.Wind.Shift (RFC 7323 section 2.3). -/
-theorem offer_window_room (d d' : conn.Conn B E)
+/-- `arrive.Conn.offer_syn_window` offers at most the ring's room and at most
+65535 octets, the most an unscaled window holds (RFC 7323 section 2.2). -/
+theorem offer_syn_window_room (d d' : conn.Conn B E)
     (hbuf_le : d.recv_buffer.len.val ≤ d.recv_buffer.size.val)
-    (hsh : d.incarnation.agreed.receive_shift.val ≤ 14)
-    (he : d.incarnation.recv.edge = d.incarnation.recv.next)
-    (h : arrive.Conn.offer_window bR bM eR eM d = ok d') :
+    (h : arrive.Conn.offer_syn_window bR bM eR eM d = ok d') :
     d'.incarnation.recv.next = d.incarnation.recv.next ∧
     d'.incarnation.recv.edge.val - d'.incarnation.recv.next.val ≤
       d'.recv_buffer.size.val - d'.recv_buffer.len.val ∧
-    d'.incarnation.recv.edge.val - d'.incarnation.recv.next.val ≤
-      65535 * 2 ^ d'.incarnation.agreed.receive_shift.val := by
-  cases (TcpEffect.offer_window_effect bR bM eR eM d d').mp h with
-  | @offered w wsh fld fsh ed mx hw hwsh hfld hfsh hed hmx =>
-    have hwle := window_offered_le bR bM eR eM d hbuf_le hw
-    have hsh_lt : d.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
-      simp [UScalarTy.numBits]; omega
-    obtain ⟨wsh', hwsh', hwshv, -⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.ShiftRight_spec w d.incarnation.agreed.receive_shift hsh_lt)
-    rw [hwsh'] at hwsh
-    obtain rfl := (ok_inj hwsh).symm
-    obtain ⟨fld', hfld', hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-    rw [hfld'] at hfld
-    obtain rfl := (ok_inj hfld).symm
-    obtain ⟨fsh', hfsh', hfshv, -⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.ShiftLeft_spec fld d.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-    rw [hfsh'] at hfsh
-    obtain rfl := (ok_inj hfsh).symm
-    have hedv := TcpLayerScoreboard.add_ok _ _ _ hed
-    have h65 : (65535#u64 : U64).val = 65535 := rfl
-    have hfle : fsh.val ≤ fld.val * 2 ^ d.incarnation.agreed.receive_shift.val := by
-      rw [hfshv, Nat.shiftLeft_eq]
+    d'.incarnation.recv.edge.val - d'.incarnation.recv.next.val ≤ 65535 := by
+  cases (TcpEffect.offer_syn_window_effect bR bM eR eM d d').mp h with
+  | @offer room window edge hroom hwindow hedge =>
+    have roomLe : room.val ≤ d.recv_buffer.size.val - d.recv_buffer.len.val := by
+      rewrite [conn.Conn.room_eq] at hroom
+      simp only [bind_ok, TcpEffect.room_eq] at hroom
+      obtain ⟨free, hfree, freeVal⟩ := TcpLayerAcceptable.ok_of_spec
+        (UScalar.sub_spec (x := d.recv_buffer.size) (y := d.recv_buffer.len) hbuf_le)
+      rw [hfree, bind_ok] at hroom
+      rw [← ok_inj hroom, UScalar.cast_val_eq, ← freeVal.1]
       exact Nat.mod_le _ _
-    have hfw : fsh.val ≤ w.val := by
-      refine le_trans hfle ?_
-      rw [hfldv, hwshv, Nat.shiftRight_eq_div_pow]
-      exact le_trans (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)) (Nat.div_mul_le_self _ _)
-    have hf65 : fsh.val ≤ 65535 * 2 ^ d.incarnation.agreed.receive_shift.val := by
-      refine le_trans hfle (Nat.mul_le_mul_right _ ?_)
-      rw [hfldv, h65]
-      exact Nat.min_le_right _ _
-    have hmxv : mx.val = max d.incarnation.recv.edge.val ed.val := by
-      simp only [TcpEffect.max64_eq, TcpEffect.greater] at hmx
-      split at hmx
-      · rename_i hlt
-        have hlt' : d.incarnation.recv.edge.val < ed.val := hlt
-        rw [← ok_inj hmx]
-        exact (Nat.max_eq_right (Nat.le_of_lt hlt')).symm
-      · rename_i hlt
-        have hlt' : ¬ d.incarnation.recv.edge.val < ed.val := hlt
-        rw [← ok_inj hmx]
-        exact (Nat.max_eq_left (Nat.le_of_not_lt hlt')).symm
-    have hev : d.incarnation.recv.edge.val = d.incarnation.recv.next.val := by rw [he]
+    obtain ⟨least, hleast, leastVal⟩ := TcpEffect.min64_exists room 65535#u64
+    obtain rfl := ok_inj (hleast.symm.trans hwindow)
+    have edgeVal := TcpLayerScoreboard.add_ok _ _ _ hedge
+    have full : (65535#u64 : U64).val = 65535 := rfl
     refine ⟨rfl, ?_, ?_⟩
-    · show mx.val - d.incarnation.recv.next.val ≤
-        d.recv_buffer.size.val - d.recv_buffer.len.val
-      rw [hmxv, hedv, hev]
-      rw [hev, Nat.sub_self] at hwle
+    · show edge.val - d.incarnation.recv.next.val ≤ d.recv_buffer.size.val - d.recv_buffer.len.val
       omega
-    · show mx.val - d.incarnation.recv.next.val ≤
-        65535 * 2 ^ d.incarnation.agreed.receive_shift.val
-      rw [hmxv, hedv, hev]
+    · show edge.val - d.incarnation.recv.next.val ≤ _
       omega
 
-#print axioms offer_window_room
+#print axioms offer_syn_window_room
 
 end
 

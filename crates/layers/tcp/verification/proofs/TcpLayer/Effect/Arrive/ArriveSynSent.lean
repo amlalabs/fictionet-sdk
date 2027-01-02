@@ -25,7 +25,7 @@ handles an incoming segment in `SYN-SENT` (RFC 9293 section 3.10.7.3):
      recovery when a resent SYN arrives without an acceptable ACK, negotiates ECN,
      and refreshes the cold mask.
    - With an acceptable `ACK`, the row moves to `ESTABLISHED` via `syn_acked` and
-     `offer_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
+     `offer_syn_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
    - Otherwise, the row moves to `SYN-RECEIVED`. A SYN already sent offers its
      unscaled receive window from the peer’s sequence number. The row sets
      `ack_owed`, `SND.NXT := SND.ISS`, and `SND.WL2 := CYCLE + u64::from(seg.ack)`.
@@ -80,7 +80,7 @@ theorem arrive_syn_sent_zero_mss_eq {self : conn.Conn B E} {mss : Option U16}
     simp only [Library.option_is_some, mss_ok, bind_ok, ↓reduceIte]
 
 /-- Monadic equality for `arrive.Conn.arrive_syn_sent` on a `SYN,ACK` that
-completes the handshake through `offer_window`, before the `arrive_text` branch. -/
+completes the handshake through `offer_syn_window`, before the `arrive_text` branch. -/
 theorem arrive_syn_sent_synAck_eq {self self4 self5 self6 : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {mss_val ack1 : U64}
@@ -94,7 +94,7 @@ theorem arrive_syn_sent_synAck_eq {self self4 self5 self6 : conn.Conn B E} {mss 
     (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
     (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
       seg = ok self5)
-    (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
+    (offer_syn_window_ok : arrive.Conn.offer_syn_window iR iM eR eM
       { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
       ok self6) :
     arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
@@ -138,7 +138,7 @@ theorem arrive_syn_sent_synAck_eq {self self4 self5 self6 : conn.Conn B E} {mss 
       rw [hrefresh, bind_ok]
       simp only [synSentSynAckedInput] at syn_acked_ok
       simp only [↓reduceIte, if_ok_eq, bind_ok, ack1_ok, syn_acked_ok,
-        offer_window_ok]
+        offer_syn_window_ok]
 
 private theorem synSentCrossedResult (self4 : conn.Conn B E) (seg : arrive.Seg) :
     (do
@@ -442,20 +442,20 @@ theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, reset_for_ok]
   | .established (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (mss_ne := mss_ne) (handshake := handshake) (ack1_ok := ack1_ok)
-      (syn_acked_ok := syn_acked_ok) (offer_window_ok := offer_window_ok)
+      (syn_acked_ok := syn_acked_ok) (offer_syn_window_ok := offer_syn_window_ok)
       (no_urg := no_urg) (no_text := no_text) (no_fin := no_fin) =>
     rw [arrive_syn_sent_synAck_eq iR iM eR eM ack_status no_rst is_syn mss_ok mss_ne handshake
-      ack1_ok syn_acked_ok offer_window_ok]
+      ack1_ok syn_acked_ok offer_syn_window_ok]
     have hurg : ((seg.flags &&& arrive.URG) != 0#u8) = false := by simp [no_urg]
     have hfin : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by simp [no_fin]
     have hlen : ¬ (seg.text > 0#usize) := by rw [no_text]; exact Nat.lt_irrefl _
     simp only [hurg, hfin, Bool.false_or, decide_eq_false hlen, Bool.false_eq_true, ↓reduceIte]
   | .established_text (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (mss_ne := mss_ne) (handshake := handshake) (ack1_ok := ack1_ok)
-      (syn_acked_ok := syn_acked_ok) (offer_window_ok := offer_window_ok)
+      (syn_acked_ok := syn_acked_ok) (offer_syn_window_ok := offer_syn_window_ok)
       (has_text_or_ctrl := has_text_or_ctrl) (arrive_text_ok := arrive_text_ok) =>
     rw [arrive_syn_sent_synAck_eq iR iM eR eM ack_status no_rst is_syn mss_ok mss_ne handshake
-      ack1_ok syn_acked_ok offer_window_ok]
+      ack1_ok syn_acked_ok offer_syn_window_ok]
     have hctrl : ((((seg.flags &&& arrive.URG) != 0#u8) || decide (seg.text > 0#usize)) ||
         ((seg.flags &&& arrive.FIN) != 0#u8)) = true := by
       simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, gt_iff_lt]

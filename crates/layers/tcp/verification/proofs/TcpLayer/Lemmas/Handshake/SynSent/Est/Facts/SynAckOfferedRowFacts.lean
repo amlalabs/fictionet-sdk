@@ -33,7 +33,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Congestion.Opened
-import TcpLayer.Lemmas.Frame.Outer.ArriveConnOfferWindow
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnOfferSynWindow
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnSynAcked
 import TcpLayer.Lemmas.Frame.Outer.ConnConnRefreshColdMask
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnAgree
@@ -54,7 +54,7 @@ namespace TcpLayerTopHandshakeSynSentEstFacts
 `TcpLayerTopHandshakeSynSentEstRow.arrive_syn_sent_synAck_steps` splits the
 acceptable-ACK branch of `arrive.Conn.arrive_syn_sent` (RFC 9293 section
 3.10.7.3, fourth check) into `heard`, `agree`, the ECN agreement,
-`refresh_cold_mask`, `syn_acked` and `offer_window`. This module gives the
+`refresh_cold_mask`, `syn_acked` and `offer_syn_window`. This module gives the
 row those steps leave, field by field:
 
 * `agree_synSent_shape`: `agree` on a SYN-SENT row as one record update
@@ -665,7 +665,7 @@ theorem synAck_offered_rowFacts {B E : Type}
                 max_window := core.convert.num.FromU64U16.from seg.window,
                 taken := core.convert.num.FromU64U16.from seg.window,
                 edge := core.num.U64.saturating_add ack1 (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked)
-    (hoffered : arrive.Conn.offer_window bR bM eR eM
+    (hoffered : arrive.Conn.offer_syn_window bR bM eR eM
         { acked with
             incarnation := { acked.incarnation with
               ack_owed := true },
@@ -695,7 +695,7 @@ theorem synAck_offered_rowFacts {B E : Type}
       refine (TcpLayerOuter.arrive_Conn_syn_acked_out bR bM eR eM _ _ ?_).run _ hacked
       exact ⟨h3.1, h3.2⟩
     have h5 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent offered := by
-      refine (TcpLayerOuter.arrive_Conn_offer_window_out bR bM eR eM _ ?_).run _ hoffered
+      refine (TcpLayerOuter.arrive_Conn_offer_syn_window_out bR bM eR eM _ ?_).run _ hoffered
       exact ⟨h4.1, h4.2⟩
     exact h5.2.1
   have hgt : c.incarnation.send.iss.val < ack1.val := by
@@ -727,7 +727,7 @@ theorem synAck_offered_rowFacts {B E : Type}
     rw [k0.send]; exact hmaxack
   obtain ⟨dataRtt, rtt', minRtt, kact, km, pass, rs, m, w, hbd, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
     syn_acked_shape bR bM eR eM _ seg _ hXmax hacked
-  obtain ⟨edge, rfl⟩ := offer_window_shape bR bM eR eM _ _ hoffered
+  obtain ⟨edge, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ hoffered
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hrefresh).2
   have hml := (TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ m hrefresh).trans
     (or_iw_limited _)

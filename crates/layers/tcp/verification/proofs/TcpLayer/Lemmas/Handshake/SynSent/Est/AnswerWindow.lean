@@ -14,8 +14,6 @@ on its SYN, and without the Window Scale option no more fits the field.
 RFC 9293 3.10.7.3, fourth check: "RCV.NXT is set to SEG.SEQ+1, IRS is set to SEG.SEQ". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpEffect (min64_val max64_val)
-open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerRowTimers
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopHandshakeSynSentEstRow TcpLayerTopHandshakeSynSentEstTextNative
 
@@ -68,14 +66,12 @@ theorem NextAnswer.sends {row : conn.Conn B E} {sg : arrive.Seg} {mss : Option U
   TcpLayerListenMtu.send_mss_for_pos iR iM eR eM row mss _ _ run (by rw [answer.stamps]; simpa using answer.receives) answer.path
     rfl
 
-/-- The receive side after the handshake's part of the answer: nothing came yet, and the window does not scale. -/
+/-- The receive side after the handshake's part of the answer: nothing came yet. -/
 private theorem handshake_received {row next : conn.Conn B E} {mss : Option U16} {seg : arrive.Seg} {shift : U8}
     {sack : fictionet_proto_tcp.segment.Permitted}
     (run : TcpEffect.SynSentHandshake iR iM eR eM row mss none sack seg shift true next) :
-    next.recv_buffer = row.recv_buffer ∧ next.incarnation.agreed.receive_shift = 0#u8 ∧
-      next.incarnation.recv.irs.val = 2 ^ 32 + seg.seq.val ∧
-      next.incarnation.recv.next.val = 2 ^ 32 + seg.seq.val + 1 ∧
-      next.incarnation.recv.edge = next.incarnation.recv.next := by
+    next.recv_buffer = row.recv_buffer ∧ next.incarnation.recv.irs.val = 2 ^ 32 + seg.seq.val ∧
+      next.incarnation.recv.next.val = 2 ^ 32 + seg.seq.val + 1 := by
   cases run with
   | @intro heardRow irs received agreed heard irsRun nextRun agree refresh =>
     have before := (heard_kept iR iM eR eM _ _ _ heard).recv_buffer
@@ -87,9 +83,6 @@ private theorem handshake_received {row next : conn.Conn B E} {mss : Option U16}
     obtain ⟨mask, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
       (TcpEffect.synSentEcnInput (TcpEffect.synSentAfterAgree heardRow agreed true) seg.flags true)
     obtain rfl := Library.ok_inj (shaped.symm.trans refresh)
-    have shiftKept : (TcpEffect.synSentEcnInput agreed seg.flags true).incarnation.agreed.receive_shift =
-        agreed.incarnation.agreed.receive_shift := by
-      unfold TcpEffect.synSentEcnInput; dsimp only; split <;> split <;> rfl
     have same : TcpEffect.synSentAfterAgree heardRow agreed true = agreed := by
       simp [TcpEffect.synSentAfterAgree]
     rw [same]
@@ -97,7 +90,7 @@ private theorem handshake_received {row next : conn.Conn B E} {mss : Option U16}
     | .agreed (refresh_ok := last) .. =>
       obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
       obtain rfl := Library.ok_inj (shaped.symm.trans last)
-      refine ⟨before, shiftKept, ?_, ?_, rfl⟩
+      refine ⟨before, ?_, ?_⟩
       · show irs.val = _
         omega
       · show received.val = _
@@ -130,46 +123,27 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
     exact (more.elim (· noUrg)
       (·.elim (fun some => by rw [text] at some; exact absurd some (by decide)) (· noFin))).elim
   | @established _ opened ack acked _ _ _ _ _ _ handshake _ syn offer =>
-    obtain ⟨buffer, unscaled, irs, received, edge⟩ := handshake_received handshake
+    obtain ⟨buffer, irs, received⟩ := handshake_received handshake
     have kept := syn_acked_kept iR iM eR eM _ _ _ syn
     have small := seg.seq.hBounds
-    cases (TcpEffect.offer_window_effect iR iM eR eM _ _).mp offer with
-    | @offered window shifted field scaled candidate newEdge window_ shift_ min_ scale_ add_ max_ =>
-      have bufferKept : acked.recv_buffer = row.recv_buffer := kept.recv_buffer.trans buffer
-      have recvKept : acked.incarnation.recv = opened.incarnation.recv := kept.recv
-      have noShift : acked.incarnation.agreed.receive_shift = 0#u8 :=
-        (congrArg conn.Agreed.receive_shift kept.agreed).trans unscaled
-      obtain ⟨_, again, free⟩ := window_offered_fresh (eR := eR) (eM := eM) lawful
-        { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
-        (by show RingWf lawful acked.recv_buffer; rw [bufferKept]; exact ring)
-        (by show acked.recv_buffer.len = _; rw [bufferKept]; exact empty)
-        (by show acked.incarnation.recv.edge = acked.incarnation.recv.next; rw [recvKept]; exact edge)
-        (by show acked.incarnation.recv.next.val < _; rw [recvKept, received]; simp at small; omega)
-      obtain rfl := Library.ok_inj (window_.symm.trans again)
-      have zero : (0#u8 : U8).val = 0 := rfl
-      have shifted_ : shifted.val = window.val := by
-        obtain ⟨_, same, value, -⟩ := ok_of_spec (UScalar.ShiftRight_spec window acked.incarnation.agreed.receive_shift
-          (by rw [noShift]; decide))
-        rw [← Library.ok_inj (same.symm.trans shift_), value, noShift, zero, Nat.shiftRight_zero]
-      have scaled_ : scaled.val = field.val := by
-        obtain ⟨_, same, value, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec field acked.incarnation.agreed.receive_shift
-          (UScalar.size .U64) (by rw [noShift]; decide) rfl)
-        rw [← Library.ok_inj (same.symm.trans scale_), value, noShift, zero, Nat.shiftLeft_zero]
-        exact Nat.mod_eq_of_lt field.hSize
-      have reach : candidate.val = acked.incarnation.recv.next.val + _ := Library.add_val add_
-      refine ⟨?_, ?_, ?_⟩
-      · show TcpEffect.Synchronized acked.incarnation.state
-        rw [show acked.incarnation.state = .Established from kept.state]
-        exact ⟨nofun, nofun, nofun, nofun⟩
-      · show acked.incarnation.recv.irs.val = _
-        rw [recvKept]; exact irs
-      · show _ ≤ newEdge.val
-        have most := max64_val max_
-        have least := min64_val min_
-        have cap : (65535#u64 : U64).val = 65535 := rfl
-        rw [show _ = acked.recv_buffer.size.val from free, bufferKept] at shifted_
-        rw [recvKept, received] at reach
-        omega
+    have bufferKept : acked.recv_buffer = row.recv_buffer := kept.recv_buffer.trans buffer
+    have recvKept : acked.incarnation.recv = opened.incarnation.recv := kept.recv
+    obtain ⟨edge, again, reach⟩ := offer_syn_window_fresh (eR := eR) (eM := eM)
+      { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
+      (by show RingSized acked.recv_buffer; rw [bufferKept]; exact ring.sized)
+      (by show acked.recv_buffer.len = _; rw [bufferKept]; exact empty)
+      (by show acked.incarnation.recv.next.val < _; rw [recvKept, received]; simp at small; omega)
+    obtain rfl := Library.ok_inj (offer.symm.trans again)
+    refine ⟨?_, ?_, ?_⟩
+    · show TcpEffect.Synchronized acked.incarnation.state
+      rw [show acked.incarnation.state = .Established from kept.state]
+      exact ⟨nofun, nofun, nofun, nofun⟩
+    · show acked.incarnation.recv.irs.val = _
+      rw [recvKept]; exact irs
+    · show _ ≤ edge.val
+      rw [reach]
+      show _ ≤ acked.incarnation.recv.next.val + min acked.recv_buffer.size.val 65535
+      rw [recvKept, received, bufferKept]
 
 /-- The same for the whole row, whose timers run first. -/
 theorem row_answer_opens (lwE : PoolProofs.Lawful eR eM) {lawful : PoolProofs.Lawful iR iM} {row next : conn.Conn B E}

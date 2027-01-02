@@ -37,8 +37,7 @@ section 5.2 ACK test (`ackAction`) answers SEG.ACK = 0 with
 is past the fourth check (`PastSynCheck`).
 
 With no SYN of ours the handshake has not been seen (`handshakeSeen_unsent`):
-Timestamps are not in force (`tsOkNow_unsent`) and no window scaling is
-(`rcvShiftNow_unsent`). The receiver's decision on such a log reads the row
+Timestamps are not in force (`tsOkNow_unsent`). The receiver's decision on such a log reads the row
 with Timestamps off (`offRow`): no TSval for PAWS, no invalidation, and the
 verdict is the window's alone (`rxVerd_off`), as the native arrival skips the
 missing-TSopt drop and PAWS before the SYN,ACK has gone.
@@ -134,11 +133,6 @@ theorem tsOkNow_unsent (a : Agreed) (p : List Event) (hsyns : ourSyns p = []) :
     tsOkNow a p = false := by
   unfold tsOkNow; rw [handshakeSeen_unsent p hsyns]; simp
 
-/-- No SYN of ours: no window scaling is in force (RFC 7323 section 2.2). -/
-theorem rcvShiftNow_unsent (a : Agreed) (p : List Event) (hsyns : ourSyns p = []) :
-    rcvShiftNow a p = 0 := by
-  unfold rcvShiftNow; rw [handshakeSeen_unsent p hsyns]; simp
-
 /-- A received segment on a SYN-RECEIVED log with no SYN of ours moves only
 the last-segment time of the timestamp state. -/
 theorem tsState_snoc_unsent (a : Agreed) (p : List Event) (x : Rx)
@@ -225,7 +219,7 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
     (hwins : ∀ sa ∈ sentAcks a p, ∀ w, remainingWindow (rxRcvNxt c) sa = some w →
       w.1 = rxRcvNxt c ∧ w.2 ≤ rxRcvWnd c)
-    (hwnd : rxRcvWnd c ≤ 65535)
+    (hwnd : RcvWndOffered (min rb.val (65535 * 2 ^ 14)) a p (rxRcvNxt c) (rxRcvWnd c))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
@@ -240,7 +234,7 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p hph) hpaws hts0
     (fun h => by simp at h) (fun h => by simp at h) hlr_le ht hrs hnext
     (TcpLayerTopDataProcRecvOk.inWindowOk_of_remainingWindow_le _ _ hwins)
-    (by rw [rcvShiftNow_unsent a p hsyns]; simpa using hwnd) ?_ hdisc
+    hwnd ?_ hdisc
     hact
     (TcpLayerTopDataGeneralRxRecv.receiveQueueOk_unprocessed a p _ rs hrs hne rfl)
     (TcpLayerTopDataGeneralRxRecv.rttmOk_none net _ a p _ rfl) hce1
@@ -255,7 +249,6 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
 #print axioms syncedActionOk_unsent_ack
 #print axioms handshakeSeen_unsent
 #print axioms tsOkNow_unsent
-#print axioms rcvShiftNow_unsent
 #print axioms tsState_snoc_unsent
 #print axioms crossingSynAck_unsent
 #print axioms rxVerd_off

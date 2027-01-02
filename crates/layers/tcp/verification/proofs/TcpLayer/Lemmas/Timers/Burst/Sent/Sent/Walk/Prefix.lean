@@ -239,7 +239,7 @@ theorem sent_walk_prefix_karn {B E : Type}
           · simp only [hk3, ha, Bool.true_eq_false, ↓reduceIte]
       | skip heq =>
         simp only [heq, ne_eq, not_true_eq_false, ↓reduceIte, hk3]
-    -- Step 5: `next` / `max` + `ACK` / `offer_window` / `offered`
+    -- Step 5: `next` / `max` + `ACK` / `offer_syn_window` / `offered`
     obtain ⟨next1, rfl, sent⟩ := sent_skip_next hskip_run
     have hnext1 : NextSent c built.plan.seq end1 next1 :=
       sent.of_same (by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]) (by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq])
