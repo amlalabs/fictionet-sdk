@@ -616,6 +616,7 @@ pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     cells.extend(crate::route_choice::run(options, vm));
     cells.extend(crate::extension_headers::run(options, vm));
     cells.extend(crate::neighbors::run(options, vm));
+    cells.extend(crate::error_about_error::run_all(options, vm));
     if options.sim {
         for pairing in Pairing::each_subject() {
             cells.extend(resolution_rate(pairing, options));
