@@ -1,3 +1,4 @@
+import IpLayer.Top.Settings.FirstCalls
 import IpLayer.Top.OwesNone
 import LinkLayer.Lemmas.Arp.Hint.Coherent
 import StackProofs.Acceptance.OnMemory
@@ -139,8 +140,7 @@ theorem ip_new_initial_fields {im : IpMemory} {ipArenas : im.Arenas} {limits : f
     ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize ∧
     ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX ∧
-    ip.host.six.len = 0#usize ∧ ip.host.six.gateway = 0#u128 ∧
-    ip.host.six.router = 0#u128 ∧ ip.host.six.changes = 0#u64 ∧ ip.host.link_mtu6 = 0#u32 := by
+    ip.host.link_mtu6 = 0#u32 := by
   cases (IpEffect.ip_new_effect (ipMem im) _ _ _ _).mp hnew with
   | created _ _ _ icmpNew hostNew _ hostEq _ =>
     obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem im) _ _ _ _ _ _ _ _).mp hostNew
@@ -192,18 +192,6 @@ theorem ip_configure6_empty_on_empty {im : IpMemory} (ip : ArrayIp im) (now : U6
     cases hcfg : ‹fictionet_layer_ip.Config›
     simp only [hcfg] at hcfgGw6
     subst hcfgGw6; subst hl6; subst hl6u; rfl
-
-theorem ip_configure6_empty_on_fresh {im : IpMemory} (ip : ArrayIp im) (now : U64)
-    (hv6 : ip.host.v6_len = 0#usize) (hicmp : IpEffect.OwesNone ip.host)
-    (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
-    (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
-    (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
-    (hsrt : ip.host.six.router = 0#u128) (hsch : ip.host.six.changes = 0#u64) :
-    fictionet_layer_ip.Ip.configure6 (ipMem im) ip now
-        (initEmptySlice fictionet_layer_ip.Cidr6) 0#u128 =
-      ok { ip with host := { ip.host with six := { ip.host.six with changes := 1#u64 } } } := by
-  have bump : core.num.U64.wrapping_add ip.host.six.changes 1#u64 = 1#u64 := by rw [hsch]; decide
-  simpa only [bump] using ip_configure6_empty_on_empty ip now hv6 hicmp hcfgGw6 hl6 hl6u hslen hsgw hsrt
 
 private theorem stack_copied_preserves {im : IpMemory} (s self1 : stackOn! lm im)
     (hc : Stack.copied lm.mem im.mem s = ok self1) :
@@ -290,8 +278,8 @@ theorem stack_new_initial_parts {im : IpMemory} {ipArenas : im.Arenas}
         have hcfgEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
           Library.ok_inj (hcfgRead.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
         subst config
-        obtain ⟨hipV4, hipV6, hipCfg, hipNow, hipIcmp, hipR4, hipR6, hipL4, hipL4u,
-            hipL6, hipL6u, hipSlen, hipSgw, hipSrt, hipSch, _⟩ :=
+        obtain ⟨hipV4, _, hipCfg, hipNow, hipIcmp, hipR4, hipR6, hipL4, hipL4u,
+            hipL6, hipL6u, _⟩ :=
           ip_new_initial_fields mtu ip hipNew
         obtain ⟨⟨accepted, stackOut⟩, hconf, start⟩ := bindOk start
         simp only [LinkEffect.advance_eq, Std.bind_ok] at start
@@ -421,20 +409,16 @@ theorem stack_new_initial_parts {im : IpMemory} {ipArenas : im.Arenas}
         have hipGwEq : ipGw = ipCfg := by
           rw [gw.shape, hgwHost, keptEq, htaken, hwritten]
         rw [hipGwEq] at hconf
-        have hcfgGw6 : ipCfg.host.config.gateway6 = 0#u128 := by
-          rw [configuredEq]; change ip.host.config.gateway6 = 0#u128; rw [hipCfg]; rfl
         have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configuredEq]; exact hipNow
         have hcfgC : ipCfg.host.config = initStackIpConfig mtu false ipv4Ids.seed := by rw [configuredEq]; exact hipCfg
         obtain ⟨ipC6, hipC6, hconf⟩ := bindOk hconf
         have hnone6 : fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
         rw [hnone6] at hipC6
         have hipC6Eq : ipC6 =
-            { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } :=
-          Library.ok_inj (hipC6.symm.trans (ip_configure6_empty_on_fresh ipCfg 0#u64
-            (by rw [configuredEq]; exact hipV6) (by rw [configuredEq]; exact hipIcmp)
-            hcfgGw6 (by rw [configuredEq]) (by rw [configuredEq])
-            (by rw [configuredEq]; exact hipSlen) (by rw [configuredEq]; exact hipSgw)
-            (by rw [configuredEq]; exact hipSrt) (by rw [configuredEq]; exact hipSch)))
+            { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } := by
+          have same := Library.ok_inj (hipConf.symm.trans (IpLayerTop.configured_of_new hipNew))
+          rw [same] at hipC6 ⊢
+          exact Library.ok_inj (hipC6.symm.trans (IpLayerTop.configure6_of_new hipNew rfl rfl _))
         obtain ⟨self1, hcopied, hconf⟩ := bindOk hconf
         obtain ⟨hs1Link, hs1Ip, -, hs1Turn⟩ := stack_copied_preserves _ self1 hcopied
         rw [StackEffect.sync_link_due_eq] at hconf

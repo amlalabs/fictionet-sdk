@@ -120,17 +120,13 @@ theorem stack_new_answers (arenas : lm.Arenas) (ipArenas : im.Arenas) (medium : 
     Result.ok_injective (readConfig.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
   subst config
   obtain ⟨noV4, noV6, config, _, noOwed, noR4, noR6, last4, until4, last6, until6,
-    sixLen, sixGw, sixRouter, sixChanges, linkMtu⟩ := ip_new_initial_fields mtu ip ipNew
+    linkMtu⟩ := ip_new_initial_fields mtu ip ipNew
   obtain ⟨_, configuredIp, cfg⟩ := fresh_ip_configured ip short (by rw [config]; rfl) linkMtu
   have ipCfgRun := IpEffect.configured_of_run _ _ _ cfg
   have ipCfgV4 : configuredIp.host.v4_len = 0#usize := by rw [cfg.outEq]; exact noV4
   have ipCfgV6 : configuredIp.host.v6_len = 0#usize := by rw [cfg.outEq]; exact noV6
-  have ip6Run := ip_configure6_empty_on_fresh configuredIp 0#u64 ipCfgV6
-    (by rw [cfg.outEq]; exact noOwed)
-    (by rw [cfg.outEq]; change ip.host.config.gateway6 = 0#u128; rw [config]; rfl)
-    (by rw [cfg.outEq]; rfl) (by rw [cfg.outEq]; rfl)
-    (by rw [cfg.outEq]; exact sixLen) (by rw [cfg.outEq]; exact sixGw)
-    (by rw [cfg.outEq]; exact sixRouter) (by rw [cfg.outEq]; exact sixChanges)
+  have ip6Run := IpLayerTop.configure6_of_new ipNew rfl (none_ := initEmptySlice fictionet_layer_ip.Cidr6) rfl 0#u64
+  rw [← Library.ok_inj (ipCfgRun.symm.trans (IpLayerTop.configured_of_new ipNew))] at ip6Run
   let ip6 := { configuredIp with host := { configuredIp.host with six :=
       { configuredIp.host.six with changes := 1#u64 } } }
   let before : stackOn! lm im :=
