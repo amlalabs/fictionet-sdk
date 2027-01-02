@@ -18,11 +18,12 @@ import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartKeeping
 import TcpLayer.Effect.User.SetNagle
 import TcpLayer.Effect.User.ReleaseNagle
+import TcpLayer.Effect.Tcp.TcpStatusOf
 
-/-! # A SET keeps the row's waiter
+/-! # A SET keeps the row's waiter and its STATUS
 
 Every `TcpSetting` writes settings, timers or the offers it names, never the
-generation or the IPv6 resolution marker. -/
+generation, the IPv6 resolution marker or what STATUS reads. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -37,16 +38,19 @@ variable {B E : Type}
 private structure SettingFrame (next row : conn.Conn B E) : Prop where
   kept : Keeps next row
   marker : next.incarnation.wait_v6 = row.incarnation.wait_v6
+  status : statusReads next = statusReads row
 
 private theorem SettingFrame.trans {last mid row : conn.Conn B E}
     (late : SettingFrame last mid) (early : SettingFrame mid row) : SettingFrame last row :=
-  ⟨late.kept.trans early.kept, late.marker.trans early.marker⟩
+  ⟨late.kept.trans early.kept, late.marker.trans early.marker, late.status.trans early.status⟩
 
-local macro "setting_frame" : tactic => `(tactic| exact ⟨(by keeps_row), rfl⟩)
+local macro "setting_frame" : tactic => `(tactic| exact ⟨(by keeps_row), rfl, rfl⟩)
 
 private theorem refresh_cold_mask_setting_frame {row out : conn.Conn B E}
-    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : SettingFrame out row :=
-  ⟨refresh_cold_mask_keeps_waiter run, congrArg (·.1.2.1) (refresh_cold_mask_named run)⟩
+    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : SettingFrame out row := by
+  obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
+  obtain rfl := Library.ok_inj (run.symm.trans shaped)
+  setting_frame
 
 private theorem arm_idle_setting_frame {row out : conn.Conn B E}
     (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : SettingFrame out row := by
@@ -184,5 +188,10 @@ theorem apply_setting_marker {row out : conn.Conn B E}
     (run : conn.Conn.apply_setting iR iM eR eM row setting = ok out) :
     out.incarnation.wait_v6 = row.incarnation.wait_v6 :=
   (apply_setting_frame run).marker
+
+theorem apply_setting_status {row out : conn.Conn B E}
+    {setting : fictionet_interface_streams.tcp.TcpSetting}
+    (run : conn.Conn.apply_setting iR iM eR eM row setting = ok out) : statusReads out = statusReads row :=
+  (apply_setting_frame run).status
 
 end TcpEffect

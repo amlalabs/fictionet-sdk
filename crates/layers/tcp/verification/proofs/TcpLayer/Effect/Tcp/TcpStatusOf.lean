@@ -31,6 +31,16 @@ def statusRemotePort (row : conn.Conn B E) : U16 :=
   | .Listen => 0#u16
   | _ => row.incarnation.ends.remote_port
 
+/-- What STATUS by name reads of a row. -/
+def statusReads (row : conn.Conn B E) :=
+  (row.generation, row.orphaned, row.incarnation.state, row.recv_buffer.len, row.send_buffer, row.incarnation.send.fin,
+    row.incarnation.recv.fin, row.incarnation.ends, row.bound)
+
+theorem tcp_status_of_same {row next : conn.Conn B E} (same : statusReads next = statusReads row) :
+    tcp_status_of refB mutB next = tcp_status_of refB mutB row := by
+  simp only [statusReads, Prod.mk.injEq] at same
+  simp only [tcp_status_of, same]
+
 theorem addresses_of_returns (network : fictionet_proto_tcp.segment.Network) :
     ∃ here there, addresses_of network = ok (here, there) := by
   cases network
