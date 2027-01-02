@@ -170,11 +170,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.arrive_Conn_passive_back_to_listen
 public import FictionetLayerTcp.Groups.arrive_Conn_reset
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_text
-public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
-public import FictionetLayerTcp.Groups.conn_Conn_update_step
-public import FictionetLayerTcp.Groups.conn_Conn_window_offered
-public import FictionetLayerTcp.Groups.arrive_Conn_offer_window
+public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.congestion_hystart_on
 public import FictionetLayerTcp.Groups.congestion_N_RTT_SAMPLE
@@ -199,7 +195,6 @@ public import FictionetLayerTcp.Groups.arrive_Conn_sample_own_clock
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_from_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_syn_acked
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
-public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.arrive_Conn_mark_crossed_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_syn_sent
 public import FictionetLayerTcp.Groups.mapped_peer
@@ -540,6 +535,10 @@ public import FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
 public import FictionetLayerTcp.Groups.conn_Conn_take_report
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.conn_Conn_update_step
+public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
+public import FictionetLayerTcp.Groups.conn_Conn_window_offered
 public import FictionetLayerTcp.Groups.conn_Conn_end_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.cookie_EPOCH_MS

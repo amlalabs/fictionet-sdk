@@ -22,13 +22,13 @@ public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_Congestion_opened
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.ring_Ring_reset
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public section

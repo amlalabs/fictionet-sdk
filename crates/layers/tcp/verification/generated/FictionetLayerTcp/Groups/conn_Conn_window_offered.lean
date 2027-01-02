@@ -6,8 +6,8 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_Conn_room
-public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public import FictionetLayerTcp.Groups.conn_Conn_update_step
+public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

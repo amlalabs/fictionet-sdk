@@ -7,10 +7,10 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
-public import FictionetLayerTcp.Groups.conn_Conn_window_offered
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.conn_Conn_window_offered
 public import FictionetLayerTcp.Groups.user_Conn_consume_cold
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

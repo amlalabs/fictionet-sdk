@@ -343,7 +343,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.syn_acked(&seg);
             self.changed = true;
             self.incarnation.ack_owed = true;
-            self.offer_window();
+            self.offer_syn_window();
             if has(seg.flags, URG) | (seg.text > 0) | has(seg.flags, FIN) {
                 self.arrive_text(&seg, bytes);
             }
@@ -991,17 +991,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.changed = true;
     }
 
-    /// The window this end offers from now on: `window_offered`, scaled,
-    /// and never shrinking (section 3.8.6.2.2).
-    pub(crate) const fn offer_window(&mut self) {
-        let shift = self.incarnation.agreed.receive_shift;
-        let field = min64(self.window_offered() >> shift, 65535);
-        let edge = self.incarnation.recv.next + (field << shift);
-        self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
-    }
-
-    /// The window a SYN,ACK offers, unscaled (RFC 7323 section 2.2), offered
-    /// from RCV.NXT: no scaling is in force before that SYN,ACK has gone.
+    /// The window of our SYN or SYN,ACK, unscaled (RFC 7323 section 2.2),
+    /// offered from RCV.NXT: a scaled one is offered by the first segment
+    /// after it.
     pub(crate) const fn offer_syn_window(&mut self) {
         self.incarnation.recv.edge = self.incarnation.recv.next + min64(self.room(), 65535);
     }

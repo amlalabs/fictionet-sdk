@@ -7,7 +7,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_agree
 public import FictionetLayerTcpCounted.arrive_Conn_arrive_text
 public import FictionetLayerTcpCounted.arrive_Conn_echoes_unsent
 public import FictionetLayerTcpCounted.arrive_Conn_mark_crossed_syn
-public import FictionetLayerTcpCounted.arrive_Conn_offer_window
+public import FictionetLayerTcpCounted.arrive_Conn_offer_syn_window
 public import FictionetLayerTcpCounted.arrive_Conn_reset
 public import FictionetLayerTcpCounted.arrive_Conn_syn_acked
 public import FictionetLayerTcpCounted.arrive_has
@@ -224,7 +224,7 @@ def arrive.Conn.arrive_syn_sent
                           }
                     } seg
                 let self6 ←
-                  arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
+                  arrive.Conn.offer_syn_window coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
@@ -477,7 +477,7 @@ theorem arrive.Conn.arrive_syn_sent.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.agree.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_acked.up
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_window.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_syn_window.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.mark_crossed_syn.up
   unfold fictionet_layer_tcp.arrive.Conn.arrive_syn_sent arrive.Conn.arrive_syn_sent
@@ -503,7 +503,7 @@ theorem arrive.Conn.arrive_syn_sent.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.agree.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_acked.down
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_window.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_syn_window.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.mark_crossed_syn.down
   unfold fictionet_layer_tcp.arrive.Conn.arrive_syn_sent arrive.Conn.arrive_syn_sent

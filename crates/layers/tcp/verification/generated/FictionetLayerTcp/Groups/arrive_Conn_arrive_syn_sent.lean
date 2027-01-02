@@ -26,7 +26,7 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.arrive_Conn_agree
 public import FictionetLayerTcp.Groups.arrive_Conn_reset
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_text
-public import FictionetLayerTcp.Groups.arrive_Conn_offer_window
+public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.arrive_Conn_syn_acked
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 public import FictionetLayerTcp.Groups.arrive_Conn_mark_crossed_syn
@@ -245,7 +245,7 @@ def arrive.Conn.arrive_syn_sent
                           }
                     } seg
                 let self6 ←
-                  arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
+                  arrive.Conn.offer_syn_window coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
