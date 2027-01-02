@@ -354,6 +354,34 @@ Kinds:
   from the listening port to the peer whose SYN was just answered.
 - **Goes away:** not decided.
 
+## A first segment waits for the replies owed when its connection opened
+
+- **Does:** the replies TCP owes to no connection and the segments of its
+  connections go in turn. The first segment of a connection, opened by a SYN, an
+  active OPEN or a cookie, also waits until every reply that was owed between
+  the same two sockets when it opened has left. A reply that comes to be owed
+  later does not hold it back. Neither does one that IP or the link puts off in
+  the same poll, for example since its router does not answer. That one
+  can reach the peer after the new SYN. It then ends the new connection there if
+  its number is the one the peer expects next or, at a peer without RFC 5961,
+  anywhere in its window: the SYN is sent again, or a connection that was open
+  already is reset, and the program has to open it again.
+- **RFC 9293 3.10.1 (CLOSED):** "A SYN segment of the form <SEQ=ISS><CTL=SYN> is
+  sent." It says nothing of segments that wait to be sent.
+- **Linux:** promises no such order (v6.12, read, not run). A reset goes to the
+  device's queue while the segment it answers is handled
+  (`tcp_v4_send_reset`, `tcp_v6_send_reset`), and the SYN of a later `connect`
+  goes there after it. With `pfifo_fast`, the kernel's default, both leave in
+  that order if their priority is the same. With `fq_codel` they are in general
+  in two flows: the SYN has the hash of its socket (`sk_set_txhash`), and the
+  reset has none of its own or that of the connection it is for. So the SYN can
+  leave first when the flow of the reset has more waiting.
+- **Kind:** Chooses.
+- **Why:** a reset that answers a segment of before the connection, sent after
+  its first segment, could end the new connection at the peer. A router that does
+  not answer must not stop a connection that goes by another one.
+- **Goes away:** no.
+
 ## A SYN from an IPv4-mapped source opens nothing
 
 - **Does:** a listener silently drops a SYN without ACK, RST or FIN from an
