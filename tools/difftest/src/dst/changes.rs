@@ -85,6 +85,7 @@ impl Plans {
             dad_conflict: false,
             pings: Vec::new(),
             strays: Vec::new(),
+            shut_window: None,
             withdrawn_route: None,
         };
         for i in 0..r.range(1, 3) as usize {

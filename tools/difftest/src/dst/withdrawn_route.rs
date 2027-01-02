@@ -403,8 +403,12 @@ mod tests {
             round20: true,
             ..DrawSettings::default()
         };
+        let after = DrawSettings {
+            round21: true,
+            ..DrawSettings::default()
+        };
         for seed in 20_000_001..20_001_001 {
-            let mut s = generate(seed, 300, &DrawSettings::default());
+            let mut s = generate(seed, 300, &after);
             if let Some(route) = s.withdrawn_route.take() {
                 let of = &mut n[usize::from(route.v6)];
                 of[0] += 1;

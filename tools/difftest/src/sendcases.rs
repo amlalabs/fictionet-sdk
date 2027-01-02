@@ -1352,7 +1352,7 @@ fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
 /// probes so (`tcp_xmit_probe_skb`), and so does Fictionet
 /// (rfc/tcp/DEVIATIONS.md, "A closed window is probed with an empty
 /// segment"). An ACK at RCV.NXT asks for nothing and is none.
-const fn is_probe(t: &Tcp, rcv_nxt: u32) -> bool {
+pub(crate) const fn is_probe(t: &Tcp, rcv_nxt: u32) -> bool {
     !t.payload.is_empty()
         || t.has(flag::FIN)
         || t.flags & (flag::ACK | flag::SYN | flag::RST) == flag::ACK

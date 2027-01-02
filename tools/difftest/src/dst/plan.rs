@@ -654,6 +654,8 @@ pub struct Scenario {
     pub pings: Vec<super::pings::Ping>,
     /// Packets aimed at a connection that are not part of it.
     pub strays: Vec<super::strays::Stray>,
+    /// A closed window on a host of its own.
+    pub shut_window: Option<super::shut_window::ShutWindow>,
     /// A route that goes while datagrams wait, on a host of its own.
     pub withdrawn_route: Option<super::withdrawn_route::WithdrawnRoute>,
 }
@@ -1066,6 +1068,7 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
         dad_conflict: false,
         pings: Vec::new(),
         strays: Vec::new(),
+        shut_window: None,
         withdrawn_route: None,
     };
     // Round 8: in-process, three seeds in ten get a device MTU other than
@@ -1120,6 +1123,9 @@ pub struct DrawSettings {
     /// `DST_ROUND20_DRAW=1`: seeds draw as the round 20 generator did,
     /// without withdrawn routes (reruns of round 20 seeds).
     pub round20: bool,
+    /// `DST_ROUND21_DRAW=1`: seeds draw as the round 21 generator did,
+    /// without closed windows (reruns of round 21 seeds).
+    pub round21: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
     /// change or a Packet Too Big) is all IPv4 (reruns of round 9's seeds
     /// with lwIP, which sat out IPv6 with a smaller path then).
@@ -1145,6 +1151,7 @@ impl DrawSettings {
             round16: is("DST_ROUND16_DRAW", "1"),
             round17: is("DST_ROUND17_DRAW", "1"),
             round20: is("DST_ROUND20_DRAW", "1"),
+            round21: is("DST_ROUND21_DRAW", "1"),
             no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
             stress: is("DST_PROFILE", "stress"),
         }
@@ -1187,7 +1194,12 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
                 if draw.round20 {
                     r20
                 } else {
-                    super::withdrawn_route::draw(r20)
+                    let r21 = super::withdrawn_route::draw(r20);
+                    if draw.round21 {
+                        r21
+                    } else {
+                        super::shut_window::draw(r21)
+                    }
                 }
             }
         }
@@ -2686,6 +2698,13 @@ impl Scenario {
             })
     }
 
+    /// What else the stack under test runs, each on a host of its own.
+    fn runs_alone(&self) -> impl Iterator<Item = String> {
+        let shut = self.shut_window.iter().map(|w| format!("{w:?}"));
+        let route = self.withdrawn_route.iter().map(|w| format!("{w:?}"));
+        shut.chain(route)
+    }
+
     /// The most TCP sockets a host opens: one per connection, and no fewer
     /// than the other scenarios' hosts have room for.
     #[must_use]
@@ -2784,9 +2803,8 @@ impl fmt::Display for Scenario {
                 x.at, x.toward, x.conn, x.kind
             )?;
         }
-        self.withdrawn_route
-            .iter()
-            .try_for_each(|route| writeln!(f, "  on a host of its own: {route:?}"))
+        self.runs_alone()
+            .try_for_each(|run| writeln!(f, "  on a host of its own: {run}"))
     }
 }
 

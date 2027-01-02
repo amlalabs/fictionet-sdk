@@ -14,8 +14,8 @@
 //! ports, both ways, pings, whole or in fragments, with more data than
 //! a packet holds, and packets that are not a connection's but name its
 //! ports: ICMP errors of the other IP family and IPv4-mapped sources. Some
-//! seeds also run a host alone that has a slow device and datagrams for a
-//! route that goes.
+//! seeds also run a host alone that has a slow device and text for a closed
+//! window, or datagrams for a route that goes.
 //!
 //! The seed runs on every in-process stack as the stack under test against
 //! one peer the seed draws (Fictionet, smoltcp, or lwIP with the `lwip`
@@ -38,6 +38,7 @@ mod neighbors;
 pub(crate) mod peer_faults;
 pub mod pings;
 pub mod plan;
+pub mod shut_window;
 pub mod strays;
 pub mod withdrawn_route;
 pub mod world;
@@ -350,11 +351,20 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
         )));
         let out = world::run(scenario, &mut subject, &mut peer);
         let mut judged = judge(scenario, &out);
+        let alone = || {
+            blame::Named::new(
+                p.subject.make(&subject_host(scenario.seed), &shared.turns),
+                stack_name(p.subject),
+            )
+        };
+        let shut = scenario.shut_window.as_ref();
+        judged
+            .findings
+            .extend(shut.and_then(|shut| shut_window::judge(shut, &mut alone())));
         let route = scenario.withdrawn_route.as_ref();
-        judged.findings.extend(route.and_then(|route| {
-            let host = p.subject.make(&subject_host(scenario.seed), &shared.turns);
-            withdrawn_route::judge(route, &mut blame::Named::new(host, stack_name(p.subject)))
-        }));
+        judged
+            .findings
+            .extend(route.and_then(|route| withdrawn_route::judge(route, &mut alone())));
         (out, judged)
     })
 }
