@@ -320,9 +320,10 @@ struct Side {
     /// When this side last sent its SYN or SYN,ACK, and the round trip from
     /// it to the segment that ended the handshake when it went only once
     /// (RFC 6298 2.2's first sample; Karn's rule takes none from a resent
-    /// one).
+    /// one, but with Timestamps the echo tells which was answered, RFC 7323 4.1).
     syn_sent_at: Option<i64>,
     handshake_rtt: Option<i64>,
+    rtt: RoundTrip,
     /// The ACK number that answers the latest delivered SYN without ACK.
     syn_reply_ack: Option<u32>,
     /// The ACKs of its SYN,ACKs on its ISN that answered SYNs the other end
@@ -1551,7 +1552,13 @@ impl Monitor {
             let max_segments = iw_segments(lo).max(side.initial_ptb_smss.map_or(0, iw_segments));
             let max_octets = initial_window_max(lo, hi);
             let (mut over_segments, mut over_octets, mut over_peer) = (None, None, None);
-            let probe = tail_loss_probe(&side.initial_flight, side.handshake_rtt, hi);
+            // Only with SACK (RFC 8985 7.1; Linux `tcp_schedule_loss_probe`).
+            let has_sack = [Some(side), self.sides.get(&reverse(key))]
+                .iter()
+                .all(|s| s.is_some_and(|s| s.syn.as_ref().is_some_and(|o| o.sack_permitted)));
+            let probe = has_sack
+                .then(|| tail_loss_probe(&side.initial_flight, side.handshake_rtt, hi))
+                .flatten();
             let flight = &side.initial_flight;
             for (k, sent) in flight.iter().enumerate() {
                 if probe == Some(k) || sent.resend {
@@ -1597,7 +1604,9 @@ impl Monitor {
                 && let Some(Sent { at, .. }) = side
                     .initial_flight
                     .iter()
-                    .filter(|f| !f.resend)
+                    .enumerate()
+                    .filter(|(k, f)| !f.resend && probe != Some(*k))
+                    .map(|(_, f)| f)
                     .skip(1)
                     .find(|f| f.dupacks == 0 && !f.from_first)
             {
@@ -2168,9 +2177,9 @@ impl Monitor {
         if has_sack
             && is_last
             && waits
-            && !t.payload.is_empty()
+            && (!t.payload.is_empty() || t.has(flag::FIN))
             && probe_answered
-            && probe_due(since_seq, side.handshake_rtt)
+            && probe_due(since_seq, side.rtt.least)
         {
             side.generation += 1;
             side.probe_end = Some(end);
@@ -2187,8 +2196,12 @@ impl Monitor {
         if answered {
             side.generation += 1;
         }
-        if !t.is_empty() && !keep_alive && side.snd_max.is_none_or(|m| seq_lt(m, end)) {
-            side.snd_max = Some(end);
+        if !t.is_empty() && !keep_alive {
+            let again = side.snd_max.is_some_and(|m| seq_lt(t.seq, m));
+            side.rtt.sent(end, now, again);
+            if side.snd_max.is_none_or(|m| seq_lt(m, end)) {
+                side.snd_max = Some(end);
+            }
         }
     }
 
@@ -2285,8 +2298,9 @@ impl Monitor {
             side.handshake_echo = t.options.timestamps.map(|(_, e)| e);
             side.handshake_rtt = side
                 .syn_sent_at
-                .filter(|_| side.syn_sends == 1)
+                .filter(|_| side.syn_sends == 1 || t.options.timestamps.is_some())
                 .map(|at| now - at);
+            side.rtt.least = side.handshake_rtt;
         }
         side.agreed_bare |= t.has(flag::SYN)
             && side.heard_end.is_none()
@@ -2455,6 +2469,7 @@ impl Monitor {
             }
             if advanced {
                 side.heard_una = Some(t.ack);
+                side.rtt.acked(t.ack, now);
                 side.loss_window = None;
                 side.dupacks = 0;
             }
@@ -2744,12 +2759,44 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
         .then_some(k)
 }
 
+/// The smallest round trip a sender has measured, which its SRTT is no less than.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RoundTrip {
+    pub(crate) least: Option<i64>,
+    /// Where each segment it times ends, and when it went.
+    timed: Vec<(u32, i64)>,
+}
+
+impl RoundTrip {
+    /// What goes `again` times nothing (Karn's rule, RFC 6298 3), nor does what is
+    /// in flight then.
+    pub(crate) fn sent(&mut self, end: u32, now: i64, again: bool) {
+        if again {
+            self.timed.clear();
+        } else {
+            self.timed.push((end, now));
+        }
+    }
+
+    pub(crate) fn acked(&mut self, ack: u32, now: i64) {
+        let acked = self.timed.extract_if(.., |(end, _)| seq_le(*end, ack));
+        let sample = acked.map(|(_, at)| now - at).min();
+        self.least = [self.least, sample].into_iter().flatten().min();
+    }
+}
+
 /// Whether a tail loss probe may go `waited` after the send before it, `rtt` the
-/// handshake's round trip. The sender's clock may count whole milliseconds, for
-/// the wait and for the round trip: one of 200 us is none to it.
-fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
+/// smallest round trip it may go by: at two of them, or "if the time at which an
+/// RTO would fire ... is sooner", then (RFC 8985 7.2), no less than 200 ms past
+/// one as Linux has it. The sender's clock may count whole milliseconds, for the
+/// wait and for the round trip: one of 200 us is none to it.
+pub(crate) fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
     const CLOCK_US: i64 = 1_000;
-    waited.saturating_add(CLOCK_US) > rtt.map_or(1_000_000, |r| 2 * (r - r % CLOCK_US) + 2_000)
+    let least = rtt.map_or(1_000_000, |r| {
+        let rtt = r - r % CLOCK_US;
+        (2 * rtt + 2_000).min(rtt + 200_000)
+    });
+    waited.saturating_add(CLOCK_US) > least
 }
 
 /// The segments and octets of an initial flight in the network when its
@@ -3728,7 +3775,15 @@ mod tests {
     /// apart, each followed by a reset outside the window: the rules that
     /// fired.
     fn after_syn_lost(segments: &[(u32, usize)]) -> Vec<&'static str> {
-        let (syn, ip) = syn_packet();
+        after_syn_lost_with(wire::TcpOptions::default(), segments)
+    }
+
+    fn after_syn_lost_with(
+        options: wire::TcpOptions,
+        segments: &[(u32, usize)],
+    ) -> Vec<&'static str> {
+        let (mut syn, ip) = syn_packet();
+        syn.options = options;
         let mut monitor = Monitor::default();
         monitor.sent_tcp(0, Direction::Out, &ip, &syn);
         // Sent three times: Linux keeps ten segments after one resend.
@@ -3748,6 +3803,7 @@ mod tests {
             transport: Transport::Tcp(syn_ack.clone()),
             ..ip.clone()
         };
+        monitor.sent_tcp(1_000_050, Direction::In, &back, &syn_ack);
         monitor.delivered(1_000_100, &back, &syn_ack);
         for (i, (offset, len)) in segments.iter().enumerate() {
             let data = Tcp {
@@ -3783,6 +3839,26 @@ mod tests {
         assert_eq!(
             after_syn_lost(&[(0, 121), (121, 121)]),
             vec!["initial-window-syn-lost"]
+        );
+    }
+
+    /// RFC 8985 7.3: a new segment goes as a tail loss probe whatever cwnd is,
+    /// so after a lost SYN too. With Timestamps the sender has a round trip then.
+    #[test]
+    fn a_tail_loss_probe_after_a_lost_syn_is_no_second_segment() {
+        let lost = |sack_permitted: bool, segments: &[(u32, usize)]| {
+            let options = wire::TcpOptions {
+                sack_permitted,
+                timestamps: Some((1, 1)),
+                ..wire::TcpOptions::default()
+            };
+            after_syn_lost_with(options, segments).contains(&"initial-window-syn-lost")
+        };
+        assert!(!lost(true, &[(0, 121), (121, 121)]));
+        assert!(lost(false, &[(0, 121), (121, 121)]), "control: no SACK");
+        assert!(
+            lost(true, &[(0, 121), (121, 121), (242, 121)]),
+            "control: a second with no ACK"
         );
     }
 
@@ -6184,7 +6260,7 @@ mod tests {
         let subject = ip.src;
         let key = key_of(&ip, &t);
         // The sends of `t`, after one of new text at `probe`.
-        let flat = |sack_permitted: bool, probe: Option<i64>, times: &[i64]| {
+        let flat_of = |t: &Tcp, sack_permitted, least_rtt, probe: Option<i64>, times: &[i64]| {
             let mut monitor = Monitor::default();
             for key in [key, reverse(&key)] {
                 let side = monitor.sides.entry(key).or_default();
@@ -6192,30 +6268,102 @@ mod tests {
                     sack_permitted,
                     ..wire::TcpOptions::default()
                 });
-                side.handshake_rtt = Some(100_000);
+                side.rtt.least = Some(least_rtt);
                 side.heard_una = Some(t.seq);
             }
-            monitor.sent_tcp(0, Direction::Out, &ip, &t);
+            monitor.sent_tcp(0, Direction::Out, &ip, t);
             if let Some(at) = probe {
                 let seq = t.seq + 1000;
                 monitor.sent_tcp(at, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
             }
             for at in times {
-                monitor.sent_tcp(*at, Direction::Out, &ip, &t);
+                monitor.sent_tcp(*at, Direction::Out, &ip, t);
             }
             !monitor.flat_backoff(subject).is_empty()
         };
+        let flat = |sack, probe, times: &[i64]| flat_of(&t, sack, 100_000, probe, times);
         // New text at 202 ms, then the timer after 300 and 600 ms.
         let timer = [502_000, 1_102_000];
         assert!(!flat(true, Some(202_000), &timer));
         // The one segment again at 202 ms, then the timer.
         assert!(!flat(true, None, &[202_000, 502_000, 1_102_000]));
+        // A round trip of 50 ms measured since.
+        assert!(!flat_of(
+            &t,
+            true,
+            50_000,
+            None,
+            &[102_000, 204_000, 408_000]
+        ));
+        assert!(flat(true, None, &[102_000, 204_000, 408_000]), "control");
+        // A long round trip: the timer's time comes before two of them.
+        let late = [523_000, 1_046_000, 2_092_000];
+        assert!(!flat_of(&t, true, 322_256, None, &late));
+        let soon = [500_000, 1_000_000, 2_000_000];
+        assert!(flat_of(&t, true, 322_256, None, &soon), "control");
+        // A FIN alone is a last segment too.
+        let fin = Tcp {
+            flags: flag::ACK | flag::FIN,
+            payload: vec![],
+            ..t.clone()
+        };
+        assert!(!flat_of(
+            &fin,
+            true,
+            100_000,
+            None,
+            &[202_000, 404_000, 808_000]
+        ));
+        assert!(flat_of(
+            &fin,
+            true,
+            100_000,
+            None,
+            &[202_000, 404_000, 606_000]
+        ));
         // Controls: no SACK, text too soon for a probe, and a timer that does
         // not back off after the probe.
         assert!(flat(false, Some(202_000), &timer));
         assert!(flat(true, Some(150_000), &timer));
         assert!(flat(true, Some(202_000), &[502_000, 802_000, 1_102_000]));
         assert!(flat(true, None, &[300_000, 600_000, 900_000]));
+    }
+
+    /// The smallest round trip of a segment that went once.
+    #[test]
+    fn a_round_trip_is_measured_from_a_segment_that_went_once() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let least = |goes_again: bool| {
+            let mut monitor = Monitor::default();
+            let side = monitor.sides.entry(key_of(&ip, &t)).or_default();
+            side.heard_una = Some(t.seq);
+            side.heard_end = Some(500);
+            side.rtt.least = Some(90_000);
+            monitor.sent_tcp(0, Direction::Out, &ip, &t);
+            if goes_again {
+                monitor.sent_tcp(20_000, Direction::Out, &ip, &t);
+            }
+            let ack = Tcp {
+                sport: t.dport,
+                dport: t.sport,
+                seq: 500,
+                ack: t.seq + 1000,
+                payload: vec![],
+                ..t.clone()
+            };
+            monitor.delivered(30_000, &back, &ack);
+            monitor.sides[&key_of(&ip, &t)].rtt.least
+        };
+        assert_eq!(least(false), Some(30_000));
+        assert_eq!(least(true), Some(90_000));
     }
 
     /// RFC 8985 7.3: a probe goes only if "there is no other previous loss
@@ -6235,7 +6383,7 @@ mod tests {
                     sack_permitted: true,
                     ..wire::TcpOptions::default()
                 });
-                side.handshake_rtt = Some(100_000);
+                side.rtt.least = Some(100_000);
                 side.heard_una = Some(t.seq);
             }
             let mut send = |at: i64, k: u32, heard: Option<u32>| {

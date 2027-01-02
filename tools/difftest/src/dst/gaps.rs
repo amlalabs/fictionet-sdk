@@ -660,6 +660,10 @@ fn mss_rules(s: &Scenario, i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
 /// window is ten segments" and "Slow start grows by all that an ACK
 /// acknowledges"). No sender may go past it.
 ///
+/// A tail loss probe goes whatever cwnd is (RFC 8985 7.3): with SACK one segment
+/// of new data, two round trips or more after the last. The next takes an ACK
+/// (7.4.2).
+///
 /// The wire does not show cwnd, so this is its upper bound: a sender with
 /// less (an initial window it did not fill, congestion avoidance, an echo of
 /// congestion, a later Packet Too Big it reduces cwnd for as well, or one
@@ -734,6 +738,11 @@ fn cwnd_rules_if(
     // What the wider bound had more at that cut.
     let mut more_left = 0u64;
     let mut is_told = false;
+    // From when a tail loss probe waits (RFC 8985 7.2: new data sent, or an ACK or
+    // SACK of some), its round trip, and whether new data was acknowledged since
+    // the last one.
+    let (mut probe_from, mut can_probe) = (since, true);
+    let mut rtt = crate::monitor::RoundTrip::default();
     let mut acknowledged = false;
     // How far this side has acknowledged the peer's text.
     let mut acked_in: Option<u32> = None;
@@ -757,6 +766,9 @@ fn cwnd_rules_if(
             if t.has(flag::SYN) && t.has(flag::ACK) && una.is_none() {
                 una = Some(t.ack);
                 rcv_nxt = Some(t.seq.wrapping_add(1));
+            }
+            if t.has(flag::ACK) {
+                rtt.acked(t.ack, g.at);
             }
             if !t.has(flag::ACK) || t.has(flag::RST) || t.has(flag::SYN) {
                 continue;
@@ -787,6 +799,7 @@ fn cwnd_rules_if(
                     una = Some(t.ack);
                     acknowledged = true;
                     (in_a_row, limited) = (0, 0);
+                    (can_probe, probe_from) = (true, g.at);
                     acks += 1;
                     grown += u64::from(t.ack.wrapping_sub(u));
                 }
@@ -803,7 +816,11 @@ fn cwnd_rules_if(
                 _ => {}
             }
             if let (true, Some(u), Some(n)) = (a.sack, una, nxt) {
+                let before = sacked.clone();
                 crate::monitor::mark_sacked(&mut sacked, u, n, &t.options.sack);
+                if sacked != before {
+                    probe_from = g.at;
+                }
             }
             continue;
         }
@@ -813,7 +830,10 @@ fn cwnd_rules_if(
         // A SYN,ACK acknowledges a SYN and no text, and a listener answers
         // forged SYNs too, each by its own number (300007246403).
         if t.has(flag::SYN) {
-            nxt = Some(t.seq.wrapping_add(1));
+            let end = t.seq.wrapping_add(1);
+            // An echoed timestamp times a resent one too (RFC 7323 4.1).
+            rtt.sent(end, g.at, nxt.is_some() && t.options.timestamps.is_none());
+            (nxt, probe_from) = (Some(end), g.at);
             continue;
         }
         if t.has(flag::ACK) && acked_in.is_none_or(|a| lt(a, t.ack)) {
@@ -826,6 +846,8 @@ fn cwnd_rules_if(
         let end = t.seq.wrapping_add(len);
         let data_end = t.seq.wrapping_add(t.payload.len() as u32);
         let Some(n) = nxt else { continue };
+        let waited = g.at - std::mem::replace(&mut probe_from, g.at);
+        rtt.sent(end, g.at, lt(t.seq, n));
         let payload = t.payload.len() as u64;
         smss = smss.max(payload);
         let iw = crate::monitor::initial_window_max(1, smss).max(first_flight);
@@ -884,6 +906,10 @@ fn cwnd_rules_if(
         };
         if flight > cwnd {
             limited = limited.saturating_sub(1);
+        }
+        if a.sack && can_probe && is_past(0) && crate::monitor::probe_due(waited, rtt.least) {
+            can_probe = false;
+            continue;
         }
         let is_past_any = is_past(more);
         if is_told && !is_past_any || !is_past(0) {
@@ -2387,6 +2413,32 @@ mod tests {
         assert_eq!(broken(12), ["cwnd-growth"]);
         assert_eq!(broken(20), ["cwnd-growth"]);
         assert_eq!(broken(21), ["cwnd-growth", "cwnd-growth-octets"]);
+    }
+
+    /// RFC 8985 7.3: past cwnd one segment may go as a tail loss probe, with SACK
+    /// and two round trips and 2 ms (less a tick) after the last.
+    #[test]
+    fn a_tail_loss_probe_of_new_data_is_no_cwnd_growth() {
+        let s = plain();
+        let broken = |sack: bool, at: i64, segments: u32| {
+            let on: &[u8] = if sack { &[1, 1, 4, 2] } else { &[] };
+            let mss = [&[2, 4, 5, 180], on].concat();
+            let data = |at, k: u32| seg(&s, at, true, 1 + k * 1460, 1001, A, 64_000, 1460, None);
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &mss),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &mss),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            ];
+            ev.extend((0..3).map(|k| data(200, k)));
+            ev.push(seg(&s, 5000, false, 1001, 1461, A, 60_000, 0, None));
+            ev.extend((3..5).map(|k| data(5000, k)));
+            ev.extend((5..5 + segments).map(|k| data(at, k)));
+            found(&s, ev).contains(&"cwnd-growth")
+        };
+        assert!(!broken(true, 7_000, 1));
+        assert!(broken(true, 7_000, 2), "control: two");
+        assert!(broken(true, 5_900, 1), "control: too soon");
+        assert!(broken(false, 7_000, 1), "control: no SACK");
     }
 
     /// 500100000003 (ours>ours): an ACK moves SND.UNA by a segment and
