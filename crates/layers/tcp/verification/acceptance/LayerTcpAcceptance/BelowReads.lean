@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Top.Calls.DeferredWaits
 import TcpLayer.Top.Calls.SetDeviceMtu
 import TcpLayer.Top.Calls.IdleWake
+import TcpLayer.Top.Calls.Unblocked
 import TcpLayer.Top.Calls.WaitsBelow
 
 /-! # What waits for the layers below, the idle wake, and the MTU the host started on
@@ -37,12 +38,9 @@ theorem GivesOf.waitsBelow (given : GivesOf mem laws c s l h) :
       (said = false → s₁ = s) ∧ Tcp.waits_below mem s₁ = ok false := by
   obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨s₁, run, -⟩ := TcpLayerTopTimersDeferred.unblocked_step base.toRel
-  refine ⟨_, s₁, TcpEffect.Tcp.waits_below_eq mem s, run, fun none_ => ?_, ?_⟩
-  · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = _ at run
-    rw [TcpEffect.Tcp.layer_unblocked_eq, none_] at run
-    exact (Library.ok_inj run).symm
-  · rw [TcpEffect.Tcp.waits_below_eq, TcpEffect.Tcp.layer_unblocked_free run]
-    rfl
+  refine ⟨_, s₁, TcpEffect.Tcp.waits_below_eq mem s, run, fun none_ => TcpTop.unblocked_same (congrArg ok none_) run, ?_⟩
+  rw [TcpEffect.Tcp.waits_below_eq, TcpEffect.Tcp.layer_unblocked_free run]
+  rfl
 
 /-- What the layers below put off waits. -/
 theorem GivesOf.deferredWaits (given : GivesOf mem laws c s l h) {now : U64}
