@@ -1325,8 +1325,10 @@ impl Monitor {
         // A retransmission timeout ends the initial flight: the loss
         // window (RFC 5681 3.1) bounds what goes after it. (A resend into a
         // shut window is a zero-window probe, and a resend not at SND.UNA
-        // no timeout.)
-        if timer
+        // no timeout.) So does a resend at SND.UNA once SACK reported what
+        // came after it: loss recovery, which by time needs no third
+        // duplicate ACK (RFC 8985 6.2).
+        if (timer || !side.heard_sacked.is_empty())
             && len > 0
             && open
             && side.heard_una == Some(t.seq)
@@ -5163,6 +5165,32 @@ mod tests {
         assert!(open([902, 903, 903]));
         // Control: octets never sent are no SACK information.
         assert!(open([902, 903, 905]));
+    }
+
+    /// RFC 8985 6.2: by time, a report of one later segment starts loss recovery.
+    #[test]
+    fn a_resend_of_the_first_segment_after_a_sack_ends_the_first_flight() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let open = |seq: u32, sacked: &[(u32, u32)]| {
+            let mut monitor = Monitor::default();
+            let side = monitor.sides.entry(key_of(&ip, &t)).or_default();
+            side.heard_una = Some(t.seq);
+            side.snd_max = Some(t.seq + 2000);
+            side.latest_edge = Some(t.seq + 9000);
+            side.heard_sacked = sacked.to_vec();
+            side.initial_open = true;
+            for (at, seq) in [(0, t.seq + 2000), (1_000, seq)] {
+                monitor.sent_tcp(at, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
+            }
+            monitor.sides[&key_of(&ip, &t)].initial_open
+        };
+        let sacked = [(t.seq + 2000, t.seq + 3000)];
+        assert!(!open(t.seq, &sacked));
+        assert!(open(t.seq, &[]), "control: nothing reported");
+        assert!(open(t.seq + 3000, &sacked), "control: new data");
     }
 
     /// RFC 6675 5 (2): one ACK can start loss recovery.
