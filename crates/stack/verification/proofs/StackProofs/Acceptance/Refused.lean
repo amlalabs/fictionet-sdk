@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.ControlOwed
 import StackProofs.Acceptance.IpOptions
 import StackProofs.Acceptance.Program
+import StackProofs.Acceptance.SocketState
 import StackProofs.Acceptance.Takes
 import StackProofs.Acceptance.TcpMisfit
 import StackProofs.Acceptance.TcpTableMemory
@@ -332,7 +333,7 @@ inductive SendRefused (h : sockets.TcpHandle) (count : Option Usize) : sockets.t
 def endOf : sockets.tcp.RecvError → TcpError → Prop
   | .Finished, .ConnectionClosing | .Reset, .ConnectionReset | .Refused, .ConnectionRefused
   | .TimedOut, .ConnectionTimedOut => True
-  | .InvalidState, e => e ≠ .ConnectionClosing ∧ e ≠ .ConnectionReset ∧ e ≠ .ConnectionRefused ∧ e ≠ .ConnectionTimedOut
+  | .InvalidState, e => e ≠ .InsufficientResources ∧ e ≠ .ConnectionClosing ∧ e ≠ .ConnectionReset ∧ e ≠ .ConnectionRefused ∧ e ≠ .ConnectionTimedOut
   | _, _ => False
 
 /-- The connection of the handle may still give octets, and has none now: it is not over, the peer's
@@ -345,6 +346,8 @@ def NoneYet (h : sockets.TcpHandle) (nm : TcpName) : Prop :=
 inductive ReceiveRefused (h : sockets.TcpHandle) (count : Option Usize) : sockets.tcp.RecvError → Prop where
   | handle (unknown : h ∉ g.tcps) : ReceiveRefused h count .InvalidHandle
   | never (no : g.nm h = none) : ReceiveRefused h count .InvalidState
+  /-- It listens: a connection to read from is still to come (Linux: `ENOTCONN`). -/
+  | listens (waits : TcpStateNow o s r g h .Listen) : ReceiveRefused h count .InvalidState
   /-- TCP's record gives this end, after all that was received was read. -/
   | over (e : sockets.tcp.RecvError) (nm : TcpName) (why : TcpError) (has : g.nm h = some nm) (none_ : NoneWaits o s r nm)
       (gives : ∃ n : Usize, 0 < n.val ∧ Answers o s r nm n (.Refused why) []) (reads : endOf e why) : ReceiveRefused h count e

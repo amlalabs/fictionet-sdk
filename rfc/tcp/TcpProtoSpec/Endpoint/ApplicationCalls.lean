@@ -310,7 +310,8 @@ def RefusedOk (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened
       | .insufficientResources, .openActive .. => ¬ live ∨ listening pe.1 = true
       | .insufficientResources, .openPassive .. => ¬ live
       | .insufficientResources, .send .. => live ∧ ¬ closeCalled ∧ listening pe.1 = false
-      | .insufficientResources, .receive .. => live ∧ (peerFinSeq a (proj pe.1)).isNone = true
+      | .insufficientResources, .receive .. =>
+        live ∧ (peerFinSeq a (proj pe.1)).isNone = true ∧ allReceived a pe.1
       | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closeCalled
       | .connectionClosing, .receive .. =>
         (live ∨ heldAfterEnd pe.1 = true) ∧ (peerFinSeq a (proj pe.1)).isSome = true ∧

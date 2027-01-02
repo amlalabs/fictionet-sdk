@@ -1,3 +1,4 @@
+import TcpProtoSpec.Core.OfferedWindow
 import TcpProtoSpec.Core.RecvOk
 
 namespace TcpProtoSpec
@@ -576,9 +577,10 @@ abbrev InWindowOkWith (cfg : LocalConfig) (rw : RcvWindow) (s : Segment)
 * In SYN-RECEIVED and the synchronized states: the window verdict meets
   `InWindowOk` against RCV.NXT, RCV.WND and every <ACK> this side sent
   (RFC 7323 §2.4 rule 1, RFC 9293 Table 6); RCV.NXT is one the log allows
-  (`RcvNxtOk`); RCV.WND is at most the max window (RFC 7323 §2.3), 2^16 - 1
-  times 2^Rcv.Wind.Shift. Before them a segment is in window exactly when it
-  is a SYN.
+  (`RcvNxtOk`); RCV.WND is one we offered, or while only our <SYN>s have
+  gone at most RCV.BUFF and the max window of any scale (`RcvWndOffered`, RFC 7323 §2.3),
+  or with no scale agreed what is left of that (`RcvWndUnscaled`).
+  Before them a segment is in window exactly when it is a SYN.
 * ECN (RFC 3168 §6.1.1, §6.1.3, §6.1.5; RFC 5961 §§3.2, 4.2, 5.2): a CE mark
   can be honored only if present on a non-RST segment; on an accepted and
   processed (`action = .process`) data segment it MUST be honored when
@@ -605,7 +607,8 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
     InWindowOkWith cfg { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
       x.seg x.d.inWindow ∧
     RcvNxtOk a p x.d.rcvNxt ∧
-    x.d.rcvWnd ≤ 65535 * 2 ^ rcvShiftNow a p ∧
+    (RcvWndOffered (min cfg.rcvBuff (65535 * 2 ^ 14)) a p x.d.rcvNxt x.d.rcvWnd ∨
+      RcvWndUnscaled (min cfg.rcvBuff (65535 * 2 ^ 14)) a p x.d.rcvWnd) ∧
     (x.ce = true → x.d.verdict = .accept → x.d.action = .process → x.seg.data ≠ [] →
       ecnRequired p = true → x.d.ceHonored = true))
 
