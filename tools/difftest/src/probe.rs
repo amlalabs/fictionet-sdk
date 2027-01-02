@@ -116,6 +116,8 @@ pub enum Role {
     Closed,
     /// Connecting to the harness.
     Connect,
+    /// Connecting to the harness, and closing once a SYN of the harness came.
+    ConnectCloseFirst,
     /// Connecting to the harness with timestamps.
     ConnectTimestamps,
     /// Nothing on its TCP port, and a UDP socket on it that sends each
@@ -1096,7 +1098,7 @@ impl SimTarget {
                 let _ = t.stack.tcp_listen(s, port);
                 t.socket = Some(s);
             }
-            Role::Connect | Role::ConnectTimestamps => {
+            Role::Connect | Role::ConnectCloseFirst | Role::ConnectTimestamps => {
                 let s = t.stack.tcp_socket(&options);
                 let remote = SocketAddr::new(IpAddr::from(HARNESS_IP), harness_port);
                 let _ = t.stack.tcp_connect(s, remote, port);
@@ -1132,12 +1134,16 @@ impl SimTarget {
             self.read_all(s);
         }
         let (octets, reopens) = match self.role {
-            Role::ListenCloseFirst => (0, false),
+            Role::ListenCloseFirst | Role::ConnectCloseFirst => (0, false),
             Role::ListenCloseFirstReopen => (0, true),
             Role::ListenSendReopen { octets } => (octets, true),
             _ => return,
         };
-        if !self.closed && self.stack.tcp_state(s) == TcpState::Established {
+        let close_in = match self.role {
+            Role::ConnectCloseFirst => TcpState::SynReceived,
+            _ => TcpState::Established,
+        };
+        if !self.closed && self.stack.tcp_state(s) == close_in {
             self.closed = true;
             // The send buffer holds it all; the case misses what does not go.
             let _ = self.stack.tcp_send(s, &vec![0; octets]);
@@ -1455,7 +1461,8 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
 
 fn linux_command(role: Role, port: u16, harness: u16) -> Option<String> {
     match role {
-        Role::Closed => None,
+        // The guest's program closes only once it is connected.
+        Role::Closed | Role::ConnectCloseFirst => None,
         Role::UdpEcho { v6 } => Some(format!("udp echo port={port} count=2 v6={}", u8::from(v6))),
         Role::Listen => Some(format!(
             "tcp listen port={port} v6=1 mode=sink timeout_ms=4000"
@@ -1546,7 +1553,9 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         for pairing in Pairing::each_subject() {
             cells.extend(run_sim(pairing, options));
             cells.extend(crate::fin_edge::run_sim(pairing, options));
+            cells.extend(crate::fin_again::run_sim(pairing, options));
             cells.extend(crate::reopen_number::run_sim(pairing, options));
+            cells.extend(crate::idle_receiver::run_sim(pairing, options));
         }
     }
     if let Some(config) = &options.linux {
@@ -1556,6 +1565,7 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
             Ok(mut vm) => {
                 cells.extend(run_linux(options, &mut vm));
                 cells.extend(crate::fin_edge::run_linux(options, &mut vm));
+                cells.extend(crate::fin_again::run_linux(options, &mut vm));
                 cells.extend(crate::reopen_number::run_linux(options, &mut vm));
             }
             Err(e) => cells.push(crate::suite::boot_failure(Pairing::Linux, &e.to_string())),

@@ -29,6 +29,7 @@ pub mod dnswire;
 pub mod dst;
 mod error_about_error;
 pub mod extension_headers;
+mod fin_again;
 mod fin_edge;
 #[cfg(feature = "formal-tcpip")]
 pub mod formal_tcpip;
@@ -39,6 +40,7 @@ pub mod gvisor;
 mod handshake_probes;
 pub mod http;
 pub mod icmp_cases;
+mod idle_receiver;
 #[cfg(any(feature = "lwip", feature = "freertos"))]
 pub mod library;
 pub mod link;
