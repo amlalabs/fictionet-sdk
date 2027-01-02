@@ -1,24 +1,30 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 2125173198
+statement 111289162
 spec StackBoundary StackBoundary.LinkParameters 12093483734618353266
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
 framework RfcFormLinkReading Link.Calls.placesOf 16613089065464329020
 spec Link.Spec.Interface Link.Nd.Ip6 18048150728350328710
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec StackBoundary StackBoundary.LinkParameters.mk 16419403229079795972
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.M 2292253545874041062
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours 3021437197935662688
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours6 682728971265920124
@@ -48,23 +54,29 @@ spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
 spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 17135496736742689620
 
 theorem StackDifftest.needs_ip_drain_complete_rfc
-statement 589706403
+statement 3840444327
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.M 2292253545874041062
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours 3021437197935662688
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours6 682728971265920124
@@ -85,22 +97,28 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_2 139158598
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_3 11652677414149937131
 
 theorem StackDifftest.needs_link_drain_complete_rfc
-statement 2639330596
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+statement 941396768
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.M 2292253545874041062
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours 3021437197935662688
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours6 682728971265920124
@@ -122,22 +140,28 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_2 139158598
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_3 11652677414149937131
 
 theorem StackDifftest.needs_link_drain_complete_rfc_deferred
-statement 545209103
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+statement 3904057599
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.M 2292253545874041062
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours 3021437197935662688
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.Neighbours6 682728971265920124
@@ -159,33 +183,39 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_2 139158598
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_3 11652677414149937131
 
 theorem StackDifftest.short_eth_accepts_complete_arp_rfc
-statement 1297479760
+statement 2448869541
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.byteAt 5206315721294205462
 spec Link.Spec.Wire Link.ofWire 16304475292387999300
 spec Link.Spec.Wire Link.slice 12039761150132523343
 spec WirePrelude Wire.Byte 13940197555264682649
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
 spec Link.Spec.Wire Link.Arp.Error 13584225894667428042
 spec Link.Spec.Wire Link.Arp.Packet 17373721259286857490
 spec Link.Spec.Wire Link.Arp.decode 9889558230743683792
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
 spec Link.Spec.Wire Link.Eth.etherTypeArp 12026156481677966805
 spec Link.Spec.Wire Link.Eth.minFrameNoFcs 16754581421812884872
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 spec Link.Spec.Wire Link.Arp.Error.truncated 11102820961620035244
 spec Link.Spec.Wire Link.Arp.Packet.mk 11057467807850609444
 spec Link.Spec.Wire Link.Arp.Packet.sha 15108837211116154583
@@ -210,14 +240,15 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_2 139158598
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_3 11652677414149937131
 
 theorem StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
-statement 2094420646
+statement 3004448623
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.byteAt 5206315721294205462
 spec Link.Spec.Wire Link.ofWire 16304475292387999300
 spec Link.Spec.Wire Link.slice 12039761150132523343
 spec WirePrelude Wire.Byte 13940197555264682649
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
 spec Link.Spec.Wire Link.Arp.Error 13584225894667428042
 spec Link.Spec.Wire Link.Arp.Packet 17373721259286857490
 spec Link.Spec.Wire Link.Arp.decode 9889558230743683792
@@ -225,19 +256,24 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913
 spec Link.Spec.Wire Link.Eth.etherTypeArp 12026156481677966805
 spec Link.Spec.Wire Link.Eth.etherTypeIPv6 11394711724564169254
 spec Link.Spec.Wire Link.Eth.minFrameNoFcs 16754581421812884872
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 spec Link.Spec.Wire Link.Arp.Error.truncated 11102820961620035244
 spec Link.Spec.Wire Link.Arp.Packet.mk 11057467807850609444
 spec Link.Spec.Wire Link.Arp.Packet.sha 15108837211116154583
@@ -262,24 +298,30 @@ framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_2 139158598
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory.State._proof_3 11652677414149937131
 
 theorem StackDifftest.tcp_mss_fits_ip_payload_max_rfc
-statement 576244928
+statement 1369466428
 spec TcpWireSpec TcpProtoSpec.fixedHeaderLen 4719347946796651432
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 13506645456349240257
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory 1470296213818994564
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Arenas 13563615386378341262
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 4072176760677293370
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.MessageBytes 8283755147527518787
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 15731831779507681996
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 12239550464104511009
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 7189272230735859055
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesMut 13440517899710061241
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messageBytesRef 13439896696651268700
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Arenas 17628222653897818518
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.M 12239550464104511009
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Messages 8283755147527518787
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Reassembly 15731831779507681996
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mem 5587631717400798194
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesMut 14813777879721013438
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.messagesRef 8567210981222439131
-framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 7407956939446412714
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.mk 14790990558752592732
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyMut 9706669109676719894
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.reassemblyRef 12021250583618640130
+framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.toMessageMemory 4401956253749490622
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.MessageBytes 9859009219182430537
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.grows 14416789144474726000
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesMut 14434590745688629221
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.messageBytesRef 10155157309647788274
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.mk 16561950623799867977
+framework RfcFormIpCalls.Memory Ip.Calls.MessageMemory.more 5087551641321290366
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Arenas._proof_1 4994537859694345448
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Arenas._proof_2 11652677414149937131
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory.Arenas._proof_3 14296880321691217580

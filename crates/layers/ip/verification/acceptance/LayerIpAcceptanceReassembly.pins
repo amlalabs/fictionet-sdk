@@ -1,5 +1,5 @@
 theorem IpLayerTop.reasm4_delivers_rfc
-statement 4187653466
+statement 486904220
 framework RfcFormIpReading RfcFormIpReading.ipCastOf 3256499114910918952
 framework RfcFormIpReading RfcFormIpReading.ipDirected 18014566753379639995
 framework RfcFormIpReading RfcFormIpReading.ipHostOf 6373384681570523163
@@ -68,6 +68,8 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v4TotalLength 16054012273581379794
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Ttl 921135642949799786
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Version 5646866959497999997
 spec Ip.Spec.WireSpec FictionetSpec.Ip.withChecksum 9339329254075869450
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowsLawful 17133237644213473260
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 framework RfcFormIpReading RfcFormIpReading.ipCastOf.match_1 4124741208145954443
 framework RfcFormIpReading RfcFormIpReading.ipGateway4._proof_1 4743311792145194244
@@ -207,7 +209,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary._proof_2 11767117
 spec Ip.Spec.WireSpec FictionetSpec.Ip.instReprRawOption.repr.match_1 6168637850318400733
 
 theorem IpLayerTop.reasm6_delivers_rfc
-statement 637549526
+statement 912781440
 framework RfcFormIpReading RfcFormIpReading.ipDirected 18014566753379639995
 framework RfcFormIpReading RfcFormIpReading.ipHostOf 6373384681570523163
 framework RfcFormIpReading RfcFormIpReading.ipMask4 11345887049322990224
@@ -238,6 +240,8 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v6PacketPayloadLength 9317919681765973137
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6PayloadLength 2083641178019971720
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6TrafficClass 11482257803933016220
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6ValidJumboField 9346628763538414667
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowLawful 15349393081019315723
+framework CoreProofs.Lemmas.StorageGrows Machines.Storage.GrowsLawful 17133237644213473260
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 framework RfcFormIpReading RfcFormIpReading.ipGateway4._proof_1 4743311792145194244
 framework RfcFormIpReading RfcFormIpReading.ipLinkParametersOf._proof_1 11811639870390640303
