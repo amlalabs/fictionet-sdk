@@ -77,7 +77,7 @@
 //! All other calls are the same as with a heap. A socket opened there takes one of the
 //! sockets of [`Limits`](crate::Limits): of those that are free and large enough, the one
 //! with the smallest buffers. If you set how many pieces of early data it holds
-//! ([`TcpBuffers::early_runs`](crate::TcpBuffers::early_runs)), a socket with fewer is not
+//! ([`TcpBuffers::early_runs`](crate::socket::tcp::TcpBuffers::early_runs)), a socket with fewer is not
 //! large enough. The type of the network is
 //! [`BorrowedNet`](crate::BorrowedNet), and `MaybeUninit` says that the array needs no
 //! values at first.
