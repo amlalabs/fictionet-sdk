@@ -5,8 +5,9 @@
 //! them. A datagram from behind them comes to a UDP socket that sends it back,
 //! and the Ethernet address the reply goes to names the router the host chose.
 //! Between two datagrams a router sends a message, whole or with one thing
-//! wrong. What an RFC says with MUST fails a case, and so does a choice that is
-//! not Linux's. What an RFC says with SHOULD is a note, for Linux too.
+//! wrong. What an RFC says with MUST fails a case. A choice that is not Linux's
+//! fails it for Fictionet, whose rules follow Linux there, and is a note for
+//! another stack. What an RFC says with SHOULD is a note for each.
 //!
 //! Only Fictionet and Linux are asked: the other stacks' hosts here have no
 //! router to start with, or none they learn of.
@@ -190,23 +191,22 @@ enum Hop {
 enum Word {
     Must,
     Should,
-    /// The rule has no such word, and Linux does it.
+    /// The rule has no such word. Linux does it, and Fictionet after it.
     Linux,
 }
 
 /// A host on its way through a case.
 struct Walk<'a> {
     target: &'a mut dyn Target,
+    pairing: Pairing,
     v6: bool,
-    /// How many times 150 ms the host has for its reply.
-    waits: u32,
     /// The datagrams so far.
     number: u32,
     /// The last reply's packet.
     reply: Vec<u8>,
     lines: Vec<String>,
     problems: Vec<String>,
-    /// What a SHOULD asks and the host did not do.
+    /// What no MUST asks and the host did not do.
     notes: Vec<Violation>,
 }
 
@@ -240,7 +240,7 @@ impl Walk<'_> {
         let packet = frames::ip_packet(src, dst, 17, &datagram, Ip4::default());
         self.target
             .send(frames::ethernet(mac(A), GUEST_MAC, &packet));
-        for _ in 0..self.waits {
+        for _ in 0..waits(self.pairing) {
             for frame in self.frames(150) {
                 let Some(Packet::Ip(ip)) = wire::parse(&frame).map(|f| f.packet) else {
                     continue;
@@ -265,13 +265,24 @@ impl Walk<'_> {
         let mut line = format!("after {what}: to {host} by {hop:?}");
         if !is_right {
             line = format!("{line}, not {wanted:?} ({rule} {word:?})");
-            match word {
-                Word::Must | Word::Linux => self.problems.push(line.clone()),
-                Word::Should => self.note(line.clone()),
-            }
+            self.wrong(line.clone(), word);
         }
         self.lines.push(line);
         hop
+    }
+
+    /// The host did `what` against a rule of this `word`.
+    fn wrong(&mut self, what: String, word: Word) {
+        let fails = match word {
+            Word::Must => true,
+            Word::Linux => self.pairing.subject_is_ours(),
+            Word::Should => false,
+        };
+        if fails {
+            self.problems.push(what);
+        } else {
+            self.note(what);
+        }
     }
 
     fn note(&mut self, what: String) {
@@ -563,9 +574,8 @@ fn hop_limit_v6(w: &mut Walk<'_>) {
     let after = w.reply.get(7).copied();
     if after != told {
         let word = if after == DEFAULT { Must } else { Linux };
-        w.problems.push(format!(
-            "hop limit {after:?} after an unspecified one, not {told:?} ({rule} {word:?})"
-        ));
+        let what = format!("hop limit {after:?} after an unspecified one, not {told:?}");
+        w.wrong(format!("{what} ({rule} {word:?})"), word);
     }
 }
 
@@ -607,11 +617,11 @@ const CASES: &[Case] = &[
 ];
 
 /// Takes `target` through `case`.
-fn walk<'a>(&(_, v6, steps): &Case, target: &'a mut dyn Target, waits: u32) -> Walk<'a> {
+fn walk<'a>(&(_, v6, steps): &Case, target: &'a mut dyn Target, pairing: Pairing) -> Walk<'a> {
     let mut w = Walk {
         target,
+        pairing,
         v6,
-        waits,
         number: 0,
         reply: Vec::new(),
         lines: Vec::new(),
@@ -634,7 +644,7 @@ fn waits(pairing: Pairing) -> u32 {
 }
 
 fn run_case(case: &Case, target: &mut dyn Target, pairing: Pairing, options: &Options) -> Cell {
-    let w = walk(case, target, waits(pairing));
+    let w = walk(case, target, pairing);
     let events = w.target.take_events();
     Cell {
         violations: w.notes,
@@ -651,14 +661,14 @@ pub fn host(seed: u64) -> HostConfig {
     }
 }
 
-/// What a MUST asks in the case `name` and `stack`, set up as [`host`], did
-/// not do. `None`: no such case.
+/// What `stack`, set up as [`host`], does wrong in the case `name`, judged as
+/// Fictionet. `None`: no such case.
 #[must_use]
 pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
     let case = CASES.iter().find(|case| case.0 == name)?;
     let role = Role::UdpEcho { v6: case.1 };
     let mut target = SimTarget::new(stack, role, port(case.1), 5000);
-    Some(walk(case, &mut target, 1).problems)
+    Some(walk(case, &mut target, Pairing::OursSmol).problems)
 }
 
 /// Every case on Fictionet, and on Linux when `vm` is given.
@@ -747,7 +757,7 @@ mod tests {
                 let _ = w.goes(1, "the start", &[Hop::Station(B)], Word::Must, "");
             });
             let mut slow = Slow::default();
-            walk(&case, &mut slow, waits(pairing)).problems.is_empty()
+            walk(&case, &mut slow, pairing).problems.is_empty()
         };
         assert!(passes(Pairing::Linux));
         assert!(!passes(Pairing::OursSmol));
