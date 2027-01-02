@@ -2298,6 +2298,8 @@ impl Monitor {
         {
             side.handshake_ended = true;
             side.handshake_echo = t.options.timestamps.map(|(_, e)| e);
+            // From the last SYN, whichever the echo names: too short if an
+            // earlier one was answered, so a probe may pass too soon.
             side.handshake_rtt = side
                 .syn_sent_at
                 .filter(|_| side.syn_sends == 1 || t.options.timestamps.is_some())
@@ -2790,7 +2792,8 @@ impl RoundTrip {
 /// Whether a tail loss probe may go `waited` after the send before it, `rtt` the
 /// smallest round trip it may go by: at two of them, or "if the time at which an
 /// RTO would fire ... is sooner", then (RFC 8985 7.2), no less than 200 ms past
-/// one as Linux has it. The sender's clock may count whole milliseconds, for the
+/// one as Linux has it. So with a round trip over 198 ms a timer that does not
+/// back off passes for one gap: a probe makes the same gaps (R, R, 2R). The sender's clock may count whole milliseconds, for the
 /// wait and for the round trip: one of 200 us is none to it.
 pub(crate) fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
     const CLOCK_US: i64 = 1_000;

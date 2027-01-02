@@ -661,8 +661,8 @@ fn mss_rules(s: &Scenario, i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
 /// acknowledges"). No sender may go past it.
 ///
 /// A tail loss probe goes whatever cwnd is (RFC 8985 7.3): with SACK one segment
-/// of new data, two round trips or more after the last. The next takes an ACK
-/// (7.4.2).
+/// of new data, two round trips or more after the last, and the next one not
+/// before an ACK at its end (7.3, `TLP.end_seq`).
 ///
 /// The wire does not show cwnd, so this is its upper bound: a sender with
 /// less (an initial window it did not fill, congestion avoidance, an echo of
@@ -739,9 +739,11 @@ fn cwnd_rules_if(
     let mut more_left = 0u64;
     let mut is_told = false;
     // From when a tail loss probe waits (RFC 8985 7.2: new data sent, or an ACK or
-    // SACK of some), its round trip, and whether new data was acknowledged since
-    // the last one.
-    let (mut probe_from, mut can_probe) = (since, true);
+    // SACK of some), its round trip, and where one not yet acknowledged ends. The
+    // round trip after a SYN that went again with Timestamps is from the last SYN,
+    // whichever the echo names: too short if an earlier one was answered, so a
+    // probe may pass too soon, and none is refused wrongly.
+    let (mut probe_from, mut probe_end) = (since, None);
     let mut rtt = crate::monitor::RoundTrip::default();
     let mut acknowledged = false;
     // How far this side has acknowledged the peer's text.
@@ -799,7 +801,8 @@ fn cwnd_rules_if(
                     una = Some(t.ack);
                     acknowledged = true;
                     (in_a_row, limited) = (0, 0);
-                    (can_probe, probe_from) = (true, g.at);
+                    probe_from = g.at;
+                    probe_end = probe_end.filter(|end| lt(t.ack, *end));
                     acks += 1;
                     grown += u64::from(t.ack.wrapping_sub(u));
                 }
@@ -907,8 +910,9 @@ fn cwnd_rules_if(
         if flight > cwnd {
             limited = limited.saturating_sub(1);
         }
-        if a.sack && can_probe && is_past(0) && crate::monitor::probe_due(waited, rtt.least) {
-            can_probe = false;
+        let is_due = crate::monitor::probe_due(waited, rtt.least);
+        if a.sack && probe_end.is_none() && is_past(0) && is_due {
+            probe_end = Some(end);
             continue;
         }
         let is_past_any = is_past(more);
@@ -2439,6 +2443,35 @@ mod tests {
         assert!(broken(true, 7_000, 2), "control: two");
         assert!(broken(true, 5_900, 1), "control: too soon");
         assert!(broken(false, 7_000, 1), "control: no SACK");
+    }
+
+    /// RFC 8985 7.3: no new probe while `TLP.end_seq` is set, which an ACK at the
+    /// last one's end ends. The sixth segment is a probe; the peer acknowledges
+    /// `acked` of them, cwnd (five segments) goes, and then one more.
+    #[test]
+    fn a_second_tail_loss_probe_takes_an_ack_at_the_end_of_the_first() {
+        let s = plain();
+        let broken = |acked: u32| {
+            let mss = [2, 4, 5, 180, 1, 1, 4, 2];
+            let data = |at, k: u32| seg(&s, at, true, 1 + k * 1460, 1001, A, 64_000, 1460, None);
+            let ack = |at, k: u32| seg(&s, at, false, 1001, 1 + k * 1460, A, 60_000, 0, None);
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &mss),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &mss),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            ];
+            ev.extend((0..3).map(|k| data(200, k)));
+            ev.push(ack(5000, 1));
+            ev.extend((3..5).map(|k| data(5000, k)));
+            ev.push(data(7000, 5));
+            ev.push(ack(9000, acked));
+            ev.extend((6..acked + 5).map(|k| data(9000, k)));
+            ev.push(data(12_000, acked + 5));
+            found(&s, ev).contains(&"cwnd-growth")
+        };
+        assert!(!broken(6));
+        assert!(broken(5), "control: the probe itself is not acknowledged");
+        assert!(broken(2), "control: one older segment is");
     }
 
     /// 500100000003 (ours>ours): an ACK moves SND.UNA by a segment and
