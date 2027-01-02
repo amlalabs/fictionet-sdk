@@ -153,7 +153,7 @@ namespace TcpLayerAcceptance
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 18249251852751727306)
+  (pin := 5372175866450641801)
 
 
 /-! ## The segment out -/
@@ -407,7 +407,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 17163781440355893144)
+  (pin := 8379340058038025016)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc

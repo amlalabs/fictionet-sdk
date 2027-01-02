@@ -88,8 +88,8 @@ RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpHost 9447125619869130851
 RfcFormTcpReading 17475720851888733904
 RfcFormTcpRowPlaces 15062151065564842830
-RfcFormTcpSettle.Events 17767854183679681170
-RfcFormTcpSettle.Form 4552045002404287920
+RfcFormTcpSettle.Events 383445406774750044
+RfcFormTcpSettle.Form 11847561740025571799
 RfcFormUdp 10139517984847890027
 RfcFormUdp.ResolutionFailure 15009572848212652262
 RfcFormUdp.ResolutionForm 14877682207720371276
@@ -122,8 +122,8 @@ StackProofs.Acceptance.PublicCall 15686940841427369626
 StackProofs.Acceptance.PublicNetStart 11440769555129166186
 StackProofs.Acceptance.PublicProfile 3429458765677396029
 StackProofs.Acceptance.Reads 76345972642239593
-StackProofs.Acceptance.Refused 18373652634492363682
-StackProofs.Acceptance.ResetsFirst 17909234988185633716
+StackProofs.Acceptance.Refused 3142928458643237094
+StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 4956380362067698153
 StackProofs.Acceptance.Sent 18404556236319273296

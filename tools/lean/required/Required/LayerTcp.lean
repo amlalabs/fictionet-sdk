@@ -129,8 +129,8 @@ RfcFormTcpHost 4425650666275900534
 RfcFormTcpInPlace 18245988007108166584
 RfcFormTcpReading 18033986838965863250
 RfcFormTcpRowPlaces 16030459189718811166
-RfcFormTcpSettle.Events 17767854183679681170
-RfcFormTcpSettle.Form 4552045002404287920
+RfcFormTcpSettle.Events 383445406774750044
+RfcFormTcpSettle.Form 11847561740025571799
 RfcRefines 11904851335197930146
 SerialArithmetic 8923958445104064056
 StackBoundary 14669549868964185790
@@ -204,9 +204,9 @@ RfcFormTcpDataPutOff 7955346529941187830
 RfcFormTcpHeldReadingsBase 12089872769942066447
 RfcFormTcpHost 18235803683406760061
 RfcFormTcpReading 3373129511768899007
-RfcFormTcpRowPlaces 16709398825487219069
-RfcFormTcpSettle.Events 17767854183679681170
-RfcFormTcpSettle.Form 4552045002404287920
+RfcFormTcpRowPlaces 16905701389958010218
+RfcFormTcpSettle.Events 383445406774750044
+RfcFormTcpSettle.Form 11847561740025571799
 RfcFormTcpTimerRecords 4833707715853297516
 RfcRefines 11904851335197930146
 RttProofs 9837699273739578012
@@ -250,7 +250,7 @@ TcpLayer.Inv.TopInv.EachAt 10134837511778794553
 TcpLayer.Inv.TopInv.FirstValues 15240348835889136173
 TcpLayer.Inv.TopInv.ListenerDiffserv 12396648537629658218
 TcpLayer.Inv.TopInv.LogOwes 5863975369789569967
-TcpLayer.Inv.TopInv.OfFrame 521254166665128089
+TcpLayer.Inv.TopInv.OfFrame 16746922988590551817
 TcpLayer.Inv.TopInv.OnlyLogged 12696967228244326779
 TcpLayer.Inv.TopInv.OpenedLog 5616014256723955284
 TcpLayer.Inv.TopInv.OurSynsWs 11802879388866926004
@@ -268,27 +268,28 @@ TcpLayer.Inv.TopInv.RowDefs.EndsAndIss 10390703716971388238
 TcpLayer.Inv.TopInv.RowDefs.FlightWf 16216525005374924233
 TcpLayer.Inv.TopInv.RowDefs.InitialNone 6116942708204773094
 TcpLayer.Inv.TopInv.RowDefs.KeepAliveRests 18096626068393064635
+TcpLayer.Inv.TopInv.RowDefs.PlacesOf 11045253208316894081
 TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf 11669298215062243019
 TcpLayer.Inv.TopInv.RowDefs.ProbePast 12153072674962866955
 TcpLayer.Inv.TopInv.RowDefs.R2Blocked 2506651484897592220
 TcpLayer.Inv.TopInv.RowDefs.RowEnd 9545071141758006824
-TcpLayer.Inv.TopInv.RowDefs.RowMatchesIncDef 13188861694198873335
+TcpLayer.Inv.TopInv.RowDefs.RowMatchesIncDef 224606556369719705
 TcpLayer.Inv.TopInv.RowDefs.SendEnds 9538987977429491885
-TcpLayer.Inv.TopInv.RowDefs.SlotWf 9303130831938202578
+TcpLayer.Inv.TopInv.RowDefs.SlotWf 13347731010925774324
 TcpLayer.Inv.TopInv.RowDefs.TextKept 14009911712392893847
 TcpLayer.Inv.TopInv.RowDefs.TimerStart 7831213287257808884
 TcpLayer.Inv.TopInv.RowDefs.TsOffset 14112966452690354644
 TcpLayer.Inv.TopInv.RowDefs.UnconnectedEmpty 4088671012735798973
 TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync 9248137691139111539
 TcpLayer.Inv.TopInv.RowDefs.WindowWaits 12874557519665681319
-TcpLayer.Inv.TopInv.RowsInv 15300360195239256011
+TcpLayer.Inv.TopInv.RowsInv 2919563923384891974
 TcpLayer.Inv.TopInv.RtoFloor 14048736681698035776
 TcpLayer.Inv.TopInv.SendsCovered 7216624240794099057
 TcpLayer.Inv.TopInv.SynAckHeld 4344710440669726129
 TcpLayer.Inv.TopInv.SynExpiry 18246827822517559919
 TcpLayer.Inv.TopInv.SynLeads 18342129395206740345
 TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil 3701132786688620203
-TcpLayer.Inv.TopInv.TaggedList 12316029672559761444
+TcpLayer.Inv.TopInv.TaggedList 17560982330719335455
 TcpLayer.Inv.TopInv.TcpTopRel 4319060346449918490
 TcpLayer.Lemmas.Challenge.Count 10753032429191376157
 TcpLayer.Lemmas.Cookie.Tag 4285722221541378696
@@ -316,7 +317,7 @@ TcpLayer.Lemmas.Row.Recovery.FastGate 5097332166436099620
 TcpLayer.Lemmas.Row.Recovery.R1 7528138951082698932
 TcpLayer.Lemmas.Row.Recovery.Retx 6024720563908384352
 TcpLayer.Lemmas.Row.Recovery.Round 139558866240587455
-TcpLayer.Lemmas.Row.Sack 14324377206028994395
+TcpLayer.Lemmas.Row.Sack 12729601648789520775
 TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory 9885849791332985064
 TcpLayer.Lemmas.Row.Sack.SackedRuns 6005227723414148773
 TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced 10489721166377383439
@@ -605,8 +606,8 @@ TcpWireSpec 1217113972607173913
 #statement_pin TcpProtoSpec.HostCalls.UnsentKept.no_answer_refuted
 
 /--
-info: LayerTcpAcceptance.SentOnce 7706231131286112108
-TcpLayer.Acceptance.SliceFixtures 11742024440047326946
+info: LayerTcpAcceptance.SentOnce 2072525558111016962
+TcpLayer.Acceptance.SliceFixtures 13657771527618079825
 TcpLayer.Effect.Flight.New 5635473191658942224
 TcpSegmentCheck 2355435668171533268
 -/
