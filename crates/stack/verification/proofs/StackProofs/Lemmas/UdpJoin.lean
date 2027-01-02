@@ -1,5 +1,4 @@
 import StackProofs.Lemmas.UdpHandOff
-import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import LayerJoin.Reach
 
 /-! # The UDP side of the whole-stack composition (no TCP)
@@ -24,11 +23,11 @@ namespace StackHeadlineJoin
 
 /-- Every record IP hands up, in every state IP's relation relates, has
 TCP's evidence (none declared) and UDP's (`Udp.Host.udpArrivalEvidence`). -/
-theorem ip_hands_udp_evidence {S : Type} {hosts : FictionetSpec.Ip.Host.Whole.Hosts}
-    {choices : FictionetSpec.Ip.Host.Whole.Choices}
-    {Rel : S → List FictionetSpec.Ip.Host.Whole.Ev → List StackUdpHandOff.IpHistEv → Prop}
-    (kept : ∀ ⦃s l h⦄, Rel s l h →
-      Kept (FictionetSpec.Ip.Host.Whole.wholeAnyIds4 hosts choices) RfcFormIpReading.ipReading l h) :
+theorem ip_hands_udp_evidence {S E : Type}
+    {r : Rfc E FictionetSpec.Ip.Host.Whole.Below FictionetSpec.Ip.Host.Whole.Up
+      FictionetSpec.Ip.Host.Whole.FromTransport FictionetSpec.Ip.Host.Whole.Down}
+    {Rel : S → List E → List StackUdpHandOff.IpHistEv → Prop}
+    (kept : ∀ ⦃s l h⦄, Rel s l h → Kept r RfcFormIpReading.ipReading l h) :
     HandsOff (fun s h => ∃ l, Rel s l h)
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=

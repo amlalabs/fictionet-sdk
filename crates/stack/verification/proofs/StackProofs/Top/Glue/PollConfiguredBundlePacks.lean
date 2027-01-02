@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Lemmas.StackStorageSliceVec
-import IpLayer.Lemmas.SpecFields.Coherent
+import StackProofs.Lemmas.UdpHandOff
 import IpLayer.Top.Join.V6UpFromBelow
 import TcpLayer.Top.Join.ResolutionCallbacks
 import UdpLayer.Top.Join.ReportPullResolution
@@ -114,25 +114,8 @@ theorem ip_hands_udp_evidence_of_kept {S E₂ : Type}
       FictionetSpec.Ip.Host.Whole.FromTransport FictionetSpec.Ip.Host.Whole.Down}
     {Rel₂ : S → List E₂ → List PollIpEv → Prop}
     (kept : ∀ {s l h}, Rel₂ s l h → Kept r₂ RfcFormIpReading.ipReading l h) :
-    HandsOff (fun s h => ∃ l, Rel₂ s l h) (evidenceOk (some Udp.Host.udpArrivalEvidence)) := by
-  rintro s h x ⟨l, hrel⟩ hmem
-  have hup := (kept hrel).up
-  have hin : Told.record x ∈ ups h := List.mem_filterMap.mpr ⟨_, hmem, rfl⟩
-  obtain ⟨observed, -, hread⟩ := IpLayerTop.forall₂_left_mem hup hin
-  cases x with
-  | Upward value =>
-    cases value with
-    | Transport proto dg =>
-      intro hord
-      obtain ⟨hdel, hdir⟩ := RfcFormIpReading.ipReading_transport_delivery dg proto observed hread hord
-      refine ⟨hdel, ?_⟩
-      cases hend : dg.endpoints with
-      | V4 _ _ => simp [Udp.Host.udpEndpointIsV6]
-      | V6 src dst => exact fun _ => hdir src dst hend
-    | Error proto err =>
-      exact IpLayerCoherent.reading_of_coherent
-        (IpLayerCoherent.ipReading_transport_error err proto observed hread)
-  | ProbeDue _ _ => trivial
+    HandsOff (fun s h => ∃ l, Rel₂ s l h) (evidenceOk (some Udp.Host.udpArrivalEvidence)) :=
+  fun _ _ _ ⟨_, rel⟩ handed => StackUdpHandOff.udp_evidence_of_ip_up (Rel := Rel₂) (fun _ _ _ h => kept h) rel handed
 
 #print axioms silent_chronology_of_kept_nil
 #print axioms ip_hands_udp_evidence_of_kept

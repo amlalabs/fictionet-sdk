@@ -1,4 +1,4 @@
-import UdpLayer.Lemmas.Rfc.IpHandOff
+import UdpLayer.Top.IpHandOff
 
 /-! # UDP's arrival evidence at IP's handoff, in the stack's composition
 
@@ -6,9 +6,8 @@ UDP's top theorem (`udp_meets_rfc`) states its arrivals for the records that
 carry `Udp.Host.udpArrivalEvidence` (its `arrivalEvidence`). In the stack the
 records UDP is offered are the records IP handed up. IP's `MeetsRfc` keeps its
 RFC log and history related (`kept`), and IP's reading of what it handed up
-gives the evidence (`UdpLayerSim.udpEvidenceAtIpHandOff`). These lemmas state
-that for every state IP's relation relates: every record IP has handed up
-carries UDP's arrival evidence. -/
+gives the evidence (`UdpLayerTop.udpArrivalEvidence_of_kept`). Every record
+in that history carries UDP's arrival evidence. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_interface_datagrams
@@ -31,19 +30,21 @@ abbrev IpHistEv :=
 /-- A record handed up at any point of IP's history carries UDP's arrival
 evidence, in every state IP's relation relates (`kept` is IP's
 `MeetsRfc.kept`). -/
-theorem udp_evidence_of_ip_rel {S : Type} {hosts : Hosts} {choices : Choices}
-    {Rel : S → List Whole.Ev → List IpHistEv → Prop}
-    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept (wholeAnyIds4 hosts choices) ipReading l h)
-    {s : S} {l : List Whole.Ev} {pre suffix : List IpHistEv} {input : IpUp}
+theorem udp_evidence_of_ip_rel {S E : Type}
+    {r : Machines.Rfc E Whole.Below Whole.Up Whole.FromTransport Whole.Down}
+    {Rel : S → List E → List IpHistEv → Prop}
+    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept r ipReading l h)
+    {s : S} {l : List E} {pre suffix : List IpHistEv} {input : IpUp}
     (rel : Rel s l (pre ++ .up (.record input) :: suffix)) :
     Udp.Host.udpArrivalEvidence input :=
-  UdpLayerSim.udpEvidenceAtIpHandOff (kept rel)
+  UdpLayerTop.udpArrivalEvidence_of_kept (kept rel)
 
 /-- The same, for any record IP's history hands up. -/
-theorem udp_evidence_of_ip_up {S : Type} {hosts : Hosts} {choices : Choices}
-    {Rel : S → List Whole.Ev → List IpHistEv → Prop}
-    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept (wholeAnyIds4 hosts choices) ipReading l h)
-    {s : S} {l : List Whole.Ev} {h : List IpHistEv} {input : IpUp}
+theorem udp_evidence_of_ip_up {S E : Type}
+    {r : Machines.Rfc E Whole.Below Whole.Up Whole.FromTransport Whole.Down}
+    {Rel : S → List E → List IpHistEv → Prop}
+    (kept : ∀ ⦃s l h⦄, Rel s l h → Machines.Calls.Kept r ipReading l h)
+    {s : S} {l : List E} {h : List IpHistEv} {input : IpUp}
     (rel : Rel s l h) (handed : (Machines.Calls.Ev.up (.record input) : IpHistEv) ∈ h) :
     Udp.Host.udpArrivalEvidence input := by
   obtain ⟨pre, suffix, split⟩ := List.append_of_mem handed

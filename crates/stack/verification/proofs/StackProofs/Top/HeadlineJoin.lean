@@ -195,7 +195,7 @@ theorem iface_reach_joined_real
   have hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
-    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) s h x i.1 mem
+    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ rel => m₂.kept rel) s h x i.1 mem
   obtain ⟨c, n, facts, hfacts, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
@@ -398,7 +398,7 @@ theorem stack_reach_joined_real
   have hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
-    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) s h x i.1 mem
+    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ rel => m₂.kept rel) s h x i.1 mem
   obtain ⟨c, n, facts, hfacts, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
