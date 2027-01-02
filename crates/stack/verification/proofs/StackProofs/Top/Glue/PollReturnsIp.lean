@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.StepInside
 import StackProofs.Top.Glue.PollReturnsSyncSockets
-import IpLayer.Top.MaxSizes6
+import IpLayer.Top.Inside.Receives
+import IpLayer.Top.Routed.PathRoom4
 import StackProofs.Effect.UdpMaxSizes
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollEntryIpSettingNative
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import StackProofs.Lemmas.IpLessons
 import StackProofs.Top.Glue.PollReturnsCopied
@@ -36,9 +38,13 @@ structure IpTablesRead (ip : StackDriven.IpState im) : Prop where
   bounds : IpLiveBounds ip 68
   owed : ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem im) ip.host.icmp frames
   payload4 : ip.host.payload_max.1.val = ip.host.config.mtu.val - 20
-  paths4 : ∃ entries, IpLayerPmtu.Pmtu4View (StackEffect.Tx.ipMem im) ip.host entries
-  paths6 : ∃ entries, IpLayerPmtu.Pmtu6View (StackEffect.Tx.ipMem im) ip.host entries
   payload6 : ip.host.payload_max.2.val ≤ 65535
+  sizes4 : ∀ now query, ∃ sizes, fictionet_layer_ip.Ip.max_sizes4 (StackEffect.Tx.ipMem im) ip now query = ok sizes
+  sizes6 : ∀ target, ∃ sizes, fictionet_layer_ip.Ip.max_sizes6 (StackEffect.Tx.ipMem im) ip target = ok sizes
+  path4 : ∀ target, ∃ most, fictionet_layer_ip.Host.payload_max4 (StackEffect.Tx.ipMem im) ip.host target = ok most ∧
+    most.val + 20 ≤ 65535
+  path6 : ∀ target, ∃ most, fictionet_layer_ip.Host.payload_max6 (StackEffect.Tx.ipMem im) ip.host target = ok most ∧
+    most.val + 40 ≤ 65575
 
 theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ : List Cidr4} {g4 : List U32}
     {g6 : List U128} {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
@@ -46,10 +52,20 @@ theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ 
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) : IpTablesRead ip := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := live
   have whole := at_.inv
-  obtain ⟨entries4, view4, _⟩ := whole.pmtu4
-  obtain ⟨entries6, view6, _⟩ := whole.pmtu
-  exact ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.cfgEq]; exact whole.pmax.payload4,
-    ⟨entries4, view4⟩, ⟨entries6, view6⟩, by rw [whole.pmax.payload6]; exact Nat.min_le_right _ _⟩
+  refine ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.cfgEq]; exact whole.pmax.payload4,
+    by rw [whole.pmax.payload6]; exact Nat.min_le_right _ _, ?_, ?_, ?_, ?_⟩
+  · intro now query
+    obtain ⟨sizes, run, -⟩ := whole.routed.max_sizes4_receives now query
+    exact ⟨sizes, run⟩
+  · intro target
+    obtain ⟨sizes, run, -⟩ := whole.routed.max_sizes6_receives target
+    exact ⟨sizes, run⟩
+  · intro target
+    obtain ⟨most, run, -, cap⟩ := whole.routed.path_room4 target
+    exact ⟨most, run, cap.trans whole.nativeBounds.toLiveBounds.mtuLe⟩
+  · intro target
+    obtain ⟨most, run, cap⟩ := whole.payload_max6_at _ (fun _ => at_.aged) target [] 0
+    exact ⟨most, run, cap.trans_le (Nat.min_le_left _ _)⟩
 
 theorem stack_set_any_ip_returns {s : stackOn! lm im} (reads : IpTablesRead s.ip) (on : Bool) :
     ∃ next, Stack.set_any_ip lm.mem im.mem s on = ok next := by
@@ -94,14 +110,11 @@ theorem max_sizes_returns {im : IpMemory} {s : stackOn! lm im} (reads : IpTables
   obtain ⟨_, turned⟩ := home
   cases remote with
   | V4 octets =>
-    obtain ⟨entries, view⟩ := reads.paths4
-    obtain ⟨_, asked, _⟩ := IpLayerPmtu.max_sizes4_native _ _ s.last_now _ entries view
+    obtain ⟨_, asked⟩ := reads.sizes4 s.last_now _
     obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v4 source asked turned
     exact ⟨answer, ran⟩
   | V6 octets =>
-    obtain ⟨entries, view⟩ := reads.paths6
-    obtain ⟨_, asked, _⟩ := IpLayerPmtu.max_sizes6_native (StackEffect.Tx.ipMem im) s.ip entries view
-      (core.num.U128.from_be_bytes octets)
+    obtain ⟨_, asked⟩ := reads.sizes6 (core.num.U128.from_be_bytes octets)
     obtain ⟨answer, ran, _⟩ := StackEffect.udp_max_sizes_v6 source tos asked turned
     exact ⟨answer, ran⟩
 

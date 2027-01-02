@@ -27,25 +27,14 @@ theorem path_mtu_returns {im : IpMemory} {s : stackOn! lm im} (reads : IpTablesR
   unfold Stack.path_mtu
   cases remote with
   | V4 d =>
-    obtain ⟨entries, view⟩ := reads.paths4
-    obtain ⟨r, run, _⟩ := IpLayerPmtu.payload_max4_native (StackEffect.Tx.ipMem im) s.ip.host entries view
-      (core.num.U32.from_be_bytes d)
-    have le := IpLayerPmtu.payload_max4_le run
-    have pay := reads.payload4
-    have mtuLe := reads.bounds.mtuLe
+    obtain ⟨r, run, le⟩ := reads.path4 (core.num.U32.from_be_bytes d)
     obtain ⟨sum, add, _⟩ := Library.ok_of_spec (U32.add_spec (x := r) (y := UScalar.cast .U32 fictionet_layer_ip.v4.HEADER)
       (by rw [h4]; scalar_tac))
     simp only [lift, Std.bind_ok]
     erw [run, Std.bind_ok]
     exact ⟨sum, add⟩
   | V6 d =>
-    obtain ⟨entries, view⟩ := reads.paths6
-    obtain ⟨r, run, value⟩ := IpLayerPmtu.payload_max6_native (StackEffect.Tx.ipMem im) s.ip.host entries view
-      (core.num.U128.from_be_bytes d)
-    have le : r.val ≤ 65535 := by
-      have := reads.payload6
-      rw [value]
-      split <;> omega
+    obtain ⟨r, run, le⟩ := reads.path6 (core.num.U128.from_be_bytes d)
     obtain ⟨sum, add, _⟩ := Library.ok_of_spec (U32.add_spec (x := r) (y := UScalar.cast .U32 fictionet_layer_ip.v6.HEADER)
       (by rw [h6]; scalar_tac))
     simp only [lift, Std.bind_ok]
