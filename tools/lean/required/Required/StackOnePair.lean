@@ -127,7 +127,7 @@ StackProofs.Acceptance.Reads 76345972642239593
 StackProofs.Acceptance.Refused 3142928458643237094
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
-StackProofs.Acceptance.Rules 4956380362067698153
+StackProofs.Acceptance.Rules 16414984194704698550
 StackProofs.Acceptance.Sent 947763855236352122
 StackProofs.Acceptance.SocketState 10787603833282656976
 StackProofs.Acceptance.Takes 4971674821315698779

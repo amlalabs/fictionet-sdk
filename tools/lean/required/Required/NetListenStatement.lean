@@ -294,7 +294,7 @@ StackProofs.Top.Glue.PollNativeUnifiedIpRel 17164930268108840559
 StackProofs.Top.Glue.PollNetTraceCrossing 15966498694342781754
 StackProofs.Top.Glue.PollNetTraceLeftOnly 16494205057847423281
 StackProofs.Top.Glue.PollNetTraceModel 4863041896291991661
-StackProofs.Top.Glue.PollNetTraceReached 15220010281716525725
+StackProofs.Top.Glue.PollNetTraceReached 6313395587689492306
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StackProofs.Top.Glue.PollNetTraceTcpLeftOnly 17999374954276121044
 StackProofs.Top.Glue.PollNetTraceUdpEnds 15875128882384152306
