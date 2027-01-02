@@ -97,37 +97,12 @@ theorem FrameSteps.one {isIp acquiring : Bool} {now : fictionet_core.Time} {s : 
       obtain rfl := Library.ok_inj (release.symm.trans release')
       rw [ih then_]
 
-theorem LowerSteps.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
-    (x : LowerSteps p now s a) (y : LowerSteps p now s b) : a = b := by
-  induction x generalizing b with
-  | last ran ends made =>
-    cases y with
-    | last ran' _ made' =>
-      cases Library.ok_inj (ran.symm.trans ran')
-      rw [Library.ok_inj (made.symm.trans made')]
-    | next ran' goes => cases Library.ok_inj (ran.symm.trans ran'); exact (ends goes).elim
-  | next ran goes made _ ih =>
-    cases y with
-    | last ran' ends => cases Library.ok_inj (ran.symm.trans ran'); exact (ends goes).elim
-    | next ran' _ made' then_ =>
-      cases Library.ok_inj (ran.symm.trans ran')
-      rw [Library.ok_inj (made.symm.trans made'), ih then_]
-
-theorem RetrySteps.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
-    (x : RetrySteps p now s a) (y : RetrySteps p now s b) : a = b := by
-  cases x with
-  | last ran ends made =>
-    cases y with
-    | last ran' _ made' =>
-      cases Library.ok_inj (ran.symm.trans ran')
-      rw [Library.ok_inj (made.symm.trans made')]
-    | drain ran' => cases Library.ok_inj (ran.symm.trans ran'); exact (ends rfl).elim
-  | drain ran made then_ =>
-    cases y with
-    | last ran' ends => cases Library.ok_inj (ran.symm.trans ran'); exact (ends rfl).elim
-    | drain ran' made' then_' =>
-      cases Library.ok_inj (ran.symm.trans ran')
-      rw [Library.ok_inj (made.symm.trans made'), then_.one then_']
+theorem LowerStepMade.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+    (x : LowerStepMade p now s a) (y : LowerStepMade p now s b) : a = b := by
+  obtain ⟨_, _, _, _, ran, made, rfl⟩ := x
+  obtain ⟨_, _, _, _, ran', made', rfl⟩ := y
+  cases Library.ok_inj (ran.symm.trans ran')
+  rw [Library.ok_inj (made.symm.trans made')]
 
 variable {isIp : Bool}
 
@@ -187,24 +162,62 @@ theorem UdpTurnSteps.one {now : fictionet_core.Time} {due : Bool} {s : p.State} 
 
 /-- A result that names the parts of a state names the state. -/
 private theorem state_inj {s t : p.State} {w w' : iface.Went} {m m' : Bool}
-    (same : (w, s.ifaceState, s.dev, s.sockets, m) = (w', t.ifaceState, t.dev, t.sockets, m')) : w = w' ∧ s = t := by
+    (same : (w, s.ifaceState, s.dev, s.sockets, m) = (w', t.ifaceState, t.dev, t.sockets, m')) :
+    (w, s, m) = (w', t, m') := by
   cases s; cases t; simp_all
 
-theorem TurnSteps.one {now : fictionet_core.Time} {due may changed : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
-    (x : TurnSteps p isIp now due may changed s a) (y : TurnSteps p isIp now due may changed s b) : a = b := by
+theorem TurnSteps.one {one : Bool} {now : fictionet_core.Time} {due may changed : Bool} {s : p.State}
+    {a b : List (IpStepMade p.ip p.TransportTurn)} (x : TurnSteps p isIp one now due may changed s a)
+    (y : TurnSteps p isIp one now due may changed s b) : a = b := by
   cases x with
   | tcpFirst order ran tcp udp =>
     cases y with
     | tcpFirst _ ran' tcp' udp' =>
-      obtain ⟨rfl, rfl⟩ := state_inj (Library.ok_inj (ran.symm.trans ran'))
+      cases state_inj (Library.ok_inj (ran.symm.trans ran'))
       rw [tcp.one tcp' fun x y => x.one y, udp.one udp' fun x y => x.one y]
-    | udpFirst order' => cases Library.ok_inj (order.symm.trans order')
+    | udpFirst order' => cases order.symm.trans order'
   | udpFirst order ran udp tcp =>
     cases y with
-    | tcpFirst order' => cases Library.ok_inj (order.symm.trans order')
+    | tcpFirst order' => cases order.symm.trans order'
     | udpFirst _ ran' udp' tcp' =>
-      obtain ⟨rfl, rfl⟩ := state_inj (Library.ok_inj (ran.symm.trans ran'))
+      cases state_inj (Library.ok_inj (ran.symm.trans ran'))
       rw [udp.one udp' fun x y => x.one y, tcp.one tcp' fun x y => x.one y]
+
+theorem BetweenSteps.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+    (x : BetweenSteps p isIp now s a) (y : BetweenSteps p isIp now s b) : a = b := by
+  cases x with
+  | still asks none_ =>
+    cases y with
+    | still => rfl
+    | turn asks' some_ left => cases Library.ok_inj (asks.symm.trans asks'); exact (left (none_ some_)).elim
+  | turn asks some_ left clocked made =>
+    cases y with
+    | still asks' none_ => cases Library.ok_inj (asks.symm.trans asks'); exact (left (none_ some_)).elim
+    | turn asks' _ _ clocked' made' =>
+      cases Library.ok_inj (asks.symm.trans asks')
+      obtain rfl := clocked.one clocked'
+      rw [made.one made']
+
+theorem DrainStepMade.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+    (x : DrainStepMade p isIp now s a) (y : DrainStepMade p isIp now s b) : a = b := by
+  obtain ⟨_, _, _, _, ran, between, lower, rfl⟩ := x
+  obtain ⟨_, _, _, _, ran', between', lower', rfl⟩ := y
+  cases Library.ok_inj (ran.symm.trans ran')
+  rw [between.one between' fun x y => x.one y, lower.one lower' fun x y => x.one y]
+
+theorem DrainSteps.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+    (x : DrainSteps p isIp now s a) (y : DrainSteps p isIp now s b) : a = b := by
+  induction x generalizing b with
+  | last ran ends made =>
+    cases y with
+    | last _ _ made' => exact made.one made'
+    | next ran' goes => cases Library.ok_inj (ran.symm.trans ran'); exact (ends goes).elim
+  | next ran goes made _ ih =>
+    cases y with
+    | last ran' ends => cases Library.ok_inj (ran.symm.trans ran'); exact (ends goes).elim
+    | next ran' _ made' then_ =>
+      cases Library.ok_inj (ran.symm.trans ran')
+      rw [made.one made', ih then_]
 
 variable {udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
 
@@ -220,13 +233,10 @@ theorem RoundSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.i
     cases y with
     | idle => rfl
     | turn asks active => obtain ⟨rfl, rfl⟩ := due.one asks; cases active
-  | turn asks active ran made waited =>
+  | turn asks active made =>
     cases y with
     | idle due => obtain ⟨rfl, rfl⟩ := due.one asks; cases active
-    | turn asks' _ ran' made' waited' =>
-      obtain ⟨rfl, rfl⟩ := asks.one asks'
-      obtain ⟨rfl, rfl⟩ := state_inj (Library.ok_inj (ran.symm.trans ran'))
-      rw [made.one made', waited.one waited' fun x y => x.one y]
+    | turn asks' _ made' => obtain ⟨rfl, rfl⟩ := asks.one asks'; exact made.one made'
 
 theorem RoundsSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : RoundsSteps p isIp udpEmpty tcpIdle now s before a) (y : RoundsSteps p isIp udpEmpty tcpIdle now s before b) :
@@ -243,31 +253,19 @@ theorem RoundsSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.
       cases Library.ok_inj (advanced.symm.trans advanced')
       rw [made.one made', ih then_]
 
-/-- A lower drain has one end. -/
-theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack stack' : stackOn! p.link p.ip} {dev dev' : p.D}
-    (x : LowerDrain p.driver now s.ifaceState.stack s.dev before stack dev c ch)
-    (y : LowerDrain p.driver now s.ifaceState.stack s.dev before stack' dev' c' ch') :
-    c = c' ∧ stack = stack' ∧ dev = dev' ∧ ch = ch' := by
-  have same := Library.ok_inj ((lower_drain_of_run x).symm.trans (lower_drain_of_run y))
-  simp only [Prod.mk.injEq] at same
-  exact ⟨same.1, congrArg (·.stack) same.2.1, same.2.2.1, same.2.2.2⟩
+/-- A drain has one end. -/
+theorem drained_one {s out out' : p.State} {before c c' : Bool} {went went' : iface.Went}
+    (x : LowerDrain isIp p.driver now p.tcp p.udp s before went out c)
+    (y : LowerDrain isIp p.driver now p.tcp p.udp s before went' out' c') : (went, out, c) = (went', out', c') :=
+  state_inj (Library.ok_inj ((lower_drain_of_run x).symm.trans (lower_drain_of_run y)))
 
 theorem UntilBlockedSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before a)
     (y : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before b) : a = b := by
-  cases x with
-  | full drained made =>
-    cases y with
-    | full drained' made' =>
-      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      rw [made.one made']
-    | ready drained' => cases (drained_one drained drained').1
-  | ready drained made then_ =>
-    cases y with
-    | full drained' => cases (drained_one drained drained').1
-    | ready drained' made' then_' =>
-      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      rw [made.one made', then_.one then_']
+  obtain ⟨_, _, _, _, _, drained, made, rounds, rfl⟩ := x
+  obtain ⟨_, _, _, _, _, drained', made', rounds', rfl⟩ := y
+  cases drained_one drained drained'
+  rw [made.one made', rounds.one rounds' fun x y => x.one y]
 
 /-- The rounds have one end. -/
 private theorem until_run_one {S : Type} {step : S → Bool → Result (EgressAdvance S)} {s out out' : S}
@@ -291,16 +289,16 @@ theorem until_blocked_one {s out out' : p.State} {before changed changed' : Bool
   cases x with
   | full drained =>
     cases y with
-    | full drained' =>
-      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      exact ⟨rfl, rfl, rfl⟩
-    | ready drained' => cases (drained_one drained drained').1
+    | full drained' => cases drained_one drained drained'; exact ⟨rfl, rfl, rfl⟩
+    | again drained' | ready drained' => cases drained_one drained drained'
+  | again drained =>
+    cases y with
+    | again drained' => cases drained_one drained drained'; exact ⟨rfl, rfl, rfl⟩
+    | full drained' | ready drained' => cases drained_one drained drained'
   | ready drained turns =>
     cases y with
-    | full drained' => cases (drained_one drained drained').1
-    | ready drained' turns' =>
-      obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      exact until_run_one turns turns'
+    | full drained' | again drained' => cases drained_one drained drained'
+    | ready drained' turns' => cases drained_one drained drained'; exact until_run_one turns turns'
 
 theorem PhaseRun.one {s out out' : p.State} {before changed changed' resume resume' : Bool}
     (x : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed resume)

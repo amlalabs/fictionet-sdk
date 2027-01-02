@@ -1,13 +1,11 @@
 import RfcFormTcpHeldEveryReading
 import RfcFormTcpHeldListen
 import TcpProtoSpec.SendStream.Part1
-import TcpLayer.Top.Calls.Relation
 import TcpLayer.Lemmas.Close.Reopen.EvEndsOfMemOwn
 
 /-! # A SYN that a connection sent is no reset (RFC 9293 3.10) -/
 
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin
 
 set_option autoImplicit false
 

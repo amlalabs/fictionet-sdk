@@ -45,7 +45,7 @@ theorem windowProbeSync_of_send {M : Type} {after : conn.Conn B E} {a : TcpProto
       (probing_held len ((before.asks four up).probing probes)), (before.asks four up).handoff⟩, before.asked, before.told,
     fun four up shut => have old := before.stall four up shut
       ⟨old.unprobed, old.count, old.first, old.reported, old.advised,
-        fun begun => (TcpEffect.probing_frame rfl rfl).trans (probing_held len (old.waits begun))⟩⟩
+        fun begun => (TcpEffect.probing_frame rfl rfl).trans (probing_held len (old.waits begun))⟩, before.next⟩
 
 /-- The idle timer that is not armed again: the row probes a closed window only if it did before. -/
 private theorem probing_same (len : held.len.val = row.send_buffer.len.val + count.val) (on : row.idle = .On)

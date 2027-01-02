@@ -81,12 +81,13 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
     {stack : stackOn! p.link p.ip} {set : p.Sockets}
     (ran : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set))
     (limit : stack.link.receive_limit = state.ifaceState.stack.link.receive_limit) :
-    ∃ owed', Answering g clock held most (past ++ [frame.val]) owed' stack set ∧ Adds g held clock frame.val owed owed' := by
+    OwesNoMore state.ifaceState.stack.last_now state.sockets set ∧
+      ∃ owed', Answering g clock held most (past ++ [frame.val]) owed' stack set ∧ Adds g held clock frame.val owed owed' := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := reached.lower.lower.ip
   have packet := plain.packet
   obtain rfl : netsOf e4 = held := atSt.inv.reading.2.2.1 ▸ at_.nets
   obtain ⟨-, -, time⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
-  obtain ⟨owed', left⟩ := frame_left (s := state.ifaceState.stack) atSt ⟨_, _, _, _, PublicPollAt.udpSince reached⟩ bare (packet.2.2.2.2.1.trans at_.limit) at_.owes
+  obtain ⟨tcp, owed', left⟩ := frame_left (s := state.ifaceState.stack) atSt ⟨_, _, _, _, PublicPollAt.udpSince reached⟩ bare (packet.2.2.2.2.1.trans at_.limit) at_.owes
     (by rw [← at_.owes.messages]; exact ((List.length_filter_le ..).trans_lt few).trans_le (owed_places reached ring))
     ⟨few, at_.short⟩
     (plain.imp_right fun none_ => by
@@ -104,7 +105,7 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
     (congrArg (fun h => netsOf (h.1.1.1.val.take h.1.1.2.val)) kept.settings).trans at_.nets
   have now : stack.ip.host.now = state.ifaceState.stack.last_now :=
     UScalar.eq_of_val_eq (by rw [kept.clock, time, Nat.max_eq_left reached.lower.ready.ipClock])
-  refine ⟨owed', ⟨limit ▸ at_.limit, ?_, nets, owes, leaves.short plain.echo at_.short, by rw [reports]; exact at_.quiet, ?_, fun port none_ => ?_⟩, ?_⟩
+  refine ⟨tcp, owed', ⟨limit ▸ at_.limit, ?_, nets, owes, leaves.short plain.echo at_.short, by rw [reports]; exact at_.quiet, ?_, fun port none_ => ?_⟩, ?_⟩
   · rw [(deliver_frame_keeps_fields _ ran).1]; exact routes
   · have whole : word frame.val 6 % 16384 = 0 := by rcases packet.2.2.2.2.2.1 with zero | zero <;> rw [zero]
     rw [List.filter_append, List.length_append]

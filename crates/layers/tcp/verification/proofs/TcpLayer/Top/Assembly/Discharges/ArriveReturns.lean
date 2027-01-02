@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Step.Handshake.Arrive.Cookie.ListenSeatedReturns
@@ -150,8 +151,7 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
           · obtain ⟨a, s', arrived, -⟩ := TcpLayerTopRowsInvPlusArrive.arrive_transport_decoded_over
               (carry := fun _ _ _ kept => kept.1) (v6ev := fun seated => absurd seated seats) now proto dg src dst net bytes d H
               addresses network datagram decode unicast
-              (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-                mem now H.toRel pos (prepare_total now H))
+              (fun pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos (prepare_total now))
               (listenerTimestamp_of_rowMatchesInc H.toRel)
               (fun sy slot row readSyns admitSyn find selected listen rst ack syn fin usable =>
                 False.elim (stuck (by

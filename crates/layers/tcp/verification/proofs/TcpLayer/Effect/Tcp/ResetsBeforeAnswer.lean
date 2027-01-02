@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 import Library
 import TcpLayer.Effect.Tcp.FlushRowReset
+import TcpLayer.Effect.Tcp.MayOpenFrom
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.StepClock
@@ -10,7 +11,8 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 /-! # `Tcp::resets_before_answer`, the one place proofs read it
 
 The clock steps, and the row that the segment is for runs its due timers. If the segment opens a connection, because it asks
-to or because it confirms a cookie, the resets owed for the pair go to the queue if it has room for them all. -/
+to or because it confirms a cookie, the resets owed for the pair go to the queue if it has room for them all. If the
+connection may open there, what is owed for the pair goes before its segments. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -52,15 +54,17 @@ def opensAt (s : Tcp M Bf Rn Rw Ow) (found : Option Usize) (ends : conn.Ends) (b
   if asks then ok true else cookie.Tcp.confirms_cookie mem s found ends bytes now
 
 variable (mem) in
-/-- The resets owed for the pair of `ends` go to the queue, if it has room for them all. -/
-def clearPair (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) : Result (Bool × Tcp M Bf Rn Rw Ow) := do
+/-- The resets owed for the pair of `ends` go to the queue, if it has room for them all. If a connection may open at the row
+`found`, what is owed for the pair goes before its segments. -/
+def clearPair (s : Tcp M Bf Rn Rw Ow) (found : Option Usize) (ends : conn.Ends) : Result (Bool × Tcp M Bf Rn Rw Ow) := do
   let noRow ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
   let resets ← Tcp.resets_first mem s noRow ends
   let queue ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed
   let room ← Slice.len queue - s.owed_len
   if resets > room then ok (false, s)
   else do
-    let flushed ← Tcp.flush_resets_first mem s noRow ends
+    let opens ← Tcp.may_open_from mem s found
+    let flushed ← Tcp.flush_resets_first mem s noRow ends opens
     ok (true, flushed)
 
 theorem Tcp.resets_before_answer_eq (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
@@ -74,7 +78,7 @@ theorem Tcp.resets_before_answer_eq (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp
       let (ended, ticked) ← tickFound mem stepped clock found
       let after ← if ended then Tcp.find_for mem ticked network source destination else ok found
       let opens ← opensAt mem ticked after ends bytes clock
-      if opens then clearPair mem ticked ends else ok (true, ticked)) := by
+      if opens then clearPair mem ticked after ends else ok (true, ticked)) := by
   unfold Tcp.resets_before_answer portsOf rowFor opensAt clearPair
   simp only [lift, bind_ok, Std.bind_assoc, uncurry_apply_pair]
   iterate 9 refine Library.bind_congr_of_ok fun _ _ => ?_
@@ -85,14 +89,15 @@ theorem Tcp.resets_before_answer_eq (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp
     refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun asks _ => ?_
     cases asks <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
 
-/-- Where no row owes a reset, the answer waits for none. -/
+/-- Where no row owes a reset, and no reply gets its mark, the answer waits for none. -/
 theorem resets_before_answer_quiet {source destination : U16} {clock : U64} {stepped : Tcp M Bf Rn Rw Ow}
-    {found after : Option Usize} {ended opens : Bool} {count : Usize} {queue : Slice Owed}
+    {found after : Option Usize} {ended opens may : Bool} {count : Usize} {queue : Slice Owed}
     (ports : portsOf bytes = ok (source, destination)) (step : Tcp.step_clock mem s now = ok (clock, stepped))
     (find : rowFor mem stepped (endpointsNetwork endpoints) source destination = ok found)
     (tick : tickFound mem stepped clock found = ok (ended, t))
     (again : (if ended then Tcp.find_for mem t (endpointsNetwork endpoints) source destination else ok found) = ok after)
-    (opened : ∀ ends, opensAt mem t after ends bytes clock = ok opens)
+    (opened : ∀ ends, opensAt mem t after ends bytes clock = ok opens) (from_ : Tcp.may_open_from mem t after = ok may)
+    (unmarked : may = true → ∀ ends, Tcp.owed_go_first mem t ends = ok t)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count)
     (quiet : ∀ i : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows i = ok o ∧
       ∀ row, o = some row → row.reset = .None)
@@ -104,14 +109,17 @@ theorem resets_before_answer_quiet {source destination : U16} {clock : U64} {ste
   have none_ : Tcp.resets_first mem t count ends = ok 0#usize := resets_first_quiet counted quiet
   obtain ⟨room, left, -⟩ := Library.sub_ok (Slice.len queue) t.owed_len (by rwa [Slice.len_val])
   have none_waits : ¬ 0#usize > room := Nat.not_lt_zero _
-  have clear : clearPair mem t ends = ok (true, t) := by
-    simp only [clearPair, counted, none_, read, left, none_waits, bind_ok, ↓reduceIte, flush_resets_first_none none_]
+  have clear : clearPair mem t after ends = ok (true, t) := by
+    simp only [clearPair, counted, none_, read, left, none_waits, bind_ok, ↓reduceIte, from_, flush_resets_first_none none_]
+    cases may with
+    | false => rw [ite_eq_right Bool.false_ne_true, bind_ok]
+    | true => rw [ite_eq_left rfl, unmarked rfl ends, bind_ok]
   rw [Tcp.resets_before_answer_eq]
   simp only [ports, transport_network_eq, named, step, bind_ok, uncurry_apply_pair, find, tick, again, opened, clear, ite_self]
 
 /-- The resets of a pair go to the queue, or nothing happens for want of room. -/
-theorem clearPair_inv {ends : conn.Ends} (run : clearPair mem s ends = ok (ready, t)) :
-    ready = false ∧ t = s ∨ ready = true ∧ ∃ noRow, Tcp.flush_resets_first mem s noRow ends = ok t := by
+theorem clearPair_inv {found : Option Usize} {ends : conn.Ends} (run : clearPair mem s found ends = ok (ready, t)) :
+    ready = false ∧ t = s ∨ ready = true ∧ ∃ noRow opens, Tcp.flush_resets_first mem s noRow ends opens = ok t := by
   unfold clearPair at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
@@ -120,9 +128,10 @@ theorem clearPair_inv {ends : conn.Ends} (run : clearPair mem s ends = ok (ready
   split at run
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact .inl ⟨rfl, rfl⟩
-  · obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact .inr ⟨rfl, _, flush⟩
+    exact .inr ⟨rfl, _, _, flush⟩
 
 /-- The parts of a run. -/
 theorem resets_before_answer_inv (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) :
@@ -132,7 +141,7 @@ theorem resets_before_answer_inv (run : Tcp.resets_before_answer mem s now endpo
       tickFound mem stepped clock found = ok (ended, ticked) ∧
       (if ended then Tcp.find_for mem ticked (endpointsNetwork endpoints) source destination else ok found) = ok after ∧
       opensAt mem ticked after ends bytes clock = ok opens ∧
-      (if opens then clearPair mem ticked ends else ok (true, ticked)) = ok (ready, t) := by
+      (if opens then clearPair mem ticked after ends else ok (true, ticked)) = ok (ready, t) := by
   simp only [Tcp.resets_before_answer_eq, transport_network_eq, bind_ok] at run
   obtain ⟨⟨source, destination⟩, ports, run⟩ := Library.bind_ok_inv run
   obtain ⟨ends, -, run⟩ := Library.bind_ok_inv run
@@ -147,14 +156,14 @@ theorem resets_before_answer_inv (run : Tcp.resets_before_answer mem s now endpo
 theorem resets_before_answer_keeps {P : Tcp M Bf Rn Rw Ow → Prop} (start : P s)
     (clock : ∀ {a b now read}, P a → Tcp.step_clock mem a now = ok (read, b) → P b)
     (tick : ∀ {a b row closed}, P a → Tcp.tick_row_for_take mem a row (TcpLayerStepClock.effNow s now) = ok (closed, b) → P b)
-    (flush : ∀ {a b row ends}, P a → Tcp.flush_resets_first mem a row ends = ok b → P b)
+    (flush : ∀ {a b row ends opens}, P a → Tcp.flush_resets_first mem a row ends opens = ok b → P b)
     (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) : P t := by
-  have ends_ {ticked : Tcp M Bf Rn Rw Ow} {opens : Bool} {ends} (held : P ticked)
-      (last : (if opens then clearPair mem ticked ends else ok (true, ticked)) = ok (ready, t)) : P t := by
+  have ends_ {ticked : Tcp M Bf Rn Rw Ow} {opens : Bool} {after ends} (held : P ticked)
+      (last : (if opens then clearPair mem ticked after ends else ok (true, ticked)) = ok (ready, t)) : P t := by
     cases opens with
     | false => exact (Library.ok_pair_inj last).2 ▸ held
     | true =>
-      obtain ⟨-, rfl⟩ | ⟨-, _, ran⟩ := clearPair_inv last
+      obtain ⟨-, rfl⟩ | ⟨-, _, _, ran⟩ := clearPair_inv last
       · exact held
       · exact flush held ran
   obtain ⟨_, _, _, _, _, found, _, _, _, opens, -, step, -, ticks, -, -, last⟩ := resets_before_answer_inv run
@@ -177,9 +186,10 @@ theorem resets_before_answer_shows (run : Tcp.resets_before_answer mem s now end
   cases opens with
   | false => exact (Library.ok_pair_inj last).2 ▸ mid
   | true =>
-    obtain ⟨-, rfl⟩ | ⟨-, _, ran⟩ := clearPair_inv last
+    obtain ⟨-, rfl⟩ | ⟨-, _, _, ran⟩ := clearPair_inv last
     · exact mid
-    refine flush_resets_first_induct (P := fun t => (t.cookies, t.key, t.micros, t.clock) = _) ran (fun one was => ?_) mid
+    refine flush_resets_first_induct (P := fun t => (t.cookies, t.key, t.micros, t.clock) = _) ran (fun one was => ?_)
+      (fun marked was => by obtain ⟨_, rfl⟩ := owed_go_first_frame marked; exact was) mid
     cases (TcpLayerFlushRowReset.flush_row_reset_effect mem _ _ _).mp one with
     | vacant | quiet => exact was
     | owed _ _ owe =>

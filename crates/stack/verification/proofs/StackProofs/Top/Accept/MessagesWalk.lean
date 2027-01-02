@@ -43,14 +43,14 @@ private theorem Adds.cons {f : List U8} {read asked : List (List U8)} {owed owed
 theorem receive_answers {now : fictionet_core.Time} {isIp acquiring marked : Bool}
     {s : p.Iface} {dev : p.D} {set : p.Sockets} {result : Bool × p.Iface × p.D × p.Sockets}
     (run : ReceiveLoopRun isIp acquiring p.driver p.tcp p.udp now s dev set marked result) {m : PublicModel p}
-    (medium : acquiring = false → isIp = true) {past : List (List U8)} {owed : List StackBoundary.Frame}
-    (at_ : AnsweringAt g clock held most past owed ⟨s, dev, set⟩ m)
+    (medium : acquiring = false → isIp = true) {past : List (List U8)} {owed : List StackBoundary.Frame} {own : Bool}
+    (at_ : AnsweringAt g clock held most past owed own ⟨s, dev, set⟩ m)
     {frames : List (Slice U8)} (trace : RxDeviceTrace p.driver now dev frames result.2.2.1)
     (plain : ∀ f ∈ frames, AsksAnswer g held most f.val)
     (errors : ∀ f ∈ frames, ¬ PlainEcho held most f.val → ((past ++ frames.map (·.val)).filter notEcho).length ≤ 10)
     (room : owed.length + frames.length ≤ 4) :
     ∃ asked more next, AnswersTo g held clock (frames.map (·.val)) asked more ∧
-      AnsweringAt g clock held most (past ++ frames.map (·.val)) (owed ++ more) ⟨result.2.1, result.2.2.1, result.2.2.2⟩ next := by
+      AnsweringAt g clock held most (past ++ frames.map (·.val)) (owed ++ more) own ⟨result.2.1, result.2.2.1, result.2.2.2⟩ next := by
   induction run generalizing m past owed frames with
   | stop none_ =>
     cases trace with

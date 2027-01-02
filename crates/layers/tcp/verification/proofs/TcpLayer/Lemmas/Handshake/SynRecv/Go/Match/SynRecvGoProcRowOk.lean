@@ -303,7 +303,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     exact TcpLayerTopOpenGoReads.probe_sync_of_ackProbes (by rw [hxseg]; exact hack) hact
       (hacked.1.trans_le hacked.2) (TcpLayerTopOpenGoReads.asks_after_ack_of_quiet
         (hm.window_probe_sync.asks hft live) quiet (probes hui)) (probes hui)
-      (hm.window_probe_sync.asked hft live) hsnd hes
+      (hm.window_probe_sync.asked hft live) (hm.window_probe_sync.next hft live) hsnd hes
   | sent_before => exact hsent
   | written_eq => exact hwritten
   | send_buf_bytes => exact hsendbuf

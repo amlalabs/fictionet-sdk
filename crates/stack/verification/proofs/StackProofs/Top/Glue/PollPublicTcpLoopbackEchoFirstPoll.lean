@@ -226,6 +226,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     omega
   let hostAfter : AppVecTcpHost := { hostPrep with
     rows := loopbackTcpRowsOf server sent extra
+    reply_last := false
     turn := loopbackEchoClientTurn extra
     prepared := .Nothing }
   have writtenRows : alloc.vec.Vec.mk (hostQ.rows.slice.set_opt 1#usize (some sent)) = hostAfter.rows := by
@@ -246,6 +247,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     obtain ⟨out', run, len, body⟩ := nativeEmit out outLen
     let writeback (reached : alloc.vec.Vec LoopbackTcpRow) : AppVecTcpHost := { hostPrep with
       rows := reached
+      reply_last := false
       turn := if (2#usize : Usize) < reached.slice.len then 2#usize else 0#usize
       prepared := .Nothing }
     have finalWriteback : writeback hostAfter.rows = hostAfter := by
@@ -280,7 +282,8 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit deferred reports postQuiet
       fun due => ⟨_, finish due⟩
-  let ifcAfter : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip := ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm im :=
+    { ifc with local_turns := 0#u8, stack := { ifc.stack with ip := ip, turn := .Second, sent := true } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     queued pulled pulled pulled (socketsAfter due) false true .SocketStateChanged quiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress

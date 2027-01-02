@@ -448,31 +448,24 @@ private theorem cycDist_step_tw (count at_ at1 j0 : Nat)
   unfold cycDist; split at hat1 <;> (subst hat1; split <;> split <;> omega)
 
 private theorem unvisitedTw_step
-    {s s1 : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ at1 seen seen1 : Usize}
+    {s s1 : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ next seen seen1 : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
-    (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
+    (hseen1 : seen1.val = seen.val + 1)
+    (hnext : next.val = if at_.val + 1 = count.val then 0 else at_.val + 1)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (huv : UnvisitedTw mem s eff count at_ seen) :
-    let nextAt : Usize := if at1 = count then 0#usize else at1
-    nextAt.val < count.val ∧ UnvisitedTw mem s1 eff count nextAt seen1 := by
-  intro nextAt
-  have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-    dsimp [nextAt]; split
-    · rename_i heq; have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
-      simp [h1]
-    · rename_i hne1; have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-      simp [h1, hat1]
-  refine ⟨by rw [hnv]; split <;> omega, fun j row hj hdist hrow1 => ?_⟩
+    next.val < count.val ∧ UnvisitedTw mem s1 eff count next seen1 := by
+  refine ⟨by rw [hnext]; split <;> omega, fun j row hj hdist hrow1 => ?_⟩
   have hne : j ≠ at_ := by
     intro heq; subst heq
-    have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
-      unfold cycDist; rw [hnv]; split <;> (split <;> omega)
+    have hcd : cycDist count.val next.val j.val = count.val - 1 := by
+      unfold cycDist; rw [hnext]; split <;> (split <;> omega)
     omega
   have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) := by
     rw [← hother j hne]; exact hrow1
   have hne_v : j.val ≠ at_.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-  have ⟨_, hds⟩ := cycDist_step_tw count.val at_.val nextAt.val j.val hat hj hne_v hnv
+  have ⟨_, hds⟩ := cycDist_step_tw count.val at_.val next.val j.val hat hj hne_v hnext
   exact huv j row hj (by omega) hrow0
 
 private theorem effNow_between_tw (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
@@ -582,33 +575,37 @@ theorem choose_rows_cold_loop_tw
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
     (hfar : eff.val < seq.FAR.val) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (reply : Bool) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       (seen.val < count.val → at_.val < count.val) →
       effNow s now = eff →
       UnvisitedTw mem s eff count at_ seen →
       TcpLayerTopTimersQuiet.UnvisitedQuietWf mem lwE s count at_ seen →
-      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) reply count at_ seen = ok (o, s1) →
       ∀ ridx len, o = some (ridx, len) → s1.clock = eff ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           TimersPast eff c := by
   intro fuel
   induction fuel with
   | zero =>
-    intro s s1 now count at_ seen o _ _ _ _ _ hloop ridx len ho
+    intro s s1 now reply count at_ seen o _ _ _ _ _ hloop ridx len ho
     rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
     rw [← hnone] at ho; cases ho
   | succ fuel ih =>
-    intro s s1 now count at_ seen o hfuel hat heff huv hqv hloop ridx len ho
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
+    intro s s1 now reply count at_ seen o hfuel hat heff huv hqv hloop ridx len ho
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
       have hat_lt : at_.val < count.val := hat hlt
-      simp only [hlt', ↓reduceIte] at hloop
+      rcases TcpEffect.Tcp.cold_round hlt' hloop with ⟨-, hloop⟩ | ⟨-, hloop⟩
+      · obtain ⟨seen1, nextAt, hseen1, hnext, hloop⟩ := TcpEffect.Tcp.coldNext_run hloop
+        obtain ⟨hnext_lt, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1 hnext (fun _ _ => rfl) huv
+        obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1 hnext
+          le_rfl (fun _ _ => rfl) hqv
+        exact ih s s1 now reply count nextAt seen1 o (by omega) (fun _ => hnext_lt) heff huv2 hqv2 hloop ridx len ho
       obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
       cases o0 with
       | some len0 =>
@@ -644,24 +641,11 @@ theorem choose_rows_cold_loop_tw
               fun j hj => (hread3 j).trans (hoth' j hj)
             have heff3 : effNow s3 now = eff := heff2.trans heff
             have hclk3 : s.clock.val ≤ s3.clock.val := hfr2.clock_ge
-            obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-            have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-            obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-            have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-            obtain ⟨hnext, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1v hat1v hother huv
-            obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1v hat1v
+            obtain ⟨seen1, nextAt, hseen1, hnext, hloop⟩ := TcpEffect.Tcp.coldNext_run hloop
+            obtain ⟨hnext_lt, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1 hnext hother huv
+            obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1 hnext
               (s1 := s3) hclk3 hother hqv
-            split at hloop
-            · rename_i heq
-              have hz : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
-              rw [hz] at huv2 hqv2 hnext
-              exact ih s3 s1 now count 0#usize seen1 o (by omega) (fun _ => hnext) heff3 huv2 hqv2
-                hloop ridx len ho
-            · rename_i hne_cnt
-              have hsel : (if at1 = count then (0#usize : Usize) else at1) = at1 := by simp [hne_cnt]
-              rw [hsel] at huv2 hqv2 hnext
-              exact ih s3 s1 now count at1 seen1 o (by omega) (fun _ => hnext) heff3 huv2 hqv2 hloop ridx
-                len ho
+            exact ih s3 s1 now reply count nextAt seen1 o (by omega) (fun _ => hnext_lt) heff3 huv2 hqv2 hloop ridx len ho
           · simp only [hpr] at hloop
             obtain ⟨hsome, rfl⟩ := Prod.mk.inj (ok_inj hloop)
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hsome.trans ho))
@@ -670,23 +654,13 @@ theorem choose_rows_cold_loop_tw
         obtain ⟨hclk1, hclk2, _, _, _, _, _, hother, _⟩ :=
           offer_none_facts mem hRows s s2 at_ now hoff
         have heff2 : effNow s2 now = eff := (effNow_between_tw s s2 now hclk1 hclk2).trans heff
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-        obtain ⟨hnext, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1v hat1v hother huv
-        obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1v hat1v
+        obtain ⟨seen1, nextAt, hseen1, hnext, hloop⟩ := TcpEffect.Tcp.coldNext_run hloop
+        obtain ⟨hnext_lt, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1 hnext hother huv
+        obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1 hnext
           hclk1 hother hqv
-        split at hloop
-        · rename_i heq
-          have hz : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
-          rw [hz] at huv2 hqv2 hnext
-          exact ih s2 s1 now count 0#usize seen1 o (by omega) (fun _ => hnext) heff2 huv2 hqv2 hloop ridx len ho
-        · rename_i hne_cnt
-          have hsel : (if at1 = count then (0#usize : Usize) else at1) = at1 := by simp [hne_cnt]
-          rw [hsel] at huv2 hqv2 hnext
-          exact ih s2 s1 now count at1 seen1 o (by omega) (fun _ => hnext) heff2 huv2 hqv2 hloop ridx len ho
+        exact ih s2 s1 now reply count nextAt seen1 o (by omega) (fun _ => hnext_lt) heff2 huv2 hqv2 hloop ridx len ho
     · have hge : ¬ (seen < count) := hlt
+      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
       simp only [hge, ↓reduceIte] at hloop
       obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
       rw [← hnone] at ho; cases ho

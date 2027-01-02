@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Top.Accept.AgainDuePutOff4
 import StackProofs.Top.Accept.AgainDueSent
 import StackProofs.Top.Accept.AtRest
@@ -41,7 +42,7 @@ theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
     obtain ⟨_, wake, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
     obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
     exact .inr (.inr (put_off_again_bare stood rest dialled bare runs
-      (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 wake later reads' named' now' live begun unsent)))
+      (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 wake) later reads' named' now' live begun unsent)))
   | some x =>
     by_cases held : Withheld (tcpNameId d.nm) d.toFlow.pair x r.tcpLog
     · obtain ⟨sent, syn⟩ := List.mem_filter.mp (List.mem_of_getLast? last_)

@@ -25,7 +25,7 @@ private def timerReads (row : conn.Conn B E) :
 
 /-- The row listens, or its retransmission timer, which no echo of ECN holds, may take it back to LISTEN at `now`. -/
 def MayListen (now : U64) (row : conn.Conn B E) : Prop :=
-  row.incarnation.state = .Listen ∨ row.incarnation.state = .SynReceived ∧
+  row.incarnation.state = .Listen ∨ row.incarnation.state = .SynReceived ∧ tickWakeDue row now = true ∧
     seq.reached row.incarnation.timers.retransmit now = ok true ∧
     (row.incarnation.retrans.first_handoff = .Deferred ∨
       (row.incarnation.send.max = row.incarnation.send.una && row.incarnation.ecn.timer_hold) = false)
@@ -190,7 +190,10 @@ private theorem TickRetransRun.over_or_ran (run : TickRetransRun iR iM eR eM row
       ran.config.trans config, by simpa only [config, rtt] using ran.rtt, ran.later⟩
 
 private theorem TickRetransRun.to_listen (run : TickRetransRun iR iM eR eM row now next)
-    (listens : next.incarnation.state = .Listen) : MayListen now row := by
+    (listens : next.incarnation.state = .Listen) : row.incarnation.state = .Listen ∨ row.incarnation.state = .SynReceived ∧
+      seq.reached row.incarnation.timers.retransmit now = ok true ∧
+      (row.incarnation.retrans.first_handoff = .Deferred ∨
+        (row.incarnation.send.max = row.incarnation.send.una && row.incarnation.ecn.timer_hold) = false) := by
   rcases run.over_or_ran with (closed | ⟨-, was⟩) | ran
   · cases closed.symm.trans listens
   · cases run with
@@ -263,7 +266,7 @@ theorem tick_to_listen (run : output.Conn.tick iR iM eR eM row now = ok next)
     rw [flush_and_close_eq] at delete
     cases (state_of_close_row delete).symm.trans listens
   | idle_closed _ _ _ idle => cases (idle_due_closed idle).symm.trans listens
-  | @timers mid _ _ _ _ _ idle retrans tail =>
+  | @timers mid _ _ _ wake _ idle retrans tail =>
     have kept := idle_due_reads idle
     simp only [timerReads, Prod.mk.injEq] at kept
     obtain ⟨state, send, timer, -, -, first, hold⟩ := kept
@@ -277,6 +280,6 @@ theorem tick_to_listen (run : output.Conn.tick iR iM eR eM row now = ok next)
       · have unacked := unacked (state.symm.trans (ran.state.symm.trans was))
         rw [ran.una, ran.iss, send] at acked
         omega
-    · exact retrans.to_listen ((congrArg (·.1) same).symm.trans listens)
+    · exact (retrans.to_listen ((congrArg (·.1) same).symm.trans listens)).imp_right (.imp_right (.intro wake))
 
 end TcpEffect

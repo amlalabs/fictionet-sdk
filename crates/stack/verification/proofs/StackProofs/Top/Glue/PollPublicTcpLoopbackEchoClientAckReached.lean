@@ -153,7 +153,7 @@ theorem bare_ip_loopback_first_echo_client_ack_fields
     {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
     (p3 : BareIpLoopbackPoll3AckOutcome p2)
     {ss : AppVecSockets} {server : LoopbackTcpRow}
-    (first : LoopbackTcpEchoFirstPoll p3.iface3 ss f.client server
+    (first : LoopbackTcpEchoFirstPoll (loopBegun p3.iface3) ss f.client server
       { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 } none
       clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64) :
     LoopbackEchoClientAckRowFields first.sent clientPort serverPort

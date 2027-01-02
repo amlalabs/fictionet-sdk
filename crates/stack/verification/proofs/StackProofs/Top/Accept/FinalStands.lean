@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.AssignedStand
+import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.BareStand
 import StackProofs.Top.Accept.CauseStand
 import StackProofs.Top.Accept.DatagramsWaitStand
@@ -75,7 +76,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   texts : TextSincePolls state m g
   link : LinkStand state m
   paths : WaitsStand (PathsWait p) state.ifaceState.stack state.sockets
-  messages : MessagesStand state m g
+  messages : MessagesStand s state m g
   cause : CauseStand g r
   stale : StaleHeld state m g.stale
   ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.asked)
@@ -101,6 +102,11 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
     {r : Records} (stood : Stood o s n state m g r) : state.ifaceState.stack.link.medium = s.medium :=
   stood.with_.reached.lower.medium.trans stood.with_.holds.medium.symm
+
+theorem Stood.lower {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
+    {r : Records} {t : Nat} (stood : Stood o s n state m g r)
+    (rest : AtRest state t) : LowerAtRest state t :=
+  rest.lower stood.with_.reached stood.with_.table.ready
 
 /-- What stands between two calls: on some device, at some model. -/
 def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p.Sockets) (g : Program)

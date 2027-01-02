@@ -545,7 +545,7 @@ private theorem arm_deferred_first_step_ends {B E : Type}
 private theorem prepareSteps_stepEnds {t : U64} : PrepareSteps mem t StepEnds where
   toRowSteps := ⟨fun _ => StepEnds.refl, fun h1 h2 => h1.trans h2⟩
   walked := walkRow_step_ends
-  ticked := tick_step_ends
+  ticked _ _ := tick_step_ends
   planned _ := plan_row_step_ends
   reset _ _ _ := .of_same
 

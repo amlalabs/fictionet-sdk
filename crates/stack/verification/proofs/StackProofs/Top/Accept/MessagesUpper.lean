@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicUdpUnclaimed
 /-! # The sockets refuse a plain packet that is for none of them
 
 `plain_refused`: a UDP datagram for a port that no row of UDP is bound to, and a packet of a protocol that is none of
-ICMP, IGMP, TCP and UDP, come back to IP with the datagram it handed up. -/
+ICMP, IGMP, TCP and UDP, come back to IP with the datagram it handed up. TCP does not hear of it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
@@ -55,18 +55,18 @@ theorem plain_refused (on : PublicUdpOn m set.udp.udp h) (ok_ : RoutedConfigOk c
     {proto : U8} (carries : proto.val = octet b.val 9) {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     (up : HandsUp4 c e4 e6 g4 g6 b .Unicast dg) (now : U64) :
     ∃ why after, (socketUpper p.tcp p.udp).arrive set now (.Upward (.Transport proto dg)) = ok (some why, after) ∧
-      refusal_of why = ok (some (dg, if octet b.val 9 = 17 then .Port else .Protocol)) := by
+      refusal_of why = ok (some (dg, if octet b.val 9 = 17 then .Port else .Protocol)) ∧ after.tcp = set.tcp := by
   obtain ⟨plain, ⟨udp, least, length, sum, free⟩ | other⟩ := none_
   · obtain ⟨own, evidence, ctx, d, at_, accepted, port, single⟩ := udp_reads ok_ plain least length sum up
     obtain ⟨_, _, _, _, _, _, _, udpAt⟩ := on
     obtain ⟨next, refused⟩ := udpAt.state.arrive_unclaimed p.storage.udpLayer m.base.udpLayer now own (evidence proto)
       at_ accepted single (by rw [port]; exact free)
-    refine ⟨_, _, socket_arrive_unclaimed p.tcp p.udp set now (UScalar.eq_of_val_eq (carries.trans (udp.trans (by simp [fictionet_layer_udp.PROTOCOL])))) refused, ?_⟩
+    refine ⟨_, _, socket_arrive_unclaimed p.tcp p.udp set now (UScalar.eq_of_val_eq (carries.trans (udp.trans (by simp [fictionet_layer_udp.PROTOCOL])))) refused, ?_, rfl⟩
     rw [udp]; rfl
   · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at other
     have apart : ∀ n : U8, octet b.val 9 ≠ n.val → proto ≠ n := fun n ne same => ne (by rw [← carries, same])
     refine ⟨_, _, socket_arrive_neither p.tcp p.udp set now (apart _ (by simpa [fictionet_layer_udp.PROTOCOL] using other.2.2.2))
-      (apart _ (by simpa [fictionet_layer_tcp.PROTOCOL] using other.2.2.1)), ?_⟩
+      (apart _ (by simpa [fictionet_layer_tcp.PROTOCOL] using other.2.2.1)), ?_, rfl⟩
     rw [ite_eq_right other.2.2.2]; rfl
 
 #print axioms plain_refused

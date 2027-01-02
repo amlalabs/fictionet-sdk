@@ -48,27 +48,96 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
     Clause0_OwedUp) × (Slice Std.U8))
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  if self1.owed_len = 0#usize
+  if self1.now >= self1.due
   then
     let (b, self2, out1) ←
       discovery.Link.write_nd_ready memoryMemoryInst self1 self1.now out
     if b
     then ok (self2, out1)
-    else Link.write_request memoryMemoryInst self2 out1
+    else
+      if self1.now >= self2.arp_due
+      then
+        let (b1, self3, out2) ←
+          Link.write_request memoryMemoryInst self2 out1
+        if b1
+        then ok (self3, out2)
+        else
+          if self3.owed_len = 0#usize
+          then ok (self3, out2)
+          else
+            let (owed, self4) ← Link.pop_owed memoryMemoryInst self3 0#usize
+            match owed with
+            | Owed.Arp arp =>
+              let out3 ← Link.write_arp memoryMemoryInst self4 arp out2
+              ok (self4, out3)
+            | Owed.Nd message =>
+              let out3 ← write_header out2 message.to self4.address IPV6
+              let (s, index_mut_back) ←
+                core.slice.index.Slice.index_mut
+                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
+                  { start := HEADER }
+              let s1 ← ndwire.write message self4.address s
+              let out4 := index_mut_back s1
+              ok (self4, out4)
+      else
+        if self2.owed_len = 0#usize
+        then ok (self2, out1)
+        else
+          let (owed, self3) ← Link.pop_owed memoryMemoryInst self2 0#usize
+          match owed with
+          | Owed.Arp arp =>
+            let out2 ← Link.write_arp memoryMemoryInst self3 arp out1
+            ok (self3, out2)
+          | Owed.Nd message =>
+            let out2 ← write_header out1 message.to self3.address IPV6
+            let (s, index_mut_back) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
+                { start := HEADER }
+            let s1 ← ndwire.write message self3.address s
+            let out3 := index_mut_back s1
+            ok (self3, out3)
   else
-    let (owed, self2) ← Link.pop_owed memoryMemoryInst self1 0#usize
-    match owed with
-    | Owed.Arp arp =>
-      let out1 ← Link.write_arp memoryMemoryInst self2 arp out
-      ok (self2, out1)
-    | Owed.Nd message =>
-      let out1 ← write_header out message.to self2.address IPV6
-      let (s, index_mut_back) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-          { start := HEADER }
-      let s1 ← ndwire.write message self2.address s
-      let out2 := index_mut_back s1
-      ok (self2, out2)
+    if self1.now >= self1.arp_due
+    then
+      let (b, self2, out1) ← Link.write_request memoryMemoryInst self1 out
+      if b
+      then ok (self2, out1)
+      else
+        if self2.owed_len = 0#usize
+        then ok (self2, out1)
+        else
+          let (owed, self3) ← Link.pop_owed memoryMemoryInst self2 0#usize
+          match owed with
+          | Owed.Arp arp =>
+            let out2 ← Link.write_arp memoryMemoryInst self3 arp out1
+            ok (self3, out2)
+          | Owed.Nd message =>
+            let out2 ← write_header out1 message.to self3.address IPV6
+            let (s, index_mut_back) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
+                { start := HEADER }
+            let s1 ← ndwire.write message self3.address s
+            let out3 := index_mut_back s1
+            ok (self3, out3)
+    else
+      if self1.owed_len = 0#usize
+      then ok (self1, out)
+      else
+        let (owed, self2) ← Link.pop_owed memoryMemoryInst self1 0#usize
+        match owed with
+        | Owed.Arp arp =>
+          let out1 ← Link.write_arp memoryMemoryInst self2 arp out
+          ok (self2, out1)
+        | Owed.Nd message =>
+          let out1 ← write_header out message.to self2.address IPV6
+          let (s, index_mut_back) ←
+            core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+              { start := HEADER }
+          let s1 ← ndwire.write message self2.address s
+          let out2 := index_mut_back s1
+          ok (self2, out2)
 
 end fictionet_layer_link

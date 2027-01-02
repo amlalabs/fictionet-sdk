@@ -49,7 +49,7 @@ theorem maintenance_keeps_medium
   obtain ⟨⟨_, _⟩, sync, run⟩ := Library.bind_ok_inv run
   cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
   have kept := (sync6_related { self with stack := lower } ss sync
-    (control := ⟨.First, .Nothing, .Nothing⟩) rfl).1
+    (control := ⟨.First, .First, .First, .Nothing, .Nothing⟩) rfl).1
   rw [kept]
   split at branch
   · exact drain_link_up_keeps_medium branch

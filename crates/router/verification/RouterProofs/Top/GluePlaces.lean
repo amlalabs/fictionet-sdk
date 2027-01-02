@@ -113,9 +113,7 @@ def pollPlacesContract_of_measures (hm : PlacesPollMeasures) :
   resolving_ok l nh hinv := places_resolving_ok l nh hinv.neighbours_used_le
   resolution_failed_ok l nh _ := places_resolution_failed_ok l nh
   prepare_emit_ok l ms hinv hextra := by
-    obtain ⟨o, l', hprep, hl'inv, hl'now, hemit⟩ :=
-      places_prepare_emit_ok_inv_now l ms hinv (fun x t ⟨o0, hp0⟩ hxinv hge hlt =>
-        places_due_sound_of_le_now hxinv (places_prepare_extra_inv hinv hextra hp0) hge hlt)
+    obtain ⟨o, l', hprep, hl'inv, hl'now, hemit⟩ := places_prepare_emit_ok_inv_now l ms hinv
     have hl'ex := places_prepare_extra_inv hinv hextra hprep
     refine ⟨o, l', hprep, hl'inv, hl'ex, hl'now, fun own hown s hslen => ?_⟩
     obtain ⟨l2, s', hem, hl2inv, hl2now⟩ := hemit own hown s hslen

@@ -1,6 +1,7 @@
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Lemmas.Nd.NowRs
 
 /-! # A ready ND frame has its timer due
 
@@ -19,6 +20,19 @@ set_option autoImplicit false
 namespace LinkDriven
 
 variable {lm : _root_.Link.Calls.LinkMemory}
+
+/-- Router Solicitations are timed as `SolicitAtInv` keeps them: one ready
+has its time past. -/
+theorem solicit_due_of_inv {s : lm.State} (inv : LinkLayerTop.SolicitAtInv s) (r : rsReadyPred s s.now) :
+    s.nd.solicit_at.val ≤ s.now.val := by
+  obtain ⟨ne, -, ready⟩ := r
+  rcases inv ne with ⟨z, e⟩ | ⟨pos, -, l, hl, e⟩
+  · rcases ready with ⟨-, d⟩ | ⟨nz, -⟩
+    · rw [e]; unfold activeAt; omega
+    · exact absurd z nz
+  · rcases ready with ⟨z, -⟩ | ⟨-, m⟩
+    · rw [z] at pos; simp at pos
+    · rw [hl] at m; simp only at m; rw [e]; unfold activeAt; omega
 
 /-- **A ready ND frame has its timer due.** The Router Solicitation's time
 is past when one is ready (`rs`), as the link's relation keeps it. -/

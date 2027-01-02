@@ -2,8 +2,9 @@ import LinkLayer.Effect.MarkFree.PruneOwed
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Unblocked
 import LinkLayer.Effect.Advance
+import LinkLayer.Inv.State.Mark
 import LinkLayer.Inv.State.Memory
-import LinkLayer.Lemmas.Nd.Wire.Octets
+import LinkLayer.Lemmas.AskTotal
 
 /-! # A frame held back only by the deferral mark
 
@@ -53,6 +54,7 @@ theorem withMark_prune_owed {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory
 owed frame, `unblocked` then `prepare` offers it. -/
 theorem heldBack_of_settle {s s1 s2 s3 : lm.State} {now : U64}
     (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3)
+    (asks : ∃ header t, LinkEffect.PrepareAsk lm.mem (withMark .Never s3) header t)
     (owed : 0 < s3.owed_len.val) (startBelow : s3.owed_start.val < 8) :
     Machines.Calls.HeldBack lm.takes s now := by
   have hadv : Link.advance lm.mem (withMark .Never s) now = ok (withMark .Never s1) := by
@@ -75,18 +77,20 @@ theorem heldBack_of_settle {s s1 s2 s3 : lm.State} {now : U64}
   have settle' : LinkEffect.PrepareSettle lm.mem (withMark .Never s) now (withMark .Never s1)
       (withMark .Never s2) (withMark .Never s3) :=
     { advance := hadv, timers := htim, prune := hpr }
-  have notEmpty : (withMark .Never s3).owed_len ≠ 0#usize := by
-    intro h
-    have h0 : s3.owed_len.val = 0 := by
-      have := congrArg UScalar.val h
-      simpa [withMark] using this
-    omega
-  obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
-    (Slice.index_usize_spec (withMark .Never s3).owed.to_slice (withMark .Never s3).owed_start
-      (by simpa [withMark, Slice.length, Array.val_to_slice, s3.owed.property] using startBelow))
-  obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
-  exact ⟨withMark .Never s, LinkEffect.unblocked_eq lm.mem s, { len := n_len, requested := (), least := 0#usize },
-    withMark .Never s3, (LinkEffect.prepare_effect lm.mem _ now _ _).mpr
-      (.owed settle' rfl notEmpty (mem_owed_ref _) hitem post_len.run)⟩
+  obtain ⟨header, t, run⟩ := owed_offered settle' rfl asks (fun none_ => by
+    have : s3.owed_len = 0#usize := none_
+    simp [this] at owed) startBelow
+  exact ⟨withMark .Never s, LinkEffect.unblocked_eq lm.mem s, header, t, (LinkEffect.prepare_effect lm.mem _ now _ _).mpr run⟩
+
+/-- When `prepare`'s prefix leaves an owed frame, `prepare` offers one, or the layer below holds it back. -/
+theorem owes_of_settle {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {s s1 s2 s3 : lm.State} {now : U64}
+    (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3) (inv : StateInv c s3 q) (owed : 0 < s3.owed_len.val) :
+    Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now := by
+  cases free : LinkEffect.deferredAt s3.deferred s3.now with
+  | true => exact .inr (heldBack_of_settle settle (ask_total (inv.mark .Never nofun nofun)) owed inv.owed_start_lt)
+  | false =>
+    obtain ⟨header, t, run⟩ :=
+      owed_offered settle free (ask_total inv) (fun none_ => by simp [none_] at owed) inv.owed_start_lt
+    exact .inl ⟨header, t, (LinkEffect.prepare_effect lm.mem s now _ _).mpr run⟩
 
 end LinkLayerNdBridge

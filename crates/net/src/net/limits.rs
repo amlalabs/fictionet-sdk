@@ -159,7 +159,11 @@ impl<'a> Limits<'a> {
     /// A network that talks to more hosts than it has places for still
     /// reaches all of them, but slowly: a new host takes the place of
     /// another, which is looked up again before the next packet to it, and a
-    /// place changes hands at most once a second.
+    /// place changes hands at most once a second. Busy hosts share the places,
+    /// so each of them waits for an answer again and again. This can cost most
+    /// of the rate at which the network sends, above all with a device that
+    /// takes few frames at a time. Then a host can wait for many minutes, so set
+    /// at least as many places as there are hosts in use.
     pub const fn neighbors(mut self, count: usize) -> Self {
         self.neighbors = Neighbors::Set(count);
         self

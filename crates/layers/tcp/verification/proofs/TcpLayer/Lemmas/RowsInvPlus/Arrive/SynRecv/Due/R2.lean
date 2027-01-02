@@ -56,7 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Lemmas.Dispatch.FreeKept
 
@@ -354,8 +354,8 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
       s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
-      (prepareTotal now H)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos
+      (prepareTotal now)
   have closedTrue : closed = true := by
     cases outcome with
     | closed => rfl

@@ -69,8 +69,7 @@ def iface.egress.InterfaceOf.tcp_turn_loop
   Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
-  (timestamp : fictionet_core.Time) (device : D) (udp_may : Bool) (sent : Bool)
-  :
+  (timestamp : fictionet_core.Time) (device : D) (once : Bool) (sent : Bool) :
   Result ((iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
     Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
     Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
@@ -98,7 +97,7 @@ def iface.egress.InterfaceOf.tcp_turn_loop
         { socket_set1 with tcp := { socket_set1.tcp with due_at := i } }, true,
         iface.Went.Nothing)
     else
-      if udp_may
+      if once
       then
         ok (self1, device1,
           { socket_set1 with tcp := { socket_set1.tcp with due_at := i } },
@@ -109,7 +108,7 @@ def iface.egress.InterfaceOf.tcp_turn_loop
           fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst
           { socket_set1 with tcp := { socket_set1.tcp with due_at := i } }
-          self1 timestamp device1 udp_may true
+          self1 timestamp device1 once true
   | iface.Went.Retry =>
     ok (self1, device1, socket_set1, sent, iface.Went.Retry)
   | iface.Went.Nothing =>
@@ -155,7 +154,7 @@ def iface.egress.InterfaceOf.tcp_turn
   (socket_set : sockets.SocketSet TM UM Clause3_Entries Clause3_Clause0_Buffer
   Clause3_Clause0_Runs Clause3_Clause0_Rows Clause3_Clause0_Owed
   Clause4_Entries Clause4_Clause0_Meta Clause4_Clause0_Payload
-  Clause4_Clause0_Rows Clause4_Clause0_Addresses) (udp_may : Bool)
+  Clause4_Clause0_Rows Clause4_Clause0_Addresses) (once : Bool)
   (changed : Bool) :
   Result (iface.Went × (iface.InterfaceOf LM IM Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
@@ -172,7 +171,7 @@ def iface.egress.InterfaceOf.tcp_turn
     iface.egress.InterfaceOf.tcp_turn_loop IS_IP
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst socket_set
-      self timestamp device udp_may false
+      self timestamp device once false
   match went with
   | iface.Went.Sent =>
     let ts ←

@@ -117,7 +117,7 @@ theorem run_timers {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Ar
   refine ((((rel.unblocked letGo).put_off_firsts (P := PutOffOnly mem t (fun _ _ _ => True)) putOff
     (put.unblocked laws letGo) (fun put => { put with plain := { put.plain with }, reset := fun of_ at_ =>
         ⟨{ (put.reset of_ at_).1 with }, (put.reset of_ at_).2⟩ }) (fun _ put => put.prepare laws)
-    fun before offered ready chosen deferred => ?_).2).unblocked laws told).kept kept
+    fun before offered ready chosen deferred => ?_).2).unblocked laws told).kept (kept _)
   obtain ⟨_, _, inv, _⟩ := before
   obtain ⟨_, _, readyInv, _⟩ := ready
   obtain ⟨_, _, _, offers, -⟩ := prepare_offers inv.toRel readyInv.toRel chosen.plain offered

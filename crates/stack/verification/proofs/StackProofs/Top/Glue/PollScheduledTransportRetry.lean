@@ -34,54 +34,54 @@ private theorem scheduled_tcp_retry_of_network_operations
     {before after : State} (control : Control)
     (ops : TcpRetryNetworkOps tcp before.ifaceState after.ifaceState before.sockets after.sockets
       control.networkPending) :
-    UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst (ForLink before.ifaceState.stack)
-      (joinedView (before.chooseTransport .First).ifaceState before.sockets control) before.ifaceState.stack.last_now
-      (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
+    ∃ turn, UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst (ForLink before.ifaceState.stack)
+      (joinedView before.ifaceState before.sockets (control.choose .First)) before.ifaceState.stack.last_now
+      (joinedView after.ifaceState after.sockets { control with turn, chosen := .First, transportPending := .Nothing }) := by
   cases ops with
-  | @deferred _ _ _ _ token prepare header want resolve wait defer turn sockets =>
+  | @deferred _ _ _ _ token prepare header want resolve wait defer sockets =>
     obtain ⟨pairPrepare, pairWait, pairDefer⟩ :=
       preferred_tcp_retry_deferral_pair (tcp := tcp) (udp := udp) control.holder token prepare wait defer
     have ran := UpperRetry.waited (goes := ForLink before.ifaceState.stack)
-      (s := joinedView (before.chooseTransport .First).ifaceState before.sockets control)
+      (s := joinedView before.ifaceState before.sockets (control.choose .First))
       pairPrepare header want resolve pairWait pairDefer
-    simpa only [joinedView, socketPair, turn, sockets] using ran
-  | refused prepare header unsent link ip turn sockets away =>
+    exact ⟨.First, by simpa only [joinedView, Control.choose, socketPair, sockets] using ran⟩
+  | refused prepare header unsent link ip sockets away =>
     obtain ⟨pairPrepare, pairUnsent⟩ :=
       preferred_tcp_retry_refusal_pair (tcp := tcp) (udp := udp) control.holder prepare unsent
     have ran := UpperRetry.refused (goes := ForLink before.ifaceState.stack)
-      (s := joinedView (before.chooseTransport .First).ifaceState before.sockets control)
+      (s := joinedView before.ifaceState before.sockets (control.choose .First))
       pairPrepare header pairUnsent away
-    simpa only [joinedView, socketPair, link, ip, turn, sockets] using ran
+    exact ⟨.Second, by simpa only [joinedView, Control.choose, socketPair, link, ip, sockets] using ran⟩
 
 private theorem scheduled_udp_retry_of_network_operations
     {before after : State} (control : Control)
     (ops : UdpRetryNetworkOps udp before.ifaceState after.ifaceState before.sockets after.sockets
       control.networkPending) :
-    UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst (ForLink before.ifaceState.stack)
-      (joinedView (before.chooseTransport .Second).ifaceState before.sockets control) before.ifaceState.stack.last_now
-      (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
+    ∃ turn, UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst (ForLink before.ifaceState.stack)
+      (joinedView before.ifaceState before.sockets (control.choose .Second)) before.ifaceState.stack.last_now
+      (joinedView after.ifaceState after.sockets { control with turn, chosen := .Second, transportPending := .Nothing }) := by
   cases ops with
-  | @deferred _ _ _ _ token prepare header want resolve wait defer turn sockets =>
+  | @deferred _ _ _ _ token prepare header want resolve wait defer sockets =>
     obtain ⟨pairPrepare, pairWait, pairDefer⟩ :=
       preferred_udp_retry_deferral_pair (tcp := tcp) (udp := udp) control.holder token prepare wait defer
     have ran := UpperRetry.waited (goes := ForLink before.ifaceState.stack)
-      (s := joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
+      (s := joinedView before.ifaceState before.sockets (control.choose .Second))
       pairPrepare header (.inl want) resolve pairWait pairDefer
-    simpa only [joinedView, socketPair, turn, sockets] using ran
-  | @putOff _ _ _ _ token prepare header resolve wait defer link ip turn _ sockets =>
+    exact ⟨.Second, by simpa only [joinedView, Control.choose, socketPair, sockets] using ran⟩
+  | @putOff _ _ _ _ token prepare header resolve wait defer link ip _ sockets =>
     obtain ⟨pairPrepare, pairWait, pairDefer⟩ :=
       preferred_udp_retry_deferral_pair (tcp := tcp) (udp := udp) control.holder token prepare wait defer
     have ran := UpperRetry.waited (goes := ForLink before.ifaceState.stack)
-      (s := joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
+      (s := joinedView before.ifaceState before.sockets (control.choose .Second))
       pairPrepare header (.inr rfl) resolve pairWait pairDefer
-    simpa only [joinedView, socketPair, link, ip, turn, sockets] using ran
-  | refused prepare header unsent link ip turn sockets away =>
+    exact ⟨.Second, by simpa only [joinedView, Control.choose, socketPair, link, ip, sockets] using ran⟩
+  | refused prepare header unsent link ip sockets away =>
     obtain ⟨pairPrepare, pairUnsent⟩ :=
       preferred_udp_retry_refusal_pair (tcp := tcp) (udp := udp) control.holder prepare unsent
     have ran := UpperRetry.refused (goes := ForLink before.ifaceState.stack)
-      (s := joinedView (before.chooseTransport .Second).ifaceState before.sockets control)
+      (s := joinedView before.ifaceState before.sockets (control.choose .Second))
       pairPrepare header pairUnsent away
-    simpa only [joinedView, socketPair, link, ip, turn, sockets] using ran
+    exact ⟨.First, by simpa only [joinedView, Control.choose, socketPair, link, ip, sockets] using ran⟩
 
 /-- The packet of the transport whose turn it is, is for the host itself, and IP refuses it. -/
 def TurnRefusedInside (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (turn : layer.Turn)
@@ -107,9 +107,9 @@ theorem scheduled_upper_retry_of_native_step
       (ipLayer im).header before.ifaceState.stack.ip rq = ok (.Later, before.ifaceState.stack.ip)) :
     after.dev = before.dev ∧
       (TurnRefusedInside tcp udp turn before after ∨
-        UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst (ForLink before.ifaceState.stack)
-        (joinedView (before.chooseTransport turn).ifaceState before.sockets control) before.ifaceState.stack.last_now
-        (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing })) := by
+        ∃ next, UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst (ForLink before.ifaceState.stack)
+        (joinedView before.ifaceState before.sockets (control.choose turn)) before.ifaceState.stack.last_now
+        (joinedView after.ifaceState after.sockets { control with turn := next, chosen := turn, transportPending := .Nothing })) := by
   cases turn with
   | First =>
     exact ⟨(tcp_step_retry_frame_and_handoff_state step).2.1,

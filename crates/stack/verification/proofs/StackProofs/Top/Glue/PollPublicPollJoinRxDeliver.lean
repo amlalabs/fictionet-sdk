@@ -151,18 +151,18 @@ theorem socket_hosts_read (entries : Machines.Storage.SliceLawful udp.coreconver
   arrive := by
     intro u u' record refusal run
     have pair := (socket_dispatch_of_entries tcp udp (s := s) (ss := u) (control := control) entries).arriveEq record
-    exact (StackGlue.transport_arrive_eq PTcp PUdp (socketTransports u) s.stack.turn control.holder s.stack.last_now
+    exact (StackGlue.transport_arrive_eq PTcp PUdp (socketTransports u) control.turn control.chosen control.holder s.stack.last_now
       record).trans (pair.symm.trans ((congrArg (Std.bind · _) run).trans (Std.bind_ok _ _)))
   unblocked := by
     intro u u' run
     have pair := (socket_dispatch_of_entries tcp udp (s := s) (ss := u) (control := control) entries).unblockedEq
-    exact (StackGlue.transport_unblocked_eq PTcp PUdp (socketTransports u) s.stack.turn control.holder).trans
+    exact (StackGlue.transport_unblocked_eq PTcp PUdp (socketTransports u) control.turn control.chosen control.holder).trans
       (pair.symm.trans ((congrArg (Std.bind · _) run).trans (Std.bind_ok _ _)))
   taken := by
     intro u u' lesson run
     have pair := (socket_dispatch_of_entries tcp udp (s := s) (ss := u) (control := control) entries).tooBigEq u
       control.holder
-    exact (StackGlue.transport_too_big_taken_eq PTcp PUdp (socketTransports u) s.stack.turn control.holder).trans
+    exact (StackGlue.transport_too_big_taken_eq PTcp PUdp (socketTransports u) control.turn control.chosen control.holder).trans
       (pair.symm.trans ((congrArg (Std.bind · _) run).trans (Std.bind_ok _ _)))
 
 #print axioms UpperRead.deliver_frame

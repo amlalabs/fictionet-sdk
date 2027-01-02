@@ -54,27 +54,36 @@ theorem not_resting (spaced : spacedNow old.asked now = true)
     · omega
   · omega
 
-/-- One row written: a wait lasts if a row that rests is written only as an open one, for the same address, that
-rests as long. -/
+/-- What a lookup makes of a row it finds: its request goes on, or a first one is to be written. -/
+def askedFor (n : Neighbour) : Neighbour := { roundRow (isPending n.kept) n with want := .Yes, origin := .Ours }
+
+/-- It is an open row for the same address, that rests as long. -/
+theorem askedFor_rests (n : Neighbour) : isPending (askedFor n).kept ∧ (askedFor n).address = n.address ∧
+    restsUntil (askedFor n) = restsUntil n ∧ (askedFor n).asked = n.asked := by
+  unfold askedFor
+  cases kept : n.kept <;> simp [restsUntil, arpRetryAt, roundRow, kept]
+
+/-- One row written: a wait lasts if a row that rests is written only as one that is asked for. -/
 private theorem Waits4.written {i : Nat} (waits : Waits4 a address t) (here : a.neighbours.val[i]? = some old)
     (wrote : b.neighbours.val = a.neighbours.val.set i row)
-    (same : t.val < restsUntil old → old.kept ≠ .Empty ∧ isPending row.kept ∧ row.address = old.address ∧
-      restsUntil row = restsUntil old) : Waits4 b address t := by
+    (same : t.val < restsUntil old → old.kept ≠ .Empty ∧ row = askedFor old) : Waits4 b address t := by
   rcases waits with ⟨n, member, open_, named, young⟩ | all
   · obtain ⟨j, inside, at_⟩ := List.getElem_of_mem member
     have there : a.neighbours.val[j]? = some n := List.getElem?_eq_some_iff.mpr ⟨inside, at_⟩
     by_cases this : i = j
     · subst this
       obtain rfl := Option.some.inj (there.symm.trans here)
-      obtain ⟨-, opened, address_, asked⟩ := same young
-      exact .inl ⟨row, by rw [wrote]; exact List.mem_set inside row, opened, address_.trans named, asked ▸ young⟩
+      obtain ⟨-, rfl⟩ := same young
+      obtain ⟨opened, address_, asked, -⟩ := askedFor_rests n
+      exact .inl ⟨askedFor n, by rw [wrote]; exact List.mem_set inside _, opened, address_.trans named, asked ▸ young⟩
     · exact .inl ⟨n, List.mem_of_getElem? (by rw [wrote]; exact (List.getElem?_set_ne this).trans there), open_, named, young⟩
   · refine .inr fun n member => ?_
     rw [wrote] at member
     rcases List.mem_or_eq_of_mem_set member with before | rfl
     · exact all n before
     · obtain ⟨other, young⟩ := all old (List.mem_of_getElem? here)
-      obtain ⟨used, -, address_, asked⟩ := same young
+      obtain ⟨used, rfl⟩ := same young
+      obtain ⟨-, address_, asked, -⟩ := askedFor_rests old
       exact ⟨fun _ => address_ ▸ other used, asked ▸ young⟩
 
 private theorem Waits4.failDueArp (waits : Waits4 a address t) (le : now.val ≤ t.val)
@@ -86,7 +95,7 @@ private theorem Waits4.failDueArp (waits : Waits4 a address t) (le : now.val ≤
     fun young => absurd young (not_resting late.1 (fun _ _ => late.2) le)
 
 private theorem Waits4.writeRequest {out out' : Slice U8} (waits : Waits4 a address t) (le : a.now.val ≤ t.val)
-    (ran : Link.write_request lm.mem a out = ok (b, out')) : Waits4 b address t := by
+    (ran : Link.write_request lm.mem a out = ok (true, b, out')) : Waits4 b address t := by
   obtain ⟨at_, count, wanted, len, same, other⟩ := write_request_effect lm.mem ran
   obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
   by_cases last : at_ = a.neighbours.to_slice.len
@@ -102,25 +111,27 @@ private theorem Waits4.writeRequest {out out' : Slice U8} (waits : Waits4 a addr
     exact waits.written here (by rw [rows]; exact wrote _)
       fun young => absurd young (not_resting ((spacedNow_iff m.asked a.now).mpr spaced) (fun _ all => by omega) le)
 
-/-- A place that a lookup gets at `now` no longer rests at `t`. -/
+/-- A place that a lookup gets at `now` has no open row, and no longer rests at `t`. -/
 private theorem place_not_resting (cleared : EmptyCleared a.neighbours) (le : now.val ≤ t.val) {p : Usize}
     (place : Link.place_for lm.mem a now .Ours = ok p) (inside : p.val < a.neighbours.val.length)
-    (here : a.neighbours.val[p.val]? = some old) : ¬ t.val < restsUntil old := by
+    (here : a.neighbours.val[p.val]? = some old) : ¬ (isPending old.kept ∨ t.val < restsUntil old) := by
   obtain ⟨_, post⟩ := place_for_spec a now .Ours
   obtain rfl := Library.ok_inj (post.run.symm.trans place)
   obtain ⟨m, there, free⟩ := post.found inside
   obtain rfl := Option.some.inj (there.symm.trans here)
-  have idle {kept : Kept} (is : m.kept = kept) (shut : isPending kept = false) : isPending m.kept → m.sent.val = 3 →
-      m.failed.until.val ≤ now.val := fun open_ => absurd (is ▸ open_) (by simp [shut])
+  have idle {kept : Kept} (is : m.kept = kept) (shut : isPending kept = false) (spaced : spacedNow m.asked now = true) :
+      ¬ (isPending m.kept ∨ t.val < restsUntil m) :=
+    have shut : ¬ isPending m.kept := by simp [is, shut]
+    not_or.mpr ⟨shut, not_resting spaced (absurd · shut) le⟩
   rcases free with (empty | ⟨resolved, -, ready⟩) | way | ⟨-, way⟩
-  · exact not_resting (by rw [(cleared m (List.mem_of_getElem? there) empty).1]; rfl) (idle empty rfl) le
-  · refine not_resting ((spacedNow_iff _ _).mpr ?_) (idle resolved rfl) le
+  · exact idle empty rfl (by rw [(cleared m (List.mem_of_getElem? there) empty).1]; rfl)
+  · refine idle resolved rfl ((spacedNow_iff _ _).mpr ?_)
     cases asked : m.asked <;> simp only [asked, retry_ms_eq] at ready ⊢; scalar_tac
-  · exact not_resting (givesWay_true way).spaced (idle (givesWay_true way).resolved rfl) le
-  · exact not_resting (givesWay_true way).spaced (idle (givesWay_true way).resolved rfl) le
+  · exact idle (givesWay_true way).resolved rfl (givesWay_true way).spaced
+  · exact idle (givesWay_true way).resolved rfl (givesWay_true way).spaced
 
 /-- What a lookup at `now` writes, where the clock is not past `t`: nothing, or the timer of a full table, or one row and
-the time of its next request. A row that rests past `t` stays an open one, for the same address, that rests as long. -/
+the time of its next request. A row that is open or rests past `t` is only asked for. -/
 inductive LookupWrote (a b : lm.State) (t : U64) : Prop
   | same (same : b = a)
   | full {freed next : U64} (addressed : 0 < a.addresses_len.val) (freedAt : Link.freed_at lm.mem a = ok freed)
@@ -128,9 +139,7 @@ inductive LookupWrote (a b : lm.State) (t : U64) : Prop
       (due : b.arp_due.val = min (activeAt freed.val) next.val)
   | row {i : Nat} {old row : Neighbour} (here : a.neighbours.val[i]? = some old)
       (wrote : b.neighbours.val = a.neighbours.val.set i row)
-      (same : t.val < restsUntil old → old.kept ≠ .Empty ∧ isPending row.kept ∧ row.address = old.address ∧
-        restsUntil row = restsUntil old)
-      (asks : row.want = .Yes ∧ (t.val < restsUntil old → row.asked = old.asked))
+      (same : isPending old.kept ∨ t.val < restsUntil old → old.kept ≠ .Empty ∧ row = askedFor old)
       (due : b.arp_due.val = min (activeAt (whenReady row.asked 1000)) a.arp_due.val)
 
 theorem lookup_wrote {other : U32} (table : LinkCoherent a ∧ Distinct a) (cleared : EmptyCleared a.neighbours)
@@ -172,22 +181,17 @@ theorem lookup_wrote {other : U32} (table : LinkCoherent a ∧ Distinct a) (clea
         (inside.trans_eq (tablePlaces_eq.mp (row_written_places write _)).1.symm)
       obtain rfl := Library.ok_inj (readyAt.symm.trans readyRun)
       have value := value _ ((congrArg (·[p.val]?) (wrote _)).trans (List.getElem?_set_self inside))
-      refine .inr ⟨s1, due, .row here (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _) ?_ ⟨rfl, ?_⟩ (value ▸ asked.due_eq)⟩ <;>
-        intro young
-      all_goals
-        cases spot with
-        | fresh _ offered _ => exact absurd young (place_not_resting (hclr due) le offered inside here)
-        | own has _ =>
-          obtain ⟨idx, post⟩ := neighbour_place (htab due) other
-          obtain rfl := Library.ok_inj (post.run.symm.trans place)
-          obtain ⟨m, there, used, -⟩ := post.found inside
-          obtain rfl := Option.some.inj (there.symm.trans here)
-          have started : startRow idx s1.neighbours.to_slice.len other m = m := ite_eq_right has
-          first
-          | exact (roundRow_asked _ _).trans (congrArg (·.asked) started)
-          | refine ⟨used, lookupRow_pending .., (roundRow_address _ _).trans (congrArg (·.address) started), ?_⟩
-            rw [lookupRow, started, pendingAt, ite_eq_right has]
-            cases kept : m.kept <;> simp [restsUntil, arpRetryAt, roundRow, kept]
+      refine .inr ⟨s1, due, .row here (by rw [(ask_at_keeps_parts lm.mem ask).neighbours]; exact wrote _)
+        (fun young => ?_) (value ▸ asked.due_eq)⟩
+      cases spot with
+      | fresh _ offered _ => exact absurd young (place_not_resting (hclr due) le offered inside here)
+      | own has _ =>
+        obtain ⟨idx, post⟩ := neighbour_place (htab due) other
+        obtain rfl := Library.ok_inj (post.run.symm.trans place)
+        obtain ⟨m, there, used, -⟩ := post.found inside
+        obtain rfl := Option.some.inj (there.symm.trans here)
+        have started : startRow idx s1.neighbours.to_slice.len other m = m := ite_eq_right has
+        exact ⟨used, by rw [lookupRow, started, pendingAt, ite_eq_right has]; rfl⟩
 
 private theorem Waits4.resolve4 {other : U32} (waits : Waits4 a address t)
     (table : LinkCoherent a ∧ Distinct a) (cleared : EmptyCleared a.neighbours) (le : now.val ≤ t.val)
@@ -201,7 +205,7 @@ private theorem Waits4.resolve4 {other : U32} (waits : Waits4 a address t)
     cases wrote with
     | same same => exact same ▸ waits1
     | full _ _ _ rows _ => exact waits1.of_rows rows
-    | row here wrote same _ _ => exact waits1.written here wrote same
+    | row here wrote same _ => exact waits1.written here wrote (same ∘ .inr)
 
 /-- What the wait is kept with: the table in order, and the wait itself while the clock has not passed `t`. -/
 structure WaitsUntil (link : lm.State) (address : U32) (t : U64) : Prop where

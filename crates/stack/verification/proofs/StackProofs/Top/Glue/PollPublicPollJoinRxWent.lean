@@ -27,14 +27,14 @@ variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O) (udp : fictionet_la
 /-- IP held the packet and has no record of it: the transports, told of a route that ends (`told`), are asked for a
 report and IP lets the packet go, on both sides. -/
 theorem deliver_ip_held_none_eq (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
+    (turn chosen holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8) (packet link ip : _)
     (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipHeld : (ipTakes im).arrive s.ip s.last_now packet = ok (.Held, ip))
     (held : (ipTakes im).held ip = ok none)
     (first : StackEffect.RouteTold (hosts tcp udp) s.ip s.last_now u told) :
     Stack.deliver_frame lm.mem im.mem (hosts tcp udp) s u frame =
-      StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame := by
+      StackGlue.joinedDelivery tcp udp s told turn chosen holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     lm.mem s.link s.last_now { bytes := frame } = _ at linkUp
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
@@ -51,7 +51,7 @@ theorem deliver_ip_held_none_eq (s : stackOn! lm im) (u told : StackDriven.Trans
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held
     (StackEffect.Tx.ipMem im) ip = _ at held
   have lesson (ip : StackDriven.IpState im) := StackGlue.teach_eq tcp udp { s with link, ip }
-    ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ inner s.last_now
+    ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ inner s.last_now
   dsimp only at lesson
   unfold Stack.deliver_frame StackGlue.joinedDelivery StackGlue.ifaceArrive
   rw [linkUp, bind_ok]
@@ -59,10 +59,10 @@ theorem deliver_ip_held_none_eq (s : stackOn! lm im) (u told : StackDriven.Trans
   rw [lower, bind_ok]
   have through : layer.held_through (networkTakes lm im) (networkTold lm im) (transportsTakes tcp udp)
       (transportsLearns tcp udp) ⟨link, ip, inner⟩
-      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ s.last_now =
+      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ s.last_now =
       Std.bind (deliver_ip_held (hosts tcp udp) im.mem ip told s.last_now)
         (fun (ip, transports) => ok (⟨link, ip, inner⟩, ⟨transports.tcp, fictionet_layer_tcp.PROTOCOL, transports.udp,
-          fictionet_layer_udp.PROTOCOL, turn, holder⟩)) := by
+          fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩)) := by
     unfold layer.held_through deliver_ip_held
     rw [lowerHeld, held]
     simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, layer.Chain.Insts.Fictionet_coreLayerHolds.release, lesson]
@@ -84,7 +84,7 @@ private theorem delivered_view {s : p.Iface} {next : stackOn! p.link p.ip} {befo
     {frame : Slice U8} (ran : Stack.deliver_frame p.link.mem p.ip.mem Hosts s.stack (socketTransports before) frame =
       ok (next, socketTransports after))
     (same_ : Stack.deliver_frame p.link.mem p.ip.mem Hosts s.stack (socketTransports before) frame =
-      StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports mid) s.stack.turn control.holder
+      StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports mid) control.turn control.chosen control.holder
         control.networkPending control.transportPending frame) :
     ∃ answer holder, StackGlue.ifaceArrive PTcp PUdp p.link p.ip (joinedView s mid control) s.stack.last_now
       { bytes := frame } = ok (answer, joinedView { s with stack := next } after { control with holder }) := by
@@ -94,17 +94,18 @@ private theorem delivered_view {s : p.Iface} {next : stackOn! p.link p.ip} {befo
   obtain ⟨_, due, joined⟩ := Library.bind_ok_inv joined
   obtain ⟨stacked, hosts⟩ := Library.ok_pair_inj joined
   rw [stacked] at due
-  obtain ⟨hnp, htp, hf, hs, ht⟩ := ifaceArrive_control_eq PTcp PUdp arrived
-  obtain ⟨_, hturn, _⟩ := deliver_frame_keeps_fields Hosts ran
+  obtain ⟨hnp, htp, control_⟩ := ifaceArrive_control_eq PTcp PUdp arrived
+  simp only [pairControl, Prod.mk.injEq] at control_
+  obtain ⟨hf, hs, ht, hc⟩ := control_
   have hTcp : after.tcp.host = final.upper.first := (congrArg StackDriven.Transports.tcp hosts).symm
   have hUdp : after.udp.udp = final.upper.second := (congrArg StackDriven.Transports.udp hosts).symm
   have stack : next.link = final.lower.lower ∧ next.ip = final.lower.upper := by
     rw [StackEffect.sync_link_due_eq] at due
     split at due <;> (cases Library.ok_inj due; exact ⟨rfl, rfl⟩)
   refine ⟨answer, final.upper.holder, arrived.trans (congrArg (fun x => ok (answer, x)) ?_)⟩
-  rcases final with ⟨⟨jl, ji, jnp⟩, ⟨jf, jfn, js, jsn, jturn, jhold⟩, jtp⟩
-  dsimp only at hnp htp hf hs ht hTcp hUdp stack
-  simp only [joinedView, hnp, htp, hf, hs, ht, hTcp, hUdp, stack.1, stack.2, hturn]
+  rcases final with ⟨⟨jl, ji, jnp⟩, ⟨jf, jfn, js, jsn, jturn, jchosen, jhold⟩, jtp⟩
+  dsimp only at hnp htp hf hs ht hc hTcp hUdp stack
+  simp only [joinedView, hnp, htp, hf, hs, ht, hc, hTcp, hUdp, stack.1, stack.2]
 
 /-- A delivered frame. TCP got a record of it, and something went up for it, only where that marked the sockets. What went up is in the entries. -/
 theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val)
@@ -125,7 +126,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
       (joinedView s mid control) [] := first.keeps at_ (publicJoined_told udpLaws at_)
   have hostsFirst := first.read hosts_.unblocked
   have joined : Stack.deliver_frame p.link.mem p.ip.mem Hosts s.stack (socketTransports before) frame =
-      StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports mid) s.stack.turn control.holder
+      StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports mid) control.turn control.chosen control.holder
         control.networkPending control.transportPending frame → ∃ holder H,
       PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after) takes
         (joinedView { s with stack := next } after { control with holder }) H ∧
@@ -140,8 +141,8 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
   obtain ⟨⟨answer, link⟩, linkRan, run⟩ := Library.bind_ok_inv run
   have went_ := hostsFirst.of_link linkRan
   cases answer with
-  | Done => exact joined (went_ ▸ StackGlue.deliver_link_done_eq PTcp PUdp s.stack _ _ _ _ _ frame link linkRan)
-  | Refused why => exact joined (went_ ▸ StackGlue.deliver_link_refused_eq PTcp PUdp s.stack _ _ _ _ _ frame why link linkRan)
+  | Done => exact joined (went_ ▸ StackGlue.deliver_link_done_eq PTcp PUdp s.stack _ _ _ _ _ _ frame link linkRan)
+  | Refused why => exact joined (went_ ▸ StackGlue.deliver_link_refused_eq PTcp PUdp s.stack _ _ _ _ _ _ frame why link linkRan)
   | Held => exact (LinkLayerTop.arrive_ne_held _ linkRan).elim
   | Up packet =>
     obtain ⟨⟨_, hostsOut⟩, handed, run⟩ := Library.bind_ok_inv run
@@ -150,32 +151,32 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
     replace handed := (went_.goes_on _).symm.trans handed
     obtain ⟨⟨answer, ip⟩, ipRan, handed⟩ := Library.bind_ok_inv handed
     cases answer with
-    | Done => exact joined (StackGlue.deliver_ip_consumed_eq PTcp PUdp s.stack _ _ _ _ _ _ frame packet link ip _ linkRan
+    | Done => exact joined (StackGlue.deliver_ip_consumed_eq PTcp PUdp s.stack _ _ _ _ _ _ _ frame packet link ip _ linkRan
         ipRan went_ (.inl rfl))
-    | Refused why => exact joined (StackGlue.deliver_ip_consumed_eq PTcp PUdp s.stack _ _ _ _ _ _ frame packet link ip _
+    | Refused why => exact joined (StackGlue.deliver_ip_consumed_eq PTcp PUdp s.stack _ _ _ _ _ _ _ frame packet link ip _
         linkRan ipRan went_ (.inr ⟨why, rfl⟩))
     | Held =>
       obtain ⟨_, held, _⟩ := Library.bind_ok_inv handed
       unfold deliver_ip_held at held
       obtain ⟨record, read, held⟩ := Library.bind_ok_inv held
       cases record with
-      | none => exact joined (deliver_ip_held_none_eq PTcp PUdp s.stack _ _ _ _ _ _ frame packet link ip linkRan ipRan read went_)
+      | none => exact joined (deliver_ip_held_none_eq PTcp PUdp s.stack _ _ _ _ _ _ _ frame packet link ip linkRan ipRan read went_)
       | some record =>
         obtain ⟨_, took, _⟩ := Library.bind_ok_inv held
         obtain ⟨⟨_, _⟩, arrived, _⟩ := Library.bind_ok_inv took
-        have pair := (StackGlue.transport_arrive_eq PTcp PUdp (socketTransports mid) s.stack.turn control.holder
+        have pair := (StackGlue.transport_arrive_eq PTcp PUdp (socketTransports mid) control.turn control.chosen control.holder
           s.stack.last_now record).symm.trans arrived
         obtain ⟨⟨answer, pair⟩, pairRan, _⟩ := Library.bind_ok_inv pair
-        exact joined (StackGlue.deliver_ip_held_eq PTcp PUdp s.stack _ _ _ _ _ _ frame packet record link ip answer pair
+        exact joined (StackGlue.deliver_ip_held_eq PTcp PUdp s.stack _ _ _ _ _ _ _ frame packet record link ip answer pair
           linkRan ipRan read went_ pairRan)
     | Up record =>
       obtain ⟨isError, kind, handed⟩ := Library.bind_ok_inv handed
       obtain ⟨⟨why, hosts⟩, arrived, handed⟩ := Library.bind_ok_inv handed
       obtain ⟨⟨answer, pair⟩, pairRan, told⟩ := Library.bind_ok_inv
-        ((StackGlue.transport_arrive_eq PTcp PUdp (socketTransports mid) s.stack.turn control.holder
+        ((StackGlue.transport_arrive_eq PTcp PUdp (socketTransports mid) control.turn control.chosen control.holder
           s.stack.last_now record).symm.trans arrived)
       cases isError with
-      | true => exact joined (StackGlue.deliver_ip_up_eq PTcp PUdp s.stack _ _ _ _ _ _ frame packet record link ip answer
+      | true => exact joined (StackGlue.deliver_ip_up_eq PTcp PUdp s.stack _ _ _ _ _ _ _ frame packet record link ip answer
           pair true linkRan ipRan kind went_ pairRan (by simp))
       | false =>
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj told
@@ -218,17 +219,19 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
             obtain rfl := Library.ok_inj answered
             exact (Library.ok_inj refused).symm
         subst lowEq
-        obtain ⟨hf, hs, ht⟩ := pair_arrive_keeps_control PTcp PUdp pairRan
+        have control_ := pair_arrive_keeps_control PTcp PUdp pairRan
+        simp only [pairControl, Prod.mk.injEq] at control_
+        obtain ⟨hf, hs, ht, hc⟩ := control_
         have hTcp : after.tcp.host = pair.first := (congrArg StackDriven.Transports.tcp hosts).symm
         have hUdp : after.udp.udp = pair.second := (congrArg StackDriven.Transports.udp hosts).symm
-        have stack : next.link = link ∧ next.ip = ip' ∧ next.turn = s.stack.turn := by
+        have stack : next.link = link ∧ next.ip = ip' := by
           rw [StackEffect.sync_link_due_eq] at due
-          split at due <;> (cases Library.ok_inj due; exact ⟨rfl, rfl, rfl⟩)
+          split at due <;> (cases Library.ok_inj due; exact ⟨rfl, rfl⟩)
         have view : joinedView { s with stack := next } after { control with holder := pair.holder } =
             { joinedView s mid control with lower := ⟨link, ip', control.networkPending⟩, upper := pair } := by
-          rcases pair with ⟨jf, jfn, js, jsn, jturn, jhold⟩
-          dsimp only at hf hs ht hTcp hUdp
-          simp only [joinedView, hf, hs, ht, hTcp, hUdp, stack.1, stack.2.1, stack.2.2]
+          rcases pair with ⟨jf, jfn, js, jsn, jturn, jchosen, jhold⟩
+          dsimp only at hf hs ht hc hTcp hUdp
+          simp only [joinedView, hf, hs, ht, hc, hTcp, hUdp, stack.1, stack.2]
         rw [← view, List.nil_append] at kept
         refine ⟨_, _, kept, (answered_frames _ _).1, (answered_frames _ _).2, deliver_frame_told ran first
           (.inr ⟨record, answer, pair, ⟨_, _, network, .inl rfl⟩, pairRan, by cases answer <;> rfl⟩)⟩

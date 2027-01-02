@@ -208,7 +208,9 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Li
               rw [hs2_eq_s, ite_eq_left hlisted]
             have fullRouter : VictimSpecPost s.nd .Router v := by
               simpa [hs2_eq_s, routerClaim] using victim_post
-            exact False.elim (hv8 (by rw [h12.hs2_keep.nd_cache]; exact victim_router_has_place inv fullRouter))
+            exact False.elim (hv8 (by
+              rw [h12.hs2_keep.nd_cache]
+              exact victim_router_has_place inv.cache_nodup inv.notice_places.room.neighbour6 fullRouter))
         obtain ⟨hpost, refusal, finalInv⟩ := refusedApply6 hreach (Or.inl hno_v) (Or.inl hnotRouter)
         exact ⟨s, [], _, hrun_s, rfl, hpost, Or.inr refusal, by simp, by simp, finalInv⟩
     · obtain ⟨hpre⟩ := apply6_some_update_pre inv address en actions confirmed m observed haddr_nz

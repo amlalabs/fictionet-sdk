@@ -1,6 +1,5 @@
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.NoneOwed
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Glue.HopWaits
 

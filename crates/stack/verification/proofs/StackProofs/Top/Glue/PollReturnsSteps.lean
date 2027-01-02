@@ -35,11 +35,6 @@ def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now 
     PollTables p m ss →
   ∃ next, sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 p.tcp p.udp ss now hop = ok next ∧ PollTables p m next
 
-/-- The reports UDP owes in the middle of the egress. -/
-def UdpPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64), PollTables p m ss →
-  ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp ss.udp now = ok (handed, next) ∧
-    UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.udpRows next.udp
-
 /-- Whether a socket has a datagram queued. -/
 def UdpWaitingReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets}, PollTables p m ss →
   ∃ waits, sockets.udp.UdpSockets.waiting p.udp ss.udp = ok waits

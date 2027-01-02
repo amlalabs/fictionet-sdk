@@ -100,12 +100,12 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
           exact TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
         obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
         split at hcl
-        · obtain ⟨_, _, self3, hlo, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row selected
+        · obtain ⟨_, _, _, _, self3, hlo, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row selected
           obtain rfl := Option.some.inj hlo
           obtain ⟨cnt, counted, -⟩ := bind_ok_inv hc3
           obtain ⟨at0, -, hc3⟩ := TcpLayerColdWalk.of_run counted hc3
           obtain ⟨-, hclk3, hor3⟩ := choose_rows_cold_loop_origin laws.rows cnt.val
-            _ self3 eff cnt at0 0#usize at_ len (by simp) (by
+            _ self3 eff _ cnt at0 0#usize at_ len (by simp) (by
               have hmax : U64.max = 18446744073709551615 := U64.max_eq
               have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
               rw [TcpLayerStepClock.clockAt_of_lt eff (by omega)]; exact hc3)

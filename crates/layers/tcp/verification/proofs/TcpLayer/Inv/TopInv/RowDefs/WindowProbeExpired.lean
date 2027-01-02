@@ -145,6 +145,7 @@ theorem WindowProbeSync.expired {expiry : Entry M} {now : U64} (kept : WindowPro
     (still : TcpEffect.probing after = TcpEffect.probing row)
     (ms : after.retrans.probe_ms = row.retrans.probe_ms) (handoff : after.retrans.first_handoff = row.retrans.first_handoff)
     (since : after.retrans.probe_since = row.retrans.probe_since) (count : after.retrans.retransmissions = counted row)
+    (stays : after.retrans.probe_owed = .Next → row.retrans.probe_owed = .Next)
     (advised_ : after.retrans.r1_advised = true → (advised row).retrans.r1_advised = true := by exact id) :
     WindowProbeSync after a
       (log ++ expiryEntries expiry now.val (r1Reached row) (firstR1 row && TcpLayerRetransmitTimeout.reportsOn row)) := by
@@ -164,7 +165,8 @@ theorem WindowProbeSync.expired {expiry : Entry M} {now : U64} (kept : WindowPro
         unfold firstR1; rw [hit]; exact congrArg not before
       rw [hit, fresh, on]
       exact .of_report is (reached.mp hit).1 (reached.mp hit).2
-  refine ⟨asks, fun _ _ probed => ?_, fun _ _ => ?_, fun _ _ _ => ?_⟩
+  refine ⟨asks, fun _ _ probed => ?_, fun _ _ => ?_, fun _ _ _ => ?_,
+    fun _ _ next => (kept.next live.1 live.2 (stays next)).append _⟩
   · rw [windowProbesAnswer_expiryEntries a log _ _ is]
     exact kept.asked live.1 live.2 (ms ▸ probed)
   · intro k t stall timeout hit on
@@ -222,7 +224,7 @@ private theorem WindowProbeSync.expired_put_off {now : U64} (kept : WindowProbeS
     WindowProbeSync after a (log ++ [.probeExpired now.val]) := by
   let before := { after with incarnation.retrans.probe_owed := row.retrans.probe_owed }
   simp only [probeFields, Prod.mk.injEq] at fields
-  obtain ⟨ms, since, count, handoff, -⟩ := fields
+  obtain ⟨ms, since, count, handoff, owed⟩ := fields
   have same : proj (log ++ [.probeExpired now.val]) = proj log := by simp [proj, Entry.event?]
   have old : WindowProbeSync before a (log ++ [.probeExpired now.val]) :=
     kept.quiet quiet (by rw [Shut, Shut, same]; exact id)
@@ -230,7 +232,8 @@ private theorem WindowProbeSync.expired_put_off {now : U64} (kept : WindowProbeS
       (fun four up => by rw [show before.state = row.state from state] at four up; exact ⟨four, up⟩)
       (fun _ _ => still.trans probes) (by simp only [probeFields, Prod.mk.injEq]; exact ⟨ms, since, count, handoff, rfl⟩)
       advised_
-  refine ⟨fun four up => ⟨fun _ => still.trans probes, (old.asks four up).handoff⟩, old.asked, old.told, fun four up shut => ?_⟩
+  refine ⟨fun four up => ⟨fun _ => still.trans probes, (old.asks four up).handoff⟩, old.asked, old.told, fun four up shut => ?_,
+    fun four up next => old.next four up (TcpEffect.probeAsked_next.mp (owed.symm.trans next))⟩
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := old.stall four up shut
   exact ⟨h1, h2, h3, h4, fun _ => h5 (.inr (handoff.trans put)), h6⟩
 
@@ -251,10 +254,10 @@ theorem WindowProbeSync.timed_out {now : U64} (kept : WindowProbeSync row a log)
     rw [TcpEffect.timedOut_counted handoff] at fields advised_
     rw [rowProbeEntries_counted handoff]
     simp only [probeFields, Prod.mk.injEq] at fields
-    obtain ⟨ms, since, count, same, -⟩ := fields
+    obtain ⟨ms, since, count, same, owed⟩ := fields
     exact kept.expired (.inl ⟨rfl, timer.counted handoff⟩) (TcpEffect.zeroWindow_of_probing probes)
       (TcpEffect.probing_iff.mp probes).2.1 live shut reports
       (fun _ _ => ⟨fun _ => still.trans probes, fun _ => same.trans handoff⟩)
-      still ms same since count advised_
+      still ms same since count (TcpEffect.probeAsked_next.mp <| owed.symm.trans ·) advised_
 
 end TcpLayerTopInv

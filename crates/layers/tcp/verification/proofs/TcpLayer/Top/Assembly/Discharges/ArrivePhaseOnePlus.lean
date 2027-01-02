@@ -261,7 +261,7 @@ import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Lemmas.Cookie.Tag
 import LayerDeferred
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Conn.V6Arrival
 
 open Aeneas Aeneas.Std Result
@@ -538,8 +538,7 @@ theorem arriveWithWaits_of_matched_leaves
         TcpEffect.v6Device_of_arrival v6ev addresses network
       exact arrive_transport_decoded_over (carry := fun _ _ _ kept => kept) (v6ev := fun _ => v6ev) now proto dg src dst net bytes d H
         addresses network datagram decode unicast
-        (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-          mem now H.toRel pos (prepareTotalPlus now H))
+        (fun pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos (prepareTotalPlus now))
         (listenerTimestamp_of_rowMatchesInc H.toRel)
         (fun sy slot row syns ignored find selected listens rst ack syn fin usable =>
           (leaves.listenSynUsable now proto dg src dst net bytes d sy slot row H free.toFreeToAnswer addresses network datagram
@@ -626,8 +625,7 @@ theorem arriveMatchedLeaves_of_producers
           hslot hst v6ev =>
         TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus (v6ev := v6ev) now proto dg src dst net bytes d
           sy slot row H
-          (fun now0 H0 pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-            mem now0 H0.toRel pos (prepareTotalPlus now0 H0))
+          (fun now0 H0 pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now0 H0 pos (prepareTotalPlus now0))
           unheld
           a1 a2 a3 a4 a5 a6 a7 a8 hslot hst
       synReceived := fun now proto dg src dst net bytes d sy slot row H free a1 a2 a3 a4 a5 a6 a7 a8
@@ -662,16 +660,14 @@ theorem arriveMatchedLeaves_of_producers
           exact a5
         by_cases timeWait : row.state = .TimeWait
         · exact .inr ⟨.inl timeWait, TcpLayerTopRowsInvPlusClose.arrive_time_wait_with_waits (v6ev := v6ev) now _ H target timeWait
-            unicast (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-              mem now H.toRel pos (prepareTotalPlus now H))⟩
+            unicast (fun pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos (prepareTotalPlus now))⟩
         · have closing : row.state = .Closing ∨ row.state = .LastAck := by
             cases state : row.state <;> simp_all [IsClosingState]
           have four : HasFourTuple row.state := by
             rcases closing with h0 | h0 <;> rw [h0] <;> trivial
           obtain ⟨_, reads, rowsPlus, _, _⟩ := H.witness
           exact ((TcpLayerTopRowsInvPlusArriveClosing.closing_due_unicast_plus (v6ev := v6ev)
-            (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-              mem now H.toRel pos (prepareTotalPlus now H))
+            (fun pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos (prepareTotalPlus now))
               TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds _ H
             (TcpLayerTopCloseArrivalRoute.selectedCloseArrival H.toRel target four) closing
             (fun _ => tickDeferred)

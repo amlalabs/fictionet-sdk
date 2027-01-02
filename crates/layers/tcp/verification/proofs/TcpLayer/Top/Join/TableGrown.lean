@@ -127,12 +127,18 @@ theorem OpenResolutionRelWithSettle.grown {log : List TcpSettleEv} {h : List Lay
   refine ⟨kept, hBase, top_grown inv grown without, named.grown (fun i member => ?_) forth fun i row slot =>
     (back i row slot).imp_right (.imp_left (·.unnumbered)), waits, trace, agrees, fun i row slot marked => ?_,
     ⟨held.named, fun i row token slot live => ?_⟩, lost, skips,
-    ⟨fun i j row owing _ slot four slot' owes => ?_, leads.syns⟩⟩
+    ⟨fun i j row owing _ slot four slot' owes => ?_, leads.syns, leads.waits.of_same_log inv (.of_same rfl rfl rfl)
+      fun i row slot four => ⟨row, (back i row slot).resolve_right fun fresh => ?_, .refl four⟩,
+      fun i row slot => (back i row slot).elim (leads.known.settled ·) fun fresh => .of_rest fun _ => by
+        simp [TcpRowKept.Opening, fresh.1.state],
+      fun i row slot taken => leads.known.heeds ((back i row slot).resolve_right fun fresh =>
+        nomatch fresh.1.state.symm.trans taken) taken⟩⟩
   · exact absurd (before.gen_mono i 0#u64 member).1 (by decide)
   · exact (back i row slot).elim (accounted i row · marked) fun fresh => absurd fresh.1.wait_v6 marked
   · exact (back i row slot).elim (held.marked i row token · live) fun fresh => absurd fresh.1.state live
   · have before := (back i row slot).resolve_right fun fresh => by rw [fresh.1.state] at four; exact four
     have before' := (back j owing slot').resolve_right fun fresh => by rw [fresh.1.reset] at owes; cases owes
     exact leads.free before four before' owes
+  · rw [fresh.1.state] at four; exact four
 
 end TcpLayerTopJoin

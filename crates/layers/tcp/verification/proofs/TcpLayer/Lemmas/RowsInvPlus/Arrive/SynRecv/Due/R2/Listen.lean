@@ -43,7 +43,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Lemmas.Dispatch.FreeKept
 
 /-! # Route 10: the R2 return of a passive SYN-RECEIVED row to LISTEN, carried
@@ -150,8 +150,8 @@ theorem synRecv_due_r2_listen_receipt {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     obtain closedHere | ⟨_, _, sameRecord, returned⟩ := branch
     · rw [hlis] at closedHere; cases closedHere
     have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
-      TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
-        (prepareTotal now H)
+      TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos
+        (prepareTotal now)
     refine TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => ?_)
       (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (v6ev := v6ev) prepare haddr hnet hbytes hdec hsg
         hsy ceRead hign hign_sg hunicast hcontrol hs0_clk_eq

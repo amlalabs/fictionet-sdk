@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.LastMoved
 import StackProofs.Top.Accept.TcpAtRest
@@ -62,10 +63,10 @@ theorem late_probe_put_off (stood : Stood codeOffsets s n state m g r) (rest : A
   rw [wholeRto_eq] at over
   rw [spacedProbe_eq] at spaced
   obtain ⟨passed, early⟩ := stood.tcp_form_clock rest
-  rcases TcpTop.wake_by_probe stood.with_.reached.tcp.1 run early reads named now_ live (option := codeOffsets.option)
+  rcases TcpTop.wake_by_probe stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) early reads named now_ live (option := codeOffsets.option)
     (fun _ _ => rfl) scale stood_ at_ (by linarith) (by linarith) passed
     (fun stopped => may (stopped_in_text stopped)) fun hold => free (ecnHeld_of_hold hold (by linarith)) with soon | put
-  · exact (TcpTop.wake_set_by_probe stood.with_.reached.tcp.1 run early reads named now_ live
+  · exact (TcpTop.wake_set_by_probe stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) early reads named now_ live
       (option := codeOffsets.option) (fun _ _ => rfl) scale stood_ at_).imp_left fun set_ => ⟨soon, set_⟩
   · exact .inr put
 

@@ -61,10 +61,13 @@ private theorem SingleFrameSteps.no_turns {acquiring active : Bool} {ready : p.S
 /-! ## The egress loop -/
 
 private theorem apart_kept (s : p.Iface) :
-    EgressLoopKeep (fun (next : p.Iface) _ => apart next = apart s) isIp p.driver now p.tcp p.udp where
+    EgressLoopKeep (fun (next : p.Iface) _ => apart next = apart s) p.driver now p.tcp p.udp where
   lower_step _ along := along
+  clocks clocked along := by cases clocked; exact along
+  between along := along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
+  place _ := id
   lookups := fun ⟨_, _, same, _⟩ along => same ▸ along
   settle _ along := along
 
@@ -73,6 +76,8 @@ private theorem apart_walk : EgressWalk p isIp now fun a b => apart b.1 = apart 
   trans first second := second.trans first
   counted _ := rfl
   lower_step _ := rfl
+  clocks clocked := by cases clocked; rfl
+  between := rfl
   settles := fun ⟨_⟩ => rfl
   tcp_step := tcp_step_keeps_apart
   udp_step := udp_step_keeps_apart

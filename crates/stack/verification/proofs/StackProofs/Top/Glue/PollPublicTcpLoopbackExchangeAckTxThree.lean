@@ -82,6 +82,7 @@ structure BareIpLoopbackThreeAckTxOutcome
     { p2.synAckTx.hostAfter with
       rows := loopbackThreeTcpRows p2.synAckTx.serverAfter clientQuiet f.closedRow
       advice_owed := adv
+      reply_last := false
       turn := 2#usize
       prepared := .Nothing
       built := ackBuilt }
@@ -195,6 +196,7 @@ theorem bare_ip_loopback_three_tcp_ack_tx
   let hostAfter : AppVecTcpHost :=
     { host0 with
       rows := loopbackThreeTcpRows p2.synAckTx.serverAfter clientQuiet f.closedRow
+      reply_last := false
       turn := 2#usize
       prepared := .Nothing
       built := ackBuilt }

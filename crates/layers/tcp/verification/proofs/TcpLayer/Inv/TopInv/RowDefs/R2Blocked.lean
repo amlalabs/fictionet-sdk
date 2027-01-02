@@ -34,6 +34,12 @@ theorem R2Blocked.mono {B E : Type} {row : conn.Conn B E} {now later : U64}
   obtain ⟨unanswered, started, finite, elapsed, count⟩ := blocked
   exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right le _), count⟩
 
+/-- More timeouts leave the limit reached. -/
+theorem R2Blocked.counted {B E : Type} {row : conn.Conn B E} {now : U64} {count : U8} (blocked : R2Blocked row now)
+    (more : row.incarnation.retrans.retransmissions.val ≤ count.val) :
+    R2Blocked { row with incarnation.retrans.retransmissions := count } now :=
+  ⟨blocked.1, blocked.2.1, blocked.2.2.1, blocked.2.2.2.1, blocked.2.2.2.2.trans_le more⟩
+
 /-- `R2Blocked` reads SND.UNA, SND.MAX, ISS, the window, the probe answer, the clocks of the stall, the count of timeouts
 and the two limits. -/
 theorem R2Blocked.frame_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
@@ -69,7 +75,7 @@ namespace TcpLayerTopInv
 
 /-- R2 stops at `clock` the window probe that the row owes, or that the layer below put off. -/
 def ProbeStopped {B E : Type} (row : conn.Conn B E) (clock : U64) : Prop :=
-  (row.incarnation.retrans.probe_owed = .Owed ∨ row.incarnation.retrans.first_handoff = .Deferred) ∧
+  (row.incarnation.retrans.probe_owed ≠ .No ∨ row.incarnation.retrans.first_handoff = .Deferred) ∧
     TcpLayerTopStreamResendGate.R2Blocked row clock
 
 end TcpLayerTopInv

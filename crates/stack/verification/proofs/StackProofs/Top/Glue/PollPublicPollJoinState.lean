@@ -37,13 +37,20 @@ theorem PublicPollAt.clock_early {p : PublicProfile} {state : p.State} {m : Publ
   change _ ≤ 18446744073709551 at most
   omega
 
-/-- What a transport turn needs besides: the IPv6 route cache is of this clock, a report of IP finds its place, Link is at its
-clock, and nothing that IP owes is for the host itself. A lower drain that goes on gives it. -/
-structure PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
-  ip : IpTurnReadyAt state.ifaceState.stack.last_now state.ifaceState.stack.ip
+/-- What a transport turn needs besides: the IPv6 route cache is of this clock, Link is at its clock, and nothing that IP owes
+is for the host itself. A lower drain that goes on gives it. And a report of IP `finds` its place, which a turn that sends
+nothing does not need. -/
+structure PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) (finds : Prop := True) : Prop where
+  ip : IpEgressClockReadyAt state.ifaceState.stack.last_now state.ifaceState.stack.ip
   lower : ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
     (unlimitedStack state.ifaceState.stack) m.linkLog m.linkEvents m.ipLog m.ipEvents
   settled : InsideSettled state.ifaceState.stack
+  head : finds → HeadReady (StackEffect.Tx.ipMem p.ip) (callTime state.ifaceState.stack.last_now) state.ifaceState.stack.ip.host
+
+/-- IP is ready for a packet to the host itself. -/
+theorem PublicTurnReady.turn {p : PublicProfile} {state : p.State} {m : PublicModel p} (ready : PublicTurnReady p state m) :
+    IpTurnReadyAt state.ifaceState.stack.last_now state.ifaceState.stack.ip :=
+  { ready.ip with head := ready.head trivial }
 
 open PublicObservation in
 /-- A native step from `before` to `after` at the model `m`. `device` says which device

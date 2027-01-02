@@ -113,7 +113,7 @@ theorem ListenerAlong.call {D : Type} {driver : device.Device D} {device left : 
       (is ▸ List.mem_append_right _ List.mem_cons_self)
     have none_ := no_report_unnamed c.stood.with_.reached c.stood.with_.records new
     exact (List.append_eq_nil_iff.mp ((reportsOn_append ..).symm.trans none_)).2
-  rw [Program.after_heard (.inl (by rw [one]; rfl)) quiet.1 quiet.2 (by rw [onlyTcp]), Program.heard_at_interface at_
+  rw [Program.after_heard (by rw [one]; rfl) quiet.1 quiet.2 (by rw [onlyTcp]), Program.heard_at_interface at_
     ⟨shown.atInterface.now, shown.atInterface.addressing⟩, Program.heard_twice, CallRan.tcpNow, still, Records.and_and] at after_
   obtain ⟨new, given⟩ := tells.tcpRows.opened
   refine ⟨part, _, told, shown, ⟨one, Records.and_and ▸ before, memory, shows.tcpPlaces, ⟨new, given.rows, given.taken⟩,

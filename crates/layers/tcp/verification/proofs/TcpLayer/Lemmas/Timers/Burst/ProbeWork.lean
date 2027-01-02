@@ -65,7 +65,7 @@ open Classical in
 noncomputable def probeWork (clk : U64) (row : conn.Conn B E) : Nat :=
   if HasFourTuple row.incarnation.state ∧ TcpEffect.probing row = true then
     (if row.incarnation.retrans.probe_ms = 0#u64 then
-      match row.incarnation.retrans.probe_owed with | .No => probeReached clk row | .Owed => 0
+      match row.incarnation.retrans.probe_owed with | .No => probeReached clk row | _ => 0
     else timerReached row.incarnation.timers.persist clk) + ackRuns row
   else 0
 
@@ -129,12 +129,12 @@ theorem probing_of_next_le (window : after.incarnation.send.window = before.inca
       exact next.trans queued
     · simp only [TcpEffect.finUnsent, waiting]
 
-/-- A step that starts no probing, keeps the probe fields and the time of the first probe, keeps or stops the delayed
-ACK, and lets the persist timer count no more than before, leaves no more probe work. -/
+/-- A step that starts no probing, keeps the wait between probes, whether one is owed, and the time of the first probe, keeps or
+stops the delayed ACK, and lets the persist timer count no more than before, leaves no more probe work. -/
 theorem probeWork_le (state : HasFourTuple after.incarnation.state → HasFourTuple before.incarnation.state)
     (probing : TcpEffect.probing after = true → TcpEffect.probing before = true)
     (ms : after.incarnation.retrans.probe_ms = before.incarnation.retrans.probe_ms)
-    (owed : after.incarnation.retrans.probe_owed = before.incarnation.retrans.probe_owed)
+    (owed : after.incarnation.retrans.probe_owed = .No ↔ before.incarnation.retrans.probe_owed = .No)
     (ack : after.incarnation.timers.ack = seq.FAR ∨ after.incarnation.timers.ack = before.incarnation.timers.ack)
     (first : (core.num.U64.saturating_add before.incarnation.retrans.una_since (TcpEffect.rtoMs before)).val ≤
       (core.num.U64.saturating_add after.incarnation.retrans.una_since (TcpEffect.rtoMs after)).val)
@@ -144,28 +144,34 @@ theorem probeWork_le (state : HasFourTuple after.incarnation.state → HasFourTu
   by_cases on : HasFourTuple after.incarnation.state ∧ TcpEffect.probing after = true
   · have was : HasFourTuple before.incarnation.state ∧ TcpEffect.probing before = true := ⟨state on.1, probing on.2⟩
     unfold probeWork
-    rw [ite_eq_left on, ite_eq_left was, ms, owed]
+    rw [ite_eq_left on, ite_eq_left was, ms]
     refine Nat.add_le_add ?_ (ackRuns_le ack)
     split
     · next unprobed =>
-      cases before.incarnation.retrans.probe_owed with
+      cases none_ : before.incarnation.retrans.probe_owed with
       | No =>
+        rw [owed.mpr none_]
         refine max_le (le_trans (timerReached_later ?_ clk) (le_max_left _ _)) (persist was.2)
         rwa [TcpEffect.probeAt_of_unprobed (ms.trans unprobed), TcpEffect.probeAt_of_unprobed unprobed]
-      | Owed => exact le_rfl
+      | Owed | Next =>
+        cases some_ : after.incarnation.retrans.probe_owed with
+        | No => cases none_.symm.trans (owed.mp some_)
+        | Owed | Next => exact le_rfl
     · next probed => exact (persist was.2).trans_eq (probeReached_of_probed probed)
   · exact (ite_eq_right on).trans_le (Nat.zero_le _)
 
 /-- Owed, and with no wait for a next probe, the probe itself leaves no more probe work. -/
 theorem probeWork_le_of_owed (state : HasFourTuple after.incarnation.state → HasFourTuple before.incarnation.state)
     (probing : TcpEffect.probing after = true → TcpEffect.probing before = true)
-    (unprobed : after.incarnation.retrans.probe_ms = 0#u64) (owed : after.incarnation.retrans.probe_owed = .Owed)
+    (unprobed : after.incarnation.retrans.probe_ms = 0#u64) (owed : after.incarnation.retrans.probe_owed ≠ .No)
     (ack : after.incarnation.timers.ack = seq.FAR ∨ after.incarnation.timers.ack = before.incarnation.timers.ack) :
     probeWork clk after ≤ probeWork clk before := by
   by_cases on : HasFourTuple after.incarnation.state ∧ TcpEffect.probing after = true
   · refine le_trans (le_of_eq ?_) ((ackRuns_le ack).trans (ackRuns_le_probeWork (state on.1) (probing on.2)))
-    rw [probeWork, ite_eq_left on, ite_eq_left unprobed, owed]
-    exact Nat.zero_add _
+    rw [probeWork, ite_eq_left on, ite_eq_left unprobed]
+    cases none_ : after.incarnation.retrans.probe_owed with
+    | No => exact absurd none_ owed
+    | Owed | Next => exact Nat.zero_add _
   · exact (ite_eq_right on).trans_le (Nat.zero_le _)
 
 end TcpLayerTopTimersBurst

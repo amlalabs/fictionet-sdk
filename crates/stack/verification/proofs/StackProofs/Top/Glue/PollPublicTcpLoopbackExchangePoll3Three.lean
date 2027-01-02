@@ -49,8 +49,6 @@ structure BareIpLoopbackThreePoll3Outcome
   quiet3 : BareIpLoopbackStackQuiet iface3.stack
   iface3Now : iface3.now = loopbackZeroInstant
   iface3Changed : iface3.changed = false
-  /-- Nothing went inside the host in this poll. -/
-  iface3Turns : iface3.local_turns = 0#u8
   iface3ConfigGen : iface3.stack.config_gen = p2.iface2.stack.config_gen
   ss3ConfigGen : ss3.config_gen = iface3.stack.config_gen
   ss3TcpHost : ss3.tcp.host = ackTx.hostAfter
@@ -180,7 +178,7 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
       hMf3, hOff3, hTtl3, hPr3, hSrc3, hDst3, hOpts3, hPay3⟩ := hEgress
   let ss3 := ss3At due
   let iface3 : ifaceOn! lm im :=
-    { p2.iface2 with local_turns := 0#u8, stack := { p2.iface2.stack with ip := ip3, turn := .Second } }
+    { p2.iface2 with local_turns := 0#u8, stack := { p2.iface2.stack with ip := ip3, turn := .Second, sent := true } }
   have hPoll3 :=
     bare_ip_loopback_poll_synced p2.iface2 p2.iface2 p2.iface2 iface3
       ⟨[p2.synAckFrame], none⟩ ⟨[], none⟩ ⟨[ackFrame], none⟩ p2.ss2 _ ssRx ssEgress ss3
@@ -194,7 +192,7 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     clientEstab, clientAckMask, srvEdge64, adv, srvEdgeVal := hSrvEdgeVal,
     ackTx, iface3, ackFrame, ss3, ipDatagram := d3,
     poll3 := hPoll3, quiet3 := hQuiet3,
-    iface3Now := p2.iface2Now, iface3Changed := p2.iface2Changed, iface3Turns := rfl,
+    iface3Now := p2.iface2Now, iface3Changed := p2.iface2Changed,
     iface3ConfigGen := rfl, ss3ConfigGen := p2.ss2ConfigGen,
     ss3TcpHost := rfl,
     ss3NativeTurn := by change ackTx.hostAfter.turn = _; rw [ackTx.hostAfterEq],

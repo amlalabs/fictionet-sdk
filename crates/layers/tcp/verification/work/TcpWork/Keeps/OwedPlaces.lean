@@ -43,11 +43,17 @@ theorem Tcp.maybe_clear_deferred.keeps_places (laws : TcpLayerTopInv.TcpStorageL
   TcpLayerQueue.maybe_clear_deferred_keeps (places_keeper laws _) s out now rfl
     ((Tcp.maybe_clear_deferred.erase mem s now _).mpr ⟨_, run⟩)
 
+theorem Tcp.offer.keeps_places (laws : TcpLayerTopInv.TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow} {at_ : Std.Usize} {now : Std.U64} {out : Option Std.Usize × Tcp M Bf Rn Rw Ow} {c : Nat}
+    (run : (Tcp.offer mem s at_ now).run = ok (out, c)) : owedPlaces mem out.2 = owedPlaces mem s :=
+  TcpLayerQueue.offer_keeps (places_keeper laws _) s at_ now out.1 out.2 rfl
+    ((Tcp.offer.erase mem s at_ now _).mpr ⟨_, run⟩)
+
 theorem Tcp.choose_rows_cold.keeps_places (laws : TcpLayerTopInv.TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {now : Std.U64} {out : Option (Std.Usize × Std.Usize) × Tcp M Bf Rn Rw Ow} {c : Nat}
-    (run : (Tcp.choose_rows_cold mem s now).run = ok (out, c)) : owedPlaces mem out.2 = owedPlaces mem s :=
-  TcpLayerQueue.choose_rows_cold_keeps (places_keeper laws _) s now out.1 out.2 rfl
-    ((Tcp.choose_rows_cold.erase mem s now _).mpr ⟨_, run⟩)
+    {s : Tcp M Bf Rn Rw Ow} {now : Std.U64} {reply : Bool} {out : Option (Std.Usize × Std.Usize) × Tcp M Bf Rn Rw Ow} {c : Nat}
+    (run : (Tcp.choose_rows_cold mem s now reply).run = ok (out, c)) : owedPlaces mem out.2 = owedPlaces mem s :=
+  TcpLayerQueue.choose_rows_cold_keeps (places_keeper laws _) s now reply out.1 out.2 rfl
+    ((Tcp.choose_rows_cold.erase mem s now reply _).mpr ⟨_, run⟩)
 
 /-- It writes neither the rows nor the ring. -/
 theorem Tcp.next_owed.keeps {s : Tcp M Bf Rn Rw Ow} {out : Option Std.Usize × Tcp M Bf Rn Rw Ow} {c : Nat}

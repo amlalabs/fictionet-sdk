@@ -205,8 +205,9 @@ private theorem IdleUntil.flush_row_reset (laws : TcpStorageLaws mem) (idle : Id
   | owed select owed _ => cases (idle.row_mut laws select).2.1.symm.trans owed
 
 private theorem IdleUntil.flush_resets_first (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {ends : conn.Ends}
-    (run : Tcp.flush_resets_first mem s at_ ends = ok next) : IdleUntil mem next wake :=
-  TcpEffect.flush_resets_first_induct (P := (IdleUntil mem · wake)) run (fun one idle => idle.flush_row_reset laws one) idle
+    {opens : Bool} (run : Tcp.flush_resets_first mem s at_ ends opens = ok next) : IdleUntil mem next wake :=
+  TcpEffect.flush_resets_first_induct (P := (IdleUntil mem · wake)) run (fun one idle => idle.flush_row_reset laws one)
+    (fun marked idle => by obtain ⟨_, rfl⟩ := TcpEffect.owed_go_first_frame marked; exact { idle with }) idle
 
 /-- A passive OPEN that is refused. -/
 theorem IdleUntil.open_passive (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {port : U16} {bound : _}

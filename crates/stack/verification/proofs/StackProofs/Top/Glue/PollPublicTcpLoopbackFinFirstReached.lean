@@ -102,7 +102,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) :
-    Nonempty (LoopbackTcpFirstClosePoll fourth.ifcAfter last.socketsAfter handle
+    Nonempty (LoopbackTcpFirstClosePoll (loopBegun fourth.ifcAfter) last.socketsAfter handle
       serverAcked (loopbackEchoClientDrained receiver) extra) := by
   have entries := last.readback.tcpEntries.trans (app.entries.trans fourth.readback.tcpEntries)
   have lookupFinal := row_of_of_same_entries entries lookup

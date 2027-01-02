@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesEthPrepare
 import RouterProofs.Contained.Link.PlacesEthDad
 import RouterProofs.Contained.Link.PlacesEthConflict
@@ -389,50 +390,6 @@ theorem places_emit_dad_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
 
 /-! ## 2. `discovery::Link::emit_ns` containment on Ethernet -/
 
-private theorem places_ready_ns_spec {s : PLink} {now : U64} {place : Usize}
-    (hns : discovery.Link.ready_ns Effect.Places.placesMem s now = ok place)
-    (hlt : place < 8#usize) :
-    ∃ src n, nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok src ∧ src ≠ 0#u128 ∧
-      s.nd.cache.val[place.val]? = some n ∧ n.address ≠ 0#u128 ∧ n.want_ns ≠ .Nothing ∧
-      when_elapsed n.ns_spaced_from now s.nd.retrans_ms = ok true := by
-  unfold discovery.Link.ready_ns at hns; rw [Effect.Interface.places_cache_len_eq, Std.bind_ok] at hns
-  obtain ⟨src, hsrc, hns⟩ := Library.bind_ok_inv hns
-  by_cases h0 : src = 0#u128
-  · rw [ite_eq_left h0] at hns; have := Library.ok_inj hns; subst this; exact absurd hlt (by decide)
-  · rw [ite_eq_right h0] at hns
-    change Std.bind (Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache) _ = _ at hns
-    rw [LinkLayerState.array_as_ref_eq, Std.bind_ok] at hns
-    have hscan : ∀ (k : Nat) (pl : Usize), 8 - pl.val = k → pl.val ≤ 8 →
-        discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral now 8#usize s.nd.cache.to_slice pl = ok place →
-        ∃ n, s.nd.cache.val[place.val]? = some n ∧ n.address ≠ 0#u128 ∧ n.want_ns ≠ .Nothing ∧
-          when_elapsed n.ns_spaced_from now s.nd.retrans_ms = ok true := by
-      intro k; induction k with
-      | zero =>
-        intro pl _ _ hr
-        rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-        have := Library.ok_inj hr; subst this; exact absurd hlt (by decide)
-      | succ k ih =>
-        intro pl _ _ hr
-        rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-        obtain ⟨n, hn, hr⟩ := Library.bind_ok_inv hr
-        obtain ⟨_, hnget⟩ := places_slice_get_eq s.nd.cache hn
-        obtain ⟨b1, hb1, hr⟩ := Library.bind_ok_inv hr
-        obtain ⟨b2, hb2, hr⟩ := Library.bind_ok_inv hr
-        split at hr
-        · rename_i hcond
-          have hpl_eq : pl = place := Library.ok_inj hr; subst hpl_eq
-          have h1 := (Bool.and_eq_true _ _ |>.mp hcond).1
-          have hb2t : b2 = true := (Bool.and_eq_true _ _ |>.mp hcond).2
-          have hne0 : n.address ≠ 0#u128 := bne_iff_ne.mp (Bool.and_eq_true _ _ |>.mp h1).1
-          have hwn : n.want_ns ≠ .Nothing := fun hw => by
-            rw [hw] at hb1; obtain rfl := Library.ok_inj hb1; have := (Bool.and_eq_true _ _ |>.mp h1).2; simp at this
-          rw [hb2t] at hb2; exact ⟨n, hnget, hne0, hwn, hb2⟩
-        · obtain ⟨pl1, hpl1, hr⟩ := Library.bind_ok_inv hr
-          have hpl1v : pl1.val = pl.val + 1 := by rw [Library.add_val hpl1]; rfl
-          exact ih pl1 (by omega) (by omega) hr
-    obtain ⟨n, hnget, hne0, hwn, hsp⟩ := hscan 8 0#usize rfl (by decide) hns
-    exact ⟨src, n, hsrc, h0, hnget, hne0, hwn, hsp⟩
-
 private theorem places_u128_bytes_inj {a b : U128}
     (h : (core.num.U128.to_be_bytes a).val = (core.num.U128.to_be_bytes b).val) : a = b := by
   have h1 : core.num.U128.to_be_bytes a = core.num.U128.to_be_bytes b := (Std.Array.eq_iff _ _).mpr h
@@ -493,7 +450,7 @@ theorem places_emit_ns_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
     (hemit : discovery.Link.emit_ns Effect.Places.placesMem l now place out = ok (l'', out')) :
     out'.length = out.length ∧
     ∃ v', LinkEmittedMove p out'.val v v' ∧ PlacesLinkStateRel p set v' l'' := by
-  obtain ⟨src, n, hsrc, hsrc_ne0, hnget, hne0, hwn, hsp_ok⟩ := places_ready_ns_spec hns hlt
+  obtain ⟨⟨src, hsrc, hsrc_ne0⟩, n, hnget, hne0, hwn, hsp⟩ := Effect.Interface.places_ready_ns_row hns hlt
   have hsrc_not1 : src ≠ 1#u128 := by
     obtain ⟨j, hj, ox, hgx, hax, _⟩ := places_assigned_source_mem h.inv hsrc hsrc_ne0
     rw [← hax]; exact ((h.own_inv heth).v6_valid j hj ox hgx).2.1
@@ -659,10 +616,8 @@ theorem places_emit_ns_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
           by_contra hne_j
           exact h.extra.cache_nodup j place.val hj8 hlt hne_j _ n (List.getElem?_eq_getElem hj) hnget (hma.symm ▸ hne0) hma
         have hmeq : l.nd.cache.val[j]'hj = n := Option.some.inj (by rw [← List.getElem?_eq_getElem hj, hjeq, hnget])
-        rw [hmeq] at hta; rw [hta, LinkLayerState.when_elapsed_spec, (h.own_inv heth).retrans_ms_eq] at hsp_ok
-        have hta_sp : ta.val + 1000 ≤ v.ms := by
-          have := of_decide_eq_true (Library.ok_inj hsp_ok)
-          rw [show (1000#u64 : U64).val = 1000 from rfl, hms] at this; exact this
+        rw [hmeq] at hta; rw [hta, (h.own_inv heth).retrans_ms_eq] at hsp
+        have hta_sp : ta.val + 1000 ≤ v.ms := hms ▸ hsp
         have hta_le : ta.val ≤ v.ms := by have := (h.asked_inv heth).v6_asked_le_now.1 n hn_mem ta hta; rw [hnow, hms] at this; exact this
         have hms_lt := places_view_ms_lt_max v; omega
       · exact absurd rfl (hnone n hn_mem)

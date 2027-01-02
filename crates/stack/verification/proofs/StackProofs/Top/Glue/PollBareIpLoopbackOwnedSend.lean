@@ -44,7 +44,7 @@ theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas) (ip
         ok (.SocketStateChanged, next, ⟨[frame], none⟩, emitted) ∧
       LoopbackFrame portA portB data frame packet ∧ LoopbackEmitted s queued emitted rowA sender rowB ∧
       iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
-        ok (.SocketStateChanged, next, ⟨[], none⟩, delivered) ∧
+        ok (.SocketStateChanged, { next with stack.sent := false }, ⟨[], none⟩, delivered) ∧
       LoopbackDelivered queued delivered portA data sender receiver m' met' pay' := by
   obtain ⟨fresh, s, make, gives, source, sizes, ip, ready⟩ := bare_ip_loopback_ready room ipRoom sources ports ipv4Ids stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey mtu
@@ -116,7 +116,7 @@ theorem bare_ip_loopback_owned_udp_exchange (room : StackEffect.LinkRoom arenas)
         ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
       sent.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧
       iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory polled stamp ⟨[frame], none⟩ sent =
-        ok (.SocketStateChanged, polled, ⟨[], none⟩, received) ∧
+        ok (.SocketStateChanged, { polled with stack.sent := false }, ⟨[], none⟩, received) ∧
       (∀ output, ownedUdpRecv queued a output = ok (.Err .WouldBlock, queued, output) ∧
         ownedUdpRecv queued b output = ok (.Err .WouldBlock, queued, output)) ∧
       ∀ output : Slice U8, data.length ≤ output.length →

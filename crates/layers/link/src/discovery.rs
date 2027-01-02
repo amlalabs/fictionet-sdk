@@ -1225,26 +1225,31 @@ impl<M: Memory> Link<M> {
         owned.len()
     }
 
-    /// The first neighbour whose solicitation is ready at `now`, or
-    /// `cache_len()`.
+    /// The neighbour whose solicitation goes at `now`: of those with one
+    /// ready, the one solicited longest ago, so that each has its turn;
+    /// `cache_len()` for none.
     fn ready_ns(&self, now: u64) -> usize {
         let count = self.nd.cache_len();
         if self.nd.assigned_source() == 0 {
             return count;
         }
         let cache = self.nd.cache.as_ref();
+        let mut next = count;
+        let mut next_at = 0;
         let mut place = 0;
         while place < count {
             let n = cache[place];
-            if (n.address != 0)
+            let ready = (n.address != 0)
                 & !matches!(n.want_ns, Solicit::Nothing)
-                & self.ns_ready(n.ns_spaced_from, now)
-            {
-                return place;
+                & self.ns_ready(n.ns_spaced_from, now);
+            let at = self.ns_ready_at(n.ns_spaced_from);
+            if ready && ((next == count) || (at < next_at)) {
+                next = place;
+                next_at = at;
             }
             place += 1;
         }
-        count
+        next
     }
 
     /// Whether a Router Solicitation is ready to emit at `now`.

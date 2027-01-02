@@ -28,7 +28,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 to `edge`, and the peer `window` octets at most. -/
 structure Answered (row : conn.Conn Bf Rn) (irs edge window : Nat) : Prop where
   past : TcpEffect.Synchronized row.incarnation.state
-  least : (⟨irs, conn.Stamps.Off, irs + 1, edge⟩ : TcpEffect.Received) ≤ TcpEffect.received row
+  least : (⟨irs, conn.Stamps.Off, irs + 1, edge, True⟩ : TcpEffect.Received) ≤ TcpEffect.received row
   next : row.incarnation.recv.next.val = irs + 1
   acks : UInt32.ofNat row.incarnation.send.una.val = UInt32.ofNat row.incarnation.send.iss.val + 1
   offers : row.incarnation.send.max_window.val = window
@@ -73,6 +73,13 @@ private theorem short_of_received {bytes : Bytes} {seg : Segment} (received : Re
   simp only [Segment.segLen]
   split <;> split <;> omega
 
+/-- SND.UNA is past an ISS that it acknowledges. -/
+private theorem past_of_acks {iss una : Nat} (least : iss ≤ una) (acks : UInt32.ofNat una = UInt32.ofNat iss + 1) : iss < una := by
+  refine lt_of_le_of_ne least fun same => ?_
+  rw [← same] at acks
+  simp [← UInt32.toNat_inj, UInt32.toNat_add] at acks
+  omega
+
 /-- **Received nothing, by the row.** The row took a SYN and nothing behind it, so the one segment on the record is that
 SYN. It brought nothing else, and it acknowledged the row's own SYN. -/
 theorem Answered.log (answered : Answered row irs edge window)
@@ -85,12 +92,7 @@ theorem Answered.log (answered : Answered row irs edge window)
   obtain ⟨four, begun⟩ := four_of_synchronized answered.past
   obtain ⟨slot, -, last, matched⟩ := dialled.active
   have wf := (last ▸ dialled.rows.slot_wf _ _ slot).connected four
-  have acks := answered.acks
-  have ahead : row.incarnation.send.iss.val < row.incarnation.send.una.val := by
-    refine lt_of_le_of_ne wf.iss_le_una fun same => ?_
-    rw [← same] at acks
-    simp [← UInt32.toNat_inj, UInt32.toNat_add] at acks
-    omega
+  have ahead := past_of_acks wf.iss_le_una answered.acks
   have sent := matched.snd_sync four (ahead.trans_le (wf.una_le_next.trans wf.next_le_max))
   obtain ⟨state, is, -, done, -, fin, -⟩ := matched.rcv_sync four begun
   obtain ⟨-, positions, -⟩ := matched.recv_buf_bytes four begun
@@ -140,7 +142,8 @@ theorem Answered.of_log (dialled : DialledRow laws config key cookieKey deviceMt
     (offers : (sndState c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))).maxWnd = window) :
     Answered row irs edge window := by
   obtain ⟨four, begun⟩ := four_of_synchronized past
-  have matched := dialled.active.2.2.2
+  obtain ⟨slot, -, last, matched⟩ := dialled.active
+  have wf := (last ▸ dialled.rows.slot_wf _ _ slot).connected four
   have sent := matched.snd_sync four (dialled.sent four selected)
   obtain ⟨-, -, -, -, -, fin, -⟩ := matched.rcv_sync four begun
   obtain ⟨-, positions, -⟩ := matched.recv_buf_bytes four begun
@@ -152,8 +155,10 @@ theorem Answered.of_log (dialled : DialledRow laws config key cookieKey deviceMt
   have next : row.recv.next.val = irs + 1 := by
     simp only [← fin, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at positions
     omega
-  refine ⟨past, ⟨by simp only [TcpEffect.received, opened, stamps], next.ge, room⟩, next, ?_, sent.2.2.2.2.1.symm.trans offers⟩
-  · rw [← sent.2.1, acks, Option.some_inj.mp (selected.symm.trans sent.1)]
+  have ours : UInt32.ofNat row.incarnation.send.una.val = UInt32.ofNat row.incarnation.send.iss.val + 1 := by
+    rw [← sent.2.1, acks, Option.some_inj.mp (selected.symm.trans sent.1)]
+  exact ⟨past, ⟨by simp only [TcpEffect.received, opened, stamps], next.ge, room, fun _ => past_of_acks wf.iss_le_una ours⟩,
+    next, ours, sent.2.2.2.2.1.symm.trans offers⟩
 
 /-- Each row that has the name is CLOSED with nothing to read, or it took the answer alone. -/
 def NameAnswered (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (irs edge window : Nat) :
@@ -192,7 +197,7 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
   have reads := una_agreed before.agreed c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))
   simp only [Prod.mk.injEq, selected, acks] at reads
   obtain ⟨selected, acks⟩ := una_still reads.1.symm reads.2.2.1.symm quiet
-  obtain ⟨first, -, room⟩ := was.least.trans least
+  obtain ⟨first, -, room, -⟩ := was.least.trans least
   obtain ⟨irs_, stamps⟩ := Prod.mk.inj first
   exact .inr (.of_log dialled past irs_.symm stamps.symm room (joined ▸ answer.still quiet) (joined ▸ selected)
     (joined ▸ acks) (joined ▸ offers.reads.2.2.2.2.1))

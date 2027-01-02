@@ -115,10 +115,10 @@ theorem text_since_or_owed (rel : TcpRel mem laws config key cookieKey deviceMtu
 /-- Text that waits now has waited since the host's time at the latest, or TCP asks for a poll by that time, or the
 layer below put the connection off. -/
 theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) (waits : TextWaits c.agreed (entries log)) :
@@ -129,7 +129,7 @@ theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   · exact .inr ⟨putOff.2, i, row, slot, called, open_, putOff.1⟩
   · obtain ⟨-, _, inv, -⟩ := rel
     obtain ⟨own, -, rows, -⟩ := inv.witness
-    have zero := ((wake_row rows.rows inv.toRel.host_queue slot open_ run).1 putOff).2 owes
+    have zero := (wakes slot called open_ putOff).2 owes
     exact .inl (zero ▸ Nat.zero_le _)
 
 end TcpTop

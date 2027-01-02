@@ -29,10 +29,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The wake is 0, or no later than a time that ends the hold of an echo or lies within the override timeout after
 `since` or after the host's clock, unless the connection is put off. -/
 private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) (waits : DataWaits c.agreed (entries log)) {since : Nat}
@@ -52,7 +52,7 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
   by_cases putOff : RowPutOff s row
   · exact .inr ⟨putOff.2, j, _, active.1, rfl, active.2.1, putOff.1⟩
   left
-  obtain ⟨timers, now⟩ := (wake_row rows.rows host.host_queue active.1 active.2.1 run).1 putOff
+  obtain ⟨timers, now⟩ := wakes active.1 rfl active.2.1 putOff
   rw [notBefore.timers_wake_eq j _ active.1] at timers
   have clock := host.clock_inv.row_now_le j _ active.1
   have override := output.SWS_OVERRIDE_MS_val
@@ -69,10 +69,10 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
   · exact .inr ⟨_, timers, .inr (by omega)⟩
 
 theorem wake_by_override (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) (waits : TextWaits c.agreed (entries log))
@@ -80,7 +80,7 @@ theorem wake_by_override (rel : TcpRel mem laws config key cookieKey deviceMtu s
     (free : ¬ EchoHoldsUntil tcpEndpointConfig.rto c.agreed (entries log) t) :
     w.val ≤ max ((tcpForm config key cookieKey deviceMtu).clock l 0#u64) t ∨ PutOff mem s nm := by
   rw [clock_of_rel rel, show callTime 0#u64 = 0 from rfl, Nat.max_zero]
-  refine (wake_or_put_off rel run reads named now_ live first took waits.1 from_).imp_left ?_
+  refine (wake_or_put_off rel wakes reads named now_ live first took waits.1 from_).imp_left ?_
   rintro (zero | ⟨due, by_, ⟨-, i, x, m, came, echo, ends, quiet⟩ | soon⟩)
   · omega
   · refine (by_.trans (Nat.le_of_not_lt fun past => free ⟨i, x, m, came, echo, le_trans ?_ ends, quiet⟩)).trans
@@ -90,18 +90,18 @@ theorem wake_by_override (rel : TcpRel mem laws config key cookieKey deviceMtu s
 
 /-- There is such a wake, whatever the time. -/
 theorem wake_set_by_override (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (early : (tcpForm config key cookieKey deviceMtu).clock l 0#u64 < U64.max / 2)
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) (waits : TextWaits c.agreed (entries log)) {since : Nat}
     (from_ : TextSince mem s nm since) (soon : since < U64.max / 2) : w.val ≠ U64.max ∨ PutOff mem s nm := by
   rw [clock_of_rel rel, show callTime 0#u64 = 0 from rfl, Nat.max_zero] at early
   have := U64.max_eq
-  refine (wake_or_put_off rel run reads named now_ live first took waits.1 from_).imp_left ?_
+  refine (wake_or_put_off rel wakes reads named now_ live first took waits.1 from_).imp_left ?_
   rintro (zero | ⟨due, by_, ⟨most, -⟩ | most⟩) <;> omega
 
 end TcpTop

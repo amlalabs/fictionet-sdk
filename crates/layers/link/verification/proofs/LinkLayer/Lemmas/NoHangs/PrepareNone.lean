@@ -76,16 +76,14 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : lm.State}
         min s₁.now.val (U64.max - 1) ≤ s₁.arp_due.val ∧
         min s₁.now.val (U64.max - 1) ≤ s₁.due.val ∧
         (s₁.now.val < U64.max / 2 → s₁.now.val < s₁.arp_due.val ∧ s₁.now.val < s₁.due.val)))) := by
-  have run := (LinkEffect.prepare_effect lm.mem s now none s₁).mp hp
-  obtain ⟨_, s2, s3, settle⟩ := run.settles
-  obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem s now).symm.trans settle.advance)
-  obtain ⟨q3, hs3_now, inv3, settled3, asks, -⟩ := settle_post inv settle
-  have clock3 : s3.now = LinkEffect.advancedNow s.now now := hs3_now
-  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · obtain ⟨-, tail⟩ := run.held_of settle hheld
+  cases (LinkEffect.prepare_effect lm.mem s now none s₁).mp hp with
+  | @held _ _ s3 _ settle held tail =>
+    obtain ⟨q3, hs3_now, inv3, -, -, -⟩ := settle_post inv settle
+    obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem s now).symm.trans settle.advance)
+    have clock3 : s3.now = LinkEffect.advancedNow s.now now := hs3_now
     have hs'_eq : s₁ = { s3 with due := s₁.due } := tail.with_due
     have hinv' : ∃ qP, StateInv c s₁ qP := by
-      rcases tail.eq_or_due with h | ⟨len, d, -, -, -, -, hd, h⟩
+      rcases tail.eq_or_due with h | ⟨len, d, -, -, -, hd, h⟩
       · exact ⟨q3, by rw [h]; exact inv3⟩
       · obtain ⟨d', hd', hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
         rw [hd, ok.injEq] at hd'
@@ -94,49 +92,31 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : lm.State}
     have now₁ : s₁.now = s3.now := by rw [hs'_eq]
     refine ⟨hinv', now₁.trans clock3, .inl ?_⟩
     rw [hs'_eq]
-    exact hheld
-  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
-  have hreq_len : s3.owed_len = 0#usize := run.owed_len_of_none settle hdef
-  by_cases hge3 : (LinkEffect.advancedLink s now).now >= s3.due
-  · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
-      LinkLayerNdWire.nd_ready_len_spec s3 (LinkEffect.advancedLink s now).now inv3.own_len_le
-    have hlen_ok := nd_ready_len_post.len_run
-    by_cases hpos_l : len > 0#usize
-    · cases (run.nd_of settle hdef hreq_len hge3 hlen_ok hpos_l).1
-    · have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by
-        have : ¬ (len.val > 0) := hpos_l
-        change len.val = 0
-        omega)
-      obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
-      have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
-      have tail := run.due_of settle hdef hreq_len hge3 hlen_ok hpos_l hd
-      obtain ⟨frame, hinv', arpb⟩ := arp_tail_floor inv3d hs3_now tail
-      have now₁ : s₁.now = s3.now := by rw [frame]
-      have due₁ : s₁.due = d := by rw [frame]
-      have owed₁ : s₁.owed_len = s3.owed_len := by rw [frame]
-      refine ⟨hinv', now₁.trans clock3, .inr ⟨owed₁.trans hreq_len, fun empty => ?_⟩⟩
+    exact held
+  | @rest _ _ s3 _ settle _ ask none_ =>
+    obtain ⟨q3, hs3_now, inv3, settled3, asks, -⟩ := settle_post inv settle
+    obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem s now).symm.trans settle.advance)
+    have clock₁ : s₁.now = LinkEffect.advancedNow s.now now := (congrArg (·.now) ask.frame).trans hs3_now
+    cases ask with
+    | due hge ready none_nd next tail =>
+      obtain ⟨_, is, bound, -⟩ := next_due_spec s3 inv3.own_len_le
+      cases Library.ok_inj (is.symm.trans next)
+      obtain ⟨frame, hinv', arpb⟩ := arp_tail_floor (inv3.with_due bound) rfl tail
+      refine ⟨hinv', clock₁, .inr ⟨none_, fun empty => ?_⟩⟩
       obtain ⟨harp, up3, later⟩ := arpb empty
       have up3 : s3.owed_up_len.val = 0 := up3
-      have hdv : d.val = pureNextDue s3 := next_due_eq_pureNextDue s3 inv3.own_len_le hd
-      have hnd0 : discovery.Link.nd_ready_len lm.mem s3 s3.now = ok 0#usize := by
-        rw [hs3_now, ← hlen0]
-        exact hlen_ok
-      have ahead := next_due_ahead inv3 (asks hsol) settled3 (fun _ _ _ => by have := inv3.notice_places.room.notice; omega) hnd0
-      rw [now₁, due₁, hdv]
+      have hdv := next_due_eq_pureNextDue s3 inv3.own_len_le next
+      obtain rfl := LinkEffect.zero_of_not_pos none_nd
+      have ahead := next_due_ahead inv3 (asks hsol) settled3 (fun _ _ _ => by have := inv3.notice_places.room.notice; omega) ready
+      rw [show s₁.now = s3.now by rw [frame], show s₁.due = _ by rw [frame], hdv]
       exact ⟨harp, by omega, fun low => ⟨later low, by omega⟩⟩
-  · have tail := run.idle_of settle hdef hreq_len hge3
-    obtain ⟨frame, hinv', arpb⟩ := arp_tail_floor inv3 hs3_now tail
-    have now₁ : s₁.now = s3.now := by rw [frame]
-    have due₁ : s₁.due = s3.due := by rw [frame]
-    have owed₁ : s₁.owed_len = s3.owed_len := by rw [frame]
-    refine ⟨hinv', now₁.trans clock3, .inr ⟨owed₁.trans hreq_len, fun empty => ?_⟩⟩
-    obtain ⟨harp, -, later⟩ := arpb empty
-    have hlt : s3.now.val < s3.due.val := by
-      have : ¬ (s3.due.val ≤ (LinkEffect.advancedLink s now).now.val) := hge3
-      rw [hs3_now]
-      omega
-    rw [now₁, due₁]
-    exact ⟨harp, by omega, fun low => ⟨later low, hlt⟩⟩
+    | idle early tail =>
+      obtain ⟨frame, hinv', arpb⟩ := arp_tail_floor inv3 rfl tail
+      refine ⟨hinv', clock₁, .inr ⟨none_, fun empty => ?_⟩⟩
+      obtain ⟨harp, -, later⟩ := arpb empty
+      have before : s3.now.val < s3.due.val := Nat.lt_of_not_ge early
+      rw [show s₁.now = s3.now by rw [frame], show s₁.due = s3.due by rw [frame]]
+      exact ⟨harp, by omega, fun low => ⟨later low, before⟩⟩
 
 #print axioms prepare_none_read
 

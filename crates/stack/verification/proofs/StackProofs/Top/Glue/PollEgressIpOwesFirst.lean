@@ -2,6 +2,7 @@ import IpLayer.Lemmas.PrepareMoves
 import IpLayer.Top.LaterClock
 import IpLayer.Top.PutOff
 import IpLayer.Top.ReasmKept
+import IpLayer.Top.Routed.Clocks
 import IpLayer.Top.Routed.Prepares
 import IpLayer.Top.Routed.SixBehind
 import StackProofs.Effect.Tx.LinkIpChain
@@ -35,7 +36,7 @@ theorem GathersSix.fewer (six : GathersSix before) (count : after.reasm.count = 
     (four : ∀ i, IpLayerMoves.SlotOf (ipMem im) after.reasm.slots i .V4 → IpLayerMoves.SlotOf (ipMem im) before.reasm.slots i .V4) :
     GathersSix after := fun i inside here => six i (count ▸ inside) (four i here)
 
-/-- IP owes `rest`, and behind them only IPv6 messages. -/
+/-- IP owes `rest`, and behind them only IPv6 messages to one station each. -/
 def OwesThenSix (ip : StackIp im) (rest : List StackBoundary.Frame) : Prop :=
   ∃ owed, Owes (ipMem im) ip.host.icmp owed ∧ SixBehind rest owed
 
@@ -90,6 +91,16 @@ theorem IpOwesFirst.expire (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) 
   have ⟨count, slots⟩ := expire_slots4 StackDriven.ipMem_laws ran
   exact ⟨by rw [ended.host]; exact first.quiet, first.between four at_ ended.at_ ended.run ended.between,
     first.gathers.fewer count slots, expire_no_wait StackDriven.ipMem_laws ran first.waits, ended.at_.inv.nowBelowMax⟩
+
+/-- The clock that goes on, with the messages dropped that no longer fit their paths, keeps this. -/
+theorem IpOwesFirst.clocks {ticked settled} (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6)
+    (first : IpOwesFirst rest before) (at_ : RoutedAt (ipMem im) c₀ h before st) (forward : before.host.now.val ≤ now.val)
+    (small : now.val < U64.max) (ticks : Host.set_now (ipMem im) before.host now = ok ticked)
+    (drops : Host.settle_owed (ipMem im) ticked now = ok settled) : IpOwesFirst rest { before with host := settled } := by
+  obtain ⟨_, _, ready, -⟩ := at_.clocks forward small ticks drops
+  have reports := reports_of_groupsRead ((IpEffect.set_now_fit ticks).trans (IpEffect.settle_owed_fit drops)).settled.groupsRead
+  exact ⟨(congrArg _ reports).trans first.quiet, first.between four at_ ready.at_ ready.run ready.between, first.gathers,
+    first.waits, ready.at_.inv.nowBelowMax⟩
 
 /-- IP's `prepare` keeps this. -/
 theorem IpOwesFirst.prepare {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}

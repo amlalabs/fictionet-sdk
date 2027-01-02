@@ -74,7 +74,7 @@ theorem request_header_ready {a b : lm.State}
     exact (fail_due_arp_ready ready fail).unread
 
 theorem write_request_ready {a b : lm.State} {out out' : Slice U8} (ready : LinkReady a)
-    (run : Link.write_request lm.mem a out = ok (b, out')) : LinkReady b := by
+    (run : Link.write_request lm.mem a out = ok (true, b, out')) : LinkReady b := by
   obtain ⟨at_, count, _, _, none_, some_⟩ := write_request_effect lm.mem run
   by_cases same : at_ = count
   · rw [none_ same]; exact ready

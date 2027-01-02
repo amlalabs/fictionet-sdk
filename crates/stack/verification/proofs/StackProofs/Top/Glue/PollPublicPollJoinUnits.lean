@@ -216,7 +216,7 @@ theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : fictionet_core.Time
 
 /-- **A step of a transport has its row**, with the models of its own start and its own end. -/
 theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.ip p.TransportTurn}
-    (at_ : PublicPollAt p a m) (synced : PublicSynced p a m) (ready : PublicTurnReady p a m)
+    (at_ : PublicPollAt p a m) (synced : PublicSynced p a m) {finds : Prop} (ready : PublicTurnReady p a m finds)
     (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (kind : step.kind.turn = some ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩)
     (ends : PublicEndsMade p [⟨step, m, next⟩] m next)

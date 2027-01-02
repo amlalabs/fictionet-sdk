@@ -43,16 +43,17 @@ theorem resetAfterPrepare_plus {priorConfig : TcpHostConfig}
         Rel s'' (after ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
         r.At (r.clock after now) es' ∧
         OnTime r after es' (r.clock after now) (r.clock after now) ∧
-        SegmentKept mem s' config key cookieKey deviceMtu after es') ∧
+        SegmentKept mem s' config key cookieKey deviceMtu after es' ∧ OwedAfter laws s' s'' after es') ∧
     (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
       Rel s'' (after ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock after now) es' ∧
       OnTime r after es' (r.clock after now) (r.clock after now) ∧ LossesDue es' ∧
-      SegmentKept mem s' config key cookieKey deviceMtu after es') ∧
+      SegmentKept mem s' config key cookieKey deviceMtu after es' ∧ OwedAfter laws s' s'' after es') ∧
     (∃ s'', m.LayerInst.deferred s' now = ok s'' ∧
       Rel s'' (after ++ deferredSteps mem s' now) h ∧
       r.At (r.clock after now) (deferredSteps mem s' now) ∧
-      OnTime r after (deferredSteps mem s' now) (r.clock after now) (r.clock after now)) := by
+      OnTime r after (deferredSteps mem s' now) (r.clock after now) (r.clock after now) ∧
+      OwedAfter laws s' s'' after (deferredSteps mem s' now)) := by
   intro m r Rel
   obtain ⟨_, _, rows, -⟩ := H.witness
   obtain ⟨count, counted, -⟩ := rows.1.count_ok

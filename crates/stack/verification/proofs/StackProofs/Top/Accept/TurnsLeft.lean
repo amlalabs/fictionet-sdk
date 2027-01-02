@@ -23,7 +23,7 @@ theorem RunStepOf.turns_left (run : RunStepOf call step) (valid : call.Valid p m
     after.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT := by
   obtain ⟨_, made, rows⟩ := valid.ipSteps
   obtain ⟨_, _, _, _, _, _, ⟨_, _, _, _, begins, listed, _, egress, loop, _⟩, _, same⟩ := run.egress_ran sending took made
-  have ⟨_, there, _, kind⟩ := (begins.public_ reached).2
+  have ⟨⟨_, there, _, kind⟩, _⟩ := (begins.public_ reached).2
   have counted := (egress_loop_walked loop (kind.trans (congrArg _ there.lower.medium.symm)) egress).2
   have logged := rows.models.crossed_logged
   rw [listed, turnsInside, List.countP_append] at logged

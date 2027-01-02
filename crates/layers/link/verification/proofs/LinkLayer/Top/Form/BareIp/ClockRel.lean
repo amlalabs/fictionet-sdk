@@ -17,6 +17,21 @@ namespace LinkLayerForm
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
+/-- Time passes in the log to `t'`, and the link is told of a time `now` that is not past it. -/
+theorem BareIpLogRel.ticked {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : BareIpLogRel True c₀ s l h) {t' : Nat} {now : U64} (le : (linkConfigRfc c₀).latest l ≤ t') (within : now.val ≤ t') :
+    BareIpLogRel True c₀ { s with now } (l ++ [.normal (.tick t')]) h := by
+  obtain ⟨cs, body⟩ := rel
+  rw [← linkConfigRuns_clock_eq_latest body.runs] at le
+  obtain ⟨step, inv⟩ := bare_time body.inv le ⟨within, .inl trivial⟩
+  have after := body.extend_normal (LinkLayerProgress.runs_single_step step) inv body.used_le (xs := [])
+    (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+  rw [List.append_nil] at after
+  exact ⟨_, after⟩
+
 /-- The relation, with the log at time `t`. -/
 structure BareIpClockRel (c₀ : _root_.Link.Calls.Config) (s : lm.State) (t : Nat) (l : List LinkConfigEv)
     (h : LinkCrossed) (ahead : Prop := False) : Prop where
@@ -30,18 +45,9 @@ variable {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {s : lm.State} {t : Na
 /-- Time passes and the link is not told. -/
 theorem later (rel : BareIpClockRel (ahead := True) c₀ s t l h) {t' : Nat} (le : t ≤ t') :
     BareIpClockRel (ahead := True) c₀ s t' (l ++ [.normal (.tick t')]) h := by
-  obtain ⟨⟨cs, body⟩, rfl⟩ := rel
+  obtain ⟨rel, rfl⟩ := rel
   have at_ : (linkConfigRfc c₀).latest [.normal (.tick t')] = t' := Nat.max_zero t'
-  refine ⟨?_, by rw [latest_append, at_]; exact Nat.max_eq_right le⟩
-  rw [← linkConfigRuns_clock_eq_latest body.runs] at le
-  obtain ⟨step, inv⟩ := bare_time body.inv (now := s.now) le ⟨body.inv.clock.1.trans le, .inl trivial⟩
-  have after := body.extend_normal (LinkLayerProgress.runs_single_step step) inv body.used_le (xs := [])
-    (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  rw [List.append_nil] at after
-  exact ⟨_, after⟩
+  exact ⟨rel.ticked le (rel.now_le_latest.trans le), by rw [latest_append, at_]; exact Nat.max_eq_right le⟩
 
 private theorem set (rel : BareIpClockRel (ahead := ahead) c₀ s t l h) {s' : lm.State} {e : LinkConfigEv}
     (after : BareIpLogRel ahead c₀ s' (l ++ [e]) h) (setting : SettingAt t e) : BareIpClockRel (ahead := ahead) c₀ s' t (l ++ [e]) h :=

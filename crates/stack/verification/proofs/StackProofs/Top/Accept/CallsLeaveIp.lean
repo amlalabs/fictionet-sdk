@@ -32,23 +32,23 @@ namespace StackAccept
 def heldByIp {im : IpMemory} (ip : StackDriven.IpState im) := (ip.host.limit4, held4 ip.host, ip.reasm)
 
 /-- `ip'` has what `heldByIp` names from `ip`, and waits for nothing if `ip` did not. -/
-def LeavesIp {im : IpMemory} (ip ip' : StackDriven.IpState im) : Prop := heldByIp ip' = heldByIp ip ∧ IpKept NoWait ip ip'
+def IpLeft {im : IpMemory} (ip ip' : StackDriven.IpState im) : Prop := heldByIp ip' = heldByIp ip ∧ IpKept NoWait ip ip'
 
 variable {p : PublicProfile}
 
-private theorem same_leaves {im : IpMemory} {before after : stackOn! lm im} (same : after = before) : LeavesIp before.ip after.ip :=
+private theorem same_leaves {im : IpMemory} {before after : stackOn! lm im} (same : after = before) : IpLeft before.ip after.ip :=
   same ▸ ⟨rfl, id⟩
 
 private theorem group_leaves {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.ip}
-    (ran : call.run before.ifaceState.stack = ok (answer, next)) : LeavesIp before.ifaceState.stack.ip next.ip := by
+    (ran : call.run before.ifaceState.stack = ok (answer, next)) : IpLeft before.ifaceState.stack.ip next.ip := by
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
   unfold MulticastKept at kept
   rw [kept]
   exact ⟨rfl, id⟩
 
 private theorem any_ip_leaves {before after : stackOn! p.link p.ip} {any_ip : Bool} (ran : Stack.set_any_ip p.link.mem p.ip.mem before any_ip = ok after) :
-    LeavesIp before.ip after.ip := by
+    IpLeft before.ip after.ip := by
   have limit := (stack_set_any_ip_six_fit ran).limit4_eq
   obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
   have ⟨host, reasm, waits⟩ := set_any_ip_kept set
@@ -61,7 +61,7 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
     (reached : PublicReached p before m) :
     match call with
     | .poll .. | .pollIngressSingle .. | .pollEgress .. | .setIpAddrs .. | .applyRoutes .. => True
-    | _ => LeavesIp before.ifaceState.stack.ip after.ifaceState.stack.ip := by
+    | _ => IpLeft before.ifaceState.stack.ip after.ifaceState.stack.ip := by
   cases call
   case poll | pollIngressSingle | pollEgress | setIpAddrs | applyRoutes => trivial
   case pollAt ran => exact same_leaves (rfl)
@@ -93,12 +93,12 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
     rcases stack_set_hardware_addr_moves reached took with ⟨_, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩
     all_goals
-      change LeavesIp _ (EgressState.withStack before _).ifaceState.stack.ip
+      change IpLeft _ (EgressState.withStack before _).ifaceState.stack.ip
       rw [same]
       exact ⟨rfl, id⟩
   case learnNeighbour4 ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
-    change LeavesIp _ (Stack.ip _)
+    change IpLeft _ (Stack.ip _)
     rw [stack_learn_neighbour4_frame took]
     exact ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
   case connect ran => exact same_leaves (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame

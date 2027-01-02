@@ -357,16 +357,18 @@ theorem choose_len_reset_facts
         exact ⟨clock₂, at₂, answer⟩
       | row => cases reset
       | after asked walked again =>
-        cases asked
+        rename_i waiting _
         have kept := TcpLayerColdWalk.frame_of_run walked
         have low := kept.clock_ge
         have high := kept.clock_le
-        simp only [clock₂, max_self] at low high
-        have answer := again.reply (TcpLayerQueue.choose_rows_cold_queue (owedLaw laws) _ _ _ _
-          (by exact ⟨ring₂.start_lt, ring₂.len_le⟩) walked)
+        obtain ⟨clock, at_, mask, ring⟩ : waiting.clock = s₂.clock ∧ waiting.deferred_at = s₂.deferred_at ∧
+            waiting.deferred_mask = s₂.deferred_mask ∧ OwedRing (owedLaw laws) waiting := by
+              cases asked <;> exact ⟨rfl, rfl, rfl, ring₂.start_lt, ring₂.len_le⟩
+        simp only [clock, clock₂, max_self] at low high
+        have answer := again.reply (TcpLayerQueue.choose_rows_cold_queue (owedLaw laws) _ _ _ _ _ ring walked)
         cases again
         exact ⟨UScalar.eq_of_val_eq (Nat.le_antisymm high low),
-          fun set_ => kept.at_eq.trans (at₂ (kept.mask ▸ set_)), answer⟩
+          fun set_ => kept.at_eq.trans (at_.trans (at₂ (mask ▸ kept.mask ▸ set_))), answer⟩
     · rename_i empty
       obtain ⟨n, _, run⟩ := bind_ok_inv run
       split at run

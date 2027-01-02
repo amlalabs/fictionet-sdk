@@ -1,6 +1,6 @@
 import LinkLayer.Top.Resolving
 import IpLayer.Top.HeaderArguments6
-import LinkLayer.Top.LooksUp6
+import LinkLayer.Top.AsksAgain6
 import StackProofs.Top.Glue.PathWaits4
 
 /-! # An IPv6 path that waits for its next hop
@@ -28,7 +28,7 @@ def Away6 (destination : U128) : Prop := destination.val ≠ 0 ∧ destination.v
 def PathWaits6 {im : IpMemory} (s : stackOn! lm im) (t : U64) (source destination : U128) : Prop :=
   ∀ view hop, IpReads (ipMem im) s.ip view → view.holds6 source = true →
     view.nextHop6 t destination = some hop →
-      Unresolved6 s.link hop ∧ (s.link.medium = .Ethernet ∧ StillAsks6 s.link hop s.last_now ∨ s.lookups = .PutOff)
+      Unresolved6 s.link hop ∧ (s.link.medium = .Ethernet ∧ StillAsks6 s.link hop s.last_now ∨ StackEffect.Tx.putOff s.lookups)
 
 theorem PathWaits6.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source destination : U128}
     (waits : PathWaits6 a t source destination) (untold : Untold a b) : PathWaits6 b t source destination := by
@@ -86,15 +86,15 @@ theorem PathWaits6.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
     · cases none_
     · exact absurd rfl (small _)
 
-/-- **The start.** IP has a header for the segment, Link has nothing to do and has to look the hop up first. The stack
+/-- **The start.** IP has a header for the segment, Link is settled and has to look the hop up first. The stack
 asks Link for it, as a transport's step does, or puts the lookup off. -/
 theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
-    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
+    (settled : LinkSettled i.stack.last_now i.stack.link i.stack.link) (routes : IpRoutesNow i.stack)
     (asks : AsksPath6 source destination request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
     {ip} (ready : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked ∨
-      asked = headed ∧ synced.lookups = .PutOff)
+      asked = headed ∧ StackEffect.Tx.putOff synced.lookups)
     (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now) :
     PathWaits6 synced i.stack.last_now source destination := by
@@ -111,12 +111,11 @@ theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
   have ethernet : i.stack.link.medium = .Ethernet := later_ethernet hop
   have eth : EthernetAt headed := .of_limited <| (related.header_unlimited hop).ethernet
     (related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ethernet))
-  have now_ : i.stack.link.now = i.stack.last_now :=
-    UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
+  have now_ := there.settled_clock settled
   have lacks := later_unresolved eth goes (there.called.later_again hop)
   rw [same.1, same.2.2]
   rcases want with want | ⟨rfl, off⟩
-  · have asks := there.called.still_asks6 eth none_.idle le_rfl (fun told => (none_.idle.timers told).2) goes hop (now_ ▸ want)
+  · have asks := there.called.still_asks6 eth (now_ ▸ settled) goes hop (now_ ▸ want)
     rw [AddressOctets.u128_from_to] at lacks asks
     rw [now_] at asks
     exact ⟨(LookupsKept.want want).learns.unresolved lacks,

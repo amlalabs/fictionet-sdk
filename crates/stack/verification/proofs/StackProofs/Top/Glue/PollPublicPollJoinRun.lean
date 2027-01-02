@@ -98,14 +98,10 @@ theorem PublicPollAt.joined_over {state : p.State} {m : PublicModel p} (at_ : Pu
   publicJoined_start rests ⟨LayerTimed.start ⟨⟨at_.ip_at, .refl⟩, rfl⟩, ready⟩ (at_.tcp.since synced T)
     ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩
 
-/-- Nothing has passed yet at the state a step starts from. -/
-theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    (synced : PublicSynced p state m) {clock : StackDriven.IpState p.ip → List IpEv → Prop}
-    (ready : clock state.ifaceState.stack.ip []) (control : Control) {T : U64} {heard takes : Prop} :
+/-- Link where a step starts, at the clock its log came to. -/
+theorem PublicPollAt.link_since {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) {T : U64} {takes : Prop} :
     ∃ link, PublicLinkFrom m state link ∧
-      (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
-      PublicJoinedSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T clock heard takes
-        { publicView state control with lower := { (publicView state control).lower with lower := link } } [] := by
+      (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧ PublicLinkSince m T takes link [] := by
   obtain ⟨link, from_, native, rel⟩ : ∃ link, PublicLinkFrom m state link ∧
       (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
       m.base.link.Rel₁ link m.linkLog m.linkEvents := by
@@ -115,8 +111,19 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
       · exact ⟨_, .inr ⟨_, staged.link, staged.targetTime, rfl⟩, (turn · |>.elim),
           m.base.linkClock.at_target staged.link⟩
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link⟩
-  exact ⟨link, from_, native, at_.joined_over synced ready control
-    (LayerTimed.start ⟨⟨⟨rel, .refl⟩, at_.linkLeft⟩, at_.link_arp_at from_ rel, fun _ => .same rfl⟩)⟩
+  exact ⟨link, from_, native,
+    LayerTimed.start ⟨⟨⟨rel, .refl⟩, at_.linkLeft⟩, at_.link_arp_at from_ rel, fun _ => .same rfl⟩⟩
+
+/-- Nothing has passed yet at the state a step starts from. -/
+theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
+    (synced : PublicSynced p state m) {clock : StackDriven.IpState p.ip → List IpEv → Prop}
+    (ready : clock state.ifaceState.stack.ip []) (control : Control) {T : U64} {heard takes : Prop} :
+    ∃ link, PublicLinkFrom m state link ∧
+      (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
+      PublicJoinedSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T clock heard takes
+        { publicView state control with lower := { (publicView state control).lower with lower := link } } [] :=
+  have ⟨link, from_, native, since⟩ := at_.link_since
+  ⟨link, from_, native, at_.joined_over synced ready control since⟩
 
 /-- What a step leaves that the four layers do not say: the facts of the interface and
 the socket tables. Each is read off the native call. -/
@@ -126,6 +133,7 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   anyIpCopied : (addressListsOf after.ifaceState.stack.addresses).any_ip = after.ifaceState.stack.ip.host.config.any_ip
   sizesCopied : PayloadsAt m.base.mtu.val after.ifaceState.stack.sizes
   medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium
+  bare : after.ifaceState.stack.link.medium = .Ip → after.ifaceState.stack.lookups = .Last
   marked : StackConfigGenMarked after.ifaceState.stack.config_gen
   maxTime : after.ifaceState.stack.last_now.val ≤ U64.max / 1000
   timeRead : fictionet_core.Time.as_millis after.ifaceState.now = ok after.ifaceState.stack.last_now

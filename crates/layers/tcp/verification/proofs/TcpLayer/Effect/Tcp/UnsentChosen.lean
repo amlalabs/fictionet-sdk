@@ -31,7 +31,7 @@ theorem Tcp.unsent_chosen_eq
       | Prepared.Nothing => ok self1
       | Prepared.Reset =>
         let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
-        ok { self2 with prepared := Prepared.Nothing }
+        ok { self2 with reply_last := true, prepared := Prepared.Nothing }
       | Prepared.Row row =>
         let (o, row_mut_back) ←
           memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -66,17 +66,17 @@ theorem Tcp.unsent_chosen_eq
             t
         if next < i
         then
-          ok { self1 with rows := t, turn := next, prepared := Prepared.Nothing }
+          ok { self1 with rows := t, reply_last := false, turn := next, prepared := Prepared.Nothing }
         else
           ok
-            { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
+            { self1 with rows := t, reply_last := false, turn := 0#usize, prepared := Prepared.Nothing }
       ) : Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)) := rfl
 
 /-- A chosen reset leaves the queue. -/
 theorem Tcp.unsent_chosen_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s left : Tcp M Bf Rn Rw Ow} {now : U64} {reply : Owed} (selected : s.prepared = .Reset)
     (take : Tcp.take_owed mem (TcpLayerStepClock.stepped s now) = ok (reply, left)) :
-    fictionet_layer_tcp.Tcp.unsent_chosen mem s now = ok { left with prepared := .Nothing } := by
+    fictionet_layer_tcp.Tcp.unsent_chosen mem s now = ok { left with reply_last := true, prepared := .Nothing } := by
   have prepared : (TcpLayerStepClock.stepped s now).prepared = .Reset := by
     rw [TcpLayerStepClock.stepped_eq]; exact selected
   rw [Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok]

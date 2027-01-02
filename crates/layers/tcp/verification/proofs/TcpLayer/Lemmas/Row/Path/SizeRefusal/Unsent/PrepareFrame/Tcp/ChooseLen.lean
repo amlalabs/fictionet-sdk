@@ -88,7 +88,7 @@ theorem choose_len_rel
     (now : U64) :
     RelOk (PairR mem at_ pm) (Tcp.choose_len mem s now) (Tcp.choose_len mem { s with rows := t' } now) := by
   rw [TcpEffect.Tcp.choose_len_eq, TcpEffect.Tcp.choose_len_eq]
-  simp only [TcpEffect.Tcp.chooseOwing]
+  simp only [TcpEffect.Tcp.chooseOwing, TcpEffect.Tcp.chooseAfterRows]
   rel_run mem at_ pm
   any_goals exact next_owed_rel mem _ _ (by rows_close)
   all_goals

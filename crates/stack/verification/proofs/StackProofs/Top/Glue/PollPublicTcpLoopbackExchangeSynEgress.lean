@@ -176,7 +176,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
   obtain ⟨due, ip1, synFrame, d, hFin, hQuiet1, hFLen, hEnc, hIhl, hTot, hTos, hId, hDf, hMf, hOff,
       hTtl, hPr, hSrc, hDst, hOpts, hPay⟩ := hEgress
   let iface1 : ifaceOn! lm im :=
-    { f.iface1 with local_turns := 0#u8, stack := { f.iface1.stack with ip := ip1, turn := .Second } }
+    { f.iface1 with local_turns := 0#u8, stack := { f.iface1.stack with ip := ip1, turn := .Second, sent := true } }
   let ss1 : AppVecSockets :=
     { ssSynced with
       udp_quiet := true

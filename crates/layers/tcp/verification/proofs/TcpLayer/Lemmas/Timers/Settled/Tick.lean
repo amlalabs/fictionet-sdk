@@ -10,6 +10,7 @@ or it ends the connection, and none of these leaves something that starts a time
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpEffect TcpLayerLate
+open TcpLayerTopStreamResendGate (R2Blocked)
 
 set_option autoImplicit false
 
@@ -56,18 +57,30 @@ private theorem probe_keeps (probes : probing row = true) (due : row.incarnation
     Stands iR iM eR eM at_ (settledRow out) := by
   obtain ⟨ended, -⟩ | ⟨-, -, rfl⟩ := probe_timeout_cases probes run
   · cases ended
-  refine TimerStep.keeps { marks := ?_, ack := ?_, probe := ?_, persist := fun _ => .inr (probing_iff.mp probes).1 } stands
+  refine TimerStep.keeps (old := row) {
+    marks := ?_, ack := ?_, next := probeAsked_next.mp, blocked := ?_, probe := ?_
+    persist := fun _ => .inr (probing_iff.mp probes).1 } stands
   · exact UScalar.eq_of_val_eq (timedOut_bit row planNewColdMask (by rw [planNewColdMask_eq, conn.COLD_RX_eq]; decide))
   · intro owed
     change (_ || row.incarnation.ack_owed) = true
     rw [owed, Bool.or_true]
-  · refine fun ahead => ⟨fun untimed => ?_, fun _ _ _ _ no => nomatch no⟩
+  · refine fun blocked => (blocked.counted ?_ : R2Blocked { row with
+      incarnation.retrans.retransmissions := (timedOut row).incarnation.retrans.retransmissions } at_)
+    rcases timedOut_eq row with is | is <;> rw [is]
+    change _ ≤ (TcpLayerRetransmitTimeout.counted row).val
+    unfold TcpLayerRetransmitTimeout.counted
+    split
+    · rw [core.num.U8.saturating_add_val_eq]
+      have := row.incarnation.retrans.retransmissions.hBounds
+      scalar_tac
+    · exact le_rfl
+  · refine fun ahead => ⟨fun untimed => ?_, fun _ _ _ _ no => absurd no (probeAsked_ne_no _)⟩
     obtain ⟨empty, live, first, again⟩ := firstUntimed_iff.mp untimed
     refine firstUntimed_iff.mpr ⟨empty, live, fun none_ => ⟨(first none_).1, or_iff_not_imp_left.mpr fun probed => ?_⟩, again⟩
     refine ⟨?_, ((first none_).2.resolve_left probed).2⟩
     cases owed : row.incarnation.retrans.probe_owed with
     | No => exact absurd due (Nat.not_le_of_lt (ahead live probes none_ probed owed))
-    | Owed => rfl
+    | Owed | Next => nofun
 
 private theorem tail_keeps (below : at_.val < seq.FAR.val) (run : TickTailRun iR iM eR eM row at_ out)
     (stands : Stands iR iM eR eM at_ row) : Stands iR iM eR eM at_ out := by

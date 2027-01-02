@@ -109,14 +109,14 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
   obtain ⟨ipLog, went, routed, head, holder, more, joined, hears, settled, owed, apart⟩ := publicJoined_gave
     (links := fun s h => s = before.ifaceState.stack.link ∧ h = []) (heard := SocketsMarked set') udpLaws at_.crossed.lower.linked
     (by rintro _ _ ⟨-, rfl⟩; exact (at_.link_rests before.ifaceState.stack.ip).related.imp fun _ rel => ⟨_, rel⟩)
-    rfl within ready.ip header home not4 not6 bare payload sum length stood wraps written gave delivered rest id ⟨rfl, rfl⟩
+    rfl within ready.turn header home not4 not6 bare payload sum length stood wraps written gave delivered rest id ⟨rfl, rfl⟩
     (LayerTimed.start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩) (at_.takes_inside home) initControl
   have run := (StackEffect.Tx.deliver_local_packet_run (ip := { before.ifaceState.stack.ip with
     host := wrapped, reasm := { before.ifaceState.stack.ip.reasm with memory } }) delivered).trans rest.run
   have after_ : IpEgressClockReadyAt before.ifaceState.stack.last_now ip :=
     StackEffect.Tx.InsideRun.keeps_ip (Kept := IpEgressClockReadyAt before.ifaceState.stack.last_now)
       (fun call stands => stands.of_local cap call) run
-      (ready.ip.toIpEgressClockReadyAt.of_local cap (.wraps (IpLayerTop.wrap_of_inside wraps)))
+      (ready.ip.of_local cap (.wraps (IpLayerTop.wrap_of_inside wraps)))
   obtain ⟨done, stands, ⟨linkLog, link⟩, stood_, noCall, out, told, -, -⟩ := PublicJoinedOver.done
     (after := ⟨{ before.ifaceState with local_turns := turns, stack := { before.ifaceState.stack with ip, turn := next } },
         before.dev, set'⟩)
@@ -137,8 +137,9 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
   have gaveUnit := crossed_unit (packet := packet) (now := before.ifaceState.stack.last_now) (after := ip) header stood length
   refine ⟨some (unit.requested, body.val), all.turn medium step at_ (fun was => was.beside at_.ip_at all.ip all.ipStamped
       (at_.takes_inside home) rfl
-    stood_.2 (went.inside.mono (List.subset_append_left ..))) (writes := []) ⟨after_, head ready.settled⟩
-    (have ⟨_, owes, _⟩ := ready.settled; settled owes.later) ?_ ?_ (by simp) (fun _ _ no => (no rfl).elim)
+    stood_.2 (went.inside.mono (List.subset_append_left ..))) (writes := []) after_
+    (have ⟨_, owes, _⟩ := ready.settled; settled owes.later) (fun _ => head ready.settled) ?_ ?_ (by simp)
+        (fun _ _ no => (no rfl).elim)
     (.nil _) rfl (by simp [PublicStepDone.after, link, linkDeviceFrames]) ?_ (.trans (.none (kept left)) (out.symm.subst hears.told)) ?_⟩
   · simpa only [PublicStepDone.after, linkLog, link, List.append_nil] using ready.lower.link
   · refine ⟨(writtenUnitsDown_append [_] done.pair).trans (by rw [pairNone]; rfl), (writtenUnitsDown_append tcp done.tcp).trans ?_,

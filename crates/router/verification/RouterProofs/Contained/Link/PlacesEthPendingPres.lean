@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesEthPendingBase
 import RouterProofs.Contained.Link.PlacesBridge
 import LinkLayer.Effect.Decide
@@ -480,7 +481,7 @@ theorem places_ethServe_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
   have hextra' := Top.places_prepare_extra_inv hr.1 hr.2.1 h
   have hup' := places_upCleanPoll_prepare hr.1 hr.2.1 hr.2.2.1 hr.2.2.2.2.1 hms h
   have hsettle : ∀ {s1 s2 s3 : PLink}, LinkEffect.PrepareSettle placesMem s now s1 s2 s3 →
-      EthServeReady ms s3 ∧ EthServeStepPres s s3 ∧ s3.now = s1.now := by
+      EthServeReady ms s3 ∧ EthServeStepPres s s3 := by
     intro s1 s2 s3 ps
     have hs1_eq : s1 = LinkEffect.advancedLink s now := Library.ok_inj (ps.advance.symm.trans (LinkEffect.advance_eq placesMem s now))
     subst hs1_eq
@@ -499,15 +500,15 @@ theorem places_ethServe_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
         obtain ⟨hr2, hp2, _⟩ := places_timers_ethServeStepPres ⟨hi1, hx1, hr.2.2.1, hr.2.2.2.1, hs1_now, hr.2.2.2.2.2⟩ hs1_now_eq htim
         exact ⟨hr2, hp2, (Top.places_timers_inv hi1 htim).2⟩
     cases ps.prune with
-    | empty _ => exact h2
+    | empty _ => exact ⟨h2.1, h2.2.1⟩
     | owed _ hpr =>
       rw [LinkEffect.prune_owed_eq] at hpr
       obtain ⟨st, hst, hexp⟩ := Library.bind_ok_inv hpr
-      have hst' : EthServeReady ms st ∧ EthServeStepPres s st ∧ st.now = (LinkEffect.advancedLink s now).now := by
+      have hst' : EthServeReady ms st ∧ EthServeStepPres s st := by
         split at hst
         · obtain ⟨hrt, hpt, _⟩ := places_timers_ethServeStepPres h2.1 (h2.2.2 ▸ hs1_now_eq) hst
-          exact ⟨hrt, ethServeStepPres_trans h2.2.1 hpt, (Top.places_timers_inv h2.1.1 hst).2.trans h2.2.2⟩
-        · obtain rfl := Library.ok_inj hst; exact h2
+          exact ⟨hrt, ethServeStepPres_trans h2.2.1 hpt⟩
+        · obtain rfl := Library.ok_inj hst; exact ⟨h2.1, h2.2.1⟩
       have hke := LinkEffect.expire_anycast_owed_keeps_parts placesMem hexp
       exact ⟨⟨(Top.places_expire_anycast_owed_inv hst'.1.1 hexp).1,
         (Top.places_expire_anycast_owed_extra_inv hst'.1.2.1 hexp).1,
@@ -522,9 +523,8 @@ theorem places_ethServe_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
         hintCoherent_of_fields hst'.1.2.2.2.1 hke.neighbours hke.neighbour_hint,
         by rw [hke.now]; exact hst'.1.2.2.2.2.1,
         ownV6NonZero_of_fields hst'.1.2.2.2.2.2 (congrArg nd.Nd.own hke.nd) (congrArg nd.Nd.own_len hke.nd)⟩,
-        ethServeStepPres_trans hst'.2.1 (ethServeStepPres_of_fields hke.neighbours hke.addresses_len
-          (congrArg nd.Nd.cache hke.nd) (congrArg nd.Nd.own hke.nd) (congrArg nd.Nd.own_len hke.nd)),
-        hke.now.trans hst'.2.2⟩
+        ethServeStepPres_trans hst'.2 (ethServeStepPres_of_fields hke.neighbours hke.addresses_len
+          (congrArg nd.Nd.cache hke.nd) (congrArg nd.Nd.own hke.nd) (congrArg nd.Nd.own_len hke.nd))⟩
   have harp : ∀ {t u : PLink} {hd}, LinkUpCleanPoll ms t → PlacesHintCoherent t → t.now.val ≤ ms → OwnV6NonZero t →
       LinkEffect.PrepareArp placesMem t.now t hd u →
       PlacesHintCoherent u ∧ OwnV6NonZero u ∧ EthServeStepPres t u ∧ u.now.val ≤ ms := by
@@ -548,23 +548,21 @@ theorem places_ethServe_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
           ownV6NonZero_of_fields hnz_t (by rw [hfr]) (by rw [hfr]),
           ethServeStepPres_of_fields (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]),
           by rw [show u.now = t.now by rw [hfr]]; exact hnow_t⟩
+  have hask : ∀ {t : PLink} {hd}, EthServeReady ms t → EthServeStepPres s t →
+      LinkEffect.PrepareAsk placesMem t hd s' → EthServeReady ms s' ∧ EthServeStepPres s s' := by
+    intro t hd hrt hpt ask
+    have htail : PlacesHintCoherent s' ∧ OwnV6NonZero s' ∧ EthServeStepPres t s' ∧ s'.now.val ≤ ms := by
+      cases ask with
+      | nd _ _ _ => exact ⟨hrt.2.2.2.1, hrt.2.2.2.2.2, ethServeStepPres_refl _, hrt.2.2.2.2.1⟩
+      | @due _ _ due _ _ _ _ _ ha =>
+        exact harp (t := { t with due := due }) hrt.2.2.1 hrt.2.2.2.1 hrt.2.2.2.2.1 hrt.2.2.2.2.2 ha
+      | idle _ ha => exact harp hrt.2.2.1 hrt.2.2.2.1 hrt.2.2.2.2.1 hrt.2.2.2.2.2 ha
+    exact ⟨⟨hinv', hextra', hup', htail.1, htail.2.2.2, htail.2.1⟩, ethServeStepPres_trans hpt htail.2.2.1⟩
   cases (LinkEffect.prepare_effect placesMem s now o s').mp h with
-  | owed ps _ _ _ _ _ | nd ps _ _ _ _ _ =>
-    obtain ⟨hr3, hp3, _⟩ := hsettle ps
-    exact ⟨⟨hinv', hextra', hup', hr3.2.2.2.1, hr3.2.2.2.2.1, hr3.2.2.2.2.2⟩, hp3⟩
+  | asks ps _ ask | owed ps _ ask _ _ _ _ | rest ps _ ask _ => exact hask (hsettle ps).1 (hsettle ps).2 ask
   | held ps _ hh =>
-    obtain ⟨hr3, hp3, _⟩ := hsettle ps
+    obtain ⟨hr3, hp3⟩ := hsettle ps
     cases hh <;> exact ⟨⟨hinv', hextra', hup', hr3.2.2.2.1, hr3.2.2.2.2.1, hr3.2.2.2.2.2⟩, hp3⟩
-  | @due _ _ s3 _ _ due _ ps _ _ _ _ _ _ ha =>
-    obtain ⟨hr3, hp3, hns3⟩ := hsettle ps
-    rw [← hns3] at ha
-    obtain ⟨hch, hnz', hpa, hnow'⟩ := harp (t := { s3 with due := due }) hr3.2.2.1 hr3.2.2.2.1 hr3.2.2.2.2.1 hr3.2.2.2.2.2 ha
-    exact ⟨⟨hinv', hextra', hup', hch, hnow', hnz'⟩, ethServeStepPres_trans hp3 hpa⟩
-  | idle ps _ _ _ ha =>
-    obtain ⟨hr3, hp3, hns3⟩ := hsettle ps
-    rw [← hns3] at ha
-    obtain ⟨hch, hnz', hpa, hnow'⟩ := harp hr3.2.2.1 hr3.2.2.2.1 hr3.2.2.2.2.1 hr3.2.2.2.2.2 ha
-    exact ⟨⟨hinv', hextra', hup', hch, hnow', hnz'⟩, ethServeStepPres_trans hp3 hpa⟩
 
 theorem places_ethServe_emit {s s' : PLink} {now : U64} {ms : Nat} {out out' : Slice U8}
     (hr : EthServeReady ms s) (hinv' : PlacesLinkInv s') (hms : now.val = ms) (hms_lt : ms < U64.max - 1)
@@ -573,145 +571,121 @@ theorem places_ethServe_emit {s s' : PLink} {now : U64} {ms : Nat} {out out' : S
   have hextra' := Top.places_emit_extra_inv hr.1 hr.2.1 h
   have hup' := places_upCleanPoll_emit hr.1 hr.2.2.1 hr.2.2.2.2.1 hms hms_lt h
   have htail : PlacesHintCoherent s' ∧ OwnV6NonZero s' ∧ EthServeStepPres s s' ∧ s'.now.val ≤ ms := by
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
-    obtain ⟨s1, hadv, h⟩ := Library.bind_ok_inv h
-    rw [LinkEffect.advance_eq] at hadv; obtain rfl := Library.ok_inj hadv
     have hs1_now : (LinkEffect.advancedLink s now).now.val ≤ ms := by
       have hv := LinkEffect.advancedNow_val s.now now; have := hr.2.2.2.2.1
       change (LinkEffect.advancedNow s.now now).val ≤ ms; omega
-    by_cases h0 : (LinkEffect.advancedLink s now).owed_len = 0#usize
-    · rw [ite_eq_left h0] at h
-      obtain ⟨⟨sent, s2, _⟩, hwnd, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-      have h2 : PlacesHintCoherent s2 ∧ OwnV6NonZero s2 ∧ EthServeStepPres s s2 ∧ s2.now.val ≤ ms := by
-        unfold discovery.Link.write_nd_ready at hwnd
-        obtain ⟨dad, _, hwnd⟩ := Library.bind_ok_inv hwnd
-        split at hwnd
-        · obtain ⟨⟨s2', _⟩, hed, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
-          obtain ⟨_, h2eq, _⟩ := Library.ok_triple_inj hwnd; subst h2eq
-          obtain ⟨e0, enh, _, _, _, e4, e5, _, _, _, e9, e10, _, hlt_o, tested, dl, i1, hget_t, hback_t⟩ := places_emit_dad_frame hed
-          change s.nd.own.val[dad.val]? = some tested at hget_t
-          have hown_nz : OwnV6NonZero s2' := by
-            intro j hj o hg; rw [e9] at hj; rw [hback_t] at hg
-            by_cases hjd : j = dad.val
-            · subst hjd; rw [List.getElem?_set_self (by rw [(LinkEffect.advancedLink s now).nd.own.property]; exact hlt_o)] at hg; obtain rfl := Option.some.inj hg
-              exact hr.2.2.2.2.2 dad.val hj tested hget_t
-            · rw [List.getElem?_set_ne (Ne.symm hjd)] at hg; exact hr.2.2.2.2.2 j hj o hg
-          refine ⟨hintCoherent_of_fields hr.2.2.2.1 e4 enh, hown_nz, fun ip hp => ?_, by rw [e0]; exact hs1_now⟩
+    cases LinkEffect.emit_steps placesMem h with
+    | nd _ hwnd =>
+      unfold discovery.Link.write_nd_ready at hwnd
+      obtain ⟨dad, _, hwnd⟩ := Library.bind_ok_inv hwnd
+      split at hwnd
+      · obtain ⟨⟨s2, _⟩, hed, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+        obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
+        obtain ⟨e0, enh, _, _, _, e4, e5, _, _, _, e9, e10, _, hlt_o, tested, dl, i1, hget_t, hback_t⟩ := places_emit_dad_frame hed
+        change s.nd.own.val[dad.val]? = some tested at hget_t
+        have hown_nz : OwnV6NonZero s2 := by
+          intro j hj o hg; rw [e9] at hj; rw [hback_t] at hg
+          by_cases hjd : j = dad.val
+          · subst hjd; rw [List.getElem?_set_self (by rw [(LinkEffect.advancedLink s now).nd.own.property]; exact hlt_o)] at hg; obtain rfl := Option.some.inj hg
+            exact hr.2.2.2.2.2 dad.val hj tested hget_t
+          · rw [List.getElem?_set_ne (Ne.symm hjd)] at hg; exact hr.2.2.2.2.2 j hj o hg
+        refine ⟨hintCoherent_of_fields hr.2.2.2.1 e4 enh, hown_nz, fun ip hp => ?_, by rw [e0]; exact hs1_now⟩
+        cases ip with
+        | V4 a =>
+          obtain ⟨haddr, j, hj, r, hgr, hra, hpr⟩ := hp
+          exact ⟨e5.symm ▸ haddr, j, hj, r, by rw [e4]; exact hgr, hra, hpr⟩
+        | V6 a =>
+          obtain ⟨⟨j, hj, ox, hgx, hne, hna, hst⟩, hc_p⟩ := hp
+          refine ⟨⟨j, by rw [e9]; exact hj, ?_⟩, by rw [e10]; exact hc_p⟩
+          by_cases hjd : j = dad.val
+          · subst hjd; rw [hget_t] at hgx; obtain rfl := Option.some.inj hgx
+            exact ⟨{ tested with dad := { sent := i1 }, deadline := dl, last := (LinkEffect.advancedLink s now).now, refused := .Never },
+              by rw [hback_t, List.getElem?_set_self (by rw [(LinkEffect.advancedLink s now).nd.own.property]; exact hlt_o)], hne, hna, hst⟩
+          · exact ⟨ox, by rw [hback_t, List.getElem?_set_ne (Ne.symm hjd)]; exact hgx, hne, hna, hst⟩
+      · obtain ⟨ns, hns, hwnd⟩ := Library.bind_ok_inv hwnd
+        obtain ⟨_, hclen, hwnd⟩ := Library.bind_ok_inv hwnd
+        rw [Effect.Interface.places_cache_len_eq] at hclen; obtain rfl := Library.ok_inj hclen
+        by_cases hnslt : ns < 8#usize
+        · rw [ite_eq_left hnslt] at hwnd
+          obtain ⟨⟨_, _⟩, hens, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+          obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
+          obtain ⟨e0, enh, _, _, _, e4, e5, _, _, _, e8, e9, _, _, en, dl, hget1, hback, _⟩ := places_emit_ns_frame hens
+          change s.nd.cache.val[ns.val]? = some en at hget1
+          let en' : nd.Neighbour6 := { en with since := (LinkEffect.advancedLink s now).now, deadline := dl, sent := core.num.U8.saturating_add en.sent 1#u8, want_ns := .Nothing, ns_spaced_from := .At (LinkEffect.advancedLink s now).now }
+          refine ⟨hintCoherent_of_fields hr.2.2.2.1 e4 enh, ownV6NonZero_of_fields hr.2.2.2.2.2 e8 e9, fun ip hp => ?_, by rw [e0]; exact hs1_now⟩
           cases ip with
-          | V4 a =>
+          | V4 _ =>
             obtain ⟨haddr, j, hj, r, hgr, hra, hpr⟩ := hp
             exact ⟨e5.symm ▸ haddr, j, hj, r, by rw [e4]; exact hgr, hra, hpr⟩
           | V6 a =>
-            obtain ⟨⟨j, hj, ox, hgx, hne, hna, hst⟩, hc_p⟩ := hp
-            refine ⟨⟨j, by rw [e9]; exact hj, ?_⟩, by rw [e10]; exact hc_p⟩
-            by_cases hjd : j = dad.val
-            · subst hjd; rw [hget_t] at hgx; obtain rfl := Option.some.inj hgx
-              exact ⟨{ tested with dad := { sent := i1 }, deadline := dl, last := (LinkEffect.advancedLink s now).now, refused := .Never },
-                by rw [hback_t, List.getElem?_set_self (by rw [(LinkEffect.advancedLink s now).nd.own.property]; exact hlt_o)], hne, hna, hst⟩
-            · exact ⟨ox, by rw [hback_t, List.getElem?_set_ne (Ne.symm hjd)]; exact hgx, hne, hna, hst⟩
-        · obtain ⟨ns, hns, hwnd⟩ := Library.bind_ok_inv hwnd
-          obtain ⟨_, hclen, hwnd⟩ := Library.bind_ok_inv hwnd
-          rw [Effect.Interface.places_cache_len_eq] at hclen; obtain rfl := Library.ok_inj hclen
-          by_cases hnslt : ns < 8#usize
-          · rw [ite_eq_left hnslt] at hwnd
-            obtain ⟨⟨_, _⟩, hens, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+            obtain ⟨hown_s, j, hj, r, hgr, hra, hpr⟩ := hp
+            refine ⟨ownV6SourceOrTentative_of_fields hown_s e8 e9, ?_⟩
+            by_cases hjn : j = ns.val
+            · subst hjn; rw [hget1] at hgr; obtain rfl := Option.some.inj hgr
+              refine ⟨ns.val, hj, en', ?_, hra, hpr⟩
+              rw [hback, List.getElem?_set_self (by rw [(LinkEffect.advancedLink s now).nd.cache.property]; exact hj)]
+            · refine ⟨j, hj, r, ?_, hra, hpr⟩
+              rw [hback, List.getElem?_set_ne (Ne.symm hjn)]; exact hgr
+        · rw [ite_eq_right hnslt] at hwnd
+          obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
+          split at hwnd
+          · obtain ⟨⟨_, _⟩, hers, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
             obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-            obtain ⟨e0, enh, _, _, _, e4, e5, _, _, _, e8, e9, _, _, en, dl, hget1, hback, _⟩ := places_emit_ns_frame hens
-            change s.nd.cache.val[ns.val]? = some en at hget1
-            let en' : nd.Neighbour6 := { en with since := (LinkEffect.advancedLink s now).now, deadline := dl, sent := core.num.U8.saturating_add en.sent 1#u8, want_ns := .Nothing, ns_spaced_from := .At (LinkEffect.advancedLink s now).now }
-            refine ⟨hintCoherent_of_fields hr.2.2.2.1 e4 enh, ownV6NonZero_of_fields hr.2.2.2.2.2 e8 e9, fun ip hp => ?_, by rw [e0]; exact hs1_now⟩
-            cases ip with
-            | V4 _ =>
-              obtain ⟨haddr, j, hj, r, hgr, hra, hpr⟩ := hp
-              exact ⟨e5.symm ▸ haddr, j, hj, r, by rw [e4]; exact hgr, hra, hpr⟩
-            | V6 a =>
-              obtain ⟨hown_s, j, hj, r, hgr, hra, hpr⟩ := hp
-              refine ⟨ownV6SourceOrTentative_of_fields hown_s e8 e9, ?_⟩
-              by_cases hjn : j = ns.val
-              · subst hjn; rw [hget1] at hgr; obtain rfl := Option.some.inj hgr
-                refine ⟨ns.val, hj, en', ?_, hra, hpr⟩
-                rw [hback, List.getElem?_set_self (by rw [(LinkEffect.advancedLink s now).nd.cache.property]; exact hj)]
-              · refine ⟨j, hj, r, ?_, hra, hpr⟩
-                rw [hback, List.getElem?_set_ne (Ne.symm hjn)]; exact hgr
-          · rw [ite_eq_right hnslt] at hwnd
-            obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
-            split at hwnd
-            · obtain ⟨⟨_, _⟩, hers, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
-              obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-              obtain ⟨e0, enh, _, _, _, e4, e5, _, _, _, e8, e9, e10, _⟩ := places_emit_rs_frame hers
-              exact ⟨hintCoherent_of_fields hr.2.2.2.1 e4 enh, ownV6NonZero_of_fields hr.2.2.2.2.2 e8 e9,
-                ethServeStepPres_of_fields e4 e5 e10 e8 e9, by rw [e0]; exact hs1_now⟩
-            · obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-              exact ⟨hr.2.2.2.1, hr.2.2.2.2.2, ethServeStepPres_refl s, hs1_now⟩
-      cases sent with
-      | true => simp only [↓reduceIte] at h; obtain ⟨rfl, _⟩ := Library.ok_pair_inj h; exact h2
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨at', count, hwant, hlen, hsame, hoth⟩ := LinkEffect.write_request_effect placesMem h
-        by_cases heq : at' = count
-        · rw [hsame heq]; exact h2
-        · have hw := hoth heq
-          have hcnt8 : count = 8#usize := Library.ok_inj (hlen.symm.trans (Effect.Interface.places_neighbours_len_eq s2))
-          obtain ⟨_, back, hasMut, n1, put, sent1, him, hrows⟩ := hw.rows
-          change Array.Insts.CoreConvertAsMutSlice.as_mut s2.neighbours = ok (_, back) at hasMut
-          rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
-          let n1' : Neighbour := { n1 with kept := .Unresolved, sent := sent1, asked := .At s2.now }
-          obtain ⟨hat_lt, hget1, hback⟩ := places_slice_index_mut_set s2.neighbours him n1'
-          have hat8 : at'.val < 8 := by rw [s2.neighbours.property] at hat_lt; exact hat_lt
-          have hn1_pend : LinkEffect.isPending n1.kept = true := by
-            cases (LinkEffect.wanted_effect placesMem s2 s2.now at').mp hwant with
-            | unaddressed hlen2 _ => exact absurd (Library.ok_inj (hlen2.symm.trans hlen)) heq
-            | scan hlen2 _ hfirst =>
-              cases hfirst with
-              | none _ => exact absurd (Library.ok_inj (hlen2.symm.trans hlen)) heq
-              | hit _ _ _ hhit =>
-                cases hhit with
-                | hit asRef read asks =>
-                  change Array.Insts.CoreConvertAsRefSlice.as_ref s2.neighbours = ok _ at asRef
-                  rw [LinkLayerState.array_as_ref_eq] at asRef; obtain rfl := Library.ok_inj asRef
-                  obtain ⟨_, hg0⟩ := places_slice_get_eq s2.neighbours read
-                  rw [hget1] at hg0; obtain rfl := Option.some.inj hg0
-                  exact ((LinkEffect.asksNow_eq_true n1 s2.now).mp asks).1
-          have hcoh' : PlacesHintCoherent s' := by
-            intro hnz
-            rw [hw.keeps.neighbour_hint] at hnz ⊢
-            obtain ⟨m, hgm, hresm, hma, hml, hmu⟩ := h2.1 hnz
-            have hne_at : s2.neighbour_hint.at.val ≠ at'.val := by
-              intro heq_i; rw [heq_i, hget1] at hgm; obtain rfl := Option.some.inj hgm
-              rw [hresm] at hn1_pend; cases hn1_pend
-            refine ⟨m, ?_, hresm, hma, hml, hmu⟩
-            rw [hrows, hback, List.getElem?_set_ne (Ne.symm hne_at)]; exact hgm
-          have hpres_w : EthServeStepPres s2 s' := by
-            intro ip hp
-            cases ip with
-            | V4 a =>
-              obtain ⟨haddr, j, hj, r, hgr, hra, hpr⟩ := hp
-              refine ⟨hw.keeps.addresses_len.symm ▸ haddr, ?_⟩
-              by_cases hja : j = at'.val
-              · subst hja; rw [hget1] at hgr; obtain rfl := Option.some.inj hgr
-                exact ⟨at'.val, hat8, n1', by rw [hrows, hback, List.getElem?_set_self (by rw [s2.neighbours.property]; exact hat8)], hra, rfl⟩
-              · exact ⟨j, hj, r, by rw [hrows, hback, List.getElem?_set_ne (Ne.symm hja)]; exact hgr, hra, hpr⟩
-            | V6 a =>
-              exact ⟨ownV6SourceOrTentative_of_fields hp.1 (congrArg nd.Nd.own hw.keeps.nd) (congrArg nd.Nd.own_len hw.keeps.nd),
-                by rw [congrArg nd.Nd.cache hw.keeps.nd]; exact hp.2⟩
-          exact ⟨hcoh', ownV6NonZero_of_fields h2.2.1 (congrArg nd.Nd.own hw.keeps.nd) (congrArg nd.Nd.own_len hw.keeps.nd),
-            ethServeStepPres_trans h2.2.2.1 hpres_w, by rw [hw.keeps.now]; exact h2.2.2.2⟩
-    · rw [ite_eq_right h0] at h
-      obtain ⟨⟨ow, s2⟩, hpop, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
+            obtain ⟨e0, enh, _, _, _, e4, e5, _, _, _, e8, e9, e10, _⟩ := places_emit_rs_frame hers
+            exact ⟨hintCoherent_of_fields hr.2.2.2.1 e4 enh, ownV6NonZero_of_fields hr.2.2.2.2.2 e8 e9,
+              ethServeStepPres_of_fields e4 e5 e10 e8 e9, by rw [e0]; exact hs1_now⟩
+          · obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
+            exact ⟨hr.2.2.2.1, hr.2.2.2.2.2, ethServeStepPres_refl s, hs1_now⟩
+    | arp _ _ hwr =>
+      have h2 : PlacesHintCoherent (LinkEffect.advancedLink s now) ∧ OwnV6NonZero (LinkEffect.advancedLink s now) ∧
+          EthServeStepPres s (LinkEffect.advancedLink s now) ∧ (LinkEffect.advancedLink s now).now.val ≤ ms :=
+        ⟨hr.2.2.2.1, hr.2.2.2.2.2, ethServeStepPres_refl s, hs1_now⟩
+      generalize LinkEffect.advancedLink s now = s2 at hwr h2
+      obtain ⟨at', count, hwant, hlen, hsame, hoth⟩ := LinkEffect.write_request_effect placesMem hwr
+      by_cases heq : at' = count
+      · rw [hsame heq]; exact h2
+      · have hw := hoth heq
+        have hcnt8 : count = 8#usize := Library.ok_inj (hlen.symm.trans (Effect.Interface.places_neighbours_len_eq s2))
+        obtain ⟨_, back, hasMut, n1, put, sent1, him, hrows⟩ := hw.rows
+        change Array.Insts.CoreConvertAsMutSlice.as_mut s2.neighbours = ok (_, back) at hasMut
+        rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
+        let n1' : Neighbour := { n1 with kept := .Unresolved, sent := sent1, asked := .At s2.now }
+        obtain ⟨hat_lt, hget1, hback⟩ := places_slice_index_mut_set s2.neighbours him n1'
+        have hat8 : at'.val < 8 := by rw [s2.neighbours.property] at hat_lt; exact hat_lt
+        have hn1_pend : LinkEffect.isPending n1.kept = true :=
+          ((LinkEffect.asksNow_eq_true n1 _).mp (Effect.Interface.places_wanted_row hwant hlen heq hget1).2).1
+        have hcoh' : PlacesHintCoherent s' := by
+          intro hnz
+          rw [hw.keeps.neighbour_hint] at hnz ⊢
+          obtain ⟨m, hgm, hresm, hma, hml, hmu⟩ := h2.1 hnz
+          have hne_at : s2.neighbour_hint.at.val ≠ at'.val := by
+            intro heq_i; rw [heq_i, hget1] at hgm; obtain rfl := Option.some.inj hgm
+            rw [hresm] at hn1_pend; cases hn1_pend
+          refine ⟨m, ?_, hresm, hma, hml, hmu⟩
+          rw [hrows, hback, List.getElem?_set_ne (Ne.symm hne_at)]; exact hgm
+        have hpres_w : EthServeStepPres s2 s' := by
+          intro ip hp
+          cases ip with
+          | V4 a =>
+            obtain ⟨haddr, j, hj, r, hgr, hra, hpr⟩ := hp
+            refine ⟨hw.keeps.addresses_len.symm ▸ haddr, ?_⟩
+            by_cases hja : j = at'.val
+            · subst hja; rw [hget1] at hgr; obtain rfl := Option.some.inj hgr
+              exact ⟨at'.val, hat8, n1', by rw [hrows, hback, List.getElem?_set_self (by rw [s2.neighbours.property]; exact hat8)], hra, rfl⟩
+            · exact ⟨j, hj, r, by rw [hrows, hback, List.getElem?_set_ne (Ne.symm hja)]; exact hgr, hra, hpr⟩
+          | V6 a =>
+            exact ⟨ownV6SourceOrTentative_of_fields hp.1 (congrArg nd.Nd.own hw.keeps.nd) (congrArg nd.Nd.own_len hw.keeps.nd),
+              by rw [congrArg nd.Nd.cache hw.keeps.nd]; exact hp.2⟩
+        exact ⟨hcoh', ownV6NonZero_of_fields h2.2.1 (congrArg nd.Nd.own hw.keeps.nd) (congrArg nd.Nd.own_len hw.keeps.nd),
+          ethServeStepPres_trans h2.2.2.1 hpres_w, by rw [hw.keeps.now]; exact h2.2.2.2⟩
+    | owed _ _ _ hpop _ =>
       have hk := LinkEffect.pop_owed_keeps_parts placesMem hpop
-      have hs'_eq : s' = s2 := by
-        cases ow with
-        | Arp _ => dsimp only at h; obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; exact (Library.ok_pair_inj h).1.symm
-        | Nd _ =>
-          dsimp only at h; obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-          obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; exact (Library.ok_pair_inj h).1.symm
-      subst hs'_eq
       exact ⟨hintCoherent_of_fields hr.2.2.2.1 hk.neighbours hk.neighbour_hint,
         ownV6NonZero_of_fields hr.2.2.2.2.2 (congrArg nd.Nd.own hk.nd) (congrArg nd.Nd.own_len hk.nd),
         ethServeStepPres_of_fields hk.neighbours hk.addresses_len (congrArg nd.Nd.cache hk.nd)
           (congrArg nd.Nd.own hk.nd) (congrArg nd.Nd.own_len hk.nd),
         by rw [hk.now]; exact hs1_now⟩
+    | nothing _ _ _ => exact ⟨hr.2.2.2.1, hr.2.2.2.2.2, ethServeStepPres_refl s, hs1_now⟩
   exact ⟨⟨hinv', hextra', hup', htail.1, htail.2.2.2, htail.2.1⟩, htail.2.2.1⟩
 
 end RouterProofs.Contained.Link

@@ -29,6 +29,10 @@ def owesNow (s : stackOn! lm im) : Result Bool := do
   let ready ← fictionet_layer_ip.Ip.ready (stackMem im) s.ip s.last_now
   ok (ready || decide (s.link.owed_up_len > 0#usize))
 
+theorem owesNow_of_ready {s : stackOn! lm im} (ready : fictionet_layer_ip.Ip.ready (stackMem im) s.ip s.last_now = ok true) :
+    owesNow s = ok true := by
+  simp [owesNow, ready]
+
 /-- When they have nothing to do now, neither has. -/
 theorem of_owes_nothing {s : stackOn! lm im} (nothing : owesNow s = ok false) :
     fictionet_layer_ip.Ip.ready (stackMem im) s.ip s.last_now = ok false ∧ s.link.owed_up_len = 0#usize := by
@@ -103,7 +107,7 @@ theorem quiet_eq (asked changed : Bool) :
     iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s set asked changed = (do
       let resume ← goesOn udp s.stack set.udp.udp asked
       if resume then ok ((true, true), s, set)
-      else if s.stack.lookups = .PutOff then
+      else if Tx.putOff s.stack.lookups then
         linkTook tcp udp { s.stack with lookups := .Now } set >>=
           fun ⟨stack, out⟩ => ok ((true, true), { s with stack }, out)
       else ok ((changed, false), { s with stack := { s.stack with lookups := .Last } }, set)) := by
@@ -118,7 +122,7 @@ theorem quiet_eq (asked changed : Bool) :
     · simp only [Bool.false_or, up, decide_false, Bool.false_eq_true, ↓reduceIte]
       cases asked
       · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
-        by_cases off : s.stack.lookups = .PutOff
+        by_cases off : Tx.putOff s.stack.lookups
         · simp [off]
           exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => rfl)
         · simp [off]
@@ -126,7 +130,7 @@ theorem quiet_eq (asked changed : Bool) :
         refine congrArg (Std.bind _) (funext fun wake => ?_)
         by_cases ready : wake = 0#u64
         · simp [ready]
-        · by_cases off : s.stack.lookups = .PutOff
+        · by_cases off : Tx.putOff s.stack.lookups
           · simp [ready, off]
             exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => rfl)
           · simp [ready, off]
@@ -137,7 +141,7 @@ theorem quiet_last {asked : Bool} (last : s.stack.lookups = .Last)
     iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s set asked changed = ok ((changed, false), s, set) := by
   have same : { s with stack := { s.stack with lookups := .Last } } = s := by rw [← last]
   rw [quiet_eq, idle, Std.bind_ok, same]
-  simp [last]
+  simp [last, Tx.putOff]
 
 /-- `quiet_last` when UDP was not asked. -/
 theorem quiet_unasked (last : s.stack.lookups = .Last) (owes : owesNow s.stack = ok false) (changed : Bool) :
@@ -149,15 +153,15 @@ theorem quiet_ran {asked changed : Bool} {answer : Bool × Bool}
     (ran : iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s set asked changed = ok (answer, s', set')) :
     (goesOn udp s.stack set.udp.udp asked = ok true ∧
       answer = (true, true) ∧ s' = s ∧ set' = set) ∨
-    (goesOn udp s.stack set.udp.udp asked = ok false ∧ s.stack.lookups = .PutOff ∧
+    (goesOn udp s.stack set.udp.udp asked = ok false ∧ Tx.putOff s.stack.lookups ∧
       ∃ stack, linkTook tcp udp { s.stack with lookups := .Now } set = ok (stack, set') ∧
         answer = (true, true) ∧ s' = { s with stack }) ∨
-    (goesOn udp s.stack set.udp.udp asked = ok false ∧ s.stack.lookups ≠ .PutOff ∧
+    (goesOn udp s.stack set.udp.udp asked = ok false ∧ ¬ Tx.putOff s.stack.lookups ∧
       answer = (changed, false) ∧ s' = { s with stack := { s.stack with lookups := .Last } } ∧ set' = set) := by
   rw [quiet_eq] at ran
   obtain ⟨resume, on, ran⟩ := Library.bind_ok_inv ran
   cases resume
-  · by_cases off : s.stack.lookups = .PutOff
+  · by_cases off : Tx.putOff s.stack.lookups
     · simp only [Bool.false_eq_true, ↓reduceIte, off] at ran
       obtain ⟨⟨stack, _⟩, took, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran

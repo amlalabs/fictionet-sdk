@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollIpHeader
-import StackProofs.Top.Glue.PollTcpFallbackPrep
+import StackProofs.Top.Glue.PollRankUdp
 
 /-! Classify the native UDP step by the actual UDP, IP and Link
 prepare results, before matching its ordered calls against the join. -/

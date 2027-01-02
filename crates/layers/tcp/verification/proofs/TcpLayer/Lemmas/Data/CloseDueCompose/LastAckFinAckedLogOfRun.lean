@@ -131,7 +131,7 @@ theorem lastAck_finAckedLog_of_run
     (cs : Nat → List (Inc Msg)) (inc : Inc Msg)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
-    (late : row.retrans.probe_owed = .Owed → 0 < row.now.val)
+    (late : row.retrans.probe_owed ≠ .No → 0 < row.now.val)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network)

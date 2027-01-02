@@ -683,7 +683,7 @@ theorem remainingStepBounds_pollReachInv
       K_wrap6 K_want4 K_want6 K_arrive_up K_arrive_done K_arrive_b : Nat}
     (hKp : KportNew + 128 ≤ 131072) (hKs : Kset + 128 ≤ 131072)
     (hPotC : 800 + K_wrap6 + max K_want4 K_want6 ≤ 55000)
-    (hK : K_pull_total + K_pull_exit + K_own ≤ 232000)
+    (hK : K_pull_total + K_pull_exit + K_own ≤ 273000)
     (hK4 : K_arrive_up + 2 * K_want4 ≤ 1380)
     (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 48000)
     (hKdone : K_arrive_done ≤ 77000)

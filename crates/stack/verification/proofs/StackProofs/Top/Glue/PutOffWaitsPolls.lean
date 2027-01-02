@@ -38,12 +38,11 @@ private theorem prepare (p : PublicProfile) (medium : fictionet_layer_link.Mediu
   ⟨fun held _ => held, fun held _ => held, fun held _ => held⟩
 
 theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
-    PollKept p medium (fun _ => True) (fun a _ => PutOffHeld medium a) (fun a _ => PutOffHeld medium a)
+    PollKept p medium (fun a _ => PutOffHeld medium a) (fun a _ => PutOffHeld medium a)
       (fun a _ => PutOffHeld medium a) where
-  rest := ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ => trivial⟩
-  tcp _ _ held ran := ((tcp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
+  tcp _ held ran := ((tcp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
     (tcp_step_keeps_link linkKeeps ran held)).mono ((tcp_step_lookups_left ran).put_off)
-  udp _ _ held ran := ((udp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
+  udp _ held ran := ((udp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
     (udp_step_keeps_link linkKeeps ran held)).mono ((udp_step_lookups_left ran).put_off)
   table held _ := held
   reported held _ := held
@@ -53,20 +52,28 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   synced := id
   pull held ran :=
     have ⟨_, _, maintained⟩ := pull_phase_maintained ran
-    (maintenance held maintained).mono (pull_phase_keeps_lookups ran).trans
-  acquiring held ran := (set_acquiring4 held ran).mono (set_acquiring4_keeps_lookups ran).trans
-  frame held ran := (deliver_frame held ran).mono (deliver_frame_keeps_config_gen _ ran).2.trans
+    (maintenance held maintained).mono (congrArg StackEffect.Tx.putOff (pull_phase_keeps_lookups ran)).trans
+  acquiring held ran := (set_acquiring4 held ran).mono (congrArg StackEffect.Tx.putOff (set_acquiring4_keeps_lookups ran)).trans
+  frame held ran := (deliver_frame held ran).mono (congrArg StackEffect.Tx.putOff (deliver_frame_keeps_config_gen _ ran).2).trans
   lower is reached held ran := by subst is; exact lower_step held reached ran
   inside := fun _ held ⟨call⟩ => by
     have settles := StackEffect.Tx.SettlesInside.of_due call
     have ip := ipKeeper.toIpQuietKeeper.settles settles held
     rw [settles.beside]
     exact ip
-  pulled held _ := held
+  clocks _ held clocked := by
+    obtain ⟨linked, _, _⟩ := clocked
+    exact (held.ip (.host _)).link (.advance linked)
+  gave := id
+  begun := id
+  place taken held := by
+    have kept := taken.keeps_link (Kept := fun _ link => PutOffWaits medium link _ _) linkKeeps.want held
+    rw [taken.frame] at kept ⊢
+    exact kept
   lookups turned held := by
     cases turned with
-    | turn _ stays => exact held.mono stays
-    | told _ heard _ => exact .unblocked heard
+    | turn _ stays => exact held.mono fun off => stays.elim (fun same => (congrArg StackEffect.Tx.putOff same).trans off) fun ⟨on, _⟩ => absurd off on
+    | told _ _ heard _ => exact .unblocked heard
   textWaits held _ := held
   runTimers _ held _ := held
   finish held _ _ := held

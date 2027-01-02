@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.ForgetFailure
 import LinkLayer.Lemmas.Arp.Place
 import LinkLayer.Lemmas.Arp.Ring
+import LinkLayer.Lemmas.PlaceBounds
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
@@ -76,38 +77,6 @@ private theorem row_read (s : lm.State) (at' : Usize) (hlt : at'.val < s.neighbo
   refine ⟨n, hn, ?_⟩
   rw [List.getElem?_eq_getElem hat8]; simp only [nb_slice_val] at hnv; rw [hnv]
 
-/-- `wanted`'s scan from `at'` answers. -/
-private theorem wanted_first (s : lm.State) (now : U64) :
-    ∀ (k : Nat) (at' : Usize), s.neighbours.val.length - at'.val = k → at'.val ≤ s.neighbours.val.length →
-      ∃ idx, Loop.LoopFirst s.neighbours.to_slice.len (WantedSkip lm.mem s now) (WantedHit lm.mem s now) s.neighbours.to_slice.len at' idx := by
-  intro k
-  induction k with
-  | zero =>
-    intro at' hk hle
-    exact ⟨s.neighbours.to_slice.len, .none (fun j h1 h2 => by simp at h2; omega)⟩
-  | succ k ih =>
-    intro at' hk hle
-    have hlt : at'.val < s.neighbours.val.length := by omega
-    obtain ⟨n, read, -⟩ := row_read s at' hlt
-    by_cases asks : asksNow n now = true
-    · exact ⟨at', .hit (le_refl _) (by simpa using hlt) (fun j h1 h2 => by omega)
-        (.hit (mem_nb_ref s.neighbours) read asks)⟩
-    · have skip : WantedSkip lm.mem s now at' := .skip (mem_nb_ref s.neighbours) read (by simpa using asks)
-      obtain ⟨at1, inc, at1v⟩ := Loop.loopIndex_next at' s.neighbours.to_slice.len (by simpa using hlt)
-      obtain ⟨idx, rest⟩ := ih at1 (by omega) (by omega)
-      refine ⟨idx, ?_⟩
-      cases rest with
-      | hit h1 h2 hb hh =>
-        refine .hit (by omega) h2 (fun j hj1 hj2 => ?_) hh
-        by_cases hj : j.val = at'.val
-        · rw [UScalar.eq_of_val_eq hj]; exact skip
-        · exact hb j (by omega) hj2
-      | none hall =>
-        refine .none (fun j hj1 hj2 => ?_)
-        by_cases hj : j.val = at'.val
-        · rw [UScalar.eq_of_val_eq hj]; exact skip
-        · exact hall j (by omega) hj2
-
 /-- What `wanted_spec` gives about `idx`. -/
 structure WantedSpecPost (s : lm.State) (now : U64) (idx : Aeneas.Std.Usize) : Prop where
   run : fictionet_layer_link.Link.wanted lm.mem s now = ok idx
@@ -127,59 +96,33 @@ theorem wanted_spec (s : lm.State) (now : U64) :
   · refine ⟨s.neighbours.to_slice.len, { run := (wanted_effect lm.mem s now _).mpr (.unaddressed (neighbours_len_eq s) h0),
                                          idx_le := by scalar_tac, found := fun h => by scalar_tac,
                                          none_ready := fun _ => Or.inl (by rw [h0]; rfl) }⟩
-  have hpos : s.addresses_len.val > 0 := by
-    have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
-    omega
-  obtain ⟨idx, first⟩ := wanted_first s now _ 0#usize rfl (Nat.zero_le _)
-  refine ⟨idx, { run := (wanted_effect lm.mem s now _).mpr (.scan (neighbours_len_eq s) h0 first),
-                 idx_le := ?_, found := fun hlt => ?_, none_ready := fun h8 => ?_ }⟩
-  · cases first with
-    | hit h1 h2 _ hh => cases hh; simp at h2; omega
-    | none => simp
-  · cases first with
-    | hit h1 h2 hb hh =>
-      cases hh with
-      | hit asRef read asks =>
-        rw [mem_nb_ref] at asRef
-        cases Result.ok_injective asRef
-        obtain ⟨kept, want, sent, sp⟩ := (asksNow_eq_true _ now).mp asks
-        obtain ⟨n', read', get'⟩ := row_read s idx (by simp at h2; omega)
-        rw [read] at read'
-        cases Result.ok_injective read'
-        exact ⟨hpos, _, get', kept, want, sent, (spacedNow_iff _ now).mp sp⟩
-    | none => simp at hlt
-  · refine Or.inr fun n hn kept want sent => ?_
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-    have hj8 : j < s.neighbours.val.length := hj
-    have waits : WantedSkip lm.mem s now ⟨j, by scalar_tac⟩ := by
-      cases first with
-      | hit h1 h2 hb hh =>
-        cases hh with
-        | hit => simp at h8 h2; omega
-      | none hall => exact hall ⟨j, by scalar_tac⟩ (by simp) (by simp; exact hj8)
-    cases waits with
-    | skip asRef read notAsks =>
-      rw [mem_nb_ref] at asRef
-      cases Result.ok_injective asRef
-      obtain ⟨n', read', get'⟩ := row_read s ⟨j, by scalar_tac⟩ (by simp; exact hj8)
-      rw [read] at read'
-      cases Result.ok_injective read'
-      have get'' : s.neighbours.val[j]? = some s.neighbours.val[j] := List.getElem?_eq_getElem hj
-      change s.neighbours.val[j]? = some _ at get'
-      rw [get''] at get'
-      cases get'
-      cases hasked : s.neighbours.val[j].asked with
-      | Never =>
-        exfalso
-        have : asksNow s.neighbours.val[j] now = true :=
-          (asksNow_eq_true _ now).mpr ⟨kept, want, sent, by simp [spacedNow, hasked]⟩
-        rw [this] at notAsks; cases notAsks
-      | At t =>
-        refine ⟨t, rfl, ?_⟩
-        by_contra late
-        have : asksNow s.neighbours.val[j] now = true :=
-          (asksNow_eq_true _ now).mpr ⟨kept, want, sent, by simp [spacedNow, hasked]; omega⟩
-        rw [this] at notAsks; cases notAsks
+  have row : ∀ {i : Usize} {rows n}, lm.mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows →
+      Slice.index_usize rows i = ok n → s.neighbours.val[i.val]? = some n := fun asRef read => by
+    cases Library.ok_inj ((mem_nb_ref s.neighbours).symm.trans asRef)
+    exact (nb_index_bounds _ _ _ read).2
+  obtain ⟨idx, oldest⟩ := Oldest.exists (row := WantedRow lm.mem s now) (count := s.neighbours.to_slice.len) fun i below => by
+    obtain ⟨n, read, -⟩ := row_read s i (by simpa using below)
+    cases asks : asksNow n now with
+    | true => exact ⟨_, .asks (mem_nb_ref _) read asks⟩
+    | false => exact ⟨_, .waits (mem_nb_ref _) read asks⟩
+  refine ⟨idx, { run := (wanted_effect lm.mem s now _).mpr (.scan (neighbours_len_eq s) h0 oldest),
+                 idx_le := ?_, found := fun below => ?_, none_ready := fun none_ => .inr fun n hn kept want sent => ?_ }⟩
+  all_goals rcases oldest.found with ⟨rfl, all⟩ | ⟨inside, _, _ | ⟨asRef, read, asks⟩⟩
+  · simp
+  · simpa using inside.le
+  · simp at below
+  · obtain ⟨kept, want, sent, spaced⟩ := (asksNow_eq_true _ now).mp asks
+    exact ⟨by scalar_tac, _, row asRef read, kept, want, sent, (spacedNow_iff _ now).mp spaced⟩
+  · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
+    obtain ⟨asRef, read, waits⟩ := all ⟨j, by scalar_tac⟩ (show j < _ by simpa using hj)
+    cases (List.getElem?_eq_getElem hj).symm.trans (row asRef read)
+    have early : spacedNow s.neighbours.val[j].asked now = false :=
+      Bool.eq_false_of_not_eq_true fun spaced =>
+        Bool.false_ne_true (waits.symm.trans ((asksNow_eq_true _ now).mpr ⟨kept, want, sent, spaced⟩))
+    cases asked : s.neighbours.val[j].asked with
+    | Never => simp [spacedNow, asked] at early
+    | At t => exact ⟨t, rfl, by simpa [spacedNow, asked] using early⟩
+  · simp [none_] at inside
 
 /-- What `request_header_after_scan_spec` gives about `o`, `s'`. -/
 structure RequestHeaderAfterScanSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)) (s' : lm.State) : Prop where

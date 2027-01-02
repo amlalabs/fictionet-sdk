@@ -28,7 +28,7 @@ def Link.write_request
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (out : Slice Std.U8) :
-  C ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  C (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp) × (Slice Std.U8))
   := counted_do
@@ -37,7 +37,7 @@ def Link.write_request
   let «at» ← Link.wanted memoryMemoryInst self self.now
   let i ← Link.neighbours_len memoryMemoryInst self
   if «at» = i
-  then _root_.Counted.C.pure (self, out)
+  then _root_.Counted.C.pure (false, self, out)
   else
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
@@ -70,7 +70,7 @@ def Link.write_request
           sender := i2
         } out
     let self1 ← Link.rearm_arp memoryMemoryInst { self with neighbours := t }
-    _root_.Counted.C.pure (self1, out1)
+    _root_.Counted.C.pure (true, self1, out1)
 
 theorem Link.write_request.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

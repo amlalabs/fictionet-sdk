@@ -46,7 +46,7 @@ theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} 
     (wire : LoopbackFrame portA portB data frame packet) (went : LoopbackEmitted s queued emitted rowA sender rowB) :
     ∃ (delivered : AppVecSockets) (receiver : Row) (m' : Meta) (met' : Slice Meta) (pay' : Slice U8),
       iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
-        ok (.SocketStateChanged, next, ⟨[], none⟩, delivered) ∧
+        ok (.SocketStateChanged, { next with stack.sent := false }, ⟨[], none⟩, delivered) ∧
       LoopbackDelivered queued delivered portA data sender receiver m' met' pay' := by
   have length := wire.length
   have host : OwnedTcpIdle emitted.tcp.host := by rw [went.tcp, sent.tcp]; exact { sent.idle.tcpIdle with }
@@ -77,7 +77,7 @@ theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} 
     (by change emitted.tcp.pending = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.1)
     (by change emitted.tcp.room_given = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.2) reports went.leaving
   simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair] at poll
-  have count : { next with local_turns := 0#u8 } = next := by rw [← begun]
+  have count : loopBegun next = { next with stack.sent := false } := by rw [loopBegun, ← begun]
   rw [count] at finish
   exact ⟨_, receiver, m', met', pay', poll.trans finish,
     { entries := went.entries, rows, silent := by rw [went.row]; exact sent.emptyA, view, loc, remote, fromPort

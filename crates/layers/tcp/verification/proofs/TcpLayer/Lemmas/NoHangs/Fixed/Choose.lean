@@ -271,7 +271,8 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
   rw [hc, ok.injEq] at h
   subst h
   suffices table : TableKept mem (callSeat scope s₁ s) s.rows t' from .cleared (hq.table.trans table) { hq.choice with }
-    ((owedPlaces_congr rfl).trans hq.owed) rfl
+    ((owedPlaces_congr rfl).trans hq.owed)
+    (fun quiet => (hq.stays quiet).trans (.of_same rfl rfl rfl)) rfl
     fun was => (hq.plain was).kept table rfl rfl rfl
   obtain ⟨n, counted⟩ := hcnt
   have walked (u : Usize) : ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows u = ok o ∧
@@ -340,18 +341,19 @@ theorem maybe_clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
 theorem HostKept.passed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {behind : Usize} {prepared : Prepared}
     (passed : TcpEffect.PassesOver mem s behind) (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ { s with owed_behind := behind, prepared } := by
-  refine hq.trans ⟨.refl _, ⟨rfl, rfl, rfl, le_rfl⟩, rfl, id, fun on => ⟨on, fun stands => ?_⟩, fun plain =>
+  refine hq.trans ⟨.refl _, ⟨rfl, rfl, rfl, le_rfl⟩, rfl, fun _ => .of_same rfl rfl rfl, id, fun on =>
+    ⟨on, fun stands => ?_⟩, fun plain =>
       plain.kept (.refl (seat := callSeat scope s s) _) rfl rfl rfl⟩
   have inside := passed.inside stands.chosen
   refine ⟨⟨stands.inside, inside⟩, fun owed ⟨nth, before, here, alone⟩ => ⟨nth, ?_, here, alone⟩⟩
   by_contra late
   obtain ⟨place, rfl⟩ : ∃ place : Usize, place.val = nth :=
     ⟨Usize.ofNatCore nth (before.trans (UScalar.hBounds _)), UScalar.ofNatCore_val_eq _⟩
-  obtain ⟨found, run, means⟩ := TcpEffect.Tcp.follows_same_path_spec (stands.ring (owedLaw laws))
-    (before.trans_le inside) ((owedNth_iff (owedLaw laws)).mp here)
+  obtain ⟨_, at_, rfl⟩ := Option.map_eq_some_iff.mp ((owedNth_iff (owedLaw laws)).mp here)
+  obtain ⟨found, run, means⟩ := TcpEffect.Tcp.follows_same_path_spec (stands.ring (owedLaw laws)) (before.trans_le inside) at_
   obtain rfl := Library.ok_inj (run.symm.trans (passed.follow place (Nat.le_of_not_lt late) before))
   obtain ⟨earlier, lt, other, there, same⟩ := means.mp rfl
-  exact alone earlier lt other ((owedNth_iff (owedLaw laws)).mpr there) same
+  exact alone earlier lt _ ((owedNth_iff (owedLaw laws)).mpr (congrArg _ there)) same
 
 /-- **`choose_len` keeps `HostKept`.** -/
 theorem choose_len_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}

@@ -255,9 +255,17 @@ pub(crate) struct Stack<LM: LinkMemory, IM: IpMemory> {
     /// Which transport goes first at the next egress step: TCP's turn
     /// (`Turn::First`) or UDP's, as core's `Pair` takes them in turn.
     turn: Turn,
+    /// The last frame of the link or IP went after the last one of a
+    /// transport: a transport's goes next, if one has any. The two go in
+    /// turn, so that neither holds the other back.
+    own_last: bool,
     /// How far the egress is with the lookups that would take a known
     /// neighbour's place.
     lookups: Lookups,
+    /// From when on such a lookup may take its place in a poll that the device ends.
+    lookup_at: u64,
+    /// Whether the device took a frame since the egress last began.
+    sent: bool,
 }
 
 impl<LM: LinkMemory, IM: IpMemory> Clone for Stack<LM, IM>
@@ -277,7 +285,10 @@ where
             link: self.link.clone(),
             ip: self.ip.clone(),
             turn: self.turn,
+            own_last: self.own_last,
             lookups: self.lookups,
+            lookup_at: self.lookup_at,
+            sent: self.sent,
         }
     }
 }
@@ -361,8 +372,9 @@ fn ip_arenas(
 enum Lookups {
     /// Other output goes first; no lookup is put off.
     Last,
-    /// Other output goes first; a lookup is put off.
-    PutOff,
+    /// Other output goes first. Lookups are put off: the first IPv6 one is for
+    /// this next hop, or there is none.
+    PutOff(fictionet_core::Address),
     /// Nothing else can go: they take their places.
     Now,
 }
@@ -430,7 +442,10 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             link,
             ip,
             turn: Turn::First,
+            own_last: false,
             lookups: Lookups::Last,
+            lookup_at: 0,
+            sent: false,
         };
         let _ = stack.configure(
             &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],

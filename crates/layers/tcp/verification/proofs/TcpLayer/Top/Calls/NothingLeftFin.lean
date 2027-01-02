@@ -23,6 +23,7 @@ before its FIN is one the layer below put off at the host's clock.
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerNothingLeft TcpLayerEcnEcho TcpLayerTopTimersTickSlot
+open TcpLayerLetGo (RowWakes)
 
 set_option autoImplicit false
 
@@ -33,10 +34,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {w : U64} {t : Nat}
 
 theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) (later : t < w.val) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) (later : t < w.val) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) (open_ : established c.agreed (proj (entries log)) = true)
     (idle : (sndState c.agreed (proj (entries log))).una = (sndState c.agreed (proj (entries log))).nxt)
@@ -75,13 +76,13 @@ theorem nothing_left_fin (rel : TcpRel mem laws config key cookieKey deviceMtu s
   rw [← state] at offered
   cases hold : row.ecn.timer_hold with
   | true =>
-    exact TcpLayerLate.put_off_or_held inv.toRel run later reads₀ plus notBefore reads active named member live tcb
+    exact TcpLayerLate.put_off_or_held inv.toRel reads₀ plus notBefore reads active wakes later named member live tcb
       tcb₀ same scale sends four (not_timeWait_of_no_fin active four noFin)
       (all_acked rows active four acked idle).2.1 hold
   | false =>
     obtain ⟨owes, fin, all⟩ :=
       fin_owed rows due active four acked idle text (closes.trans asked) noFin offered room ahead hold
-    exact .inl (owing_put_off rows inv.toRel.host_queue run later active.1 active.2.1 owes
+    exact .inl (owing_put_off wakes later active.1 active.2.1 owes
       (plans_fin (slotInv_of_invs inv.toRel.clock_inv inv.toRel.host_queue rows notBefore due active.1) active.2
         fin all))
 

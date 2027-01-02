@@ -55,7 +55,7 @@ theorem bare_ip_loopback_three_tcp_established (room : StackEffect.LinkRoom aren
 def BareIpLoopbackThreeHandshake.state
     (handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) :
     AppVecState .owned .owned BareIpLoopbackState :=
-  ⟨handshake.third.iface3, ⟨[], none⟩, handshake.established.polled.ss4⟩
+  ⟨loopBegun handshake.third.iface3, ⟨[], none⟩, handshake.established.polled.ss4⟩
 
 /-- The listener, with `socket`. -/
 def BareIpLoopbackThreeHandshake.listener

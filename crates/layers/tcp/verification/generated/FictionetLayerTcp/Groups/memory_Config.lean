@@ -87,6 +87,7 @@ def Tcp.new
             owed_start := 0#usize,
             owed_len := 0#usize,
             owed_behind := 0#usize,
+            reply_last := false,
             key,
             cookies := none,
             cookie_sent_at := none,

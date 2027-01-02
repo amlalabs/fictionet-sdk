@@ -242,7 +242,7 @@ theorem loopback_server_advance_final_ack_with_readback
         storage.congestion storage.rttConfig storage.rtt hRoom
     have hostRowEq : hostRow = advanced := Result.ok_injective (hostRun.symm.trans run)
     have sameGen : advanced.generation = row.generation :=
-      UScalar.eq_of_val_eq (TcpEffect.advance_una_inner_keeps run).generation
+      UScalar.eq_of_val_eq (TcpEffect.advance_una_inner_keeps run unaLt.le).generation
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
       sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset, maskSound, congestionWf,
       ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle, rttConfig, rtoRange⟩

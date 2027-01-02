@@ -76,7 +76,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Conn.V6Arrival
 import TcpLayer.Lemmas.Dispatch.FreeKept
 
@@ -278,13 +278,13 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, noTimeout, reached, notPacingOnly, threshold⟩ v6ev free
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
-      (prepareTotal now H)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos
+      (prepareTotal now)
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
       (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h) (positive : 0 < after.owed_len.val) :
       OwesReply mem after (effNow s now) :=
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      (effNow s now) kept.toRel positive (prepareTotal (effNow s now) kept)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus
+      (effNow s now) kept positive (prepareTotal (effNow s now))
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, traffic, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := arrive_transport_setup mem proto dg h

@@ -35,6 +35,8 @@ theorem TcpRel.prepare_steps (before : TcpRel mem laws config key cookieKey devi
   obtain ⟨_, _, made, read, grown, timers, cleared, _, _⟩ :=
     TcpLayerTopAssemblyDischarges.phaseFourTimersPlus.prepare_step now base.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (prepared.symm.trans read)
+  obtain ⟨_, _, inv, _⟩ := base.1.witness
+  obtain ⟨_, counted, _⟩ := inv.1.count_ok
   have after : TcpTopInvPlus mem laws (config.after log) key cookieKey deviceMtu chosen (project log ++ made) (hBase ++ []) := by
     simpa only [List.append_nil] using grown
   have rows := (RowsKept.refl s).of_prepare (laws := laws) prepared
@@ -43,7 +45,9 @@ theorem TcpRel.prepare_steps (before : TcpRel mem laws config key cookieKey devi
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timers.at)
   refine ⟨made, ?_, ?_, fun e member => ?_, timers.no_deferral⟩
-  · have ready := step_base kept base (base.of_rowsKept after names rfl rows cleared)
+  · have host := TcpLayerNoHangs.prepare_kept (scope := .still) laws counted prepared (Nat.zero_le _) (.refl _)
+    have ready := step_base kept base (base.of_rowsKept after names rfl rows
+      (.stays (host.stays id)) (NumbersKept.of_kept host).settled cleared)
     rw [List.map_nil, List.append_nil] at ready
     exact ready
   · rw [settle_clock_host kept.allowed.2]

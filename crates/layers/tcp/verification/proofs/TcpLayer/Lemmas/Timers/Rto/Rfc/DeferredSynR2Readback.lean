@@ -280,9 +280,14 @@ theorem deferred_probe_r2_readback {B E : Type} (row : conn.Conn B E)
 
 /-! ## 3. Branch 3 (R2 close) RFC justification -/
 
-private theorem deferred_origin_clocks_le {a : Agreed} {tr : List (Entry Message)} {now : Nat}
-    (times : ∀ e ∈ tr, e.time ≤ now) :
-    ∀ o, deferredRtoOrigin a tr = some o → o.time ≤ now ∧ ∀ t, o.probe = some t → t ≤ now := by
+/-- Only a segment that goes, is put off or comes starts a clock of the retransmissions. -/
+def StartsClock : Entry Message → Prop
+  | .sent .. | .lowerDeferred .. | .received .. => True
+  | _ => False
+
+private theorem deferred_origin_clocks {a : Agreed} {tr : List (Entry Message)} {at_ : Nat → Prop}
+    (times : ∀ e ∈ tr, StartsClock e → at_ e.time) :
+    ∀ o, deferredRtoOrigin a tr = some o → at_ o.time ∧ ∀ t, o.probe = some t → at_ t := by
   induction tr using List.reverseRecOn with
   | nil =>
     intro o origin
@@ -303,13 +308,13 @@ private theorem deferred_origin_clocks_le {a : Agreed} {tr : List (Entry Message
         rcases Option.or_eq_some_iff.mp probe with old | ⟨-, new⟩
         · exact probed t old
         · split at new <;> cases new
-          exact current
+          exact current trivial
       · split at origin
         · obtain rfl := Option.some.inj origin
-          refine ⟨current, fun t probe => ?_⟩
+          refine ⟨current trivial, fun t probe => ?_⟩
           dsimp only at probe
           split at probe <;> cases probe
-          exact current
+          exact current trivial
         · cases origin
     · split at origin
       · cases origin
@@ -321,18 +326,18 @@ private theorem deferred_origin_clocks_le {a : Agreed} {tr : List (Entry Message
         · split at origin
           · cases origin
           · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp origin
-            exact ⟨current, fun _ probe => by cases probe⟩
+            exact ⟨current trivial, fun _ probe => by cases probe⟩
         · exact previous _ origin
     · exact previous _ origin
 
 theorem deferred_origin_time_le {a : Agreed} {tr : List (Entry Message)} {now : Nat}
     (times : ∀ e ∈ tr, e.time ≤ now) (o : DeferredSend) (origin : deferredRtoOrigin a tr = some o) :
     o.time ≤ now :=
-  (deferred_origin_clocks_le times o origin).1
+  (deferred_origin_clocks (at_ := (· ≤ now)) (fun e there _ => times e there) o origin).1
 
-private theorem stalled_since_time_le {a : Agreed} {tr : List (Entry Message)}
-    {y : UInt32} {now : Nat} (times : ∀ e ∈ tr, e.time ≤ now) :
-    ∀ t, stalledSince a tr y = some t → t ≤ now := by
+private theorem stalled_since_time {a : Agreed} {tr : List (Entry Message)}
+    {y : UInt32} {at_ : Nat → Prop} (times : ∀ e ∈ tr, StartsClock e → at_ e.time) :
+    ∀ t, stalledSince a tr y = some t → at_ t := by
   induction tr using List.reverseRecOn with
   | nil =>
     intro t clock
@@ -351,7 +356,7 @@ private theorem stalled_since_time_le {a : Agreed} {tr : List (Entry Message)}
           change (stalledSince a tr y).or _ = some t at clock
           rw [old] at clock
           obtain rfl := Option.some.inj clock
-          exact current
+          exact current trivial
         | some oldTime =>
           change (stalledSince a tr y).or _ = some t at clock
           rw [old] at clock
@@ -362,15 +367,15 @@ private theorem stalled_since_time_le {a : Agreed} {tr : List (Entry Message)}
       · cases clock
       · split at clock
         · obtain rfl := Option.some.inj clock
-          exact current
+          exact current trivial
         · exact previous _ clock
     · split at clock
       · exact previous _ clock
       · cases clock
 
-private theorem probe_clock_time_le {a : Agreed} {tr : List (Entry Message)}
-    {y : UInt32} {now : Nat} (times : ∀ e ∈ tr, e.time ≤ now) :
-    ∀ t, (probeTransmissions a tr y).2 = some t → t ≤ now := by
+private theorem probe_clock_time {a : Agreed} {tr : List (Entry Message)}
+    {y : UInt32} {at_ : Nat → Prop} (times : ∀ e ∈ tr, StartsClock e → at_ e.time) :
+    ∀ t, (probeTransmissions a tr y).2 = some t → at_ t := by
   induction tr using List.reverseRecOn with
   | nil =>
     intro t clock
@@ -389,7 +394,7 @@ private theorem probe_clock_time_le {a : Agreed} {tr : List (Entry Message)}
         | none =>
           rw [old] at clock
           obtain rfl := Option.some.inj clock
-          exact current
+          exact current trivial
         | some oldTime =>
           rw [old] at clock
           obtain rfl := Option.some.inj clock
@@ -402,16 +407,21 @@ private theorem probe_clock_time_le {a : Agreed} {tr : List (Entry Message)}
       · exact previous _ clock
       · cases clock
 
-theorem ordinary_rto_time_le {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {t now : Nat}
-    (times : ∀ e ∈ tr, e.time ≤ now) (clock : ordinaryRtoStallSince a tr y = some t) : t ≤ now := by
+/-- The wait for a retransmission began at the time of an entry that starts one. -/
+theorem ordinary_rto_time {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {t : Nat} {at_ : Nat → Prop}
+    (times : ∀ e ∈ tr, StartsClock e → at_ e.time) (clock : ordinaryRtoStallSince a tr y = some t) : at_ t := by
   unfold ordinaryRtoStallSince at clock
   cases h : ((deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)).map (·.time) with
-  | none => exact stalled_since_time_le times t (by simpa [h] using clock)
+  | none => exact stalled_since_time times t (by simpa [h] using clock)
   | some time =>
     obtain ⟨o, origin, selected⟩ := Option.map_eq_some_iff.mp h
-    have bound := deferred_origin_time_le times o (Option.filter_eq_some_iff.mp origin).1
+    have bound := (deferred_origin_clocks times o (Option.filter_eq_some_iff.mp origin).1).1
     have same : time = t := Option.some.inj (by simpa [h] using clock)
     exact (selected.trans same) ▸ bound
+
+theorem ordinary_rto_time_le {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {t now : Nat}
+    (times : ∀ e ∈ tr, e.time ≤ now) (clock : ordinaryRtoStallSince a tr y = some t) : t ≤ now :=
+  ordinary_rto_time (at_ := (· ≤ now)) (fun e there _ => times e there) clock
 
 theorem rto_stall_time_le {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {t now : Nat}
     (times : ∀ e ∈ tr, e.time ≤ now) (clock : rtoStallSince a tr y = some t) : t ≤ now := by
@@ -419,10 +429,11 @@ theorem rto_stall_time_le {a : Agreed} {tr : List (Entry Message)} {y : UInt32} 
   split at clock
   · unfold rtoProbeSince at clock
     cases h : ((deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)).bind (·.probe) with
-    | none => exact probe_clock_time_le times t (by simpa [h] using clock)
+    | none => exact probe_clock_time (at_ := (· ≤ now)) (fun e there _ => times e there) t (by simpa [h] using clock)
     | some time =>
       obtain ⟨o, origin, probe⟩ := Option.bind_eq_some_iff.mp h
-      have bound := (deferred_origin_clocks_le times o (Option.filter_eq_some_iff.mp origin).1).2 time probe
+      have bound := (deferred_origin_clocks (at_ := (· ≤ now)) (fun e there _ => times e there) o
+          (Option.filter_eq_some_iff.mp origin).1).2 time probe
       have same : time = t := Option.some.inj (by simpa [h] using clock)
       exact same ▸ bound
   · exact ordinary_rto_time_le times clock

@@ -36,9 +36,10 @@ theorem BareQuiet.medium (quiet : BareQuiet s) : s.medium = .Ip := by
   obtain ⟨_, _, inv⟩ := quiet
   exact inv.medium
 
+theorem BareQuiet.of_limited {limit : Usize} (quiet : BareQuiet (limited limit s)) : BareQuiet s := quiet
+
 theorem BareIpLogRel.quiet {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpLogRel ahead c₀ (LinkLayerTop.limited core.num.Usize.MAX s) l h) : BareQuiet s := by
-  rw [LinkLayerTop.limited] at rel
+    (rel : BareIpLogRel ahead c₀ (limited core.num.Usize.MAX s) l h) : BareQuiet s := by
   obtain ⟨_, body⟩ := rel
   exact ⟨_, _, body.inv.to_ahead⟩
 
@@ -86,22 +87,22 @@ theorem BareQuiet.wake (quiet : BareQuiet s) :
 /-- With no notice for IP a pull hands nothing up, and there is none after it. -/
 theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owed_up_len = 0#usize)
     (ran : lm.takes.pull s now = ok (answer, s')) :
-    answer = .Nothing ∧ BareQuiet s' ∧ s'.owed_up_len = 0#usize := by
+    answer = .Nothing ∧ BareQuiet s' ∧ s'.owed_up_len = 0#usize ∧ s'.device_mtu = s.device_mtu := by
   obtain ⟨_, _, inv⟩ := quiet
   have ran := (unlimited_pull ran).1
   have held := bare_pull_idle inv now ran
   cases answer with
   | Nothing =>
-    refine ⟨rfl, ?_, held.2.trans held.1⟩
+    refine ⟨rfl, and_left_comm.mp ⟨held.2.trans held.1, ?_⟩⟩
     rcases pull_nothing_read lm.mem _ now ran with ⟨_, _, same⟩ | owed
-    · exact ⟨_, _, same ▸ inv⟩
+    · exact ⟨⟨_, _, same ▸ inv⟩, (congrArg Link.device_mtu same :)⟩
     · cases (pull_owed_effect lm.mem _ _ _ _).mp owed with
       | nothing passes _ =>
         obtain ⟨idle, idleArp⟩ := LinkLayerTop.bare_passes_idle inv now
         cases Library.ok_inj (idle.symm.trans passes.timers)
         have moved : BareIpInv (ahead := True) _ (advancedLink (limited core.num.Usize.MAX s) now) _ := (bare_log_tick inv now).2.2.2
-        rw [Library.ok_inj (idleArp.symm.trans passes.arp)] at moved
-        exact ⟨_, _, moved⟩
+        have same := Library.ok_inj (idleArp.symm.trans passes.arp)
+        exact ⟨⟨_, _, same ▸ moved⟩, (congrArg Link.device_mtu same.symm :)⟩
   | Up _ => exact (held none_).elim
   | Taken => exact held.elim
 

@@ -224,7 +224,7 @@ theorem pair_failed_v6 (t : U128)
       ea, eb],
     _, _, ja, jb, Merge.failed t.val mg⟩
 
-/-- **A pair records a waiting output in the layer whose turn it is**
+/-- **A pair records a waiting output in the layer that offered it**
 (`Pair::waiting_for_v6`): that layer recording what its deferred output
 waits on keeps the pair's invariant. -/
 theorem pair_waiting_for_v6
@@ -238,14 +238,14 @@ theorem pair_waiting_for_v6
     (t : U128) (inv : PairInv num IA IB s H) :
     ∃ s', (pairT num lb la).LayerInst.waiting_for_v6 s t = ok s' ∧
       PairInv num IA IB s' (H ++ [.waiting t.val]) ∧
-      (s.turn = .First → ∃ h₁ h₂ h₁', IA s'.first h₁' ∧ IB s'.second h₂ ∧
+      (s.chosen = .First → ∃ h₁ h₂ h₁', IA s'.first h₁' ∧ IB s'.second h₂ ∧
         Merge num s'.first_number s'.second_number (H ++ [.waiting t.val]) h₁' h₂ ∧
         waitings h₁' = waitings h₁ ++ [t.val] ∧ Merge num s.first_number s.second_number H h₁ h₂) ∧
-      (s.turn = .Second → ∃ h₁ h₂ h₂', IA s'.first h₁ ∧ IB s'.second h₂' ∧
+      (s.chosen = .Second → ∃ h₁ h₂ h₂', IA s'.first h₁ ∧ IB s'.second h₂' ∧
         Merge num s'.first_number s'.second_number (H ++ [.waiting t.val]) h₁ h₂' ∧
         waitings h₂' = waitings h₂ ++ [t.val] ∧ Merge num s.first_number s.second_number H h₁ h₂) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
-  cases e : s.turn with
+  cases e : s.chosen with
   | First =>
     obtain ⟨a', ea, ja⟩ := wA t i₁
     have mg' : Merge num s.first_number s.second_number (H ++ [.waiting t.val])
@@ -409,7 +409,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
         (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)),
       IB s₀.second g₂ → Merge num s.first_number s.second_number H₀ g₁ g₂ →
       s₀.first_number = s.first_number →
-      s₀.second_number = s.second_number → s₀.turn = .First →
+      s₀.second_number = s.second_number → s₀.chosen = .First →
       (∀ out : Slice U8, out.length = hd.len.val → ∃ s'' out',
         la.LayerInst.emit s₀.first now out = ok (s'', out') ∧
         out'.length = hd.len.val ∧ IA s'' (g₁ ++ [.down (.unit hd.requested out'.val)])) →
@@ -438,7 +438,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       · simpa [n1, n2, Ev.lift, Item.lift] using
           Merge.first [.down (.request hd.requested), .unsent f] mg (by simp)
     · obtain ⟨t', ed, j'⟩ := kd
-      refine ⟨{ s₀ with first := t', turn := .Second }, ?_, _, g₂, j', i₂', ?_⟩
+      refine ⟨{ s₀ with first := t' }, ?_, _, g₂, j', i₂', ?_⟩
       · exact (pair_deferred_first (num := num) tu).2 ⟨t', ed, rfl⟩
       · simpa [n1, n2, Ev.lift] using Merge.first [.deferred (callTime now)] mg (by simp)
   have viaSecond : ∀ (s₀ : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
@@ -448,7 +448,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
         (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)),
       IA s₀.first g₁ → Merge num s.first_number s.second_number H₀ g₁ g₂ →
       s₀.first_number = s.first_number →
-      s₀.second_number = s.second_number → s₀.turn = .Second →
+      s₀.second_number = s.second_number → s₀.chosen = .Second →
       (∀ out : Slice U8, out.length = hd.len.val → ∃ s'' out',
         lb.LayerInst.emit s₀.second now out = ok (s'', out') ∧
         out'.length = hd.len.val ∧ IB s'' (g₂ ++ [.down (.unit hd.requested out'.val)])) →
@@ -477,7 +477,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       · simpa [n1, n2, Ev.lift, Item.lift] using
           Merge.second [.down (.request hd.requested), .unsent f] mg (by simp)
     · obtain ⟨t', ed, j'⟩ := kd
-      refine ⟨{ s₀ with second := t', turn := .First }, ?_, g₁, _, i₁', j', ?_⟩
+      refine ⟨{ s₀ with second := t' }, ?_, g₁, _, i₁', j', ?_⟩
       · exact (pair_deferred_second (num := num) tu).2 ⟨t', ed, rfl⟩
       · simpa [n1, n2, Ev.lift] using Merge.second [.deferred (callTime now)] mg (by simp)
   cases ht' : s.turn with
@@ -487,7 +487,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     have gH₁ := gH₁.mono (P' := PairInside la lb dA dB s now) fun p => Or.inl ⟨ht', Or.inl p⟩
     cases o₁ with
     | some hd₁ =>
-      refine ⟨some hd₁, { s with first := s₁, turn := .First }, H₁, ?_, gH₁, ⟨_, h₂, j₁, i₂, mg₁⟩, ?_⟩
+      refine ⟨some hd₁, { s with first := s₁, chosen := .First }, H₁, ?_, gH₁, ⟨_, h₂, j₁, i₂, mg₁⟩, ?_⟩
       · exact (pair_prepare_effect (num := num)).2 (.first ht' ep₁)
       · rintro hd ⟨⟩
         obtain ⟨bd, sd, ke, ku, kd⟩ := k₁ hd₁ rfl
@@ -503,7 +503,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
           gH₁.trans gH₂, ⟨_, _, j₁, j₂, mg₂⟩, fun hd h => by cases h⟩
         exact (pair_prepare_effect (num := num)).2 (.nothing ep₁ ep₂)
       | some hd₂ =>
-        refine ⟨some hd₂, { s with first := s₁, second := s₂, turn := .Second }, H₂, ?_,
+        refine ⟨some hd₂, { s with first := s₁, second := s₂, chosen := .Second }, H₂, ?_,
           gH₁.trans gH₂, ⟨_, _, j₁, j₂, mg₂⟩, ?_⟩
         · exact (pair_prepare_effect (num := num)).2 (.second_instead ht' ep₁ ep₂)
         · rintro hd ⟨⟩
@@ -515,7 +515,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     have gH₂ := gH₂.mono (P' := PairInside la lb dA dB s now) fun p => Or.inr ⟨ht', Or.inl p⟩
     cases o₂ with
     | some hd₂ =>
-      refine ⟨some hd₂, { s with second := s₂, turn := .Second }, H₂, ?_, gH₂, ⟨h₁, _, i₁, j₂, mg₂⟩, ?_⟩
+      refine ⟨some hd₂, { s with second := s₂, chosen := .Second }, H₂, ?_, gH₂, ⟨h₁, _, i₁, j₂, mg₂⟩, ?_⟩
       · exact (pair_prepare_effect (num := num)).2 (.second ht' ep₂)
       · rintro hd ⟨⟩
         obtain ⟨bd, sd, ke, ku, kd⟩ := k₂ hd₂ rfl
@@ -531,7 +531,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
           gH₂.trans gH₁, ⟨_, _, j₁, j₂, mg₁⟩, fun hd h => by cases h⟩
         exact (pair_prepare_effect (num := num)).2 (.nothing ep₁ ep₂)
       | some hd₁ =>
-        refine ⟨some hd₁, { s with first := s₁, second := s₂, turn := .First }, H₁, ?_,
+        refine ⟨some hd₁, { s with first := s₁, second := s₂, chosen := .First }, H₁, ?_,
           gH₂.trans gH₁, ⟨_, _, j₁, j₂, mg₁⟩, ?_⟩
         · exact (pair_prepare_effect (num := num)).2 (.first_instead ht' ep₂ ep₁)
         · rintro hd ⟨⟩

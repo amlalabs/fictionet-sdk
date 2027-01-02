@@ -61,7 +61,7 @@ where
 pub enum Went {
     /// It wrote this frame.
     Frame(Vec<u8>),
-    /// The unit it chose did not go: the turn passed.
+    /// The unit it chose did not go.
     Retry,
     /// It had nothing.
     Nothing,

@@ -64,7 +64,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface1.stack.last_now.val ≤ U64.max / 1000)
     (hTurnFirst : iface1.stack.turn = .First)
-    (lookups : iface1.stack.lookups = .Last)
+    (lookups : iface1.stack.lookups = .Last) (own : iface1.stack.own_last = false)
     (hV4Len : iface1.stack.ip.host.v4_len = 1#usize)
     (hV4Head : iface1.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (hHop : iface1.stack.ip.host.config.hop_limit = 64#u8)
@@ -113,7 +113,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
           ip := { iface1.stack.ip with host := { iface1.stack.ip.host with
             now := hostNow, last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address),
             last4_until := core.num.U64.MAX } },
-          turn := .First }
+          turn := .First, sent := true }
       let iface2 : ifaceOn! lm im := { iface1 with local_turns := 0#u8, stack := st2 }
       iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
         borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ sPull false false =
@@ -153,9 +153,9 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     (borrow_two_rows.2 hUdpRows).only_send hView' rfl rfl hUdpSE hUdpDef
   have hTxPos : 0 < rowA'.tx.len.val := by
     change 0 < qTx'.len.val; rw [hView'.len]; simp
-  obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle iface1.stack iface1.now
-    ⟨[], none⟩ false hLinkOwed hLinkDue hLastLe hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
-  let st1 : stackOn! lm im := { iface1.stack with link := link' }
+  obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle (loopBegun iface1) iface1.now
+    ⟨[], none⟩ sPull false own hLinkOwed hLinkDue hLastLe hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
+  let st1 : stackOn! lm im := { iface1.stack with link := link', sent := false }
   have medium1 : link'.medium = .Ip := by obtain rfl | ⟨_, rfl⟩ := hLinkShape <;> exact medium
   let iface1' : ifaceOn! lm im := { iface1 with local_turns := 0#u8, stack := st1 }
   have hDue : sockets.tcp.TcpSockets.egress_due borrowTcpSocketsMemory sPull.tcp iface1.stack.last_now =
@@ -254,7 +254,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
   let plan : tx.IpPlan := { hdr_len := 20#usize, total, request := req }
   let uChosen : AppBorrowUdpState := { sAfterTcp.udp.udp with chosen := 0#usize }
   have hPrepUdpIp : tx.Stack.prepare_udp_ip lm.mem im.mem borrowUdpMem st1 sAfterTcp.udp.udp =
-      ok (.Emit plan, { st1 with turn := .Second }, uChosen) := by
+      ok (.Emit plan, st1, uChosen) := by
     have hSendOf : send_of (.V4 borrowedBareIpLoopbackOctets) m.remote m.entry udpLen false = ok req := by
       unfold send_of; rw [hEnt, hRem]; exact thenOk hPayLenOk rfl
     have hUdpPrep : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
@@ -262,7 +262,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
         ok (some { len := udpLen, requested := req, least := 0#usize }, uChosen) :=
       lone.prepare (UdpLayerTop.rows_ok (borrowUdpStorageLaws .Off).rows) _ (by simp [unspecified_source, hEnt]) hSendable
         hRes hUdpLenAdd hSendOf
-    exact (StackEffect.Tx.PrepareUdpIp.emit hUdpPrep ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans hTxIpHdr) hTotalAdd
+    exact (StackEffect.Tx.PrepareUdpIp.emit hUdpPrep hTxIpHdr hTotalAdd
       (StackEffect.Tx.turns_back_loopback (s := st1) loopback medium1 _)).run
   let dummyFrame : Slice U8 := Slice.from (List.replicate total.val 0#u8)
     (by rw [List.length_replicate]; scalar_tac)
@@ -279,7 +279,8 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     { st1.ip with host := { st1.ip.host with
         now := hostNow, last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address),
         last4_until := core.num.U64.MAX } }
-  let st2 : stackOn! lm im := { st1 with ip := ip2, turn := .First }
+  let written : stackOn! lm im := { st1 with ip := ip2, turn := .First }
+  let st2 : stackOn! lm im := { written with sent := true }
   let iface2 : ifaceOn! lm im := { iface1 with local_turns := 0#u8, stack := st2 }
   let rowAEmpty : BorrowRow := { rowA' with tx := qTxEmpty }
   let uAfter : AppBorrowUdpState :=
@@ -288,11 +289,11 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
   have idle : UdpLayerSim.NoneQueued borrowUdpMem uAfter.rows 2#usize :=
     (borrow_two_rows.2 rfl).none_queued hQEmptyLen rfl
   have hSendUdpIp : iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
-      borrowUdpSockMem { st1 with turn := .Second } { sAfterTcp with udp := { sAfterTcp.udp with udp := uChosen } }
+      borrowUdpSockMem st1 { sAfterTcp with udp := { sAfterTcp.udp with udp := uChosen } }
       plan iface1.now ⟨[], none⟩ = ok (true, st2, sAfterUdp, ⟨[pkt], none⟩) := by
     have hGe : buf.len ≥ plan.total := by change buf.len ≥ total; rw [hBufLen']
     have hEmit' : tx.Stack.emit_udp_ip lm.mem im.mem borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst
-        { st1 with turn := .Second } uChosen plan buf = ok (st2, uAfter, pkt) := hEmitIp
+        st1 uChosen plan buf = ok (written, uAfter, pkt) := hEmitIp
     have hPutEq : put (some pkt) = ⟨[], some pkt⟩ := by
       have hTx := hTxDev
       dsimp only [bareIpLoopbackDevice] at hTx
@@ -304,14 +305,14 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
       change (if buf.len ≥ plan.total then _ else _) = _
       rw [ite_eq_left hGe]
       exact congrArg (fun f => ok (some buf, f)) (funext fun o1 => by cases o1 <;> rfl)
-    exact (StackEffect.Tx.SendUdpIp.sent hLent hEmit' (by dsimp only; rw [hPutEq]; rfl)).run
+    exact StackEffect.Tx.SendUdpIp.run (.sent hLent hEmit' (by dsimp only; rw [hPutEq]; rfl))
   have hUdpStep1 : iface.egress.InterfaceOf.udp_step true lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface1' iface1.now ⟨[], none⟩ sAfterTcp =
       ok (.Sent, iface2, ⟨[pkt], none⟩, sAfterUdp) := by
     unfold iface.egress.InterfaceOf.udp_step
     rw [ite_eq_left rfl]
     have hPrep' : tx.Stack.prepare_udp_ip lm.mem im.mem borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst
-        iface1'.stack sAfterTcp.udp.udp = ok (.Emit plan, { st1 with turn := .Second }, uChosen) := hPrepUdpIp
+        iface1'.stack sAfterTcp.udp.udp = ok (.Emit plan, st1, uChosen) := hPrepUdpIp
     apply thenOk hPrep'
     apply thenOk hSendUdpIp
     rfl
@@ -343,7 +344,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
       exact hL2
     unfold iface.egress.InterfaceOf.udp_turn
     exact thenOk hL1 rfl
-  have hTurn : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
+  have hTurn : iface.egress.InterfaceOf.turn true false lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface1' iface1.now ⟨[], none⟩ sReady (true, true) false =
       ok (.Nothing, iface2, ⟨[pkt], none⟩, sAfterUdp, true) := by
     have hTcpFirst : tx.Stack.tcp_first lm.mem im.mem iface1'.stack = ok true := by
@@ -382,7 +383,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface1.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
-    (start := ⟨{ iface1 with local_turns := 0#u8 }, ⟨[], none⟩, sPull⟩) (before := false)
+    (start := ⟨loopBegun iface1, ⟨[], none⟩, sPull⟩) (before := false)
     ⟨_, _, _, _, .idle hIcmp.2 (StackEffect.Tx.instant_lt_never hLastLe hReasm), .ready hLowerDrain (.stop hRound1),
       thenOk (StackEffect.quiet_last (s := iface2) lookups (StackEffect.goesOn_later owes noWake (by decide)) _) rfl⟩
   let s₆ : AppBorrowSockets := { sAfterUdp with
@@ -457,6 +458,7 @@ structure Poll1EgressOut {im : IpMemory} (iface1 iface2 : ifaceOn! lm im)
   generationEq : iface2.stack.generation = iface2.stack.ip.host.six.changes
   turnFirst : iface2.stack.turn = .First
   lookups : iface2.stack.lookups = .Last
+  own : iface2.stack.own_last = false
   ipConfig : iface2.stack.ip.host.config = initStackIpConfig 1500#usize true iface2.stack.ip.host.config.ipv4_id_key
   ipV4Len : iface2.stack.ip.host.v4_len = 1#usize
   ipV4Head : iface2.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr

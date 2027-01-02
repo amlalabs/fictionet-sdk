@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import TcpLayer.Lemmas.Late.SynTimer
 import TcpLayer.Top.Wake.InTime
 
@@ -45,7 +46,8 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   by_cases answered : RetransmittedOnExpiry c.agreed (entries log)
   · obtain ⟨before, x, more, after, split, syn, last, quiet, waits, starts⟩ :=
       TcpLayerLate.last_syn_starts trace.1 trace.2.1 trace.events_ok trace.congestion_records answered live young sent
-    refine (wake_by_resend rel run reads named now_ live waits first took).imp (fun ⟨k, e, at_, is_, _, by_⟩ => ?_) (.inr ∘ .inl)
+    refine (wake_by_resend rel (row_wakes rel run) reads named now_ live waits first took).imp
+      (fun ⟨k, e, at_, is_, _, by_⟩ => ?_) (.inr ∘ .inl)
     refine ⟨before, x, more, after, split, syn, last, quiet, by_.trans (add_le_add ?_ ?_)⟩
     · exact_mod_cast starts k e at_ is_
     · exact TcpLayerLate.timeout_grows (cap := 60000) rfl (by decide) (by decide) (by decide) (by decide) trace.2.2.2.2.2.2.2.2.1 young _
@@ -53,7 +55,7 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     obtain ⟨among, syn⟩ := List.mem_filter.mp there
     obtain ⟨x, went, rfl⟩ := List.mem_map.mp among
     obtain ⟨iss, -, waits⟩ := TcpLayerLate.syn_waits trace.events_ok young went syn
-    exact .inr ((wake_by_expired rel run reads named now_ live answered waits first took later).imp_right
+    exact .inr ((wake_by_expired rel (row_wakes rel run) reads named now_ live answered waits first took later).imp_right
       (.imp_right fun stopped => ⟨_, iss, waits, stopped⟩))
 
 end TcpTop

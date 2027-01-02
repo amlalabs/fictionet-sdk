@@ -129,7 +129,7 @@ private theorem putOff_probesTimed {a : Agreed} {log : List (Entry M)}
   have owes := ((why.first handoff).2.resolve_left unprobed).1
   obtain ⟨last, earlier, all, waits⟩ := timed.next unprobed
   have gone := went last (all ▸ List.mem_cons_self)
-  refine ⟨fun _ => all ▸ ⟨?_, .inl (marked _), ?_, .inr (.inr (fresh.sooner gone)), fun no => nomatch no.symm.trans owes⟩,
+  refine ⟨fun _ => all ▸ ⟨?_, .inl (marked _), ?_, .inr (.inr (fresh.sooner gone)), (absurd · owes)⟩,
     fun probed => absurd ms probed, fun probed => absurd ms probed, (absurd · uncounted)⟩
   · rintro _ ⟨⟩
     exact ⟨owes, gone, waits.later⟩
@@ -137,7 +137,7 @@ private theorem putOff_probesTimed {a : Agreed} {log : List (Entry M)}
     have least := waits.least
     have capped := waits.capped
     by_cases ends : last + row.retrans.probe_ms.val < seq.FAR.val
-    · have over := (waits.over ends).resolve_right fun no => nomatch no.1.symm.trans owes
+    · have over := (waits.over ends).resolve_right fun no => absurd no.1 owes
       exact .inl (least.trans (Nat.mul_le_mul_left 2 (Nat.le_sub_of_add_le' over)))
     · exact .inr (.inr ⟨List.cons_ne_nil _ _, by change _ ≤ row.now.val + _; omega⟩)
 

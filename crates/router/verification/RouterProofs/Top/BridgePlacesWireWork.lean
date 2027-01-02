@@ -328,17 +328,17 @@ theorem places_write_arp_work (s : PLink) (arp : ArpOut) (out : Slice U8) (hout 
 
 /-- Constant work bound for `Link::write_request` on `RouterLink` (`out.length ≤ 102`). -/
 theorem places_write_request_work (s : PLink) (out : Slice U8) (hout : out.length ≤ 102) :
-    Bounded (fictionet_layer_link.Counted.Link.write_request Effect.Places.placesMem s out) 345 := by
+    Bounded (fictionet_layer_link.Counted.Link.write_request Effect.Places.placesMem s out) 409 := by
   have hw := fictionet_layer_link.Counted.Link.wanted.work (N := 8) Effect.Places.placesMem s s.now
     (fun cnt h => by rw [Effect.Interface.places_neighbours_len_eq] at h; obtain rfl := Library.ok_inj h; decide)
   have hra := Work.Interface.places_rearm_arp_work
   have hwa := fun l arp => places_write_arp_work l arp out hout
   have hcost :
       1 + (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
-        8 * (2 + fictionet_layer_link.Counted.pending.cost +
-          fictionet_layer_link.Counted.spaced.cost))) +
+        8 * (2 + fictionet_layer_link.Counted.pending.cost + fictionet_layer_link.Counted.spaced.cost +
+          2 * fictionet_layer_link.Counted.Link.ready_at.cost))) +
       fictionet_layer_link.Counted.Link.neighbours_len.cost + 3 + 160 +
-      fictionet_layer_link.Counted.Link.rearmWork 8 ≤ 345 := by
+      fictionet_layer_link.Counted.Link.rearmWork 8 ≤ 409 := by
     unfold fictionet_layer_link.Counted.Link.rearmWork; cost_norm; omega
   unfold fictionet_layer_link.Counted.Link.write_request
   refine Bounded.bind_tick_sub ?_ (by omega)

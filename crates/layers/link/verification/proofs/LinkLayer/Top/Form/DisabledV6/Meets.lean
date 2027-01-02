@@ -69,45 +69,9 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
       rw [post.run, ok.injEq, Prod.mk.injEq] at hpull_sh
       obtain ⟨rfl, rfl⟩ := hpull_sh
       exact post.rank_le rfl
-  · intro s _ _ now s' hrel hprep
-    obtain ⟨cs, body⟩ := hrel
-    let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
-    have inv := body.inv
-    obtain ⟨hprep_sh, -⟩ := prepare_shadow_comm inv now none s' hprep
-    let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : lm.State := { s with now := now1 }
-    have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
-    have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-    have hsh_s1 : shadowLink s1 = { shadowLink s with now := now1 } := rfl
-    have hrk1 : deps.rank (shadowLink s1) ≤ deps.rank (shadowLink s) := by
-      rw [hsh_s1]; exact deps.rank_advance_le (shadowLink s) now1 hle
-    have hlt_max : now1.val < U64.max := by
-      have h1 := inv.now_lt_max; have h2 : min now.val (U64.max - 1) < U64.max := by have := u64_max_nat; omega
-      omega
-    have hnot_due : ¬ (now1 ≥ s.due) := by
-      rw [inv.nd_empty.due_max]
-      intro hge; have hge' : (core.num.U64.MAX).val ≤ now1.val := hge; have hlt' : now1.val < U64.max := hlt_max; rw [u64_max_val] at hge'; omega
-    have hnot_due1 : ¬ ((shadowLink s1).now ≥ (shadowLink s1).due) := by rw [hsh_s1]; exact hnot_due
-    have hpr_sh : LinkEffect.PreparePrune lm.mem (shadowLink s1) (shadowLink s1).now (shadowLink s1) := by
-      rw [hsh_s1]
-      by_cases hpos : (shadowLink s).owed_len > 0#usize
-      · exact .owed hpos (prune_owed_noop hnot_due inv.shadow.owed_start_lt inv.shadow.owed_len_le inv.nd_empty.owed_no_nd)
-      · exact .empty hpos
-    have hsettle_sh : LinkEffect.PrepareSettle lm.mem (shadowLink s) now (shadowLink s1) (shadowLink s1) (shadowLink s1) :=
-      { advance := by rw [hsh_s1]; exact advance_spec (shadowLink s) now, timers := .early hnot_due1, prune := hpr_sh }
-    have hrun := (LinkEffect.prepare_effect lm.mem (shadowLink s) now none (shadowLink s')).mp hprep_sh
-    by_cases hheld : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = true
-    · obtain ⟨-, hs'⟩ := hrun.held_of hsettle_sh hheld
-      dsimp only; rw [hs'.eq_of_not_due hnot_due1]; exact hrk1
-    have hdef : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = false := by simpa using hheld
-    have h0 := hrun.owed_len_of_none hsettle_sh hdef
-    have hidle := hrun.idle_of hsettle_sh hdef h0 hnot_due1
-    generalize hs'_sh_eq : shadowLink s' = s'_sh at hidle
-    cases hidle with
-    | quiet => dsimp only; rw [hs'_sh_eq]; exact hrk1
-    | request _ hreq =>
-      rw [hsh_s1] at hreq; dsimp only; rw [hs'_sh_eq]
-      exact Nat.le_trans (deps.rank_request_header_none_le (inv.shadow.tick now1 hle) hreq) (by rw [← hsh_s1]; exact hrk1)
+  · intro s _ _ now s' ⟨cs, body⟩ hprep
+    exact (LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))).rank_prepare_none_le body.inv.shadow
+      (prepare_shadow_comm body.inv now none s' hprep).1
   · intro s l h now s' s'' w hrel hprep hpull hwake hw_ne hhalf
     obtain ⟨cs, body⟩ := hrel
     let deps := LinkLayerNdBridge.topDeps (lm := lm) (shadowCfg (effectiveConfig c₀ cs))
@@ -150,7 +114,7 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
     rw [hprep, ok.injEq, Prod.mk.injEq] at hprep_p
     obtain ⟨-, rfl⟩ := hprep_p
     obtain ⟨hemit_sh, -⟩ := emit_shadow_comm body_p.inv now out s'' out' hemit
-    have hlt := (prepare_some_burst_lt deps now hd inv.shadow inv.solicit_inv hprep_sh).1 out (shadowLink s'') out' hout hemit_sh
+    have hlt := emit_burst_lt deps inv.shadow inv.cap hprep_sh hout hemit_sh
     have hb := LinkLayerWakeProgress.dadRetryRank_lt (shadowLink s'')
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only; omega
@@ -166,7 +130,8 @@ theorem disabledV6EthConfigRel_progress (c₀ : _root_.Link.Calls.Config) :
     have hb := LinkLayerWakeProgress.dadRetryRank_lt (shadowLink s'')
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only
-    rcases (prepare_some_burst_lt deps now hd inv.shadow inv.solicit_inv hprep_sh).2.1 f (shadowLink s'') huns_sh with hlt | ⟨hle, hrr, -⟩ <;> omega
+    have := unsent_burst_lt deps inv.shadow inv.solicit_inv inv.cap hprep_sh huns_sh
+    omega
 
 /-- What each call of an Ethernet link without IPv6 gives and logs. -/
 theorem disabledV6EthConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :

@@ -67,8 +67,7 @@ def iface.egress.InterfaceOf.udp_turn_loop
   Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
-  (timestamp : fictionet_core.Time) (device : D) (tcp_due : Bool) (sent : Bool)
-  :
+  (timestamp : fictionet_core.Time) (device : D) (once : Bool) (sent : Bool) :
   Result ((iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
     Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
     Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
@@ -86,13 +85,13 @@ def iface.egress.InterfaceOf.udp_turn_loop
       device socket_set
   match w with
   | iface.Went.Sent =>
-    if tcp_due
+    if once
     then ok (self1, device1, socket_set1, true, iface.Went.Sent)
     else
       iface.egress.InterfaceOf.udp_turn_loop IS_IP
         fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
         deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst socket_set1
-        self1 timestamp device1 tcp_due true
+        self1 timestamp device1 once true
   | iface.Went.Retry =>
     ok (self1, device1, socket_set1, sent, iface.Went.Retry)
   | iface.Went.Nothing =>
@@ -138,7 +137,7 @@ def iface.egress.InterfaceOf.udp_turn
   (socket_set : sockets.SocketSet TM UM Clause3_Entries Clause3_Clause0_Buffer
   Clause3_Clause0_Runs Clause3_Clause0_Rows Clause3_Clause0_Owed
   Clause4_Entries Clause4_Clause0_Meta Clause4_Clause0_Payload
-  Clause4_Clause0_Rows Clause4_Clause0_Addresses) (tcp_due : Bool)
+  Clause4_Clause0_Rows Clause4_Clause0_Addresses) (once : Bool)
   (changed : Bool) :
   Result (iface.Went × (iface.InterfaceOf LM IM Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
@@ -155,7 +154,7 @@ def iface.egress.InterfaceOf.udp_turn
     iface.egress.InterfaceOf.udp_turn_loop IS_IP
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst socket_set
-      self timestamp device tcp_due false
+      self timestamp device once false
   ok (went, self1, device1, socket_set1, changed || sent)
 
 end fictionet_stack

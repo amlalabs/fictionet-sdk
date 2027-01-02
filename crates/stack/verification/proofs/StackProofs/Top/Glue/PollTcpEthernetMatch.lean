@@ -50,7 +50,7 @@ theorem tcp_ethernet_emit_to_joined
     {headerLen least : Usize}
     (related : staged.related) (bare : plan.ip_request.options.len = 0#u8)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.ip_request plan.total)
-    (selected : staged.concrete.ifaceState.stack.turn = .First)
+    (selected : staged.control.chosen = .First)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ethernet)
     (ipHeader : (ipLayer im).header staged.concrete.ifaceState.stack.ip plan.ip_request =
       ok (.Now ⟨headerLen, plan.link_request, least⟩, staged.concrete.ifaceState.stack.ip))
@@ -69,7 +69,7 @@ theorem tcp_ethernet_emit_to_joined
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with tcp := { staged.concrete.sockets.tcp with host := host } }
-        { staged.control with transportPending := .Nothing } joined := by
+        { staged.control with turn := .Second, transportPending := .Nothing } joined := by
   have grantFits : plan.frame_len ≤ input.len := le_of_eq exactLen.symm
   obtain ⟨wholeBack, whole, _⟩ := StackDriven.Prepare.entire_frame input input rfl
   rw [exactLen] at whole
@@ -126,7 +126,7 @@ theorem tcp_ethernet_emit_to_joined
   obtain ⟨output, pad⟩ := ethernet_padding frameFits fullLen
   have matched := StackGlue.emit_tcp_eth_eq Tcp Udp staged.concrete.ifaceState.stack
     staged.concrete.sockets.tcp.host next staged.concrete.sockets.udp.udp
-    staged.control.holder staged.control.networkPending plan headerLen least
+    staged.control.turn staged.control.chosen staged.control.holder staged.control.networkPending plan headerLen least
     input payload tcpBytes ipPacket ipWire packet frame output putTcp putIp putFrame _ link
     bare medium selected roomLink roomIp frameFits exactLen.symm payloadPart emitted ipPart
     ipHeader linkHeader chosen ipWrap (wrapLen (Counted.len_index_mut_range ipPart).1 ipWrap) packetPrefix linkWrap frameLen pad

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.OwesStay
+import StackProofs.Top.Glue.PollBetween
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
@@ -107,13 +108,21 @@ def PublicInsideLaw : Prop := ∀ {before after : p.State}, PhaseSettles p.tcp p
     InsideTakesWork before.ifaceState.stack after.ifaceState.stack before.sockets after.sockets ∧
     SettleLeaves before.ifaceState.stack after.ifaceState.stack.ip) before after
 
+/-- Before the transports' turn between two frames every clock is the poll's and IP drops what can't go any more. IP sends
+nothing, and a transport may go. -/
+def PublicBetweenLaw : Prop := ∀ {before after : p.State}, BetweenClocked before after →
+  InsideSettled before.ifaceState.stack →
+  PublicSyncedStep p (fun m next => PublicReceived m next ∧ PublicTurnReady p after next) before after
+
 /-- One step of the transport `turn`: IP sent nothing it owed, and was given the unit of the
-step if it sent one, with the one device call that wrote it. -/
+step if it sent one, with the one device call that wrote it. Where a report of IP may not find its place, this is said of a
+step that sends nothing. -/
 def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : fictionet_core.Time) (went : iface.Went)
     (before after : p.State) : Prop :=
-  ∀ m, PublicPollAt p before m → PublicSynced p before m → PublicTurnReady p before m →
+  ∀ m, PublicPollAt p before m → PublicSynced p before m → ∀ {finds : Prop}, PublicTurnReady p before m finds →
+    (_ : went = .Sent → finds := by exact fun _ => trivial) →
     PublicPollRan p before after m (PublicDeviceSent p now before after)
-      (fun next => (PublicSynced p after next ∧ PublicTurnReady p after next) ∧ PublicSentStill m next ∧
+      (fun next => (PublicSynced p after next ∧ PublicTurnReady p after next finds) ∧ PublicSentStill m next ∧
         ∃ entries calls unit, PublicStepOrder p.driver now isIp before.dev went entries calls after.dev ∧
           PublicTurnUnit turn went calls m next unit ∧
           PublicTurnNative p turn isIp now calls before after m next unit)
@@ -131,7 +140,7 @@ def PublicUdpStepLaw : Prop := ∀ {before after : p.State} {now : fictionet_cor
 /-- UDP's reports at the clock of the stack, whatever it owes. The answer tells of a report. -/
 def PublicUdpPullLaw : Prop := ∀ {before : p.State} {next : p.UdpTable} {handed : Bool},
   sockets.udp.UdpSockets.pull_all p.udp before.sockets.udp before.ifaceState.stack.last_now = ok (handed, next) →
-    PublicSyncedStep p PublicBookStill before (before.withUdp next) (SocketsMarked before.sockets ∨ handed = true)
+    PublicSyncedStep p PublicBelowStill before (before.withUdp next) (SocketsMarked before.sockets ∨ handed = true)
 
 /-- The device was full: the text TCP holds back waits from the clock of the stack. -/
 def PublicTextWaitsLaw : Prop := ∀ {before : p.State} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O},
@@ -145,6 +154,10 @@ def PublicRunTimersLaw : Prop := ∀ {before : p.State} {host : fictionet_layer_
     before.ifaceState.stack.last_now = ok host →
     PublicSyncedStep p PublicBookStill before (before.withTcp { before.sockets.tcp with host, touched := true })
 
+/-- Where the device ends the poll, a lookup that was put off may take its place. -/
+def PublicPlaceLaw : Prop := ∀ {before : p.State} {stack : stackOn! p.link p.ip},
+  StackEffect.Tx.PlaceTaken before.ifaceState.stack stack → PublicSyncedStep p PublicNoneSent before (before.withStack stack)
+
 /-- The turn of the lookups at the end of a phase. IP and the sockets may be told that they may send. -/
 def PublicLookupsLaw : Prop := ∀ {before after : p.State}, LookupsTurn p.tcp p.udp before after →
   PublicSyncedStep p PublicNoneSent before after
@@ -155,14 +168,18 @@ is not called. -/
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.end_egress_poll p.tcp p.udp before.sockets before.ifaceState.stack.last_now = ok (swept, next) →
   before.sockets.tcp.now = before.ifaceState.stack.last_now →
-    PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) before (before.withSockets next)
-      (swept = true)
+    PublicSyncedStep p PublicBelowStill before (before.withSockets next) (swept = true)
 
 /-- `poll_ingress_single` settles both tables at its end, at the stack's clock. -/
 def PublicFinishPollLaw : Prop := ∀ {before : p.State} {tick : U64} {swept : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.finish_poll p.tcp p.udp before.sockets tick = ok (swept, next) →
   tick = before.ifaceState.stack.last_now →
     PublicSyncedStep p PublicBookStill before (before.withSockets next) (swept = true)
+
+theorem PublicSyncedStep.book {p : PublicProfile} {a b : p.State} {told : Prop}
+    (step : PublicSyncedStep p PublicBelowStill a b told) :
+    PublicSyncedStep p PublicBookStill a b told := fun m at_ synced =>
+  (step m at_ synced).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.toPublicBookStill⟩
 
 theorem PublicSyncedStep.sent {p : PublicProfile} {a b : p.State} (step : PublicSyncedStep p PublicBookStill a b) :
     PublicSyncedStep p PublicNoneSent a b := fun m at_ synced =>
@@ -191,6 +208,13 @@ theorem PublicBookStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : P
     (b : PublicBookStill y z) : PublicBookStill x z :=
   ⟨b.base.trans a.base, b.owed.trans a.owed, b.ipLog.trans a.ipLog, a.unasked.trans b.unasked, a.placed.trans a.base b.placed⟩
 
+theorem PublicBelowStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicBelowStill x y)
+    (b : PublicBelowStill y z) : PublicBelowStill x z :=
+  { a.toPublicBookStill.trans b.toPublicBookStill with
+    linkLog := b.linkLog.trans a.linkLog
+    linkEvents := b.linkEvents.trans a.linkEvents
+    ipEvents := b.ipEvents.trans a.ipEvents }
+
 theorem PublicNoneSent.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicNoneSent x y)
     (b : PublicNoneSent y z) : PublicNoneSent x z :=
   ⟨Eq.trans b.sent a.sent, a.unasked.trans b.unasked⟩
@@ -210,22 +234,15 @@ structure PublicPollStepLaws : Prop where
   pullPhase : PublicPullPhaseLaw p
   lowerStep : PublicLowerStepLaw p
   inside : PublicInsideLaw p
+  between : PublicBetweenLaw p
   tcpStep : PublicTcpStepLaw p
   udpStep : PublicUdpStepLaw p
   udpPull : PublicUdpPullLaw p
+  place : PublicPlaceLaw p
   lookups : PublicLookupsLaw p
   textWaits : PublicTextWaitsLaw p
   runTimers : PublicRunTimersLaw p
   sweep : PublicSweepLaw p
   finishPoll : PublicFinishPollLaw p
-
-/-- What a phase does last. -/
-theorem PublicPollStepLaws.settle {p : PublicProfile} (laws : PublicPollStepLaws p) {before after : p.State}
-    {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
-    (run : ended.settle p.tcp p.udp before marked = ok (answer, after)) :
-    PublicSyncedStep p PublicNoneSent before after := by
-  obtain ⟨turn, -⟩ | ⟨-, _, _, _, turn, -, waits, timers, rfl⟩ := EgressEnd.settle_ran run
-  · exact laws.lookups turn
-  · exact .then .trans (laws.lookups turn) (.then .trans (laws.textWaits waits).sent (laws.runTimers timers).sent)
 
 end StackGlue.Poll

@@ -306,91 +306,31 @@ theorem tcp_step_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_cor
   have kept := socketSet_heard_marks heard
   exact ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
 
-theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
+private theorem tcp_run_marks {isIp udpMay sent marked : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
+    {set set' : Socks} {went : iface.Went}
+    (run : TcpTurnRun isIp driver tcp udp ts udpMay s dev set sent s' dev' set' marked went) : TcpRoomMarksSame set.tcp set'.tcp := by
+  induction run with
+  | stop _ step => exact tcp_step_marks step
+  | sentIdle step _ _ | sentYield step _ _ _ => exact (tcp_step_marks step).trans ⟨rfl, rfl, rfl, id⟩
+  | sentMore step _ _ _ _ ih =>
+    refine (tcp_step_marks step).trans (TcpRoomMarksSame.trans ?_ ih)
+    exact ⟨rfl, rfl, rfl, id⟩
+
+theorem turn_marks {isIp one : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
+    (run : iface.egress.InterfaceOf.turn isIp one lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) : TcpRoomMarksSame set.tcp set'.tcp := by
-  have tcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D} {set0 set1 : Socks}
-      {sent0 sent1 : Bool} {w : iface.Went},
-      TcpTurnRun isIp driver tcp udp ts udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
-      TcpRoomMarksSame set0.tcp set1.tcp := by
-    intro _ _ _ _ _ _ _ _ _ _ walk
-    induction walk with
-    | stop _ step => exact tcp_step_marks step
-    | sentIdle step _ _ | sentYield step _ _ _ => exact (tcp_step_marks step).trans ⟨rfl, rfl, rfl, id⟩
-    | sentMore step _ _ _ _ ih =>
-      refine (tcp_step_marks step).trans (TcpRoomMarksSame.trans ?_ ih)
-      exact ⟨rfl, rfl, rfl, id⟩
-  have tcpTurn : ∀ {udpMay' changed0 changed1 : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-      {set0 set1 : Socks} {w : iface.Went},
-      iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s0 ts dev0 set0 udpMay' changed0 =
-        ok (w, s1, dev1, set1, changed1) → TcpRoomMarksSame set0.tcp set1.tcp := by
-    intro _ _ _ _ _ _ _ _ _ _ turned
-    obtain ⟨_, _, _, walk, done, rfl, _⟩ := tcp_turn_to_run turned
-    refine (tcpRun walk).trans ?_
+  refine turn_keeps (Holds := fun t : State => TcpRoomMarksSame set.tcp t.sockets.tcp) (fun kept turned => ?_)
+    (fun kept turned => ?_) (s := ⟨s, dev, set⟩) (out := ⟨s', dev', set'⟩) (.refl _) run
+  · obtain ⟨_, _, _, walk, done, same, _⟩ := tcp_turn_to_run turned
+    refine (kept.trans (tcp_run_marks walk)).trans ?_
+    rw [same]
     unfold sockets.tcp.TcpSockets.egress_done at done
     split at done
     · obtain rfl := Library.ok_inj done; exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
     · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
       obtain rfl := Library.ok_inj done
       exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  have udpTurn : ∀ {tcpDue' changed0 changed1 : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-      {set0 set1 : Socks} {w : iface.Went},
-      iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s0 ts dev0 set0 tcpDue' changed0 =
-        ok (w, s1, dev1, set1, changed1) → TcpRoomMarksSame set0.tcp set1.tcp := by
-    intro _ _ _ _ _ _ _ _ _ _ turned
-    exact udp_turn_keeps_tcp (Kept := TcpRoomMarksSame _) (fun heard kept => kept.trans (socketSet_heard_marks heard))
-      turned (.refl _)
-  unfold iface.egress.InterfaceOf.turn at run
-  obtain ⟨firstTcp, _, run⟩ := Library.bind_ok_inv run
-  cases firstTcp with
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨⟨_, _, set1, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    have one : TcpRoomMarksSame set.tcp set1.tcp := by
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨_, _, rfl, _⟩ := first; exact .refl _
-      | true =>
-        simp only [↓reduceIte] at first
-        obtain ⟨⟨_, _, _, set2, _⟩, turned, first⟩ := Library.bind_ok_inv first
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨_, _, rfl, _⟩ := first
-        exact tcpTurn turned
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨_, _, _, rfl, _⟩ := run; exact one
-    | Nothing =>
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
-        obtain ⟨_, _, _, rfl, _⟩ := run; exact one
-      | true => exact one.trans (udpTurn run)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨⟨_, _, set1, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    have one : TcpRoomMarksSame set.tcp set1.tcp := by
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨_, _, rfl, _⟩ := first; exact .refl _
-      | true =>
-        simp only [↓reduceIte] at first
-        obtain ⟨⟨_, _, _, set2, _⟩, turned, first⟩ := Library.bind_ok_inv first
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨_, _, rfl, _⟩ := first
-        exact udpTurn turned
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨_, _, _, rfl, _⟩ := run; exact one
-    | Nothing =>
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
-        obtain ⟨_, _, _, rfl, _⟩ := run; exact one
-      | true => exact one.trans (tcpTurn run)
+  · exact udp_turn_keeps_tcp (Kept := TcpRoomMarksSame _) (fun heard kept => kept.trans (socketSet_heard_marks heard)) turned kept
 
 end StackGlue.Poll

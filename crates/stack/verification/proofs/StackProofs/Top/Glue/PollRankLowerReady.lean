@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollPublicPollJoinStackDrain
 import StackProofs.Top.Glue.PollRankIpKept
 
-/-! # A lower drain that leaves a message IP can send has dropped one
+/-! # A step of Link and IP that leaves a message IP can send has dropped one
 
 `prepare_lower` offers nothing in three cases: IP owes nothing it can send, the link cannot carry
 its first message yet, which puts IP off, or the link will never carry it, which drops it. Only the
@@ -87,7 +87,7 @@ private theorem prepare_lower_ip_quiet {s mid : stackOn! lm im} (small : s.last_
         · exact ⟨.OnLowerProgress, rfl⟩
       obtain ⟨r, rfl⟩ := hRetrySome
       obtain ⟨askedIp, askedClock⟩ : left.ip = ip1 ∧ left.last_now = s.last_now := by
-        rcases askRetry_ran wants with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> exact ⟨rfl, rfl⟩
+        rcases askRetry_ran wants with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> exact ⟨rfl, rfl⟩
       obtain ⟨⟨next, s2⟩, drains, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       obtain ⟨clock2, ip2, _⟩ := prepare_link_spec drains
@@ -198,53 +198,24 @@ private theorem prepare_lower_quiet {s mid : stackOn! lm im} (small : s.last_now
       cases Library.ok_inj run
       exact (owes_and_not (not_asked_owes_nothing asked (IpEffect.path_mtu_clock_owes_none aged)) owes).elim
 
-/-- **A drain that ends with a message IP can send now has dropped another.** -/
-theorem EveryLowerStep.drain_owes_lt {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : fictionet_core.Time}
-    (steps : EveryLowerStep driver now live) {s out : stackOn! lm im} {dev outDev : D} (start : live s dev) {before changed : Bool}
-    (drain : LowerDrain driver now s dev before out outDev true changed)
-    (owes : Ip.ready (ipMem im) out.ip out.last_now = ok true) : ipLeft out < ipLeft s := by
-  generalize ends : true = continues at drain
-  induction drain with
-  | idle step _ =>
-    exact prepare_lower_quiet (steps.small start) (steps.ready start).ipClock (lower_step_nothing_prepared step)
-      (steps.reached start) owes
-  | retry step => exact (lower_step_not_retry driver now _ _ _ _ step).elim
-  | blocked _ => cases ends
-  | sent step _ ih =>
-    exact (ih (steps.keeps step start) owes ends).trans_le
-      (lower_step_sent_rank_lt driver now (steps.called start) (steps.reached start) step).2
-  | dropped step _ _ ih => exact (ih (steps.keeps step start) owes ends).trans_le (steps.ip_left start step)
+/-- **A step that gives no frame and leaves a message that IP can send now has dropped another.** -/
+theorem LowerStands.owes_lt {s next : stackOn! lm im} (stands : LowerStands s) {driver : device.Device D} {now : fictionet_core.Time}
+    {dev dev' : D} (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (.Nothing, next, dev'))
+    (owes : Ip.ready (ipMem im) next.ip next.last_now = ok true) : ipLeft next < ipLeft s :=
+  prepare_lower_quiet stands.small stands.ready.ipClock (lower_step_nothing_prepared step) stands.reached owes
 
-/-- **A drain comes to an end.** It goes on after a frame that Link or IP sent, or after IP gave a message up and has another
-to send now, and each leaves less to send (`lowerDrainRank`). -/
-theorem EveryLowerStep.drains {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : fictionet_core.Time}
-    (steps : EveryLowerStep driver now live)
-    (runs : ∀ {s dev}, live s dev → ∃ went next dev',
-      iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, dev'))
-    (s : stackOn! lm im) (dev : D) (before : Bool) (start : live s dev) :
-    ∃ out outDev continues changed, LowerDrain driver now s dev before out outDev continues changed ∧ live out outDev := by
-  obtain ⟨went, next, nextDev, step⟩ := runs start
-  have there := steps.keeps step start
-  cases went with
-  | Retry => exact (lower_step_not_retry driver now _ _ _ _ step).elim
-  | Full => exact ⟨_, _, _, _, .blocked step, there⟩
-  | Sent =>
-    have := (lower_step_sent_rank_lt driver now (steps.called start) (steps.reached start) step).1
-    obtain ⟨_, _, _, _, rest, done⟩ := steps.drains runs next nextDev true there
-    exact ⟨_, _, _, _, .sent step rest, done⟩
-  | Nothing =>
-    by_cases pressed : Pressed next
-    · have : lowerDrainRank next < lowerDrainRank s := Nat.add_lt_add_of_lt_of_le
-        (prepare_lower_quiet (steps.small start) (steps.ready start).ipClock (lower_step_nothing_prepared step)
-          (steps.reached start) pressed.2)
-        (lower_step_keeps_link (link_frames _) step ⟨steps.called start, le_rfl⟩).2
-      obtain ⟨_, _, _, _, rest, done⟩ := steps.drains runs next nextDev before there
-      exact ⟨_, _, _, _, .dropped step pressed rest, done⟩
-    · obtain ⟨_, _, _, at_⟩ := (steps.reached there).1
-      exact ⟨_, _, _, _, .idle step (.of_not_pressed (IpEffect.ready_runs at_.inv.owed) pressed), there⟩
-termination_by lowerDrainRank s
+/-- **A step after which the drain goes on leaves less to send**: Link or IP sent a frame, or IP gave a message up and has
+another to send now. -/
+theorem LowerStands.rank_lt {s next : stackOn! lm im} (stands : LowerStands s) {driver : device.Device D} {now : fictionet_core.Time}
+    {dev dev' : D} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, dev'))
+    (on : GoesOn went next) : lowerDrainRank next < lowerDrainRank s := by
+  rcases on with rfl | ⟨rfl, pressed⟩
+  · exact (lower_step_sent_rank_lt driver now stands.called stands.reached step).1
+  · exact Nat.add_lt_add_of_lt_of_le (stands.owes_lt step pressed.2)
+      (lower_step_keeps_link (link_frames _) step ⟨stands.called, le_rfl⟩).2
 
-#print axioms EveryLowerStep.drain_owes_lt
-#print axioms EveryLowerStep.drains
+#print axioms LowerStands.owes_lt
+#print axioms LowerStands.rank_lt
 
 end StackGlue.Poll

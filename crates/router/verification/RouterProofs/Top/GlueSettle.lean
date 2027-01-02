@@ -1,3 +1,4 @@
+import RouterProofs.Top.GlueSettleEmit
 import RouterProofs.Top.GlueSettleQuietOps
 import RouterProofs.Effect.Router.PollSettleBase
 
@@ -535,13 +536,36 @@ private theorem places_prepare_settled_core {l l' : PLink} {ms : U64}
           owed_up_zero := htt.owed_up_zero
           nd_quiet := ndTimersQuiet_of_nd_eq htt.nd_quiet rfl
           arp_quiet := Or.inr hfq }, htn⟩
+  have hask : ∀ {a b : PLink} {hd}, LinkEffect.PrepareAsk Effect.Places.placesMem a hd b →
+      PlacesTimersSettled ms.val a ∧ a.now.val = ms.val → PlacesTimersSettled ms.val b ∧ b.now.val = ms.val := by
+    intro a _ _ ask ⟨ht3, hn3⟩
+    cases ask with
+    | nd => exact ⟨ht3, hn3⟩
+    | idle _ harp => exact hreq ht3 hn3 harp
+    | @due _ _ due _ _ _ _ hnext harp =>
+      obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns ht3.inv.own_len_le hnext
+      have ht3d : PlacesTimersSettled ms.val { a with due := due } := {
+        inv := placesLinkInv_copy ht3.inv
+        extra := { ht3.extra with
+          due_le_dad := hdue_dad
+          due_le_cache := hdue_cache
+          due_le_ns := hdue_ns
+          due_le_ns_tentative := hdue_ns_t }
+        now_le := ht3.now_le
+        now_lt_max := ht3.now_lt_max
+        owed_up_zero := ht3.owed_up_zero
+        nd_quiet := ndTimersQuiet_of_nd_eq ht3.nd_quiet rfl
+        arp_quiet := arpQuietAt_of_eq ht3.arp_quiet rfl rfl rfl }
+      exact hreq ht3d hn3 harp
   cases LinkEffect.prepare_to_run Effect.Places.placesMem l ms o l' h with
-  | owed hs _ _ _ _ _ | nd hs _ _ _ _ _ => exact hps hs
+  | asks hs _ ask => exact hask ask (hps hs)
+  | owed hs _ ask => exact hask ask (hps hs)
+  | rest hs _ ask => exact hask ask (hps hs)
   | held hs _ hheld =>
     obtain ⟨ht3, hn3⟩ := hps hs
     cases hheld with
-    | owed _ | nd _ _ _ _ | idle _ _ => exact ⟨ht3, hn3⟩
-    | due _ _ _ _ =>
+    | nd | idle => exact ⟨ht3, hn3⟩
+    | due =>
       exact ⟨{
         inv := hi'
         extra := hx'
@@ -550,43 +574,6 @@ private theorem places_prepare_settled_core {l l' : PLink} {ms : U64}
         owed_up_zero := ht3.owed_up_zero
         nd_quiet := ndTimersQuiet_of_nd_eq ht3.nd_quiet rfl
         arp_quiet := arpQuietAt_of_eq ht3.arp_quiet rfl rfl rfl }, hn3⟩
-  | @due s1 s2 s3 _ _ due _ hs _ _ _ _ _ hnext harp =>
-    obtain ⟨ht3, hn3⟩ := hps hs
-    have h13 : s1.now = s3.now := by
-      have hs1n : s1.now.val = ms.val := by
-        have hadv := hs.advance
-        rw [LinkEffect.advance_eq] at hadv
-        have hs1eq : s1 = LinkEffect.advancedLink l ms := (Library.ok_inj hadv).symm
-        rw [hs1eq, LinkEffect.advancedLink, LinkEffect.advancedNow_val]
-        have := ht.now_le; have := ht.now_lt_max; omega
-      exact UScalar.eq_of_val_eq (hs1n.trans hn3.symm)
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns ht3.inv.own_len_le hnext
-    have ht3d : PlacesTimersSettled ms.val { s3 with due := due } := {
-      inv := placesLinkInv_copy ht3.inv
-      extra := { ht3.extra with
-        due_le_dad := hdue_dad
-        due_le_cache := hdue_cache
-        due_le_ns := hdue_ns
-        due_le_ns_tentative := hdue_ns_t }
-      now_le := ht3.now_le
-      now_lt_max := ht3.now_lt_max
-      owed_up_zero := ht3.owed_up_zero
-      nd_quiet := ndTimersQuiet_of_nd_eq ht3.nd_quiet rfl
-      arp_quiet := arpQuietAt_of_eq ht3.arp_quiet rfl rfl rfl }
-    rw [h13] at harp
-    exact hreq ht3d hn3 harp
-  | @idle s1 s2 s3 _ _ hs _ _ _ harp =>
-    obtain ⟨ht3, hn3⟩ := hps hs
-    have h13 : s1.now = s3.now := by
-      have hs1n : s1.now.val = ms.val := by
-        have hadv := hs.advance
-        rw [LinkEffect.advance_eq] at hadv
-        have hs1eq : s1 = LinkEffect.advancedLink l ms := (Library.ok_inj hadv).symm
-        rw [hs1eq, LinkEffect.advancedLink, LinkEffect.advancedNow_val]
-        have := ht.now_le; have := ht.now_lt_max; omega
-      exact UScalar.eq_of_val_eq (hs1n.trans hn3.symm)
-    rw [h13] at harp
-    exact hreq ht3 hn3 harp
 
 theorem places_link_prepare_none_settled (l l' : PLink) (ms : U64)
     (ht : PlacesTimersSettled ms.val l)

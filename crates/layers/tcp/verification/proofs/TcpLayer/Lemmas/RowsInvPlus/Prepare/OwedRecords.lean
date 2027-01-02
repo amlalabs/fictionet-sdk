@@ -2,6 +2,7 @@ import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.NextOwed
+import TcpLayer.Effect.Tcp.RowWaits
 import TcpLayer.Lemmas.Queue.ChosenEntry
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.RowsInvPlus.WithUnread
@@ -12,8 +13,8 @@ import TcpLayer.Lemmas.Timers.Tick.TimerMade
 
 /-! # `prepare` keeps the invariant while a reply is owed
 
-It chooses the first reply that does not wait. When every one waits, the rows
-are asked, and a reset one of them queued may be chosen after them. -/
+It chooses the first reply that does not wait. When every one waits, or a reply
+was the last to go, the rows are asked, and then the queue again. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,7 +40,7 @@ private theorem next_owed_plus (H : TcpTopInvPlus mem laws config key cookieKey 
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨answer, s', run⟩ := TcpEffect.Tcp.next_owed_total H.clock_inv.owed_ring
   refine ⟨answer, s', run, ?_⟩
-  cases TcpEffect.Tcp.next_owed_run run <;> exact ⟨rfl, rfl, rfl, H.with_unread _ _ _ _⟩
+  cases TcpEffect.Tcp.next_owed_run run <;> exact ⟨rfl, rfl, rfl, H.with_unread _ _ _ _ _⟩
 
 /-- What `choose_len` answers is what `prepare` leaves. -/
 private theorem prepare_of_choose_len (now : U64)
@@ -131,14 +132,12 @@ theorem prepare_records_of_owed_plus
   have ready₃ : Ready s₃ :=
     ⟨_, kept₃, .of_clock atClock, onClock, (clearsWaits_of_prepare_clock (laws := laws) counted shape).after_rows rows₃,
       fun late => at₃.trans (putOff₂ (mask₃ ▸ late))⟩
-  rw [TcpEffect.Tcp.chooseOwing, next, bind_ok] at native
-  simp only [uncurry_apply_pair] at native
-  cases answer with
-  | some => exact finish native ready₃
-  | none =>
-    obtain ⟨choice, s₄, scan, ⟨events, kept₄, made, onTime, cleared₄, putOff₄⟩, -⟩ :=
-      TcpLayerTopTimersProgressWrap.choose_rows_cold_of_offer mem s₃ (effNow s now) count
+  rcases TcpEffect.Tcp.chooseOwing_next next with choice | choice <;> rw [choice] at native
+  · exact finish native ready₃
+  · obtain ⟨choice, s₄, scan, ⟨events, kept₄, made, onTime, cleared₄, putOff₄⟩, -⟩ :=
+      TcpLayerTopTimersProgressWrap.choose_rows_cold_of_offer mem s₃ (effNow s now) answer.isSome count
         (rows₃ ▸ counted₂) Ready (fun _ => True) ready₃ trivial
+        (fun _ at_ ready => TcpEffect.Tcp.row_waits_total laws.rows ready.choose_spec.1.clock_inv.owed_ring at_)
         (by
           rintro current i ⟨prior, priorKept, priorMade, priorOnTime, priorCleared, putOff⟩ inside
           obtain ⟨length, next, events, run, kept, made, onTime, rows, cleared⟩ :=
@@ -154,12 +153,12 @@ theorem prepare_records_of_owed_plus
               simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
           have cleared' := priorCleared.append cleared rows
           exact ⟨length, next, run, ⟨_, kept, made', onTime', cleared', putOff'⟩,
-            fun _ _ _ => ⟨_, kept.with_unread _ _ _ _, made', onTime', cleared', putOff'⟩,
+            fun _ _ _ => ⟨_, kept.with_unread _ _ _ _ _, made', onTime', cleared', putOff'⟩,
             fun _ _ _ _ => trivial⟩)
-    rw [scan, bind_ok] at native
+    rw [TcpEffect.Tcp.chooseAfterRows, scan, bind_ok] at native
     simp only [uncurry_apply_pair] at native
     cases choice with
-    | some => exact finish native ⟨events, kept₄.with_unread _ _ _ _, made, onTime, cleared₄, putOff₄⟩
+    | some => exact finish native ⟨events, kept₄.with_unread _ _ _ _ _, made, onTime, cleared₄, putOff₄⟩
     | none =>
       obtain ⟨_, _, last, rows₅, mask₅, at₅, kept₅⟩ := next_owed_plus kept₄
       exact finish (native.trans last) ⟨events, kept₅, made, onTime, cleared₄.after_rows rows₅,

@@ -162,6 +162,8 @@ theorem LoopbackListening.answersAtOnce {host : AppVecTcpHost} {listenRow client
   refine TcpEffect.resets_before_answer_quiet ports (loopback_step_clock_zero host clock)
     (TcpLayerFlow.rowFor_of_find_for vecTcpStorageLaws.rows one (loopback_vec_count _) found)
     (listening.tick hostRows) rfl (fun ends => by simp only [TcpEffect.opensAt, asked, Std.bind_ok, ↓reduceIte]; rfl)
+    (by rw [Tcp.may_open_from, first, Std.bind_ok]; simp only [listening.state]; rfl)
+    (fun _ ends => by have none_ := TcpEffect.owed_go_first_none (mem := vecTcpMemory) (ends := ends) owed rfl; exact none_)
     (loopback_vec_count _) (fun i => ?_) rfl (by rw [owed]; exact Nat.zero_le _)
   refine ⟨_, loopback_vec_row _ _, fun row at_ => ?_⟩
   have member := List.mem_of_getElem? at_

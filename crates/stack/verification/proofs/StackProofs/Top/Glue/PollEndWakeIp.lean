@@ -32,7 +32,7 @@ theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (.Nothing, stack, dev')) : IpRest
         stack := by
   have laws := StackDriven.ipMem_laws (im := p.ip)
-  obtain ⟨_, at_, _⟩ := here
+  obtain ⟨⟨_, at_, _⟩, _⟩ := here
   obtain ⟨_, _, _, _, _, _, live⟩ := at_.ipRel.1
   have clock : s.stack.ip.host.now.val ≤ s.stack.last_now.val := at_.lower.ready.ipClock
   have half : s.stack.last_now.val < U64.max / 2 := at_.clock_early

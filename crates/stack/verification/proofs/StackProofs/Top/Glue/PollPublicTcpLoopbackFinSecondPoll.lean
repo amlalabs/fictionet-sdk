@@ -119,6 +119,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
   let hostAfter : AppVecTcpHost := { chosen with
     rows := loopbackTcpRowsOf sent first.sent extra
     turn := 1#usize
+    reply_last := false
     prepared := .Nothing }
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment window) [] [])
@@ -170,7 +171,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
       prepare emit first.deferred reports quiet
       fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { first.ifcAfter with local_turns := 0#u8, stack :=
-      { first.ifcAfter.stack with ip, turn := .Second } }
+      { first.ifcAfter.stack with ip, turn := .Second, sent := true } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem first.ifcAfter
       (tableClocked first.socketsAfter 0#u64) =
       ok (true, first.ifcAfter, tableClocked first.socketsAfter 0#u64) := by

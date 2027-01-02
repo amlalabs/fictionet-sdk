@@ -225,7 +225,7 @@ theorem plain_unsent_core
         { s' with
           rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
             (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after)),
-          turn := turn', prepared := .Nothing }
+          reply_last := false, turn := turn', prepared := .Nothing }
         cs (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) init inc
           [.entry (.sent tx more)])
         L (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more reason true)
@@ -262,7 +262,7 @@ theorem plain_unsent_core
   let row' : conn.Conn Bf Rn :=
     TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
   let s'' : Tcp M Bf Rn Rw Ow :=
-    { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
+    { s' with rows := back (some row'), reply_last := false, turn := turn', prepared := .Nothing }
   have hcnt_t_back : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back (some row')) =
       ok cnt := (backCount _).trans hcnt
   have hr''_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows at_ = ok (some row') := by

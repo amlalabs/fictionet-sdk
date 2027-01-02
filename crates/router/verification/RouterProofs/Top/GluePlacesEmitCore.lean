@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Top.GluePlacesWant
 import LinkLayer.Effect.WhenIs
 import LinkLayer.Lemmas.Arp.Emit
@@ -175,55 +176,7 @@ theorem places_write_arp_ok (s : PLink) (arp : ArpOut) (out : Slice U8) (h42 : 4
     exact ⟨back2 s5', by simp only [hi42, core.slice.index.Slice.index_mut, hidx1, hemit,
       hidx2, hfill, Std.bind_ok, Std.uncurry_apply_pair]⟩
 
-/-! ## 2. `wanted`, `ready_{dad,ns,rs}`, `nd_ready_len`, `request_header` totality -/
-
-theorem places_wanted_ok (s : PLink) (now : U64) :
-    ∃ idx, Link.wanted Effect.Places.placesMem s now = ok idx ∧ idx.val ≤ 8 ∧
-      (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.sent.val < 3) := by
-  have h8 : s.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.neighbours.property]
-  have hloop : ∀ (m : Nat) (at_ : Usize), 8 - at_.val = m → at_.val ≤ 8 →
-      ∃ idx, Link.wanted_loop Effect.Places.placesMem s.neighbours now 8#usize at_ = ok idx ∧ idx.val ≤ 8 ∧
-        (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.sent.val < 3) := by
-    intro m; induction m with
-    | zero =>
-      intro at_ hm hle
-      exact ⟨8#usize, by rw [Link.wanted_loop.eq_1, ite_eq_right (by scalar_tac)], by decide,
-        fun h => absurd h (by decide)⟩
-    | succ m ih =>
-      intro at_ hm hle
-      have hlt : at_ < 8#usize := by scalar_tac
-      obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice at_ (by omega))
-      obtain ⟨bp, hbp⟩ : ∃ bp, pending n.kept = ok bp := by unfold pending; cases n.kept <;> exact ⟨_, rfl⟩
-      obtain ⟨bw, hbw⟩ : ∃ bw, (match n.want with | .No => ok false | .Yes => ok true) = ok bw := by
-        cases n.want <;> exact ⟨_, rfl⟩
-      obtain ⟨sp, hsp⟩ : ∃ sp, spaced n.asked now = ok sp :=
-        ⟨_, LinkLayerArp.spaced_spec n.asked now⟩
-      rw [Link.wanted_loop.eq_1, ite_eq_left hlt]
-      change ∃ idx, (do
-        let sl ← Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours
-        let n ← Slice.index_usize sl at_
-        let b ← pending n.kept
-        let b1 ← match n.want with | .No => ok false | .Yes => ok true
-        let b2 ← spaced n.asked now
-        if ((b && b1) && (n.sent < ARP_ATTEMPTS)) && b2 then ok at_
-        else do let at1 ← at_ + 1#usize; Link.wanted_loop Effect.Places.placesMem s.neighbours now 8#usize at1) = ok idx ∧ _
-      simp only [LinkLayerState.array_as_ref_eq, hn, hbp, hbw, hsp, Std.bind_ok]
-      by_cases hcond : ((bp && bw) && (n.sent < ARP_ATTEMPTS)) && sp
-      · have hsent : n.sent.val < 3 := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-          have := hcond.1.2; unfold ARP_ATTEMPTS at this; scalar_tac
-        have hget : s.neighbours.val[at_.val]? = some n := by
-          rw [List.getElem?_eq_getElem (by rw [s.neighbours.property]; scalar_tac)]
-          simpa [Array.val_to_slice] using congrArg some hnv.symm
-        exact ⟨at_, by rw [ite_eq_left hcond], hle, fun _ => ⟨n, hget, hsent⟩⟩
-      · obtain ⟨at1, hat1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-        rw [ite_eq_right hcond, hat1, Std.bind_ok]
-        exact ih at1 (by scalar_tac) (by scalar_tac)
-  unfold Link.wanted
-  rw [Effect.Interface.places_neighbours_len_eq, Std.bind_ok]
-  by_cases h0 : s.addresses_len = 0#usize
-  · exact ⟨8#usize, by simp [h0], by decide, fun h => absurd h (by decide)⟩
-  · simp only [h0, ↓reduceIte]; exact hloop 8 0#usize rfl (by decide)
+/-! ## 2. `ready_{dad,ns,rs}`, `nd_ready_len`, `request_header` totality -/
 
 theorem places_ready_dad_ok (s : PLink) (now : U64) (hinv : PlacesLinkInv s) :
     ∃ idx, discovery.Link.ready_dad Effect.Places.placesMem s now = ok idx ∧
@@ -288,67 +241,9 @@ theorem places_ready_dad_ok (s : PLink) (now : U64) (hinv : PlacesLinkInv s) :
   exact ⟨own, hget, hsent⟩
 
 theorem places_ready_ns_ok (s : PLink) (now : U64) (hinv : PlacesLinkInv s) :
-    ∃ idx, discovery.Link.ready_ns Effect.Places.placesMem s now = ok idx ∧ idx.val ≤ 8 := by
-  have h8 : s.nd.cache.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.nd.cache.property]
-  have hloop : ∀ (m : Nat) (pl : Usize), 8 - pl.val = m → pl.val ≤ 8 →
-      ∃ idx, discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit s.device_mtu
-        s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len
-        s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len
-        s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
-        s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces
-        s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at
-        s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-        s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
-        s.last_deferral s.prior_deferral now 8#usize s.nd.cache.to_slice pl = ok idx ∧ idx.val ≤ 8 := by
-    intro m; induction m with
-    | zero =>
-      intro pl hm hle
-      exact ⟨8#usize, by rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)], by decide⟩
-    | succ m ih =>
-      intro pl hm hle
-      have hlt : pl < 8#usize := by scalar_tac
-      obtain ⟨n, hn, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice pl (by omega))
-      obtain ⟨b1, hb1⟩ : ∃ b1, when_elapsed n.ns_spaced_from now s.nd.retrans_ms = ok b1 :=
-        ⟨_, LinkLayerState.when_elapsed_spec n.ns_spaced_from now s.nd.retrans_ms⟩
-      rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left hlt, hn, Std.bind_ok]
-      cases n.want_ns with
-      | Nothing =>
-        dsimp only [discovery.Link.ns_ready]
-        obtain ⟨pl1, hpl1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (by scalar_tac))
-        have hneg : decide (¬ True) = false := by decide
-        simp only [Std.bind_ok, hb1, hneg, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hpl1]
-        exact ih pl1 (by scalar_tac) (by scalar_tac)
-      | Multicast | Unicast =>
-        dsimp only [discovery.Link.ns_ready]
-        have hpos : decide (¬ (false = true)) = true := by decide
-        simp only [Std.bind_ok, hb1, hpos, Bool.and_true]
-        by_cases hcond : ((n.address != 0#u128) && b1) = true
-        · exact ⟨pl, by rw [ite_eq_left hcond], hle⟩
-        · obtain ⟨pl1, hpl1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (by scalar_tac))
-          rw [ite_eq_right hcond, hpl1, Std.bind_ok]
-          exact ih pl1 (by scalar_tac) (by scalar_tac)
-  unfold discovery.Link.ready_ns
-  obtain ⟨src, hsrc⟩ := places_nd_assigned_source_ok s.nd hinv.own_len_le
-  change ∃ idx, (do
-    let count ← nd.Nd.cache_len Effect.Places.placesMem s.nd
-    let i ← nd.Nd.assigned_source Effect.Places.placesMem s.nd
-    if i = 0#u128 then ok count
-    else do
-      let cache ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache
-      discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit s.device_mtu
-        s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len
-        s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len
-        s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
-        s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces
-        s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at
-        s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-        s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
-        s.last_deferral s.prior_deferral now count cache 0#usize) = ok idx ∧ idx.val ≤ 8
-  simp only [Effect.Interface.places_cache_len_eq, hsrc, Std.bind_ok]
-  by_cases h0 : src = 0#u128
-  · exact ⟨8#usize, by simp [h0], by decide⟩
-  · simp only [h0, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok]
-    exact hloop 8 0#usize rfl (by decide)
+    ∃ idx, discovery.Link.ready_ns Effect.Places.placesMem s now = ok idx :=
+  have ⟨_, source⟩ := places_nd_assigned_source_ok s.nd hinv.own_len_le
+  Effect.Interface.places_ready_ns_of_source source
 
 theorem places_ready_rs_ok (s : PLink) (now : U64) :
     ∃ b, discovery.Link.ready_rs Effect.Places.placesMem s now = ok b ∧
@@ -395,7 +290,7 @@ theorem places_nd_ready_len_ok (s : PLink) (now : U64) (hinv : PlacesLinkInv s) 
       LinkLayerState.array_as_ref_eq s.nd.own
     exact ⟨tot, by rw [hasref, Std.bind_ok, ho, Std.bind_ok, hprobe, Std.bind_ok, pl_post.run, Std.bind_ok, htot]⟩
   · simp only [hd, ↓reduceIte]
-    obtain ⟨ns, hns, _⟩ := places_ready_ns_ok s now hinv
+    obtain ⟨ns, hns⟩ := places_ready_ns_ok s now hinv
     rw [hns, Std.bind_ok, Effect.Interface.places_cache_len_eq, Std.bind_ok]
     by_cases hnslt : ns < 8#usize
     · have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
@@ -432,7 +327,7 @@ theorem places_request_header_ok_inv_now (s : PLink) (hinv : PlacesLinkInv s) :
   · exact ⟨none, s, by simp [hlt], hinv, rfl, fun _ h => nomatch h⟩
   · simp only [hlt, ↓reduceIte]
     obtain ⟨s1, hf, h1inv, h1now⟩ := places_fail_due_arp_ok_inv_now s s.now hinv
-    obtain ⟨w, hw, _, _⟩ := places_wanted_ok s1 s.now
+    obtain ⟨w, hw⟩ := Effect.Interface.places_wanted_ok s1 s.now
     rw [hf, Std.bind_ok, hw, Std.bind_ok, Effect.Interface.places_neighbours_len_eq, Std.bind_ok]
     by_cases hnone : w = 8#usize
     · obtain ⟨due, hdue⟩ := Effect.Interface.places_next_arp_ok s1

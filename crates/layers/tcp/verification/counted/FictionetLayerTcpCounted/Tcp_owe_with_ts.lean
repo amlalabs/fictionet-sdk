@@ -51,7 +51,8 @@ def Tcp.owe_with_ts
             hop_limit,
             ts_present,
             ts_val,
-            ts_ecr
+            ts_ecr,
+            goes_first := false
           }
       _root_.Counted.C.pure self1
     | arrive.Reply.ResetAck ack =>
@@ -68,7 +69,8 @@ def Tcp.owe_with_ts
             hop_limit,
             ts_present,
             ts_val,
-            ts_ecr
+            ts_ecr,
+            goes_first := false
           }
       _root_.Counted.C.pure self1
 

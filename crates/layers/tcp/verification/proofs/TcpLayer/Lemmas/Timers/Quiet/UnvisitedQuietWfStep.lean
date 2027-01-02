@@ -553,32 +553,25 @@ def UnvisitedQuietWf
 theorem unvisitedQuietWf_step
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    {s s1 : Tcp M Bf Rn Rw Ow} {count at_ at1 seen seen1 : Usize}
+    {s s1 : Tcp M Bf Rn Rw Ow} {count at_ next seen seen1 : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
-    (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
+    (hseen1 : seen1.val = seen.val + 1)
+    (hnext : next.val = if at_.val + 1 = count.val then 0 else at_.val + 1)
     (hclk : s.clock.val ≤ s1.clock.val)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (huv : UnvisitedQuietWf mem lwE s count at_ seen) :
-    let nextAt : Usize := if at1 = count then 0#usize else at1
-    nextAt.val < count.val ∧ UnvisitedQuietWf mem lwE s1 count nextAt seen1 := by
-  intro nextAt
-  have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-    dsimp [nextAt]; split
-    · rename_i heq; have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
-      simp [h1]
-    · rename_i hne1; have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-      simp [h1, hat1]
-  refine ⟨by rw [hnv]; split <;> omega, fun j row hj hdist hrow1 => ?_⟩
+    next.val < count.val ∧ UnvisitedQuietWf mem lwE s1 count next seen1 := by
+  refine ⟨by rw [hnext]; split <;> omega, fun j row hj hdist hrow1 => ?_⟩
   have hne : j ≠ at_ := by
     intro heq; subst heq
-    have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
-      unfold cycDist; rw [hnv]; split <;> (split <;> omega)
+    have hcd : cycDist count.val next.val j.val = count.val - 1 := by
+      unfold cycDist; rw [hnext]; split <;> (split <;> omega)
     omega
   have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) := by
     rw [← hother j hne]; exact hrow1
   have hne_v : j.val ≠ at_.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-  have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j.val hat hj hne_v hnv
+  have ⟨_, hds⟩ := cycDist_step_q count.val at_.val next.val j.val hat hj hne_v hnext
   exact quietRowWf_mono (huv j row hj (by omega) hrow0) hclk
 
 theorem walkRow_preserves_quiet_wf

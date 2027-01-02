@@ -86,7 +86,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     (ordered : call.Ordered m next seen entries calls) (low : call.LowerShown seen)
     (reached : PublicReached p after next) (ran : RunStepOf call step) (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : TellsOne o s r (recordsSeen seen items) g told step)
-    (placed : DraftAsPlaced after.sockets told step.call) (clock : TcpClock g step tcpNow) :
+    (placed : DraftAsPlaced after.sockets told step.call) (clock : TcpClock g step tcpNow)
+    (within : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) :
     StandsWith o s n after next
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -112,7 +113,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     records
     program
     table := stands.reached.tcpTableKept stands.table call
-    tcpDue := stands.tcpDue.step stands.reached reached call
+    tcpDue := stands.tcpDue.step stands.reached reached call within
     places := stands.places.step stands.reached stands.table stands.program.tcpTable saw valid.follows reached records holds
       program.tcpTable ran.shown.said tells
     settings := .step stands.reached stands.settings ran.shown tells

@@ -7,9 +7,8 @@ import FictionetRouterCounted.router_Router_send_own_loop
 /-! # Router `RouterLink` poll work contract (`PlacesPollWorkContract`)
 
 Discharges `Top.PlacesPollWorkContract` for `RouterLink` links with concrete
-constants `K_pull_total = 82500`, `K_pull_exit = 1370`, and `K_own = 148000`
-(`82500 + 1370 + 148000 = 231870 ≤ 240000`), leaving `RouterAccept.stepsOf`
-untouched. Also exports `placesPullPot`, `places_unanswered_amortized`,
+constants `K_pull_total = 82500`, `K_pull_exit = 1370`, and `K_own = 189000`.
+Also exports `placesPullPot`, `places_unanswered_amortized`,
 `places_send_own_loop_work`, and termination measures (`owedSupply`,
 `sendOwnPot`) for `Used::unanswered` and `Router::send_own_loop`. -/
 
@@ -134,7 +133,7 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
     (hinv : Effect.Interface.PlacesLinkInv u.link) (hex : PlacesPollWorkExtra u.link)
     (hrun : (fictionet_router.Counted.router.Router.send_own_loop dev portMutBack ms now u).run =
       ok (res, c)) :
-    c ≤ sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link + 2020 := by
+    c ≤ sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link + 3464 := by
   generalize hk : sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link = k
   induction k using Nat.strong_induction_on generalizing u res c with
   | _ k ih =>
@@ -142,15 +141,15 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
     rw [fictionet_router.Counted.router.Router.send_own_loop.eq_def] at hrun
     obtain ⟨⟨o, l⟩, c1, c2, h1, h2, rfl⟩ := _root_.Counted.run_bind_inv_explicit hrun
     dsimp only at h2
-    obtain ⟨hlnow, hlinv, hlex, _, hprep⟩ := places_prepare_step hinv hex h1
+    obtain ⟨hlnow, hlinv, hlex, hcp, hcpNd, hprep⟩ := places_prepare_step hinv hex h1
     have hadvL : LinkEffect.advancedNow l.now ms = LinkEffect.advancedNow u.link.now ms := by
-      rw [hlnow]; exact places_advancedNow_idem u.link.now ms
+      rw [hlnow]; exact LinkEffect.advancedNow_twice u.link.now ms
     cases o with
     | none =>
       obtain ⟨_, hc2⟩ := _root_.Counted.run_pure_value_ok h2
       omega
     | some own =>
-      obtain ⟨hownLen, hcases⟩ := hprep
+      obtain ⟨hownLen, ready⟩ := hprep own rfl
       obtain ⟨_, ct, c3, ht, h3, rfl⟩ := _root_.Counted.run_bind_inv_explicit h2
       have hct : ct ≤ 1 := Bounded.tick.run_le ht
       obtain ⟨⟨o1, _⟩, cs, c4, hs, h4, rfl⟩ := _root_.Counted.run_bind_inv_explicit h3
@@ -159,18 +158,10 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
       have hdefExit : ∀ {l1 : PLink} {cd : Nat},
           (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
             Effect.Places.placesMem l ms).run = ok (l1, cd) →
-          c1 + ct + cs + cd ≤ sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link + 2020 := by
+          c1 + ct + cs + cd ≤ sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link + 3464 := by
         intro _ cd hd
         have hcd := (places_deferred_work l ms).run_le hd
-        rcases hcases with ⟨hne, hcp⟩ | ⟨_, hcp, _⟩ | ⟨_, hcp, _⟩ | ⟨_, hcp, _, _⟩
-        · have howGe : 1 ≤ l.owed_len.val := by
-            have : l.owed_len.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h); omega
-          have hge : 5400 ≤ sendOwnPot (LinkEffect.advancedNow u.link.now ms) l := by
-            unfold sendOwnPot; omega
-          omega
-        · omega
-        · omega
-        · omega
+        omega
       cases o1 with
       | none =>
         obtain ⟨_, cd, cp, hd, hp, rfl⟩ := _root_.Counted.run_bind_inv_explicit h4
@@ -195,36 +186,18 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
           obtain ⟨t1, csd, c7, hsd, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h6
           have hcsd : csd ≤ 1 := (Bounded.storage _).run_le hsd
           have hlnow' : l.now = LinkEffect.advancedNow l.now ms := by rw [hadvL]; exact hlnow
-          obtain ⟨hl1inv, hl1ex, hl1now, _, hemit⟩ := places_emit_step hlinv hlex hlnow' hslLen he
+          obtain ⟨hl1inv, hl1ex, hl1now, hemit⟩ := places_emit_step hlinv hlex hlnow' hslLen (hlnow ▸ ready) he
           have hadvL1 : LinkEffect.advancedNow l1.now ms = LinkEffect.advancedNow u.link.now ms := by
-            rw [hl1now, hlnow]; exact places_advancedNow_idem u.link.now ms
+            rw [hl1now, hlnow]; exact LinkEffect.advancedNow_twice u.link.now ms
           have hstepDrop : c1 + ct + cs + cl + ce + csd +
               sendOwnPot (LinkEffect.advancedNow u.link.now ms) l1 ≤
               sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link ∧
               sendOwnPot (LinkEffect.advancedNow u.link.now ms) l1 <
                 sendOwnPot (LinkEffect.advancedNow u.link.now ms) u.link := by
             rw [hlnow] at hemit
-            rcases hcases with ⟨hne, hcp⟩ | ⟨hz, hcp, hnd⟩ | ⟨hz, hcp, hw⟩ | ⟨hz, hcp, hnoNd, hw⟩
-            · rcases hemit with ⟨_, hce, hdrop⟩ | ⟨hbad, _⟩ | ⟨hbad, _⟩
-              · exact ⟨by omega, by omega⟩
-              · exact absurd hbad hne
-              · exact absurd hbad hne
-            · rcases hemit with ⟨hbad, _⟩ | ⟨_, hce, hdrop, _⟩ | ⟨_, _, hnd1, hnd2, hnd3, _⟩
-              · exact absurd hz hbad
-              · exact ⟨by omega, by omega⟩
-              · exfalso
-                rcases hnd with ⟨d, hd, hlt⟩ | ⟨ns, hns, hlt⟩ | hrs
-                · rw [Library.ok_inj (hd.symm.trans hnd1)] at hlt; scalar_tac
-                · rw [Library.ok_inj (hns.symm.trans hnd2)] at hlt; scalar_tac
-                · have := Library.ok_inj (hrs.symm.trans hnd3); cases this
-            · rcases hemit with ⟨hbad, _⟩ | ⟨_, hce, hdrop, _⟩ | ⟨_, hce, _, _, _, hdrop⟩
-              · exact absurd hz hbad
-              · exact ⟨by omega, by omega⟩
-              · have hd := hdrop hw; exact ⟨by omega, by omega⟩
-            · rcases hemit with ⟨hbad, _⟩ | ⟨_, _, _, hnotAll⟩ | ⟨_, hce, _, _, _, hdrop⟩
-              · exact absurd hz hbad
-              · exact absurd hnoNd hnotAll
-              · have hd := hdrop hw; exact ⟨by omega, by omega⟩
+            split at hemit
+            · next nd => have := hcpNd nd; omega
+            · omega
           have hrec := ih (sendOwnPot (LinkEffect.advancedNow u.link.now ms) l1)
             hstepDrop.2 { u with device := t1, link := l1 } hl1inv hl1ex h7 (by rw [hadvL1])
           omega
@@ -233,13 +206,13 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
           obtain ⟨_, hcp⟩ := _root_.Counted.run_pure_value_ok hp
           have := hdefExit hd; omega
 
-/-- Concrete step bound (`≤ 148000`) for `Router::send_own_loop` on `RouterLink`. -/
+/-- Concrete step bound (`≤ 189000`) for `Router::send_own_loop` on `RouterLink`. -/
 theorem places_send_own_loop_work {D Ports Routes : Type}
     (dev : fictionet_stack.device.Device D)
     (portMutBack : Option (interface.Used D) → table.Table Ports Routes)
     (ms : U64) (now : fictionet_core.Time) (u : interface.Used D)
     (hinv : Effect.Interface.PlacesLinkInv u.link) (hex : PlacesPollWorkExtra u.link) :
-    Bounded (fictionet_router.Counted.router.Router.send_own_loop dev portMutBack ms now u) 148000 := by
+    Bounded (fictionet_router.Counted.router.Router.send_own_loop dev portMutBack ms now u) 189000 := by
   apply poll_work_bounded_of_run
   intro res c hrun
   have h1 := places_send_own_loop_amortized dev portMutBack ms now u hinv hex hrun
@@ -255,8 +228,10 @@ theorem places_unanswered_measure_step {s s' : PLink} {ms : U64}
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       Effect.Places.placesMem s ms = ok (.Up rep, s')) :
     owedSupply s' < owedSupply s := by
-  obtain ⟨c, hc⟩ := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.erase
-    Effect.Places.placesMem s ms (.Up rep, s')).mp h
+  open fictionet_layer_link.Counted.Link.Insts in
+  obtain ⟨c, hc⟩ :=
+    (Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.erase
+      Effect.Places.placesMem s ms (.Up rep, s')).mp h
   have ⟨_, _, _, _, hsup⟩ := places_pull_step hinv hex hc
   omega
 
@@ -276,42 +251,25 @@ theorem places_own_measure_step {s l l' : PLink} {ms : U64}
     Effect.Places.placesMem s ms (some own, l)).mp hp
   obtain ⟨ce, hce⟩ := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit.erase
     Effect.Places.placesMem l ms out (l', out')).mp he
-  obtain ⟨hlnow, hlinv, hlex, _, hownLen, hcases⟩ := places_prepare_step hinv hex hcp
+  obtain ⟨hlnow, hlinv, hlex, hbound, hboundNd, hprep⟩ := places_prepare_step hinv hex hcp
+  obtain ⟨hownLen, ready⟩ := hprep own rfl
   have hadvL : LinkEffect.advancedNow l.now ms = LinkEffect.advancedNow s.now ms := by
-    rw [hlnow]; exact places_advancedNow_idem s.now ms
+    rw [hlnow]; exact LinkEffect.advancedNow_twice s.now ms
   have hlnow' : l.now = LinkEffect.advancedNow l.now ms := by rw [hadvL]; exact hlnow
-  obtain ⟨_, _, hl1now, _, hemit⟩ := places_emit_step hlinv hlex hlnow' (by omega) hce
+  obtain ⟨_, _, hl1now, hemit⟩ := places_emit_step hlinv hlex hlnow' (by omega) (hlnow ▸ ready) hce
   have hadvL1 : LinkEffect.advancedNow l'.now ms = LinkEffect.advancedNow s.now ms := by
-    rw [hl1now, hlnow]; exact places_advancedNow_idem s.now ms
+    rw [hl1now, hlnow]; exact LinkEffect.advancedNow_twice s.now ms
   rw [hadvL1]
   rw [hlnow] at hemit
-  rcases hcases with ⟨hne, hcp'⟩ | ⟨hz, hcp', hnd⟩ | ⟨hz, hcp', hw⟩ | ⟨hz, hcp', hnoNd, hw⟩
-  · rcases hemit with ⟨_, _, hdrop⟩ | ⟨hbad, _⟩ | ⟨hbad, _⟩
-    · omega
-    · exact absurd hbad hne
-    · exact absurd hbad hne
-  · rcases hemit with ⟨hbad, _⟩ | ⟨_, _, hdrop, _⟩ | ⟨_, _, hnd1, hnd2, hnd3, _⟩
-    · exact absurd hz hbad
-    · omega
-    · exfalso
-      rcases hnd with ⟨d, hd, hlt⟩ | ⟨ns, hns, hlt⟩ | hrs
-      · rw [Library.ok_inj (hd.symm.trans hnd1)] at hlt; scalar_tac
-      · rw [Library.ok_inj (hns.symm.trans hnd2)] at hlt; scalar_tac
-      · have := Library.ok_inj (hrs.symm.trans hnd3); cases this
-  · rcases hemit with ⟨hbad, _⟩ | ⟨_, _, hdrop, _⟩ | ⟨_, _, _, _, _, hdrop⟩
-    · exact absurd hz hbad
-    · omega
-    · have := hdrop hw; omega
-  · rcases hemit with ⟨hbad, _⟩ | ⟨_, _, _, hnotAll⟩ | ⟨_, _, _, _, _, hdrop⟩
-    · exact absurd hz hbad
-    · exact absurd hnoNd hnotAll
-    · have := hdrop hw; omega
+  split at hemit
+  · next nd => have := hboundNd nd; omega
+  · omega
 
 /-- Discharges `Top.PlacesPollWorkContract` for `RouterLink` links at
-`(K_pull_total, K_pull_exit, K_own) = (82500, 1370, 148000)`. -/
+`(K_pull_total, K_pull_exit, K_own) = (82500, 1370, 189000)`. -/
 noncomputable def placesPollWorkContract {D Ports Routes : Type}
     (driver : fictionet_stack.device.Device D) :
-    PlacesPollWorkContract (Ports := Ports) (Routes := Routes) driver 82500 1370 148000 :=
+    PlacesPollWorkContract (Ports := Ports) (Routes := Routes) driver 82500 1370 189000 :=
   { pullPot := placesPullPot
     pullPot_le := fun ms l hinv _ => placesPullPot_le ms l hinv
     unanswered_amortized := fun u ms o u' c hinv hextra hrun =>
@@ -335,8 +293,7 @@ theorem placesPollMeasures_unanswered_le (l : PLink) (hinv : Effect.Interface.Pl
     placesPollMeasures.unansweredMeasure l ≤ 56 :=
   owedSupply_le l hinv
 
-/-- Budget side conditions for `BridgePollBounds` and `GluePollBounds`. -/
-theorem placesPollWorkContract_budget_le : 82500 + 1370 + 148000 ≤ 240000 := by decide
-theorem placesPollWorkContract_budget_le_tight : 82500 + 1370 + 148000 ≤ 232000 := by decide
+/-- Budget side condition for `BridgePollBounds` and `GluePollBounds`. -/
+theorem placesPollWorkContract_budget_le : 82500 + 1370 + 189000 ≤ 273000 := by decide
 
 end RouterProofs.Top

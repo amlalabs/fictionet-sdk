@@ -18,31 +18,28 @@ namespace StackAccept
 
 /-! ## Prefix replies -/
 
-/-- A list of answers matching `asked` satisfies `Replies` when either all of them went out,
-or a prefix went out up to the first answer whose length the device refused. -/
-theorem Replies.of_prefix {refused : Nat → Prop} {asked owed sent : List (List U8)}
-    (matches_ : List.Forall₂ Answers4 asked owed)
-    (out : sent = owed ∨ ∃ k, ∃ inside : k < owed.length, sent = owed.take k ∧ refused owed[k].length) :
-    Replies refused false asked sent := by
-  rcases out with rfl | ⟨k, hlt, rfl, href⟩
-  · induction matches_ with
-    | nil => exact .none
-    | cons h _ ih => exact .reply h ih
-  · induction matches_ generalizing k with
-    | nil => simp at hlt
-    | @cons p f ps fs h rest ih =>
-      cases k with
-      | zero =>
-        simp only [List.take_zero]
-        have tail : ∀ {xs ys}, List.Forall₂ Answers4 xs ys → Replies refused true xs [] := by
-          intro xs ys m
-          induction m with
-          | nil => exact .none
-          | cons _ _ ih' => exact .kept (.inl rfl) ih'
-        exact .kept (.inr ⟨f, h, href⟩) (tail rest)
-      | succ k' =>
-        simp only [List.take_succ_cons]
-        exact .reply h (ih k' (by simpa using hlt) (by simpa using href))
+/-- With one refused before them, all may be kept back. -/
+private theorem Replies.none_sent {refused : Nat → Prop} {asked left : List (List U8)} (matches_ : List.Forall₂ Answers4 asked left) :
+    Replies refused true asked [] := by
+  induction matches_ with
+  | nil => exact .none
+  | cons _ _ ih => exact .kept (.inl rfl) ih
+
+/-- The answers to `asked` in order, of which `sent` went and `left` stay: none, or some from one on that may be kept back. -/
+theorem Replies.of_sent {refused : Nat → Prop} {behind : Bool} {asked sent left : List (List U8)}
+    (matches_ : List.Forall₂ Answers4 asked (sent ++ left))
+    (why : left = [] ∨ behind = true ∨ ∃ f, left.head? = some f ∧ refused f.length) : Replies refused behind asked sent := by
+  induction sent generalizing asked with
+  | nil =>
+    cases left with
+    | nil => cases matches_; exact .none
+    | cons f _ =>
+      obtain - | ⟨one, rest⟩ := matches_
+      exact .kept ((why.resolve_left (List.cons_ne_nil _ _)).imp_right fun ⟨_, first, here⟩ => ⟨f, one, Option.some.inj first ▸ here⟩)
+        (.none_sent rest)
+  | cons _ _ ih =>
+    obtain - | ⟨one, rest⟩ := matches_
+    exact .reply one (ih rest)
 
 /-! ## Sizes -/
 

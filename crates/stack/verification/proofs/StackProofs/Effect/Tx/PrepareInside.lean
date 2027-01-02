@@ -33,7 +33,7 @@ inductive PrepareInsideTcp (mem : fictionet_layer_tcp.memory.Memory M Buffer Run
         s.ip now unit.requested = ok ip)
       (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         mem host now = ok kept) :
-      PrepareInsideTcp mem s host now unit none { s with ip := ip, turn := .Second } kept
+      PrepareInsideTcp mem s host now unit none { s with ip := ip } kept
   | never {why told} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok (.Never why))
       (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
         mem host now why = ok told) :
@@ -94,7 +94,7 @@ inductive PrepareInsideUdp (mem : fictionet_layer_udp.memory.Memory M Meta Paylo
         s.ip now unit.requested = ok ip)
       (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         mem host now = ok kept) :
-      PrepareInsideUdp mem s host now unit none { s with ip := ip, turn := .First } kept
+      PrepareInsideUdp mem s host now unit none { s with ip := ip } kept
   | never {why told} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok (.Never why))
       (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
         mem host now why = ok told) :

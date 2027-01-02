@@ -1219,14 +1219,15 @@ impl Episode {
                     rep.reach("planfacts_probe");
                     let first = pre.retrans.probe_ms == 0
                         && now >= pre.retrans.una_since + pre.rtt.rto() as u64;
-                    first || pre.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::Owed
+                    first || pre.retrans.probe_owed != fictionet_layer_tcp::conn::Probe::No
                 } else {
                     rep.reach("planfacts_keepalive");
                     pre.keep_alive_owed == KeepAlive::Owed
                 };
                 seq + 1 == pre.send.next
                     && owed
-                    && !pre.ack_owed
+                    && (!pre.ack_owed
+                        || pre.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::Next)
                     && pre.state != State::TimeWait
                     && pre.send.max == pre.send.una
             } else if pre.send.window == 0 && pre.send.una > pre.send.iss {

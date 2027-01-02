@@ -87,10 +87,9 @@ private theorem RoutedAt.prepare_paths :
   · rename_i none_
     exact ⟨_, [], st, rfl, .still at_ (.refl _) rfl (.inl rfl), .rfl, fun some_ => by simp [some_] at none_⟩
 
-/-- The first messages owed that no longer fit their paths are dropped. -/
-private theorem RoutedAt.prepare_owed (learned : s.host.has_pmtu6 = true → call.val ≤ s.host.now.val) :
-    ∃ host es st1, (if s.host.icmp.len != 0#usize then Host.settle_owed mem s.host (callNow now) else ok s.host) =
-        ok host ∧
+/-- `settle_owed` drops the first messages owed that no longer fit their paths. -/
+theorem RoutedAt.readies_owed (learned : s.host.has_pmtu6 = true → call.val ≤ s.host.now.val) :
+    ∃ host es st1, Host.settle_owed mem s.host (callNow now) = ok host ∧
       Readied mem c₀ h call s st es { s with host } st1 ∧
       (LeftOwed mem s.host (callNow now) → st1.q.owed ≠ []) ∧
       (∀ f rest, st1.q.owed = f :: rest → FitsPath6 mem host f) ∧
@@ -100,18 +99,31 @@ private theorem RoutedAt.prepare_owed (learned : s.host.has_pmtu6 = true → cal
   have kept (some_ : LeftOwed mem s.host (callNow now)) : left ≠ [] := fun none_ =>
     (still.mpr some_).ne' (settled.inv.owed.nil_iff.mp none_)
   rw [callNow_call, ← is] at clock
+  exact ⟨host, before, _, run, {
+    run := drops, between, at_ := settled, work := Nat.add_le_add_left suffix.length_le _, rest := rfl, redirect
+    clock := clock.imp And.right fun late => UScalar.eq_of_val_eq late
+    moved := fun some_ => clock.elim (fun same => (some_ same.1).elim) fun late => UScalar.eq_of_val_eq late }, kept,
+    fits fun some_ => (by omega : (callNow now).val ≤ call.val).trans (learned some_),
+    fun some_ => (learned (by rw [same] at some_; exact some_)).trans idle.now⟩
+
+/-- `prepare` asks for it only while a message is owed. -/
+private theorem RoutedAt.prepare_owed (learned : s.host.has_pmtu6 = true → call.val ≤ s.host.now.val) :
+    ∃ host es st1, (if s.host.icmp.len != 0#usize then Host.settle_owed mem s.host (callNow now) else ok s.host) =
+        ok host ∧
+      Readied mem c₀ h call s st es { s with host } st1 ∧
+      (LeftOwed mem s.host (callNow now) → st1.q.owed ≠ []) ∧
+      (∀ f rest, st1.q.owed = f :: rest → FitsPath6 mem host f) ∧
+      (host.has_pmtu6 = true → call.val ≤ host.now.val) := by
+  have settled := at_.readies_owed is learned
   split
-  · exact ⟨host, before, _, run, {
-      run := drops, between, at_ := settled, work := Nat.add_le_add_left suffix.length_le _, rest := rfl, redirect
-      clock := clock.imp And.right fun late => UScalar.eq_of_val_eq late
-      moved := fun some_ => clock.elim (fun same => (some_ same.1).elim) fun late =>
-        UScalar.eq_of_val_eq late }, kept, fits fun some_ => (by omega : (callNow now).val ≤ call.val).trans (learned some_),
-          fun some_ =>
-      (learned (by rw [same] at some_; exact some_)).trans idle.now⟩
+  · exact settled
   · rename_i none_
     have none_ : st.q.owed = [] := at_.inv.owed.nil_iff.mpr (by simpa using none_)
-    exact ⟨s.host, [], st, rfl, .still at_ (.refl _) rfl (.inl rfl),
-      fun some_ => (kept some_ (List.suffix_nil.mp (none_ ▸ suffix))).elim, by simp [none_], learned⟩
+    obtain ⟨_, _, _, _, ready, kept, _⟩ := settled
+    refine ⟨s.host, [], st, rfl, .still at_ (.refl _) rfl (.inl rfl), fun some_ => (kept some_ ?_).elim, by simp [none_], learned⟩
+    have := ready.work
+    rw [none_] at this
+    exact List.length_eq_zero_iff.mp (Nat.le_zero.mp (Nat.le_of_add_le_add_left this))
 
 /-- The reassemblies whose time has come end. -/
 private theorem RoutedAt.prepare_ends (learned : s.host.has_pmtu6 = true → call.val ≤ s.host.now.val)

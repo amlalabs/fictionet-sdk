@@ -103,8 +103,8 @@ theorem arp_mark {now} {p} {r}
   | _ => first | rfl | exact merge_mark mem ‹_›
 
 theorem write_request_mark {out} {r}
-    (run : Link.write_request mem s out = ok r) : r.1.deferred = s.deferred := by
-  obtain ⟨_, _⟩ := r
+    (run : Link.write_request mem s out = ok r) : r.2.1.deferred = s.deferred := by
+  obtain ⟨_, _, _⟩ := r
   obtain ⟨at_, count, -, -, same, other⟩ := LinkEffect.write_request_effect mem run
   by_cases none_ : at_ = count
   · rw [same none_]
@@ -113,12 +113,6 @@ theorem write_request_mark {out} {r}
 theorem fail_due_arp_mark {now} {r}
     (run : Link.fail_due_arp mem s now = ok r) : r.deferred = s.deferred :=
   LinkEffect.fail_due_arp_keeps_parts mem run .deferred (by decide)
-
-theorem request_header_mark {r}
-    (run : Link.request_header mem s = ok r) : r.2.deferred = s.deferred := by
-  revert run
-  unfold Link.request_header
-  mark_walk s.deferred [fail_due_arp_mark mem]
 
 theorem destination_for_send_mark {hop} {r}
     (run : Link.destination_for_send mem s hop = ok r) : r.2.deferred = s.deferred := by

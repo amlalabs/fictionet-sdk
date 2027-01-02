@@ -16,6 +16,7 @@ import TcpLayer.Top.Calls.Relation
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerNothingLeft TcpLayerEcnEcho TcpLayerTopTimersTickSlot
+open TcpLayerLetGo (RowWakes)
 
 set_option autoImplicit false
 
@@ -59,11 +60,11 @@ the peer's SYN has twice the reading takes the first value, as the host does (`t
 `EcnHeld`: `EchoHoldsUntil` has the same echo and the same timeout, and no expiry after the echo. The run of
 `left_at_rest.rs` reaches every reason of `TextLeft`, with no `prepare` between the last call and the wake. -/
 theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) (clock : s.clock.val ≤ t) (later : t < w.val)
+    {nm : Nat} (wakes : RowWakes mem s nm w) (clock : s.clock.val ≤ t) (later : t < w.val)
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) (open_ : established c.agreed (proj (entries log)) = true)
     (idle : (sndState c.agreed (proj (entries log))).una = (sndState c.agreed (proj (entries log))).nxt)
@@ -131,7 +132,7 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   cases hold : row.ecn.timer_hold with
   | true =>
     obtain ⟨-, all, len⟩ := all_acked rows active four acked idle
-    exact (TcpLayerLate.put_off_or_held inv.toRel run later reads₀ plus notBefore reads active named member live tcb
+    exact (TcpLayerLate.put_off_or_held inv.toRel reads₀ plus notBefore reads active wakes later named member live tcb
       tcb₀ same scale sends four (not_timeWait_of_text reads₀ rows notBefore active (len ▸ some₀)) all
       hold).imp_right .ecnHold
   | false =>
@@ -144,10 +145,10 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
       rw [same] at highest reached
       exact .inr (.olderAck highest reached)
     rcases due.text_kept i row inc₀ active four past all some_ shut hold may with ready | full
-    · exact .inl (owing_put_off rows inv.toRel.host_queue run later active.1 active.2.1 ready
+    · exact .inl (owing_put_off wakes later active.1 active.2.1 ready
         (plans_text (slotInv_of_invs inv.toRel.clock_inv inv.toRel.host_queue rows notBefore due active.1) four
           (not_timeWait_of_text reads₀ rows notBefore active some_) all some_))
-    · refine (put_off_or_ahead rows inv.toRel.host_queue run later active.1 active.2.1).imp_right fun ahead => ?_
+    · refine (put_off_or_ahead wakes later active.1 active.2.1).imp_right fun ahead => ?_
       have wake := notBefore.timers_wake_eq i row active.1
       have := full.wakes
       have spent := tick_spent active.2.2.2 four notSyn full

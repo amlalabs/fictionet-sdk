@@ -41,6 +41,12 @@ def Plans (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
 def OwesNow (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
   (Plans mem row ∧ row.owes = true) ∨ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
 
+/-- The row of the connection `nm`, unless the layer below put it off, has no timer before `w`, and owes nothing now when `w` is
+not 0. -/
+def RowWakes (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : Nat) (w : U64) : Prop :=
+  ∀ ⦃i row⦄, SlotSome mem s i row → slotRecordId i row = nm → row.state ≠ .Closed → ¬ RowPutOff s row →
+    w.val ≤ row.timers.wake.val ∧ (OwesNow mem row → w.val = 0)
+
 private theorem le_far (x : U64) : x.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
 
 /-- The least time of a walk, when it is `FAR` or the wake, is no later than what it is no later

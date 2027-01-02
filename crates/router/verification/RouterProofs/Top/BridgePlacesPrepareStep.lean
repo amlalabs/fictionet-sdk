@@ -1,10 +1,12 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Top.BridgePlacesTimersWork
+import RouterProofs.Top.BridgePlacesNdReady
 import FictionetLayerLinkCounted.discovery_Link_prune_owed
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 
 /-! # Router `RouterLink` `Link::prepare` amortized work step
 
-Defines `sendOwnPot` (`≤ 145940`) and proves amortized step, invariant,
+Defines `sendOwnPot` (`≤ 185520`) and proves amortized step, invariant,
 header-length (`≤ 102`), and frame-kind theorems for `expire_anycast_owed`,
 `prune_owed`, `request_header`, and `Link::prepare` on `RouterLink`. -/
 
@@ -16,15 +18,15 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-- Weighted send-own potential at fixed effective time `t` (`≤ 145940`). -/
+/-- Weighted send-own potential at fixed effective time `t` (`≤ 185520`). -/
 noncomputable def sendOwnPot (t : U64) (l : PLink) : Nat :=
-  5400 * l.owed_len.val +
-  4460 * (dadReadyCount l t + nsPendingCount l t + rsReadyCount l t) +
-  2600 * arpWantedCount l t +
+  6490 * l.owed_len.val +
+  5640 * (dadReadyCount l t + nsPendingCount l t + rsReadyCount l t) +
+  3950 * arpWantedCount l t +
   timerPot l t
 
 theorem sendOwnPot_le (t : U64) (l : PLink) (hinv : Effect.Interface.PlacesLinkInv l) :
-    sendOwnPot t l ≤ 145940 := by
+    sendOwnPot t l ≤ 185520 := by
   have ho := hinv.owed_len_le
   have ⟨hd, hn, hr, ha⟩ := sendOwn_counts_le l t
   have ht := timerPot_le l t
@@ -118,10 +120,10 @@ private theorem places_request_header_step {s s' : PLink}
     (hinv : Effect.Interface.PlacesLinkInv s)
     (hrun : (fictionet_layer_link.Counted.Link.request_header
       Effect.Places.placesMem s).run = ok ((o, s'), c)) :
-    c ≤ 360 ∧ Effect.Interface.PlacesLinkInv s' ∧ timerPot s' s.now = timerPot s s.now ∧
+    c ≤ 424 ∧ Effect.Interface.PlacesLinkInv s' ∧ timerPot s' s.now = timerPot s s.now ∧
     SendOwnMono s.now s s' ∧ s'.nd = s.nd ∧
-    (∀ own, o = some own → own.len.val ≤ 102 ∧
-      ∃ w, Link.wanted Effect.Places.placesMem s' s'.now = ok w ∧ w.val < 8) := by
+    (∀ own, o = some own → own.len.val ≤ 102 ∧ s'.arp_due ≤ s.now ∧
+      Link.wanted Effect.Places.placesMem s' s.now ≠ ok 8#usize) := by
   have hbd := (places_request_header_work s).run_le hrun
   have hnat := (fictionet_layer_link.Counted.Link.request_header.erase
     Effect.Places.placesMem s (o, s')).mpr ⟨c, hrun⟩
@@ -148,39 +150,11 @@ private theorem places_request_header_step {s s' : PLink}
            hs1nd, fun _ h => by cases h⟩)
     · rename_i hne8
       obtain ⟨ho, hs'⟩ := Library.ok_pair_inj hnat; subst o; subst s'
-      have hwlt : w.val < 8 := by
-        have hle8 : w.val ≤ 8 := by
-          unfold Link.wanted at hw
-          obtain ⟨cnt, hcnt, hw⟩ := Library.bind_ok_inv hw
-          rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
-          split at hw
-          · obtain rfl := Library.ok_inj hw; decide
-          · have hwl : ∀ (k : Nat) (at_ : Usize), 8 - at_.val = k → at_.val ≤ 8 →
-                Link.wanted_loop Effect.Places.placesMem s1.neighbours s.now 8#usize at_ = ok w → w.val ≤ 8 := by
-              intro k; induction k with
-              | zero =>
-                intro at_ hk hle h
-                rw [Link.wanted_loop.eq_1, ite_eq_right (by scalar_tac)] at h
-                obtain rfl := Library.ok_inj h; decide
-              | succ k ih =>
-                intro at_ hk hle h
-                rw [Link.wanted_loop.eq_1, ite_eq_left (by scalar_tac)] at h
-                obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-                obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-                obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-                obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-                obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-                split at h
-                · obtain rfl := Library.ok_inj h; omega
-                · obtain ⟨at1, hat1, h⟩ := Library.bind_ok_inv h
-                  have := Library.add_val hat1
-                  exact ih at1 (by scalar_tac) (by scalar_tac) h
-            exact hwl 8 0#usize (by decide) (by decide) hw
-        have hnev : w.val ≠ 8 := fun h => hne8 (UScalar.eq_of_val_eq h)
-        omega
       refine ⟨hbd, hinv', htp1, hmo1, hs1nd, fun own h => ?_⟩
       obtain rfl := Option.some.inj h
-      exact ⟨by simp [MIN_FRAME], w, by rw [hmo1.now_eq]; exact hw, hwlt⟩
+      refine ⟨by simp [MIN_FRAME], ?_, fun none_ => hne8 (Library.ok_inj (hw.symm.trans none_))⟩
+      rw [LinkEffect.fail_due_arp_frame _ hf]
+      scalar_tac
 
 /-- Upper bound `dad ≤ s.nd.own_len` for `discovery::Link::ready_dad`. -/
 theorem places_ready_dad_le {s : PLink} {t : U64} {dad : Usize}
@@ -224,101 +198,32 @@ theorem places_ready_dad_le {s : PLink} {t : U64} {dad : Usize}
   have := hloop rows.length 0#usize (by scalar_tac) (by scalar_tac) hdad
   omega
 
-abbrev readyNsLoop (s : PLink) (t : U64) (count : Usize) (cache : Slice nd.Neighbour6) (pl : Usize) :=
-  discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium
-    s.receive_limit s.device_mtu s.address s.addresses
-    s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity
-    s.broadcasts_len s.neighbours s.neighbours_used
-    s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own
-    s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms
-    s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
-    s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations
-    s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation
-    s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled
-    s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld
-    s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up
-    s.owed_up_start s.owed_up_len s.upward_notices s.now
-    s.due s.arp_due s.deferred s.last_deferral
-    s.prior_deferral t count cache pl
+/-- No frame of Neighbor Discovery is ready at `t`. -/
+def NoNd (t : U64) (l : PLink) : Prop :=
+  discovery.Link.ready_dad Effect.Places.placesMem l t = ok l.nd.own_len ∧
+    discovery.Link.ready_ns Effect.Places.placesMem l t = ok 8#usize ∧
+    discovery.Link.ready_rs Effect.Places.placesMem l t = ok false
 
-private theorem ready_ns_congr_nd {a b : PLink} {t : U64} (hnd : a.nd = b.nd) :
-    discovery.Link.ready_ns Effect.Places.placesMem a t =
-    discovery.Link.ready_ns Effect.Places.placesMem b t := by
-  have hbind : ∀ {α β : Type} {x y : Result α} {f g : α → Result β},
-      x = y → (∀ v, f v = g v) → (do let v ← x; f v) = (do let v ← y; g v) := by
-    rintro _ _ _ _ _ _ rfl h; congr 1; funext v; exact h v
-  have hloop : ∀ (k : Nat) (pl : Usize) (cache : Slice nd.Neighbour6),
-      8 - pl.val = k → pl.val ≤ 8 →
-      readyNsLoop a t 8#usize cache pl = readyNsLoop b t 8#usize cache pl := by
-    intro k; induction k with
-    | zero =>
-      intro pl cache hk hle
-      unfold readyNsLoop
-      rw [discovery.Link.ready_ns_loop.eq_1, discovery.Link.ready_ns_loop.eq_1,
-        ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]
-    | succ k ih =>
-      intro pl cache hk hle
-      unfold readyNsLoop
-      rw [discovery.Link.ready_ns_loop.eq_1, discovery.Link.ready_ns_loop.eq_1,
-        ite_eq_left (by scalar_tac), ite_eq_left (by scalar_tac)]
-      refine hbind rfl fun n => hbind rfl fun br => hbind ?_ fun b1 => ?_
-      · unfold discovery.Link.ns_ready; dsimp only; rw [hnd]
-      · split
-        · rfl
-        · obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
-            (Usize.add_spec (x := pl) (y := 1#usize) (by scalar_tac))
-          rw [hpl1, Std.bind_ok, Std.bind_ok]
-          exact ih pl1 cache (by scalar_tac) (by scalar_tac)
-  unfold discovery.Link.ready_ns
-  simp only [Effect.Interface.places_cache_len_eq, Std.bind_ok]
-  refine hbind (by rw [hnd]) fun src => ?_
-  split
-  · rfl
-  · refine hbind (by rw [hnd]) fun cache => ?_
-    exact hloop 8 0#usize cache (by decide) (by decide)
+private theorem noNd_congr {t : U64} {a b : PLink} (same : a.nd = b.nd) : NoNd t a ↔ NoNd t b := by
+  have ns : discovery.Link.ready_ns Effect.Places.placesMem a t = ok 8#usize ↔
+      discovery.Link.ready_ns Effect.Places.placesMem b t = ok 8#usize :=
+    ⟨Effect.Interface.places_ready_ns_same same.symm, Effect.Interface.places_ready_ns_same same⟩
+  unfold NoNd discovery.Link.ready_dad discovery.Link.ready_rs
+  rw [ns, same]
 
-/-- Upper bound `ns ≤ 8` for `discovery::Link::ready_ns`. -/
-theorem places_ready_ns_le {s : PLink} {t : U64} {ns : Usize}
-    (hns : discovery.Link.ready_ns Effect.Places.placesMem s t = ok ns) :
-    ns.val ≤ 8 := by
-  unfold discovery.Link.ready_ns at hns
-  obtain ⟨cl2, hcl2, hns⟩ := Library.bind_ok_inv hns
-  rw [Effect.Interface.places_cache_len_eq] at hcl2; obtain rfl := Library.ok_inj hcl2
-  obtain ⟨_, _, hns⟩ := Library.bind_ok_inv hns
-  split at hns
-  · obtain rfl := Library.ok_inj hns; decide
-  · obtain ⟨cache, _, hns⟩ := Library.bind_ok_inv hns
-    have hloop : ∀ (k : Nat) (pl : Usize), 8 - pl.val = k → pl.val ≤ 8 →
-        readyNsLoop s t 8#usize cache pl = ok ns → ns.val ≤ 8 := by
-      intro k; induction k with
-      | zero =>
-        intro pl hk hle hr
-        unfold readyNsLoop at hr
-        rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-        obtain rfl := Library.ok_inj hr; decide
-      | succ k ih =>
-        intro pl hk hle hr
-        unfold readyNsLoop at hr
-        rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-        split at hr
-        · obtain rfl := Library.ok_inj hr; omega
-        · obtain ⟨pl1, hpl1, hr⟩ := Library.bind_ok_inv hr
-          have := Library.add_val hpl1; exact ih pl1 (by scalar_tac) (by scalar_tac) hr
-    exact hloop 8 0#usize (by decide) (by decide) hns
+/-- A frame of Neighbor Discovery goes at `t`. -/
+def OwnNd (t : U64) (l : PLink) : Prop := l.due ≤ t ∧ ¬ NoNd t l
+
+/-- An ARP request is due at `t`. -/
+def OwnArp (t : U64) (l : PLink) : Prop :=
+  l.arp_due ≤ t ∧ Link.wanted Effect.Places.placesMem l t ≠ ok 8#usize
+
+/-- The link has a frame of its own to send at `t`. -/
+def OwnReady (t : U64) (l : PLink) : Prop := OwnNd t l ∨ OwnArp t l ∨ l.owed_len ≠ 0#usize
 
 private theorem places_nd_ready_len_cases {s : PLink} {t : U64} {len : Usize}
     (h : discovery.Link.nd_ready_len Effect.Places.placesMem s t = ok len) :
-    (len = 0#usize ∧
-      discovery.Link.ready_dad Effect.Places.placesMem s t = ok s.nd.own_len ∧
-      discovery.Link.ready_ns Effect.Places.placesMem s t = ok 8#usize ∧
-      discovery.Link.ready_rs Effect.Places.placesMem s t = ok false) ∨
-    (len ≠ 0#usize ∧ len.val ≤ 102 ∧
-      ((∃ d, discovery.Link.ready_dad Effect.Places.placesMem s t = ok d ∧ d < s.nd.own_len) ∨
-       (∃ ns, discovery.Link.ready_ns Effect.Places.placesMem s t = ok ns ∧ ns < 8#usize) ∨
-       discovery.Link.ready_rs Effect.Places.placesMem s t = ok true)) := by
+    (len = 0#usize ∧ NoNd t s) ∨ (len ≠ 0#usize ∧ len.val ≤ 102 ∧ ¬ NoNd t s) := by
   have hle := places_nd_ready_len_le h
   unfold discovery.Link.nd_ready_len at h
   obtain ⟨dad, hdad, h⟩ := Library.bind_ok_inv h
@@ -331,7 +236,7 @@ private theorem places_nd_ready_len_cases {s : PLink} {t : U64} {len : Usize}
     have h14 : HEADER.val = 14 := by unfold HEADER; decide
     have hnv := Library.add_val h
     have hne0 : len ≠ 0#usize := fun hz => by subst hz; scalar_tac
-    exact Or.inr ⟨hne0, hle, Or.inl ⟨dad, hdad, hd⟩⟩
+    exact Or.inr ⟨hne0, hle, fun none_ => by rw [Library.ok_inj (hdad.symm.trans none_.1)] at hd; scalar_tac⟩
   · rw [ite_eq_right hd] at h
     have hdeq : dad = s.nd.own_len := UScalar.eq_of_val_eq (by have := places_ready_dad_le hdad; scalar_tac)
     obtain ⟨ns, hns, h⟩ := Library.bind_ok_inv h
@@ -343,9 +248,9 @@ private theorem places_nd_ready_len_cases {s : PLink} {t : U64} {len : Usize}
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       have h4 := Library.add_val h
       have hne0 : len ≠ 0#usize := fun hz => by subst hz; scalar_tac
-      exact Or.inr ⟨hne0, hle, Or.inr (Or.inl ⟨ns, hns, hnslt⟩)⟩
+      exact Or.inr ⟨hne0, hle, fun none_ => by rw [Library.ok_inj (hns.symm.trans none_.2.1)] at hnslt; scalar_tac⟩
     · rw [ite_eq_right hnslt] at h
-      have hnseq : ns = 8#usize := UScalar.eq_of_val_eq (by have := places_ready_ns_le hns; scalar_tac)
+      have hnseq : ns = 8#usize := UScalar.eq_of_val_eq (by have := Effect.Interface.places_ready_ns_le hns; scalar_tac)
       obtain ⟨brs, hbrs, h⟩ := Library.bind_ok_inv h
       cases brs with
       | true =>
@@ -356,11 +261,85 @@ private theorem places_nd_ready_len_cases {s : PLink} {t : U64} {len : Usize}
         obtain ⟨_, hi4, h⟩ := Library.bind_ok_inv h
         have h4 := Library.add_val hi4; have h5 := Library.add_val h
         have hne0 : len ≠ 0#usize := fun hz => by subst hz; scalar_tac
-        exact Or.inr ⟨hne0, hle, Or.inr (Or.inr hbrs)⟩
+        exact Or.inr ⟨hne0, hle, fun none_ => by cases Library.ok_inj (hbrs.symm.trans none_.2.2)⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain rfl := Library.ok_inj h
         exact Or.inl ⟨rfl, hdeq ▸ hdad, hnseq ▸ hns, hbrs⟩
+
+private theorem places_ask_arp_step {s l : PLink}
+    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} {c : Nat}
+    (hinv : Effect.Interface.PlacesLinkInv s)
+    (hrun : (if s.now < s.arp_due then _root_.Counted.C.pure (none, s) else counted_do
+      let b ← fictionet_layer_link.Counted.Link.deferred_now Effect.Places.placesMem s
+      if b then _root_.Counted.C.pure (none, s)
+      else fictionet_layer_link.Counted.Link.request_header Effect.Places.placesMem s).run = ok ((o, l), c)) :
+    c ≤ 430 ∧ Effect.Interface.PlacesLinkInv l ∧ timerPot l s.now = timerPot s s.now ∧ SendOwnMono s.now s l ∧
+    l.nd = s.nd ∧ l.due = s.due ∧ (∀ own, o = some own → own.len.val ≤ 102 ∧ OwnArp s.now l) := by
+  have hdefC : fictionet_layer_link.Counted.Link.deferred_now.cost ≤ 6 := by cost_norm; omega
+  have quiet : ∀ {c'}, (_root_.Counted.C.pure (none, s)).run = ok ((o, l), c') → c' = 0 ∧
+      Effect.Interface.PlacesLinkInv l ∧ timerPot l s.now = timerPot s s.now ∧ SendOwnMono s.now s l ∧
+      l.nd = s.nd ∧ l.due = s.due ∧ (∀ own, o = some own → own.len.val ≤ 102 ∧ OwnArp s.now l) := by
+    intro c' run
+    obtain ⟨heq, hc⟩ := _root_.Counted.run_pure_value_ok run
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+    exact ⟨hc, hinv, rfl, SendOwnMono.refl _ _, rfl, rfl, fun _ h => nomatch h⟩
+  split at hrun
+  · exact (quiet hrun).imp_left fun h => by omega
+  · obtain ⟨b, d0, d1, hd0, hrun, rfl⟩ := _root_.Counted.run_bind_inv_explicit hrun
+    have hd0' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd0
+    cases b with
+    | true => exact (quiet hrun).imp_left fun h => by omega
+    | false =>
+      obtain ⟨hd1, hinv', htp, hmo, hnd, hown⟩ := places_request_header_step hinv hrun
+      have hnat := (fictionet_layer_link.Counted.Link.request_header.erase
+        Effect.Places.placesMem s (o, l)).mpr ⟨d1, hrun⟩
+      have hdue : l.due = s.due := by rw [LinkEffect.request_header_frame _ hnat]
+      exact ⟨by omega, hinv', htp, hmo, hnd, hdue, hown⟩
+
+/-- Work, invariant, and frame kind of `Link::prepare_ask`. When a frame of Neighbor Discovery goes, it looks no further. -/
+private theorem places_prepare_ask_step {s l : PLink}
+    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} {c : Nat}
+    (hinv : Effect.Interface.PlacesLinkInv s)
+    (hrun : (fictionet_layer_link.Counted.Link.prepare_ask Effect.Places.placesMem s).run = ok ((o, l), c)) :
+    c ≤ 836 ∧ (OwnNd s.now l → c ≤ 147) ∧ Effect.Interface.PlacesLinkInv l ∧ timerPot l s.now = timerPot s s.now ∧
+    SendOwnMono s.now s l ∧ l.nd = s.nd ∧
+    (∀ own, o = some own → own.len.val ≤ 102 ∧ OwnReady s.now l) := by
+  have hdefC : fictionet_layer_link.Counted.Link.deferred_now.cost ≤ 6 := by cost_norm; omega
+  have hdueC : Work.Interface.placesDueCost ≤ 265 := by unfold Work.Interface.placesDueCost; cost_norm; omega
+  unfold fictionet_layer_link.Counted.Link.prepare_ask at hrun
+  obtain ⟨_, c0, c1, h0, hrun, he0⟩ := _root_.Counted.run_bind_inv_explicit hrun
+  have hc0 : c0 ≤ 1 := Bounded.tick.run_le h0
+  by_cases hdue : s.now >= s.due
+  · rw [ite_eq_left hdue] at hrun
+    obtain ⟨len, d0, d1, hd0, hrun, hde0⟩ := _root_.Counted.run_bind_inv_explicit hrun
+    have hd0' := (places_nd_ready_len_work s s.now).run_le hd0
+    have hlen := places_nd_ready_len_cases ((fictionet_layer_link.Counted.discovery.Link.nd_ready_len.erase
+      Effect.Places.placesMem s s.now len).mpr ⟨d0, hd0⟩)
+    by_cases hpos : len > 0#usize
+    · rw [ite_eq_left hpos] at hrun
+      obtain ⟨_, hle, hnd⟩ := hlen.resolve_left fun h => by scalar_tac
+      obtain ⟨b, d2, d3, hd2, hrun, hde2⟩ := _root_.Counted.run_bind_inv_explicit hrun
+      have hd2' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd2
+      cases b <;>
+        (obtain ⟨heq, hd3⟩ := _root_.Counted.run_pure_value_ok hrun
+         obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+         refine ⟨by omega, fun _ => by omega, hinv, rfl, SendOwnMono.refl _ _, rfl, fun own h => ?_⟩
+         cases h
+         try exact ⟨hle, .inl ⟨hdue, hnd⟩⟩)
+    · rw [ite_eq_right hpos] at hrun
+      obtain ⟨_, hnd⟩ := hlen.resolve_right fun h => h.1 (UScalar.eq_of_val_eq (by scalar_tac))
+      obtain ⟨ndue, d2, d3, hd2, hrun, hde2⟩ := _root_.Counted.run_bind_inv_explicit hrun
+      have hd2' := ((Work.Interface.places_next_due_work s).mono hdueC).run_le hd2
+      obtain ⟨hd3, hinv', htp, hmo, hnd', -, hown⟩ := places_ask_arp_step (s := { s with due := ndue })
+        { hinv with device_mtu_min := hinv.device_mtu_min } hrun
+      exact ⟨by omega, fun own => absurd ((noNd_congr (show l.nd = s.nd from hnd')).mpr hnd) own.2, hinv', htp,
+        ⟨hmo.now_eq, hmo.retrans_eq, hmo.reachable_eq, hmo.owed_le, hmo.dad_le, hmo.ns_le, hmo.rs_le, hmo.arp_le⟩, hnd',
+        fun own h => (hown own h).imp_right (.inr ∘ .inl)⟩
+  · rw [ite_eq_right hdue] at hrun
+    obtain ⟨hd, hinv', htp, hmo, hnd', hdue', hown⟩ := places_ask_arp_step hinv hrun
+    exact ⟨by omega, fun own => absurd (hdue' ▸ own.1) hdue, hinv', htp, hmo, hnd',
+      fun own h => (hown own h).imp_right (.inr ∘ .inl)⟩
 
 /-- Amortized work, invariant, and frame-kind step for `Link::prepare` at fixed clock `ms`. -/
 theorem places_prepare_step {s l : PLink} {ms : U64}
@@ -370,26 +349,12 @@ theorem places_prepare_step {s l : PLink} {ms : U64}
       Effect.Places.placesMem s ms).run = ok ((o, l), c)) :
     let t := LinkEffect.advancedNow s.now ms
     l.now = t ∧ Effect.Interface.PlacesLinkInv l ∧ PlacesPollWorkExtra l ∧
-    SendOwnMono t (LinkEffect.advancedLink s ms) l ∧
-    match o with
-    | none => c ≤ sendOwnPot t s + 2000
-    | some own => own.len.val ≤ 102 ∧
-      ((l.owed_len ≠ 0#usize ∧ c + sendOwnPot t l ≤ sendOwnPot t s + 2580) ∨
-       (l.owed_len = 0#usize ∧ c + sendOwnPot t l ≤ sendOwnPot t s + 1320 ∧
-         ((∃ d, discovery.Link.ready_dad Effect.Places.placesMem l t = ok d ∧ d < l.nd.own_len) ∨
-          (∃ ns, discovery.Link.ready_ns Effect.Places.placesMem l t = ok ns ∧ ns < 8#usize) ∨
-          discovery.Link.ready_rs Effect.Places.placesMem l t = ok true)) ∨
-       (l.owed_len = 0#usize ∧ c + sendOwnPot t l ≤ sendOwnPot t s + 1520 ∧
-         ∃ w, Link.wanted Effect.Places.placesMem l t = ok w ∧ w.val < 8) ∨
-       (l.owed_len = 0#usize ∧ c + sendOwnPot t l ≤ sendOwnPot t s + 1950 ∧
-         (discovery.Link.ready_dad Effect.Places.placesMem l t = ok l.nd.own_len ∧
-          discovery.Link.ready_ns Effect.Places.placesMem l t = ok 8#usize ∧
-          discovery.Link.ready_rs Effect.Places.placesMem l t = ok false) ∧
-         ∃ w, Link.wanted Effect.Places.placesMem l t = ok w ∧ w.val < 8)) := by
+    c + sendOwnPot t l ≤ sendOwnPot t s + 3404 ∧
+    (OwnNd t l → c + sendOwnPot t l ≤ sendOwnPot t s + 2710) ∧
+    ∀ own, o = some own → own.len.val ≤ 102 ∧ OwnReady t l := by
   have hadvC : fictionet_layer_link.Counted.Link.advance.cost ≤ 8 := by cost_norm; omega
   have hdefC : fictionet_layer_link.Counted.Link.deferred_now.cost ≤ 6 := by cost_norm; omega
   have holC : fictionet_layer_link.Counted.Link.owed_len_of.cost ≤ 8 := by cost_norm; omega
-  have hdueC : Work.Interface.placesDueCost ≤ 265 := by unfold Work.Interface.placesDueCost; cost_norm; omega
   dsimp only
   unfold fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hrun
   obtain ⟨_, c0, c1, h0, hrun, he0⟩ := _root_.Counted.run_bind_inv_explicit hrun
@@ -416,170 +381,54 @@ theorem places_prepare_step {s l : PLink} {ms : U64}
       exact ⟨by omega, hs1inv, hs1ex, SendOwnMono.refl _ _⟩
   have hpot2 := sendOwnPot_mono_of_sendOwnMono hs2mo
   obtain ⟨s3, c6, c7, h6, hrun, he6⟩ := _root_.Counted.run_bind_inv_explicit hrun
-  obtain ⟨hs3inv, hs3ex, hs3mo, hs3z, hs3nz⟩ :
+  obtain ⟨hc6, hs3inv, hs3ex, hs3mo⟩ :
+      c6 + timerPot s3 (LinkEffect.advancedNow s.now ms) ≤
+      timerPot s2 (LinkEffect.advancedNow s.now ms) + 1410 ∧
       Effect.Interface.PlacesLinkInv s3 ∧ PlacesPollWorkExtra s3 ∧
-      SendOwnMono (LinkEffect.advancedNow s.now ms) s2 s3 ∧
-      (s3.owed_len = 0#usize → c6 + sendOwnPot (LinkEffect.advancedNow s.now ms) s3 ≤
-        sendOwnPot (LinkEffect.advancedNow s.now ms) s2) ∧
-      (s3.owed_len ≠ 0#usize → c6 + timerPot s3 (LinkEffect.advancedNow s.now ms) ≤
-        timerPot s2 (LinkEffect.advancedNow s.now ms) + 1410) := by
-    by_cases ho2 : s2.owed_len > 0#usize
-    · rw [ite_eq_left ho2, ht1] at h6
-      obtain ⟨hc6, hi3, hx3, hm3⟩ := places_prune_owed_step hs2inv hs2ex h6
-      refine ⟨hi3, hx3, hm3, fun hz3 => ?_, fun _ => hc6⟩
-      have hdrop : s3.owed_len.val + 1 ≤ s2.owed_len.val := by rw [hz3]; scalar_tac
-      have : sendOwnPot (LinkEffect.advancedNow s.now ms) s3 + 5400 +
-          timerPot s2 (LinkEffect.advancedNow s.now ms) ≤
-          sendOwnPot (LinkEffect.advancedNow s.now ms) s2 +
-          timerPot s3 (LinkEffect.advancedNow s.now ms) := by
-        have := hm3.dad_le; have := hm3.ns_le; have := hm3.rs_le; have := hm3.arp_le
-        unfold sendOwnPot; omega
-      omega
-    · rw [ite_eq_right ho2] at h6
-      obtain ⟨hs3', hc6⟩ := _root_.Counted.run_pure_value_ok h6; subst s3
-      exact ⟨hs2inv, hs2ex, SendOwnMono.refl _ _, fun _ => by omega, fun _ => by omega⟩
-  have hmo13 : SendOwnMono (LinkEffect.advancedNow s.now ms) (LinkEffect.advancedLink s ms) s3 := by
-    rw [← hs1eq]; exact hs2mo.trans hs3mo
-  have ht3 : s3.now = LinkEffect.advancedNow s.now ms :=
-    hs3mo.now_eq.trans (hs2mo.now_eq.trans ht1)
-  by_cases hz3 : s3.owed_len = 0#usize
-  · rw [ite_eq_left hz3] at hrun
-    have hbase : c0 + c2 + c4 + c6 + sendOwnPot (LinkEffect.advancedNow s.now ms) s3 ≤
-        sendOwnPot (LinkEffect.advancedNow s.now ms) s + 1129 := by
-      have := hs3z hz3; omega
-    by_cases hdue3 : s1.now >= s3.due
-    · rw [ite_eq_left hdue3] at hrun
-      obtain ⟨len, d0, d1, hd0, hrun, hde0⟩ := _root_.Counted.run_bind_inv_explicit hrun
-      have hd0' := (places_nd_ready_len_work s3 s1.now).run_le hd0
-      have hlenNat := (fictionet_layer_link.Counted.discovery.Link.nd_ready_len.erase
-        Effect.Places.placesMem s3 s1.now len).mpr ⟨d0, hd0⟩
-      rw [ht1] at hlenNat
-      by_cases hlenPos : len > 0#usize
-      · rw [ite_eq_left hlenPos] at hrun
-        obtain ⟨b, d2, d3, hd2, hrun, hde2⟩ := _root_.Counted.run_bind_inv_explicit hrun
-        have hd2' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd2
-        cases b with
-        | true =>
-          simp only [↓reduceIte] at hrun
-          obtain ⟨heq, hd3'⟩ := _root_.Counted.run_pure_value_ok hrun
-          obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-          exact ⟨ht3, hs3inv, hs3ex, hmo13, by omega⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-          obtain ⟨heq, hd3'⟩ := _root_.Counted.run_pure_value_ok hrun
-          obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-          rcases places_nd_ready_len_cases hlenNat with ⟨hz, _⟩ | ⟨_, hle102, hnd⟩
-          · exact absurd hz (by scalar_tac)
-          · exact ⟨ht3, hs3inv, hs3ex, hmo13, hle102, Or.inr (Or.inl ⟨hz3, by omega, hnd⟩)⟩
-      · rw [ite_eq_right hlenPos] at hrun
-        have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by scalar_tac)
-        rcases places_nd_ready_len_cases hlenNat with ⟨_, hnd0⟩ | ⟨hne0, _⟩
-        · obtain ⟨ndue, d2, d3, hd2, hrun, hde2⟩ := _root_.Counted.run_bind_inv_explicit hrun
-          have hd2' := ((Work.Interface.places_next_due_work s3).mono hdueC).run_le hd2
-          let s3d : PLink := { s3 with due := ndue }
-          have hmoDue : SendOwnMono (LinkEffect.advancedNow s.now ms) s3 s3d :=
-            ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
-          split at hrun
-          · obtain ⟨heq, hd3'⟩ := _root_.Counted.run_pure_value_ok hrun
-            obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-            exact ⟨ht3, { hs3inv with device_mtu_min := hs3inv.device_mtu_min },
-              places_extra_of_nd_eq hs3ex rfl, hmo13.trans hmoDue, by omega⟩
-          · obtain ⟨b, d4, d5, hd4, hrun, hde4⟩ := _root_.Counted.run_bind_inv_explicit hrun
-            have hd4' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd4
-            cases b with
-            | true =>
-              simp only [↓reduceIte] at hrun
-              obtain ⟨heq, hd5'⟩ := _root_.Counted.run_pure_value_ok hrun
-              obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-              exact ⟨ht3, { hs3inv with device_mtu_min := hs3inv.device_mtu_min },
-                places_extra_of_nd_eq hs3ex rfl, hmo13.trans hmoDue, by omega⟩
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-              have hinvDue : Effect.Interface.PlacesLinkInv s3d :=
-                { hs3inv with device_mtu_min := hs3inv.device_mtu_min }
-              obtain ⟨hd5', hinv', htp', hmo', hnd', hown'⟩ :=
-                places_request_header_step (s := s3d) hinvDue hrun
-              have ht3d : s3d.now = LinkEffect.advancedNow s.now ms := ht3
-              rw [ht3d] at htp' hmo'
-              have hnd'' : l.nd = s3.nd := hnd'
-              have hex' : PlacesPollWorkExtra l := places_extra_of_nd_eq hs3ex hnd''
-              have hnow' : l.now = LinkEffect.advancedNow s.now ms := hmo'.now_eq.trans ht3d
-              have hpm' := sendOwnPot_mono_of_sendOwnMono hmo'
-              have hspDue : sendOwnPot (LinkEffect.advancedNow s.now ms) s3d =
-                  sendOwnPot (LinkEffect.advancedNow s.now ms) s3 := rfl
-              cases o with
-              | none => exact ⟨hnow', hinv', hex', hmo13.trans (hmoDue.trans hmo'), by omega⟩
-              | some own =>
-                obtain ⟨hle102, w, hw, hwlt⟩ := hown' own rfl
-                have hz' : l.owed_len = 0#usize := UScalar.eq_of_val_eq (by
-                  have := hmo'.owed_le; rw [hz3] at this; scalar_tac)
-                have hnd0' : discovery.Link.ready_dad Effect.Places.placesMem l (LinkEffect.advancedNow s.now ms) = ok l.nd.own_len ∧
-                    discovery.Link.ready_ns Effect.Places.placesMem l (LinkEffect.advancedNow s.now ms) = ok 8#usize ∧
-                    discovery.Link.ready_rs Effect.Places.placesMem l (LinkEffect.advancedNow s.now ms) = ok false := by
-                  refine ⟨?_, ?_, ?_⟩
-                  · unfold discovery.Link.ready_dad; rw [hnd'']; exact hnd0.1
-                  · rw [ready_ns_congr_nd hnd'']; exact hnd0.2.1
-                  · unfold discovery.Link.ready_rs; rw [hnd'']; exact hnd0.2.2
-                rw [hnow'] at hw
-                exact ⟨hnow', hinv', hex', hmo13.trans (hmoDue.trans hmo'), hle102,
-                  Or.inr (Or.inr (Or.inr ⟨hz', by omega, hnd0', w, hw, hwlt⟩))⟩
-        · exact absurd hlen0 hne0
-    · rw [ite_eq_right hdue3] at hrun
-      split at hrun
-      · obtain ⟨heq, hc7⟩ := _root_.Counted.run_pure_value_ok hrun
-        obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-        exact ⟨ht3, hs3inv, hs3ex, hmo13, by omega⟩
-      · obtain ⟨b, d0, d1, hd0, hrun, hde0⟩ := _root_.Counted.run_bind_inv_explicit hrun
-        have hd0' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd0
-        cases b with
-        | true =>
-          simp only [↓reduceIte] at hrun
-          obtain ⟨heq, hd1'⟩ := _root_.Counted.run_pure_value_ok hrun
-          obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-          exact ⟨ht3, hs3inv, hs3ex, hmo13, by omega⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-          obtain ⟨hd1', hinv', htp', hmo', hnd', hown'⟩ := places_request_header_step hs3inv hrun
-          rw [ht3] at htp' hmo'
-          have hex' : PlacesPollWorkExtra l := places_extra_of_nd_eq hs3ex hnd'
-          have hnow' : l.now = LinkEffect.advancedNow s.now ms := hmo'.now_eq.trans ht3
-          have hpm' := sendOwnPot_mono_of_sendOwnMono hmo'
-          cases o with
-          | none => exact ⟨hnow', hinv', hex', hmo13.trans hmo', by omega⟩
-          | some own =>
-            obtain ⟨hle102, w, hw, hwlt⟩ := hown' own rfl
-            have hz' : l.owed_len = 0#usize := UScalar.eq_of_val_eq (by
-              have := hmo'.owed_le; rw [hz3] at this; scalar_tac)
-            rw [hnow'] at hw
-            exact ⟨hnow', hinv', hex', hmo13.trans hmo', hle102,
-              Or.inr (Or.inr (Or.inl ⟨hz', by omega, w, hw, hwlt⟩))⟩
-  · rw [ite_eq_right hz3] at hrun
-    have hc6 := hs3nz hz3
-    have hpm3 := sendOwnPot_mono_of_sendOwnMono hs3mo
-    obtain ⟨b, d0, d1, hd0, hrun, hde0⟩ := _root_.Counted.run_bind_inv_explicit hrun
-    have hd0' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd0
-    cases b with
-    | true =>
-      simp only [↓reduceIte] at hrun
-      obtain ⟨heq, hd1'⟩ := _root_.Counted.run_pure_value_ok hrun
-      obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-      have howGe : 1 ≤ s3.owed_len.val := by
-        have : s3.owed_len.val ≠ 0 := fun h => hz3 (UScalar.eq_of_val_eq h); omega
-      have hpotGe : 5400 ≤ sendOwnPot (LinkEffect.advancedNow s.now ms) s3 := by
-        unfold sendOwnPot; omega
-      exact ⟨ht3, hs3inv, hs3ex, hmo13, by omega⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-      obtain ⟨_, d2, d3, hd2, hrun, hde2⟩ := _root_.Counted.run_bind_inv_explicit hrun
-      have hd2' : d2 ≤ 1 := (Bounded.storage _).run_le hd2
-      obtain ⟨ow, d4, d5, hd4, hrun, hde4⟩ := _root_.Counted.run_bind_inv_explicit hrun
-      have hd4' : d4 = 0 := by have := (Bounded.lift _).run_le hd4; omega
-      obtain ⟨len, d6, d7, hd6, hrun, hde6⟩ := _root_.Counted.run_bind_inv_explicit hrun
-      have hd6' := ((fictionet_layer_link.Counted.Link.owed_len_of.bounded _ _).mono holC).run_le hd6
-      obtain ⟨heq, hd7'⟩ := _root_.Counted.run_pure_value_ok hrun
-      obtain ⟨ho, hl⟩ := Prod.mk.inj heq; subst o; subst l
-      have hle102 := places_owed_len_of_le
-        ((fictionet_layer_link.Counted.Link.owed_len_of.erase Effect.Places.placesMem ow len).mpr ⟨d6, hd6⟩)
-      exact ⟨ht3, hs3inv, hs3ex, hmo13, hle102, Or.inl ⟨hz3, by omega⟩⟩
+      SendOwnMono (LinkEffect.advancedNow s.now ms) s2 s3 := by
+    split at h6
+    · rw [ht1] at h6; exact places_prune_owed_step hs2inv hs2ex h6
+    · obtain ⟨hs3', hc6⟩ := _root_.Counted.run_pure_value_ok h6; subst s3
+      exact ⟨by omega, hs2inv, hs2ex, SendOwnMono.refl _ _⟩
+  have hpot3 := sendOwnPot_mono_of_sendOwnMono hs3mo
+  have ht3 : s3.now = LinkEffect.advancedNow s.now ms := hs3mo.now_eq.trans (hs2mo.now_eq.trans ht1)
+  obtain ⟨⟨asks, s4⟩, c8, c9, h8, hrun, he8⟩ := _root_.Counted.run_bind_inv_explicit hrun
+  obtain ⟨hc8, hc8nd, hs4inv, htp, hmo, hnd, hown⟩ := places_prepare_ask_step hs3inv h8
+  have hs4ex := places_extra_of_nd_eq hs3ex hnd
+  have hpot4 := sendOwnPot_mono_of_sendOwnMono hmo
+  have ht4 := hmo.now_eq.trans ht3
+  rw [ht3] at hc8nd htp hpot4 hown
+  have hasks : ∀ {c'}, (_root_.Counted.C.pure (asks, s4)).run = ok ((o, l), c') → c' = 0 ∧ o = asks ∧ l = s4 := by
+    intro c' run
+    obtain ⟨heq, hc⟩ := _root_.Counted.run_pure_value_ok run
+    exact ⟨hc, Prod.mk.inj heq⟩
+  dsimp only at hrun
+  split at hrun
+  · obtain ⟨hc9, rfl, rfl⟩ := hasks hrun
+    exact ⟨ht4, hs4inv, hs4ex, by omega, fun nd => by have := hc8nd nd; omega, hown⟩
+  · split at hrun
+    · obtain ⟨hc9, rfl, rfl⟩ := hasks hrun
+      exact ⟨ht4, hs4inv, hs4ex, by omega, fun nd => by have := hc8nd nd; omega, hown⟩
+    · next howed =>
+      obtain ⟨b, d0, d1, hd0, hrun, hde0⟩ := _root_.Counted.run_bind_inv_explicit hrun
+      have hd0' := ((fictionet_layer_link.Counted.Link.deferred_now.bounded _ _).mono hdefC).run_le hd0
+      cases b with
+      | true =>
+        obtain ⟨hc9, rfl, rfl⟩ := hasks hrun
+        exact ⟨ht4, hs4inv, hs4ex, by omega, fun nd => by have := hc8nd nd; omega, hown⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hrun
+        obtain ⟨_, d2, d3, hd2, hrun, hde2⟩ := _root_.Counted.run_bind_inv_explicit hrun
+        have hd2' : d2 ≤ 1 := (Bounded.storage _).run_le hd2
+        obtain ⟨ow, d4, d5, hd4, hrun, hde4⟩ := _root_.Counted.run_bind_inv_explicit hrun
+        have hd4' : d4 = 0 := by have := (Bounded.lift _).run_le hd4; omega
+        obtain ⟨len, d6, d7, hd6, hrun, hde6⟩ := _root_.Counted.run_bind_inv_explicit hrun
+        have hd6' := ((fictionet_layer_link.Counted.Link.owed_len_of.bounded _ _).mono holC).run_le hd6
+        obtain ⟨heq, hd7'⟩ := _root_.Counted.run_pure_value_ok hrun
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        have hle102 := places_owed_len_of_le
+          ((fictionet_layer_link.Counted.Link.owed_len_of.erase Effect.Places.placesMem ow len).mpr ⟨d6, hd6⟩)
+        exact ⟨ht4, hs4inv, hs4ex, by omega, fun nd => by have := hc8nd nd; omega,
+          fun own h => by cases h; exact ⟨hle102, .inr (.inr howed)⟩⟩
 
 end RouterProofs.Top

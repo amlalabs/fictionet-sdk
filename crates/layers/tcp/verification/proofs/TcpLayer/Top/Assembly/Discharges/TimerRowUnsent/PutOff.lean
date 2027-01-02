@@ -78,6 +78,6 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
     fun recoverable => List.append_assoc _ _ _ ▸ onRefusal (onTime recoverable), ⟨row, slot, .inl ⟨_, slot', wait⟩⟩,
     due.append (by simp [LossesDue, LossDue]),
     fun skips => List.append_assoc _ _ _ ▸ (skips.of_silent H' waited rfl).append waited rfl,
-    fun _ => .of_noSyn quiet, fun _ => .of_noSyn quiet⟩
+    fun _ => .of_noSyn quiet, fun _ _ => .of_noSyn quiet⟩
 
 end TcpLayerTopAssemblyDischarges

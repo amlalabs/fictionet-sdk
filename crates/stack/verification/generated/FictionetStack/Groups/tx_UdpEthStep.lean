@@ -160,8 +160,7 @@ def tx.Stack.prepare_udp_eth_unit
       let udp1 ←
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
           fictionet_layer_udpmemoryMemoryInst udp now
-      ok (tx.UdpEthStep.Retry,
-        { self with ip := i1, turn := fictionet_core.layer.Turn.First }, udp1)
+      ok (tx.UdpEthStep.Retry, { self with ip := i1 }, udp1)
     | fictionet_core.layer.Sending.Never why =>
       let udp1 ←
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent

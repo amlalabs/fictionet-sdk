@@ -187,7 +187,7 @@ theorem lower_step_produced {s s' : stackOn! lm im} {dev dev' : D} {went : iface
       exact ⟨_, _, .full transmit unavailable,
         fun l => by rw [again]; simp only [over l, Std.bind_ok, uncurry_apply_pair], .unwritten nofun quiet⟩
     · simp only [uncurry_apply_pair] at ran
-      obtain ⟨⟨_, bytes⟩, emit, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨⟨next, bytes⟩, emit, ran⟩ := Library.bind_ok_inv ran
       simp only [uncurry_apply_pair, same] at ran
       obtain ⟨_, sent, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
@@ -219,7 +219,7 @@ theorem lower_step_produced {s s' : stackOn! lm im} {dev dev' : D} {went : iface
           have short : m.val ≤ buffer.val.length := fits
           rw [(LinkLayerTop.Written.emit wrote).length, Slice.length, used, List.length_take]
           exact Nat.min_eq_left short
-        have one : second = [⟨.lowerProgress, ready.last_now, ready.ip, s'.ip⟩] := by
+        have one : second = [⟨.lowerProgress, ready.last_now, ready.ip, next.ip⟩] := by
           have guard : m ≤ Slice.len buffer := enough
           simp only [lowerEmitCalls, le_refl, guard, decide_true, Bool.and_self, ↓reduceIte] at secondMade
           obtain ⟨_, heard, secondMade⟩ := Library.bind_ok_inv secondMade
@@ -243,7 +243,7 @@ theorem lower_step_produced {s s' : stackOn! lm im} {dev dev' : D} {went : iface
           rw [Slice.length, behind, List.length_append, List.length_take]; omega
         obtain ⟨wireLen, carried⟩ := native_link_wrap_keeps_payload offset
           (by rw [framedLen]; exact planned.linkFits) wrapped
-        have one : second = [⟨.emit body packet, ready.last_now, ready.ip, s'.ip⟩] := by
+        have one : second = [⟨.emit body packet, ready.last_now, ready.ip, next.ip⟩] := by
           have g₁ : plan.link_len ≤ plan.total := planned.linkFits
           have g₂ : plan.total ≤ plan.frame_len := planned.ipFits
           have g₃ : plan.frame_len ≤ Slice.len buffer := enough

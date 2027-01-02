@@ -72,8 +72,8 @@ theorem ListenerTold.shows (stands : Stands codeOffsets s n i ss g r) (at_ : AtI
     (device : step.read = [] ∧ step.refused = [] ∧ step.wrote = []) (kept : ∀ no ∈ step.messagesRefused, no = [])
     (ran : ListenerTold s n i g r step ss ss' told more) :
     CallShows codeOffsets s g told r more step g.tcpNow := by
-  obtain ⟨_, before, said, now_, addressing, first⟩ := stands.same_limit at_
-  obtain ⟨_, after_, said', _, _, last⟩ := ran.along.stands.same_limit at_
+  obtain ⟨_, _, before, said, now_, addressing, first⟩ := stands.no_socket at_
+  obtain ⟨_, _, after_, said', _, _, last⟩ := ran.along.stands.no_socket at_
   obtain ⟨read, refused, wrote⟩ := device
   obtain ⟨link, frames, ip, udpRun, udpLog, ended⟩ := nothing_else ran.along.onlyTcp
   have quiet := quiet_of_listener on
@@ -137,7 +137,7 @@ theorem ListenerTold.tells (on : onListener step.call = true) (ran : ListenerTol
 theorem ListenerTold.stands (on : onListener step.call = true)
     (device : step.read = [] ∧ step.refused = [] ∧ step.wrote = []) (ran : ListenerTold s n i g r step ss ss' told more) :
     Stands codeOffsets s n i ss' (told.after codeOffsets s step (r.and more) more g.tcpNow) (r.and more) := by
-  rw [Program.after_heard (.inl (by rw [on, Bool.or_true])) device.1 device.2.2 (by rw [ran.along.onlyTcp])]
+  rw [Program.after_heard (by rw [on, Bool.or_true]) device.1 device.2.2 (by rw [ran.along.onlyTcp])]
   exact ran.along.stands
 
 end StackAccept

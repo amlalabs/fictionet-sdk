@@ -44,6 +44,16 @@ theorem sync_link_due_keeps_link {a b : stackOn! lm im} (ran : Stack.sync_link_d
   rw [link, clock]
   exact ready
 
+/-- A lookup put off may take its place: Link is asked as in a step of a transport. -/
+theorem _root_.StackEffect.Tx.PlaceTaken.keeps_link {a b : stackOn! lm im} (taken : StackEffect.Tx.PlaceTaken a b)
+    (asked : ∀ {link request next}, Kept a.last_now link → lm.layer.want link a.last_now request = ok next → Kept a.last_now next)
+    (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
+  cases taken with
+  | none => exact ready
+  | @asked hop link lookup_at _ _ want due =>
+    have kept := asked (request := ⟨.V6 hop, 0#u32, 0#u8⟩) ready want
+    exact sync_link_due_keeps_link (a := { a with link, lookup_at }) due kept
+
 private theorem asked_link (K : LinkSendLeads first Kept Asked) {a asked b : stackOn! lm im} {request answer link}
     (asks : StackEffect.Tx.ask a a.last_now request = ok asked) (turn : first → a.lookups ≠ .Now)
     (told : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem asked.link request =
@@ -67,7 +77,8 @@ theorem prepare_link_keeps_link (K : LinkDrains Kept)
   | none => cases (Library.ok_pair_inj ran).2; exact kept
   | some _ => dsimp only at ran; split at ran <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
-private theorem prepare_ip (K : LinkDrains Kept) {a b : stackOn! lm im} {step} (ran : tx.Stack.prepare_ip lm.mem im.mem a = ok (step, b))
+theorem prepare_ip_keeps_link (K : LinkDrains Kept) {a b : stackOn! lm im} {step}
+    (ran : tx.Stack.prepare_ip lm.mem im.mem a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   obtain ⟨kept, clock⟩ := StackEffect.Tx.prepare_ip_link (P := Kept a.last_now) ran ready (K.header ready) K.want_retry
   rw [clock]
@@ -78,7 +89,7 @@ private theorem prepare_lower_ip (K : LinkDrains Kept)
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_lower_ip at ran
   obtain ⟨⟨o, s1⟩, ip, ran⟩ := Library.bind_ok_inv ran
-  have first := prepare_ip K ip ready
+  have first := prepare_ip_keeps_link K ip ready
   simp only [Std.uncurry_apply_pair] at ran
   cases o with
   | none => cases (Library.ok_pair_inj ran).2; exact first
@@ -189,7 +200,8 @@ theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : stackOn! l
       simp only [Std.uncurry_apply_pair] at step
       pop step
       cases (Prod.mk.inj (Library.ok_pair_inj step).2).1
-      exact emit_lower_keeps_link K emitted first
+      have sent := emit_lower_keeps_link K emitted first
+      exact sent
 
 /-- The clock of the calls is no matter of theirs. -/
 private theorem clock_keeps (tick : U64) : LinkDrains (lm := lm) fun now _ => now = tick :=
@@ -366,7 +378,7 @@ theorem tcp_step_leads_link (K : LinkSendLeads first Kept Asked)
         | refused _ =>
           exact before
         | sent _ emitted _ =>
-          exact emit_tcp_ip_keeps_link emitted before
+          exact (emit_tcp_ip_keeps_link emitted before :)
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none second)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -386,7 +398,7 @@ theorem tcp_step_leads_link (K : LinkSendLeads first Kept Asked)
       have second : Kept s1.last_now s1.link := by
         cases StackEffect.Tx.SendTcpEth.of_run sent with
         | refused _ => exact before.2 _ rfl
-        | sent _ emitted _ => exact emit_tcp_eth_keeps_link K emitted (before.2 _ rfl)
+        | sent _ emitted _ => exact (emit_tcp_eth_keeps_link K emitted (before.2 _ rfl) :)
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none second)
 
 theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
@@ -417,7 +429,7 @@ theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
         | refused _ =>
           exact before
         | sent _ emitted _ =>
-          exact emit_udp_ip_keeps_link emitted before
+          exact (emit_udp_ip_keeps_link emitted before :)
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none second)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -437,7 +449,7 @@ theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
       have second : Kept s1.last_now s1.link := by
         cases StackEffect.Tx.SendUdpEth.of_run sent with
         | refused _ => exact before.2 _ rfl
-        | sent _ emitted _ => exact emit_udp_eth_keeps_link K emitted (before.2 _ rfl)
+        | sent _ emitted _ => exact (emit_udp_eth_keeps_link K emitted (before.2 _ rfl) :)
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none second)
 
 theorem tcp_step_keeps_link (K : LinkSendKeeps Kept)

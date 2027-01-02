@@ -171,6 +171,7 @@ private theorem zwp_acked_writes {row next : conn.Conn B E} (run : alive.Conn.zw
           unfold persistOpened
           split
           · exact .inl rfl
+          · exact .inl rfl
           · split
             · exact .inr (.inl rfl)
             · exact .inr (.inr rfl)

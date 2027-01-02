@@ -16,7 +16,7 @@ public import LayerJoin.Pair
 * A pair as the upper part over a lower part that may answer a resolution
   (`JoinResolution.pairUpperResolving`): `Pair::waiting_for_v6` and
   `Pair::deferred` go to the layer whose turn it is, which is the layer whose
-  `prepare` offered the output (`pair_prepare_turn`), so each layer's own
+  `prepare` offered the output (`pair_prepare_chosen`), so each layer's own
   waiting fact is all the pair asks besides the failure. -/
 
 open Aeneas Aeneas.Std Result
@@ -88,14 +88,14 @@ theorem JoinResolution.pairUpper
     rw [noResolution l hd.requested] at e
     simp at e
 
-/-- `Pair::prepare` offers an output only from the layer whose turn it then
-is: the turn layer's own `prepare`, from the state the pair held, offered
+/-- `Pair::prepare` offers an output only from the layer it then has
+chosen: that layer's own `prepare`, from the state the pair held, offered
 it. -/
-theorem pair_prepare_turn
+theorem pair_prepare_chosen
     {u₀ u : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂} {now : U64} {hd}
     (ep : (pairT num lb la).LayerInst.prepare u₀ now = ok (some hd, u)) :
-    (u.turn = .First ∧ la.LayerInst.prepare u₀.first now = ok (some hd, u.first)) ∨
-      (u.turn = .Second ∧ lb.LayerInst.prepare u₀.second now = ok (some hd, u.second)) := by
+    (u.chosen = .First ∧ la.LayerInst.prepare u₀.first now = ok (some hd, u.first)) ∨
+      (u.chosen = .Second ∧ lb.LayerInst.prepare u₀.second now = ok (some hd, u.second)) := by
   cases (pair_prepare_effect (num := num)).1 ep with
   | first _ offer => exact .inl ⟨rfl, offer⟩
   | first_instead _ _ offer => exact .inl ⟨rfl, offer⟩
@@ -104,8 +104,8 @@ theorem pair_prepare_turn
 
 /-- A join whose upper part is `Pair la lb` over a lower part that may
 answer a resolution: `Pair::waiting_for_v6` and `Pair::deferred` both go to
-the layer whose turn it is, the one whose `prepare` offered the output
-(`pair_prepare_turn`), so the pair asks each layer to record the output it
+the chosen layer, the one whose `prepare` offered the output
+(`pair_prepare_chosen`), so the pair asks each layer to record the output it
 offered as waiting on the resolution the lower part answered for that
 output's own request and then defer it (`wA`, `wB`), besides
 taking a failure as its own `failed_v6` does. -/
@@ -144,10 +144,10 @@ theorem JoinResolution.pairUpperResolving
     intro l l' h u u' k now u₀ k₀ hd t i₁ er hnow ed _ i₀ ep i
     obtain ⟨h₁, h₂, ia, ib, mg⟩ := i
     obtain ⟨g₁, g₂, ia₀, ib₀, -⟩ := i₀
-    rcases pair_prepare_turn ep with ⟨ht, ep'⟩ | ⟨ht, ep'⟩
+    rcases pair_prepare_chosen ep with ⟨ht, ep'⟩ | ⟨ht, ep'⟩
     · obtain ⟨a', ea, -⟩ := (pair_deferred_first (num := num) ht).1 ed
       obtain ⟨w, d, ew, ed', id⟩ := wA t i₁ er hnow ia₀ ep' ia ea
-      refine ⟨{ u with first := w }, { u with first := d, turn := .Second }, ?_, ?_,
+      refine ⟨{ u with first := w }, { u with first := d }, ?_, ?_,
         _, h₂, id, ib, ?_⟩
       · exact (pair_waiting_for_v6_first (num := num) ht).2 ⟨w, ew, rfl⟩
       · exact (pair_deferred_first (num := num) (s := { u with first := w }) ht).2 ⟨d, ed', rfl⟩
@@ -155,7 +155,7 @@ theorem JoinResolution.pairUpperResolving
           Merge.first [Ev.waiting t.val, Ev.deferred (callTime now)] mg (by simp)
     · obtain ⟨b', eb, -⟩ := (pair_deferred_second (num := num) ht).1 ed
       obtain ⟨w, d, ew, ed', id⟩ := wB t i₁ er hnow ib₀ ep' ib eb
-      refine ⟨{ u with second := w }, { u with second := d, turn := .First }, ?_, ?_,
+      refine ⟨{ u with second := w }, { u with second := d }, ?_, ?_,
         h₁, _, ia, id, ?_⟩
       · exact (pair_waiting_for_v6_second (num := num) ht).2 ⟨w, ew, rfl⟩
       · exact (pair_deferred_second (num := num) (s := { u with second := w }) ht).2 ⟨d, ed', rfl⟩

@@ -235,7 +235,7 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
           fun _ => trivial⟩)
         before.ifaceState.stack.last_now rfl { bytes := frame } trivial joined
     obtain ⟨_, _, hosts⟩ := hosts_deliver_returns p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ _ frame
+      p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ _ _ frame
       (first.read (socket_hosts_read p.storage.udpEntries start initControl).unblocked) native
     obtain ⟨set, whole⟩ := (sockets_back start initControl).deliver_frame hosts
     have free : ∃ next, Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) (unlimitedStack before.ifaceState.stack) before.sockets

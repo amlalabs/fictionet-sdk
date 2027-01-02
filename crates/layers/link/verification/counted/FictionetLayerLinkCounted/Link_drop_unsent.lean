@@ -2,10 +2,8 @@
 module
 public import FictionetLayerLink.Groups.Link_drop_unsent
 import all FictionetLayerLink.Groups.Link_drop_unsent
-public import FictionetLayerLinkCounted.HEADER
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
-public import FictionetLayerLinkCounted.Link_owed_len_of
-public import FictionetLayerLinkCounted.Link_request_header
+public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,64 +32,26 @@ def Link.drop_unsent
   := counted_do
   _root_.Counted.tick.{0}
   let countedLength96 : Std.Usize := 96#usize
-  if self.owed_len = 0#usize
-  then
-    let nd_len ← discovery.Link.nd_ready_len memoryMemoryInst self now
-    if nd_len > 0#usize
-    then
-      let scratch := Array.repeat countedLength96 0#u8
-      let s ← _root_.Counted.lift (lift (Array.to_slice scratch))
-      let i := Slice.len s
-      if nd_len <= i
-      then
-        let (s1, _) ←
-          _root_.Counted.lift (core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
-            { «end» := nd_len })
-        let (self1, _) ←
-          Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-            memoryMemoryInst self now s1
-        _root_.Counted.C.pure self1
-      else _root_.Counted.C.pure self
-    else
-      let (o, self1) ← Link.request_header memoryMemoryInst self
-      let b := core.option.Option.is_some o
-      if b
-      then
-        let scratch := Array.repeat countedLength96 0#u8
-        let s ← _root_.Counted.lift (lift (Array.to_slice scratch))
-        let i := Slice.len s
-        if MIN_FRAME <= i
-        then
-          let (s1, _) ←
-            _root_.Counted.lift (core.array.Array.index_mut (core.ops.index.IndexMutSlice
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
-              { «end» := MIN_FRAME })
-          let (self2, _) ←
-            Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-              memoryMemoryInst self1 now s1
-          _root_.Counted.C.pure self2
-        else _root_.Counted.C.pure self1
-      else _root_.Counted.C.pure self1
-  else
-    let s ←
-      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed)
-    let o ← _root_.Counted.lift (Slice.index_usize s self.owed_start)
-    let len ← Link.owed_len_of memoryMemoryInst o
+  let (o, self1) ←
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      memoryMemoryInst self now
+  match o with
+  | none => _root_.Counted.C.pure self1
+  | some offered =>
     let scratch := Array.repeat countedLength96 0#u8
-    let s1 ← _root_.Counted.lift (lift (Array.to_slice scratch))
-    let i := Slice.len s1
-    if len <= i
+    let s ← _root_.Counted.lift (lift (Array.to_slice scratch))
+    let i := Slice.len s
+    if offered.len <= i
     then
-      let (s2, _) ←
+      let (s1, _) ←
         _root_.Counted.lift (core.array.Array.index_mut (core.ops.index.IndexMutSlice
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
-          { «end» := len })
-      let (self1, _) ←
+          { «end» := offered.len })
+      let (self2, _) ←
         Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-          memoryMemoryInst self now s2
-      _root_.Counted.C.pure self1
-    else _root_.Counted.C.pure self
+          memoryMemoryInst self1 now s1
+      _root_.Counted.C.pure self2
+    else _root_.Counted.C.pure self1
 
 theorem Link.drop_unsent.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -104,10 +64,8 @@ theorem Link.drop_unsent.up
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64)  :
     Up (fictionet_layer_link.Link.drop_unsent memoryMemoryInst self now) (Link.drop_unsent memoryMemoryInst self now) := by
-  have := @fictionet_layer_link.Counted.discovery.Link.nd_ready_len.up
+  have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.up
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit.up
-  have := @fictionet_layer_link.Counted.Link.request_header.up
-  have := @fictionet_layer_link.Counted.Link.owed_len_of.up
   unfold fictionet_layer_link.Link.drop_unsent Link.drop_unsent
   count_walk
 
@@ -122,10 +80,8 @@ theorem Link.drop_unsent.down
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64)  :
     Down (fictionet_layer_link.Link.drop_unsent memoryMemoryInst self now) (Link.drop_unsent memoryMemoryInst self now) := by
-  have := @fictionet_layer_link.Counted.discovery.Link.nd_ready_len.down
+  have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.down
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit.down
-  have := @fictionet_layer_link.Counted.Link.request_header.down
-  have := @fictionet_layer_link.Counted.Link.owed_len_of.down
   unfold fictionet_layer_link.Link.drop_unsent Link.drop_unsent
   count_walk
 

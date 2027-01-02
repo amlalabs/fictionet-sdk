@@ -89,19 +89,18 @@ theorem udp_ip_step_full_operations
       (lentBack : Option (Slice U8) → D)
       (raw : Option (Slice U8))
       (rawBack : Option (Slice U8) → D),
-      let staged := { s.stack with turn := layer.Turn.Second }
       let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
       (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
       unit.least = 0#usize ∧
-      tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested = ok (.Now header) ∧
       Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true ∧
       (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
       header.least = 0#usize ∧
       ¬ LinkEffect.v6DisabledHop s.stack.link header.requested.next_hop ∧
       header.len + unit.len = ok total ∧
       tx.Stack.prepare_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
-        ok (.Emit plan, staged, prepared) ∧
+        ok (.Emit plan, s.stack, prepared) ∧
       iface.egress.lent driver dev ts total = ok (none, lentBack) ∧
       TransmitReceipt driver dev ts total none lentBack ∧
       driver.transmit dev ts total = ok (raw, rawBack) ∧
@@ -110,7 +109,7 @@ theorem udp_ip_step_full_operations
       dev' = rawBack raw ∧
       TxDeviceTrace driver ts dev [] dev' ∧
       LowerDeviceOutcome driver ts dev .Full none dev' ∧
-      s' = { s with stack := staged } ∧
+      s' = { s with stack := s.stack } ∧
       set' = { set with udp := { set.udp with udp := prepared } } := by
   unfold iface.egress.InterfaceOf.udp_step at step
   simp only [↓reduceIte] at step
@@ -171,7 +170,7 @@ theorem udp_eth_step_full_operations
       (rawBack : Option (Slice U8) → D)
       (linkLen linkLeast : Usize),
       let frameLen := if total < MIN_FRAME then MIN_FRAME else total
-      let staged := { s.stack with link := linkNext, turn := layer.Turn.Second }
+      let staged := { s.stack with link := linkNext }
       let plan : tx.EthPlan := ⟨hdrLen, total, frameLen, mac, unit.requested, header.requested⟩
       (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
@@ -259,7 +258,7 @@ inductive UdpFullOps
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared))
       (unitLeast : unit.least = 0#usize)
-      (fastHeader : tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := layer.Turn.Second }
+      (fastHeader : tx.Stack.tx_ip_header lm.mem im.mem s.stack
         unit.requested = ok (.Now header))
       (carried : Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true)
       (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
@@ -267,7 +266,7 @@ inductive UdpFullOps
       (enabled : ¬ LinkEffect.v6DisabledHop s.stack.link header.requested.next_hop)
       (totalSum : header.len + unit.len = ok total)
       (nativePrep : tx.Stack.prepare_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
-        ok (.Emit ⟨header.len, total, unit.requested⟩, { s.stack with turn := layer.Turn.Second }, prepared))
+        ok (.Emit ⟨header.len, total, unit.requested⟩, s.stack, prepared))
       (lent : iface.egress.lent driver dev ts total = ok (none, lentBack))
       (receipt : TransmitReceipt driver dev ts total none lentBack)
       (transmit : driver.transmit dev ts total = ok (raw, rawBack))
@@ -276,7 +275,7 @@ inductive UdpFullOps
       (devWrite : dev' = rawBack raw)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (outcome : LowerDeviceOutcome driver ts dev .Full none dev')
-      (stateWrite : s' = { s with stack := { s.stack with turn := layer.Turn.Second } })
+      (stateWrite : s' = { s with stack := s.stack })
       (socketsWrite : set' = { set with udp := { set.udp with udp := prepared } }) :
       UdpFullOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethernet
@@ -308,7 +307,7 @@ inductive UdpFullOps
       (nativePrep : tx.Stack.prepare_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
         ok (.Emit ⟨hdrLen, total, (if total < MIN_FRAME then MIN_FRAME else total), mac,
           unit.requested, header.requested⟩,
-          { s.stack with link := linkNext, turn := layer.Turn.Second }, prepared))
+          { s.stack with link := linkNext }, prepared))
       (lent : iface.egress.lent driver dev ts (if total < MIN_FRAME then MIN_FRAME else total) =
         ok (none, lentBack))
       (receipt : TransmitReceipt driver dev ts (if total < MIN_FRAME then MIN_FRAME else total)
@@ -321,7 +320,7 @@ inductive UdpFullOps
       (devWrite : dev' = rawBack raw)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (outcome : LowerDeviceOutcome driver ts dev .Full none dev')
-      (stateWrite : s' = { s with stack := { s.stack with link := linkNext, turn := layer.Turn.Second } })
+      (stateWrite : s' = { s with stack := { s.stack with link := linkNext } })
       (socketsWrite : set' = { set with udp := { set.udp with udp := prepared } }) :
       UdpFullOps driver tcp udp isIp s s' ts dev dev' set set'
 

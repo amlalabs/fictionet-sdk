@@ -59,7 +59,7 @@ def Tcp.deferred_chosen
         }
     else
       let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
-      ok { self2 with prepared := Prepared.Nothing }
+      ok { self2 with reply_last := true, prepared := Prepared.Nothing }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut

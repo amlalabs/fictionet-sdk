@@ -49,15 +49,15 @@ def askRetry (s : stackOn! lm im) (request : fictionet_interface_packets.Frame U
 theorem askRetry_ran {s asked : stackOn! lm im} {request : fictionet_interface_packets.Frame U32} {retry : Option layer.Retry}
     (ran : askRetry s request = ok (asked, retry)) :
     (∃ link, linkWantRetry s.link s.last_now request = ok (retry, link) ∧ asked = {s with link}) ∨
-      asked = {s with lookups := .PutOff} ∧ retry = some .OnLowerProgress := by
+      (∃ hop, asked = {s with lookups := .PutOff hop}) ∧ retry = some .OnLowerProgress := by
   unfold askRetry at ran
   obtain ⟨⟨off, left⟩, put, rest⟩ := Library.bind_ok_inv ran
-  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, _, rfl⟩
   · obtain ⟨⟨_, link⟩, want, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
     exact .inl ⟨link, want, rfl⟩
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
-    exact .inr ⟨rfl, rfl⟩
+    exact .inr ⟨⟨_, rfl⟩, rfl⟩
 
 /-- Before the lookups have their turn, one that the link is asked for takes no known neighbour's place. -/
 theorem askRetry_unknown {s asked : stackOn! lm im} {request : fictionet_interface_packets.Frame U32} {retry : Option layer.Retry}
@@ -65,7 +65,7 @@ theorem askRetry_unknown {s asked : stackOn! lm im} {request : fictionet_interfa
     asked.link = s.link ∨ fictionet_layer_link.Link.takes_known lm.mem s.link request.next_hop = ok false := by
   unfold askRetry at ran
   obtain ⟨⟨off, _⟩, put, rest⟩ := Library.bind_ok_inv ran
-  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, _, rfl⟩
   · exact .inr (puts_off_unknown put first)
   · exact .inl (congrArg (·.link) (Library.ok_pair_inj rest).1.symm)
 
@@ -78,7 +78,7 @@ theorem askRetry_returns {s : stackOn! lm im} {request : fictionet_interface_pac
   obtain ⟨_, _, put⟩ := puts_off_returns known
   unfold askRetry
   rw [put, bind_ok]
-  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, _, rfl⟩
   · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, want, bind_ok]; exact ⟨_, _, rfl⟩
   · exact ⟨_, _, rfl⟩
 
@@ -157,7 +157,7 @@ theorem prepare_ip_link {P : _ → Prop} {s next : stackOn! lm im} {step : Optio
     | Later =>
       obtain ⟨⟨_, _⟩, wait, decided⟩ := Library.bind_ok_inv decided
       cases (Library.ok_pair_inj decided).1
-      rcases askRetry_ran wait with ⟨_, want, rfl⟩ | ⟨rfl, _⟩
+      rcases askRetry_ran wait with ⟨_, want, rfl⟩ | ⟨⟨_, rfl⟩, _⟩
       · exact ⟨asked first want, rfl⟩
       · exact ⟨first, rfl⟩
     | Never _ =>
@@ -170,7 +170,8 @@ preparation of IP. -/
 theorem prepare_ip_ip {P : _ → Prop} {s next : stackOn! lm im} {step : Option tx.IpStep}
     (ran : tx.Stack.prepare_ip lm.mem im.mem s = ok (step, next))
     (prepared : ∀ {offered ip}, ipPrepare im s.ip s.last_now = ok (offered, ip) → P ip)
-    (unsent : ∀ {ip why after}, P ip → ipUnsent im ip s.last_now why = ok after → P after) : P next.ip := by
+    (unsent : ∀ {unit ip why after}, ipPrepare im s.ip s.last_now = ok (some unit, ip) → P ip →
+      ipUnsent im ip s.last_now why = ok after → P after) : P next.ip := by
   rw [prepare_ip_eq] at ran
   obtain ⟨⟨offered, _⟩, offers, ran⟩ := Library.bind_ok_inv ran
   have first := prepared offers
@@ -192,11 +193,11 @@ theorem prepare_ip_ip {P : _ → Prop} {s next : stackOn! lm im} {step : Option 
     | Later =>
       obtain ⟨⟨_, _⟩, wait, decided⟩ := Library.bind_ok_inv decided
       cases (Library.ok_pair_inj decided).1
-      rcases askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> exact first
+      rcases askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> exact first
     | Never _ =>
       obtain ⟨_, told, decided⟩ := Library.bind_ok_inv decided
       cases (Library.ok_pair_inj decided).1
-      exact unsent first told
+      exact unsent offers first told
 
 /-- IP waits only for a frame that the link cannot head yet. -/
 theorem prepare_ip_waits {s next : stackOn! lm im} {retry : layer.Retry}

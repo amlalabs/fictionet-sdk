@@ -175,7 +175,7 @@ theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTc
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some (loopbackPureAckSentRow row)))
         let turn := if next < rows.slice.len then next else 0#usize
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
+          ok ({ chosen with rows := rows, turn := turn, reply_last := false, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf row.incarnation.ends.network)
           (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment window) [] []) := by
@@ -227,7 +227,7 @@ theorem loopback_peer_fin_ack_host (host : AppVecTcpHost) (row : LoopbackTcpRow)
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some (loopbackPureAckSentRow row)))
         let turn := if next < rows.slice.len then next else 0#usize
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
+          ok ({ chosen with rows := rows, turn := turn, reply_last := false, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf row.incarnation.ends.network)
           (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment window) [] []) := by

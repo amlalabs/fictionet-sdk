@@ -130,7 +130,7 @@ theorem tcp_no_hangs
   have first := TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws config arenas key s₀ s₁ start cookieKey
     deviceMtu installed s₂ onDevice range
   refine ⟨fun s l h => Named s l h ∧ Fixed mem s₂ s,
-    ⟨⟨first, .of_new laws.rows start installed onDevice, (TcpLayerTopJoin.ResetsLead.start first.host_queue).free⟩,
+    ⟨⟨first, .of_new laws.rows start installed onDevice, (TcpLayerTopJoin.ResetsLead.start first).free⟩,
       .refl s₂⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},

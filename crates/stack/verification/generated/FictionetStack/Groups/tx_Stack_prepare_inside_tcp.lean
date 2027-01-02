@@ -85,8 +85,7 @@ def tx.Stack.prepare_inside_tcp
     let tcp1 ←
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         fictionet_layer_tcpmemoryMemoryInst tcp now
-    ok (none, { self with ip := i, turn := fictionet_core.layer.Turn.Second },
-      tcp1)
+    ok (none, { self with ip := i }, tcp1)
   | fictionet_core.layer.Sending.Never why =>
     let tcp1 ←
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent

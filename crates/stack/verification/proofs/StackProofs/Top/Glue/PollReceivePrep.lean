@@ -100,7 +100,7 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 `AUX_GEN_BIT` in `config_gen`. -/
 theorem copied_preserves_layers {s s' : stackOn! lm im} (h : Stack.copied lm.mem im.mem s = ok s') :
     s'.link = s.link ∧ s'.ip = s.ip ∧ s'.turn = s.turn ∧
-    s'.last_now = s.last_now ∧ s'.link_due = s.link_due ∧ s'.lookups = s.lookups ∧
+    s'.last_now = s.last_now ∧ s'.link_due = s.link_due ∧ s'.lookups = s.lookups ∧ s'.own_last = s.own_last ∧
     facade.has_aux_flag s'.config_gen = ok false := by
   have marked := stack_copied_config_gen_marked h
   unfold Stack.copied at h
@@ -113,7 +113,7 @@ theorem copied_preserves_layers {s s' : stackOn! lm im} (h : Stack.copied lm.mem
   obtain ⟨s6, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, marked.2⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, marked.2⟩
 
 /-- `Stack.sync6` is a pure stutter on `Poll.Related`, keeps `last_now`,
 `link_due`, and `turn`, and produces a clean `config_gen` whenever it reports
@@ -139,9 +139,9 @@ theorem sync6_related
     obtain ⟨s1, hcop, hsync⟩ := Library.bind_ok_inv hsync
     rw [ok.injEq, Prod.mk.injEq] at hsync
     obtain ⟨rfl, rfl⟩ := hsync
-    obtain ⟨hl, hip, ht, hnow, hdue, _, haux⟩ := copied_preserves_layers hcop
+    obtain ⟨hl, hip, ht, hnow, hdue, _, _, haux⟩ := copied_preserves_layers hcop
     refine ⟨hl, hip, ht, hnow, hdue, fun _ => haux,
-      Related.frame related id (by simp [joinedView, hl, hip, ht])⟩
+      Related.frame related id (by simp [joinedView, hl, hip])⟩
 
 /-- Read the stack frame directly from the returned configuration result. -/
 theorem stack_configure_return_fields
@@ -161,7 +161,7 @@ theorem stack_configure_return_fields
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
     obtain ⟨_, _, clockEq, turnEq⟩ := stages.returned_layers
-    obtain ⟨_, _, _, _, _, _, clean⟩ := copied_preserves_layers stages.copy
+    obtain ⟨_, _, _, _, _, _, _, clean⟩ := copied_preserves_layers stages.copy
     have deadline := stages.deadline
     rw [StackEffect.sync_link_due_eq] at deadline
     refine ⟨(fun impossible => by cases impossible), fun _ => ⟨turnEq, clockEq, ?_⟩⟩
@@ -206,7 +206,7 @@ theorem routes_due_related
     Related { self with changed := false, stack := s' } ss control
       ⟨⟨s'.link, s'.ip, joined.lower.pending⟩,
        ⟨joined.upper.first, joined.upper.first_number, joined.upper.second,
-         joined.upper.second_number, s'.turn, joined.upper.holder⟩,
+         joined.upper.second_number, joined.upper.turn, joined.upper.chosen, joined.upper.holder⟩,
        joined.pending⟩ := by
   have hrun : iface.InterfaceOf.routes_due lm.mem im.mem self = ok { self with changed := false, stack := s' } := by
     rw [StackEffect.routes_due_eq, hcfg, Std.bind_ok]
@@ -216,7 +216,7 @@ theorem routes_due_related
     Related.frame related
       (fun j => ⟨⟨s'.link, s'.ip, j.lower.pending⟩,
         ⟨j.upper.first, j.upper.first_number, j.upper.second,
-          j.upper.second_number, s'.turn, j.upper.holder⟩,
+          j.upper.second_number, j.upper.turn, j.upper.chosen, j.upper.holder⟩,
         j.pending⟩) rfl⟩
 
 end SyncAndRoutes

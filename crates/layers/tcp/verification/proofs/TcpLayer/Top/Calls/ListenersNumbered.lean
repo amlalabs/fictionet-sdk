@@ -1,11 +1,14 @@
 import TcpLayer.Effect.Tcp.ArriveAnswer
 import TcpLayer.Lemmas.Flow.OneConnection
 import TcpLayer.Lemmas.ReceiveGives.Answer
+import TcpLayer.Top.Calls.QuietCallSettled
+import TcpLayer.Top.Calls.StaysHalfOpen
 import TcpLayer.Top.Calls.SynGoesDown
 import TcpLayer.Top.Calls.ListenerNumber
 import TcpLayer.Top.Calls.ListenerSynSent
 import TcpLayer.Top.Calls.ListenersKept
 import TcpLayer.Top.Calls.SegmentRan
+import TcpLayer.Top.Join.SteadyInv
 import TcpLayer.Top.Join.ListenersTaken
 
 /-! # The numbers of the connections of listeners
@@ -28,39 +31,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {l es : List TcpSettleEv} {h xs : List LayerEvSettle} {i : Usize} {old row : conn.Conn Bf Rn} {micros : Nat → U64}
   {log more : List (HostEv Msg)} {nm : Nat} {pair : Lookup.Pair Address} {seq : UInt32}
 
-/-- The events of a record that a call at `t` adds are of that time. Of a reset that TCP owes the form asks no time. -/
-private theorem time_of_event {nm : Nat} {c : CallsEv Msg} (owes : c.OwesReset) {x : Tagged Msg}
-    (inside : x ∈ subLog nm (toHostLog [c])) {e : Entry Msg} (is : e ∈ entries [x.ev]) (unsent : ∀ tx more, e ≠ .sent tx more) :
-    c.time = some e.time := by
-  cases c with
-  | host he =>
-    cases he with
-    | conn n y =>
-      obtain ⟨-, rfl⟩ : n = nm ∧ x = y := by simpa [toHostLog, subLog] using inside
-      obtain ⟨_, _, v⟩ := x
-      cases v <;> simp_all [entries, CallsEv.time, HostEv.time, Ev.time, Entry.time]
-    | _ => simp [toHostLog, subLog] at inside
-  | release _ _ mark | pathLimited _ _ _ _ _ _ mark | unsentSeg _ _ _ _ _ mark =>
-    cases mark <;> simp only [toHostLog, subLog] at inside <;> split at inside <;> simp_all [subLog, CallsEv.time] <;>
-      grind [entries, Entry.time, Event.time]
-  | _ =>
-    simp only [toHostLog, subLog] at inside
-    first
-      | cases inside
-      | (split at inside <;> simp_all [CallsEv.time]
-         all_goals grind [entries, Entry.time, Event.time, CallsEv.OwesReset])
-
-private theorem times_of_call {nm t : Nat} (owes : OwedResets (project es)) (at_ : (tcpForm config key cookieKey deviceMtu).At t es) :
-    ∀ e ∈ entries ((subLog nm (toHostLog (project es))).map Tagged.ev), (∀ tx more, e ≠ .sent tx more) → e.time = t :=
-      fun e inside unsent => by
-  obtain ⟨v, there, of_⟩ := TcpLayerReceiveGives.mem_entries.mp inside
-  obtain ⟨x, logged, rfl⟩ := List.mem_map.mp there
-  obtain ⟨c, member, here⟩ := mem_subLog_hostLog logged
-  have time := time_of_event (owes c member) here of_ unsent
-  rcases TcpLayerReceiveGives.mem_project member with base | ⟨_, _, rfl⟩
-  · exact at_ _ base _ time
-  · cases here
-
 /-- A segment that a call adds to a record has the time of the call. -/
 theorem received_in_call (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h) {nm t : Nat}
     (at_ : (tcpForm config key cookieKey deviceMtu).At t es) {x : Tagged Msg} (inside : x ∈ subLog nm (toHostLog (project es)))
@@ -69,8 +39,8 @@ theorem received_in_call (rel' : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨-, _, base', -⟩ := rel'
   have resets := base'.clock_inv.log_owes.resets
   rw [project_append] at resets
-  exact times_of_call (List.forall_mem_append.mp resets).2 at_ (.received rx more)
-    (TcpLayerTopCloseReopen.mem_entries_of_entry (is ▸ List.mem_map_of_mem (f := Tagged.ev) inside)) (by simp)
+  exact times_of_call (List.forall_mem_append.mp resets).2 (.of_project at_) _ (List.mem_map_of_mem inside) (by simp [is])
+    (.received rx more) (by rw [is]; exact .head _)
 
 /-- A host that sends no cookies rebuilds no SYN. -/
 private theorem unrebuilt [NoCookieKey cookieKey] (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {x : Tagged Msg}
@@ -83,38 +53,6 @@ private theorem unrebuilt [NoCookieKey cookieKey] (rel : TcpRel mem laws config 
   obtain ⟨_, own, there⟩ := there
   obtain ⟨d, member, rfl⟩ := List.mem_map.mp own
   exact List.any_eq_false.mp (own_rebuilt_false_keyless reads named member) _ there (is ▸ rfl)
-
-/-- In a call that sends nothing the record of a name has no new SYN of ours. -/
-private theorem no_syn_in_call [NoCookieKey cookieKey] (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (quiet : NoneDown xs) (nm : TcpName) :
-    ourSyns (ranIn (toHostLog (project es)) (tcpNameId nm)) = [] := by
-  refine List.eq_nil_iff_forall_not_mem.mpr fun seg syn => ?_
-  obtain ⟨among, syn⟩ := List.mem_filter.mp syn
-  obtain ⟨tx, sent, rfl⟩ := List.mem_map.mp among
-  obtain ⟨event, inside, is⟩ := List.mem_filterMap.mp sent
-  obtain rfl : event = .sent tx := by cases event <;> cases is; rfl
-  obtain ⟨e, inside, shows⟩ := List.mem_filterMap.mp inside
-  obtain ⟨v, there, of_⟩ := TcpLayerReceiveGives.mem_entries.mp inside
-  obtain ⟨x, logged, rfl⟩ := List.mem_map.mp there
-  have whole : x ∈ subLog (tcpNameId nm) (toHostLog (project (l ++ es))) := by
-    rw [project_append, toHostLog_append, TcpLayerTopRecoverable.subLog_append]; exact List.mem_append_right _ logged
-  have shape := record_shape rel' e (TcpLayerReceiveGives.mem_entries.mpr ⟨_, List.mem_map_of_mem whole, of_⟩)
-  have plain := unrebuilt rel' whole
-  obtain ⟨more, is⟩ : ∃ more, x.ev = .entry (.sent tx more) := by
-    cases ev : x.ev with
-    | rebuilt e => exact (plain e ev).elim
-    | entry e' =>
-      obtain rfl : e = e' := by simpa [ev, entries] using of_
-      cases e with
-      | wire => cases shows; exact shape.elim
-      | user _ call => cases call <;> cases shows
-      | sent _ more => cases shows; exact ⟨more, rfl⟩
-      | _ => cases shows
-    | dropped => simp [ev, entries] at of_
-    | reset =>
-      obtain rfl := List.mem_singleton.mp (by simpa [ev, entries] using of_)
-      cases shows
-  exact nomatch syn.symm.trans (no_syn_of_quiet_call before rel' quiet (mem_of_mem_subLog logged) is)
 
 /-- In a call that takes nothing from IP no record hears a segment. -/
 private theorem deaf_of_quiet [NoCookieKey cookieKey] (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
@@ -196,13 +134,9 @@ structure ListenersNumbered (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHos
 theorem ListenersNumbered.start (rel : TcpRel mem laws config key cookieKey deviceMtu s [] h) :
     ListenersNumbered mem config key cookieKey deviceMtu micros s [] := by
   obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨_, -, inv, -⟩ := base.witness
-  have closed i row (slot : SlotSome mem s i row) : row.state = .Closed := by
-    by_contra open_
-    exact nomatch (active_of_open inv.1 slot open_).choose_spec.1.in_names
   refine ⟨fun i row slot => ⟨fun _ => ?_, fun _ opens => ?_⟩, fun _ before _ _ _ _ split => by cases before <;> cases split⟩
-  · rw [show row.incarnation.state = _ from closed i row slot]; exact ⟨nofun, nofun⟩
-  · rw [Opening, show row.incarnation.state = _ from closed i row slot] at opens; exact opens.elim nofun nofun
+  · rw [closed_of_start base slot]; exact ⟨nofun, nofun⟩
+  · rw [Opening, closed_of_start base slot] at opens; exact opens.elim nofun nofun
 
 /-- Only the clock at the events of the log counts. -/
 theorem ListenersNumbered.shown_as (numbered : ListenersNumbered mem config key cookieKey deviceMtu micros s l) {micros' : Nat → U64}
@@ -300,28 +234,21 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
   obtain ⟨-, _, base', -⟩ := id rel'
   have clocked : (TcpLayerStepClock.effNow s now).val = (tcpForm config key cookieKey deviceMtu).clock l now := by
     rw [TcpLayerStepClock.effNow_val, clock_of_rel rel, max_comm]
-  have resets := base'.clock_inv.log_owes.resets
-  rw [project_append] at base' resets
+  rw [project_append] at base'
   have sizes := sameFor_after config l es deviceMtu
-  have times {nm : Nat} := times_of_call (nm := nm) (List.forall_mem_append.mp resets).2 (clocked ▸ at_)
   have : NoCookieKey cookieKey := ⟨plain⟩
   have single (nm : Nat) : (subLog nm (toHostLog (project es))).countP (Heard ·.ev) ≤ 1 :=
     (heard_in_call rel.1.below rel'.1 nm).trans (List.countP_le_length.trans one)
-  have taken := listeners_taken laws ⟨base.toRel.cookies_none_of plain, TcpLayerFlow.oneConnection_of_topRel base.toRel⟩ run
+  have taken := listeners_taken laws (plain := True)
+      (fun _ => ⟨base.toRel.cookies_none_of plain, TcpLayerFlow.oneConnection_of_topRel base.toRel⟩) run
   refine ⟨fun i row slot => ?_, numbered.sent.quiet rel.1 rel' quiet⟩
   obtain ⟨old, prior, took⟩ := taken.back i row slot
   obtain ⟨was, had⟩ := numbered.rows i old prior
   have named : row.generation = old.generation := by
     obtain ⟨_, prior', held⟩ := (RunsKept.of_arrive laws run).holders.back i row slot
     exact SlotSome.unique prior' prior ▸ held.generation
-  obtain ⟨_, -, inv, early, -⟩ := base.witness
-  have wf := inv.1.slot_wf i old prior
-  have steady : Steady old := ⟨was, fun state => by
-    have four : HasFourTuple old.state := by rw [show old.state = _ from state]; trivial
-    have clauses := inv.1.rows i old prior
-    exact ⟨(congrArg UScalar.val ((clauses.syn_una_iss_sync four).1 (.inr state))).le, (wf.connected four).config_valid,
-      (wf.connected four).estimate_bounded, (early.rtt_min_floor i old prior).1, (wf.connected four).rto_min⟩⟩
-  obtain ⟨settled, took⟩ := took steady
+  obtain ⟨_, -, inv, -⟩ := base.witness
+  obtain ⟨settled, took⟩ := (took (.of_settled base prior was)).resolve_right fun cookies => cookies.1 trivial
   refine ⟨settled, fun passive opens => ?_⟩
   have state : row.incarnation.state = .SynReceived := opens.resolve_left (settled passive).1
   have here : slotRecordId i row = slotRecordId i old := by unfold slotRecordId; rw [named]
@@ -334,14 +261,12 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
     simp only [numberReads, Prod.mk.injEq] at number
     obtain ⟨-, iss, -, ends, opened⟩ := number
     have state₀ := opens₀.resolve_left (was (opened ▸ passive)).1
-    have untaken := untaken_while_open base base' prior slot named
-      (nameIn (by rw [show old.state = _ from state₀]; nofun)) sizes state₀ state passive
-      stays times (no_syn_in_call rel.1 rel' quiet ⟨i, row.generation⟩) ((heard_ran fun x inside => ?_).trans (single _))
-    · rw [iss, ends, here]
-      exact (had (opened ▸ passive) opens₀).grows sizes fun z inside => untaken z (here ▸ mem_subLog_of_entry inside)
-    · have whole : x ∈ subLog (slotRecordId i row) (toHostLog (project (l ++ es))) := by
-        rw [project_append, subLog_hostLog_append]; exact List.mem_append_right _ inside
-      exact ⟨unrebuilt rel' whole, fun _ is => record_shape rel' _ (mem_entries (.inl is) (List.mem_map_of_mem whole))⟩
+    have still := stays_half_open base base' prior slot named (nameIn (by rw [show old.state = _ from state₀]; nofun)) sizes
+        state₀ state
+      passive stays (quietCall_of_rel rel rel' one quiet at_ _) (.inl plain)
+    rw [iss, ends, here]
+    exact (had (opened ▸ passive) opens₀).grows sizes fun z inside rx' ⟨⟨more, is⟩, syn, process⟩ =>
+      Bool.false_ne_true (((still z (here ▸ mem_subLog_of_entry inside)).2 rx' more is process).symm.trans syn)
   · have open_ : old.state ≠ .Closed := by rcases listens with is | ⟨is, -⟩ <;> rw [show old.state = _ from is] <;> nofun
     obtain ⟨cs', reads', inv', -⟩ := base'.witness
     obtain ⟨inc, active, -⟩ := active_of_open inv'.1 slot (by rw [show row.state = _ from state]; nofun)

@@ -17,7 +17,7 @@ variable {im : IpMemory} {M Buffer Runs Rows Owed : Type}
 
 /-- The link is asked for the next hop of `request`, or the lookup is put off (`ask`). If it runs an IPv6 resolution, TCP is
 told which one (`named`). TCP keeps the datagram (`deferred`), the stack notes when
-the link is next due (`sync`), and the turn passes to UDP. -/
+the link is next due (`sync`). -/
 inductive DeferTcpEth (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed) (s : stackOn! lm im)
     (host : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed) (now : U64)
     (request : fictionet_interface_packets.Frame U32) :
@@ -32,7 +32,7 @@ inductive DeferTcpEth (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Row
       (sync : Stack.sync_link_due lm.mem im.mem { asked with link := link } = ok synced)
       (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem told now = ok kept) :
       DeferTcpEth mem s host now request
-        { synced with turn := .Second } kept
+        synced kept
 
 variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s' : stackOn! lm im}
   {host host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {now : U64}
@@ -49,7 +49,7 @@ theorem defer_tcp_eth_eq :
         | some hop => fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem host hop
       let synced ← Stack.sync_link_due lm.mem im.mem { asked with link := link }
       let kept ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem told now
-      ok ({ synced with turn := .Second }, kept)) := by
+      ok (synced, kept)) := by
   unfold tx.Stack.defer_tcp_eth ask
   rw [Std.bind_assoc]
   rfl

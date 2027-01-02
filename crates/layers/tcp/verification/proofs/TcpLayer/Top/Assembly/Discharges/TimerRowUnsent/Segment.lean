@@ -59,7 +59,7 @@ theorem chosen_segment (rows : RowsInv mem laws config key cookieKey deviceMtu s
   have fits : hd.len.val ≤ 4294967295 := by have := ready.len_eq; have := sizes.1; have := sizes.2.2.1; omega
   obtain ⟨source, destination, protocol, bare, tosRead, hop, whole, payload⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields
-      ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
+      ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32, false⟩
       hd.len fits hd.requested send
   simp only [tcpReading]
   refine ⟨?_, ?_, protocol, bare, whole, ?_, fun v set_ => ?_, trivial, ?_⟩

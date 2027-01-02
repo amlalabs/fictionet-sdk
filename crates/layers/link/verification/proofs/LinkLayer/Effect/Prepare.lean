@@ -1,15 +1,15 @@
 import FictionetLayerLink
 import Library
 import LinkLayer.Effect.DeferredNow
+import LinkLayer.Effect.RequestHeader
 
 /-! # `Link::prepare` (the `Layer` impl), the one place proofs read it
 
 `prepare` advances the clock (`Link::advance`), runs the timers when they are
 due, prunes the owed frames when there are any, answers nothing while the
 layer below deferred a frame at the link's time, and otherwise answers the
-header of the next frame: the head owed frame when the owed ring is nonempty, else an
-ND frame when the timers are due, else an ARP request when one is due, else
-nothing.
+header of the next frame: an ND frame when the timers are due, else an ARP
+request when one is due (`PrepareAsk`), else the head owed frame, else nothing.
 
 `PrepareRun` has one constructor per answer. Each states the calls the run
 makes with the other translated functions, never the body's own `let`s or
@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 D6 Ow OU : Type _} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-- The timers step of `prepare`: `discovery::Link::timers` when the link is
 due (`now >= due`), else nothing. -/
@@ -61,7 +61,7 @@ structure PrepareSettle (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
   timers : PrepareTimers mem s1 s2
   prune : PreparePrune mem s2 s1.now s3
 
-/-- The ARP step that ends `prepare` when no owed or ND frame is ready: an
+/-- The ARP step when no ND frame is ready: an
 ARP request (`Link::request_header`) when one is due at `now`, else nothing. -/
 inductive PrepareArp (now : U64) (t : Link M A N O N6 R6 D6 Ow OU) :
     Option (fictionet_core.layer.Header fictionet_interface_frames.Device) →
@@ -75,83 +75,89 @@ inductive PrepareArp (now : U64) (t : Link M A N O N6 R6 D6 Ow OU) :
       Link.request_header mem t = ok (header, s') →
       PrepareArp now t header s'
 
-/-- What `prepare` leaves while the layer below deferred a frame at the link's
-time. The deferral is read only where a frame would be offered, so the link is
-the prefix's, except when the timers were due and ND had no frame: then the
-next deadline is stored first, as without a deferral. -/
-inductive PrepareHeld (now : U64) (s3 : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- An owed frame would be offered. -/
-  | owed : s3.owed_len ≠ 0#usize → PrepareHeld now s3 s3
+/-- What `prepare_ask` leaves while the layer below deferred a frame at the
+link's time: the link, except when the timers were due and ND had no frame:
+then the next deadline is stored first, as without a deferral. -/
+inductive PrepareHeld (s3 : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU → Prop
   /-- An ND frame would be offered. -/
   | nd {len : Usize} :
-      s3.owed_len = 0#usize →
-      now >= s3.due →
-      discovery.Link.nd_ready_len mem s3 now = ok len →
+      s3.now >= s3.due →
+      discovery.Link.nd_ready_len mem s3 s3.now = ok len →
       len > 0#usize →
-      PrepareHeld now s3 s3
+      PrepareHeld s3 s3
   /-- The timers were due and ND had no frame: the next deadline is stored. -/
   | due {len : Usize} {due : U64} :
-      s3.owed_len = 0#usize →
-      now >= s3.due →
-      discovery.Link.nd_ready_len mem s3 now = ok len →
+      s3.now >= s3.due →
+      discovery.Link.nd_ready_len mem s3 s3.now = ok len →
       ¬ (len > 0#usize) →
       discovery.Link.next_due mem s3 = ok due →
-      PrepareHeld now s3 { s3 with due := due }
+      PrepareHeld s3 { s3 with due := due }
   /-- The timers were not due. -/
   | idle :
-      s3.owed_len = 0#usize →
-      ¬ (now >= s3.due) →
-      PrepareHeld now s3 s3
+      ¬ (s3.now >= s3.due) →
+      PrepareHeld s3 s3
+
+/-- What the host itself asks with first (`Link::prepare_ask`), while the
+layer below deferred nothing. -/
+inductive PrepareAsk (s3 : Link M A N O N6 R6 D6 Ow OU) :
+    Option (fictionet_core.layer.Header fictionet_interface_frames.Device) →
+      Link M A N O N6 R6 D6 Ow OU → Prop
+  /-- The timers are due and ND has a frame of `len > 0` octets. -/
+  | nd {len : Usize} :
+      s3.now >= s3.due →
+      discovery.Link.nd_ready_len mem s3 s3.now = ok len →
+      len > 0#usize →
+      PrepareAsk s3 (some { len, requested := (), least := 0#usize }) s3
+  /-- The timers are due and ND has no frame: the next deadline is stored and
+  the ARP step answers. -/
+  | due {t : Link M A N O N6 R6 D6 Ow OU} {len : Usize} {due : U64}
+      {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} :
+      s3.now >= s3.due →
+      discovery.Link.nd_ready_len mem s3 s3.now = ok len →
+      ¬ (len > 0#usize) →
+      discovery.Link.next_due mem s3 = ok due →
+      PrepareArp mem s3.now { s3 with due := due } header t →
+      PrepareAsk s3 header t
+  /-- The timers are not due: the ARP step answers. -/
+  | idle {t : Link M A N O N6 R6 D6 Ow OU}
+      {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} :
+      ¬ (s3.now >= s3.due) →
+      PrepareArp mem s3.now s3 header t →
+      PrepareAsk s3 header t
 
 /-- The effect relation of `Link::prepare`: one constructor per answer. -/
 inductive PrepareRun (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) :
     Option (fictionet_core.layer.Header fictionet_interface_frames.Device) →
       Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- An owed frame is ready: the head of the owed ring. -/
-  | owed {s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {len : Usize} {slice : Slice Owed} {o : Owed} :
+  /-- The host itself asks. -/
+  | asks {s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU}
+      {header : fictionet_core.layer.Header fictionet_interface_frames.Device} :
       PrepareSettle mem s now s1 s2 s3 →
       deferredAt s3.deferred s3.now = false →
-      s3.owed_len ≠ 0#usize →
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok slice →
-      Slice.index_usize slice s3.owed_start = ok o →
+      PrepareAsk mem s3 (some header) s' →
+      PrepareRun s now (some header) s'
+  /-- It asks nothing, and an owed frame is ready: the head of the owed ring. -/
+  | owed {s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {len : Usize} {slice : Slice Owed} {o : Owed} :
+      PrepareSettle mem s now s1 s2 s3 →
+      deferredAt s3.deferred s3.now = false →
+      PrepareAsk mem s3 none s' →
+      s'.owed_len ≠ 0#usize →
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s'.owed = ok slice →
+      Slice.index_usize slice s'.owed_start = ok o →
       Link.owed_len_of mem o = ok len →
-      PrepareRun s now (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device)) s3
-  /-- The timers are due and ND has a frame of `len > 0` octets. -/
-  | nd {s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {len : Usize} :
+      PrepareRun s now (some { len, requested := (), least := 0#usize }) s'
+  /-- It asks nothing and owes nothing. -/
+  | rest {s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} :
       PrepareSettle mem s now s1 s2 s3 →
       deferredAt s3.deferred s3.now = false →
-      s3.owed_len = 0#usize →
-      s1.now >= s3.due →
-      discovery.Link.nd_ready_len mem s3 s1.now = ok len →
-      len > 0#usize →
-      PrepareRun s now (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device)) s3
-  /-- The timers are due and ND has no frame: the next deadline is stored and
-  the ARP step answers. -/
-  | due {s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {len : Usize} {due : U64}
-      {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} :
-      PrepareSettle mem s now s1 s2 s3 →
-      deferredAt s3.deferred s3.now = false →
-      s3.owed_len = 0#usize →
-      s1.now >= s3.due →
-      discovery.Link.nd_ready_len mem s3 s1.now = ok len →
-      ¬ (len > 0#usize) →
-      discovery.Link.next_due mem s3 = ok due →
-      PrepareArp mem s1.now { s3 with due := due } header s' →
-      PrepareRun s now header s'
-  /-- The timers are not due: the ARP step answers. -/
-  | idle {s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU}
-      {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)} :
-      PrepareSettle mem s now s1 s2 s3 →
-      deferredAt s3.deferred s3.now = false →
-      s3.owed_len = 0#usize →
-      ¬ (s1.now >= s3.due) →
-      PrepareArp mem s1.now s3 header s' →
-      PrepareRun s now header s'
+      PrepareAsk mem s3 none s' →
+      s'.owed_len = 0#usize →
+      PrepareRun s now none s'
   /-- The layer below deferred a frame at the link's time: nothing. -/
   | held {s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} :
       PrepareSettle mem s now s1 s2 s3 →
       deferredAt s3.deferred s3.now = true →
-      PrepareHeld mem s1.now s3 s' →
+      PrepareHeld mem s3 s' →
       PrepareRun s now none s'
 
 theorem timers_of_ite {s1 s2 : Link M A N O N6 R6 D6 Ow OU}
@@ -205,152 +211,153 @@ private theorem ite_of_arp {now : U64} {t s' : Link M A N O N6 R6 D6 Ow OU}
   | quiet harp => simp only [eq_true harp, ↓reduceIte]
   | request harp run => simp only [eq_false harp, ↓reduceIte]; exact run
 
-/-- `prepare` after its prefix, with the deferral read first in every
-branch. -/
-private theorem prepare_eq_settled {s s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+theorem PrepareArp.frame {now : U64} {s t : Link M A N O N6 R6 D6 Ow OU} {header} (tail : PrepareArp mem now s header t) :
+    t = { s with neighbours := t.neighbours, owed_up := t.owed_up, owed_up_len := t.owed_up_len, arp_due := t.arp_due } := by
+  cases tail with
+  | quiet => rfl
+  | request _ run => exact request_header_frame mem run
+
+/-- What the host asks with changes only the places of the neighbours, what is owed upward and the two deadlines. -/
+theorem PrepareAsk.frame {s t : Link M A N O N6 R6 D6 Ow OU} {header} (ask : PrepareAsk mem s header t) :
+    t = { s with
+      neighbours := t.neighbours, owed_up := t.owed_up, owed_up_len := t.owed_up_len, due := t.due, arp_due := t.arp_due } := by
+  cases ask with
+  | nd => rfl
+  | due _ _ _ _ tail => rw [tail.frame]
+  | idle _ tail => rw [tail.frame]
+
+/-- What `prepare_ask` leaves while deferred keeps every field but the next
+deadline. -/
+theorem PrepareHeld.with_due {s3 s' : Link M A N O N6 R6 D6 Ow OU}
+    (h : PrepareHeld mem s3 s') : s' = { s3 with due := s'.due } := by
+  cases h <;> rfl
+
+private theorem prepare_ask_effect {s t : Link M A N O N6 R6 D6 Ow OU} {header}
+    (free : deferredAt s.deferred s.now = false) :
+    Link.prepare_ask mem s = ok (header, t) ↔ PrepareAsk mem s header t := by
+  unfold Link.prepare_ask
+  simp only [deferred_now_eq, Std.bind_ok, free, Bool.false_eq_true, ↓reduceIte]
+  constructor
+  · intro run
+    split at run
+    · rename_i due
+      obtain ⟨len, ready, run⟩ := Library.bind_ok_inv run
+      split at run
+      · rename_i some_
+        cases Library.ok_inj run
+        exact .nd due ready some_
+      · rename_i none_
+        obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
+        exact .due due ready none_ next (arp_of_ite mem run)
+    · rename_i early
+      exact .idle early (arp_of_ite mem run)
+  · intro ask
+    cases ask with
+    | nd due ready some_ => rw [ite_eq_left due, ready, Std.bind_ok, ite_eq_left some_]
+    | due due ready none_ next tail =>
+      rw [ite_eq_left due, ready, Std.bind_ok, ite_eq_right none_, next, Std.bind_ok]
+      exact ite_of_arp mem tail
+    | idle early tail => rw [ite_eq_right early]; exact ite_of_arp mem tail
+
+private theorem prepare_ask_held {s t : Link M A N O N6 R6 D6 Ow OU} {header}
+    (held : deferredAt s.deferred s.now = true) :
+    Link.prepare_ask mem s = ok (header, t) ↔ header = none ∧ PrepareHeld mem s t := by
+  unfold Link.prepare_ask
+  simp only [deferred_now_eq, Std.bind_ok, held, ↓reduceIte, ite_self]
+  constructor
+  · intro run
+    split at run
+    · rename_i due
+      obtain ⟨len, ready, run⟩ := Library.bind_ok_inv run
+      split at run
+      · rename_i some_
+        cases Library.ok_inj run
+        exact ⟨rfl, .nd due ready some_⟩
+      · rename_i none_
+        obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
+        exact ⟨rfl, .due due ready none_ next⟩
+    · rename_i early
+      cases Library.ok_inj run
+      exact ⟨rfl, .idle early⟩
+  · rintro ⟨rfl, is⟩
+    cases is with
+    | nd due ready some_ => rw [ite_eq_left due, ready, Std.bind_ok, ite_eq_left some_]
+    | due due ready none_ next => rw [ite_eq_left due, ready, Std.bind_ok, ite_eq_right none_, next, Std.bind_ok]
+    | idle early => rw [ite_eq_right early]
+
+/-- `prepare` after its prefix. -/
+private theorem prepare_settled {s s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {now : U64}
     (settle : PrepareSettle mem s now s1 s2 s3) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now =
-      (if s3.owed_len = 0#usize then
-        if s1.now >= s3.due then do
-          let len ← discovery.Link.nd_ready_len mem s3 s1.now
-          if len > 0#usize then
-            (if deferredAt s3.deferred s3.now = true then ok (none, s3) else
-              ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), s3))
-          else do
-            let i ← discovery.Link.next_due mem s3
-            if deferredAt s3.deferred s3.now = true then ok (none, { s3 with due := i }) else
-              if s1.now < s3.arp_due then ok (none, { s3 with due := i })
-              else Link.request_header mem { s3 with due := i }
-        else
-          if deferredAt s3.deferred s3.now = true then ok (none, s3) else
-            if s1.now < s3.arp_due then ok (none, s3)
-            else Link.request_header mem s3
-      else
-        if deferredAt s3.deferred s3.now = true then ok (none, s3) else do
-          let sl ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed
-          let o ← Slice.index_usize sl s3.owed_start
-          let len ← Link.owed_len_of mem o
-          ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), s3)) := by
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now = (do
+      let (asks, t) ← Link.prepare_ask mem s3
+      if asks.isSome then ok (asks, t) else
+      if t.owed_len = 0#usize then ok (asks, t) else
+      if deferredAt t.deferred t.now then ok (asks, t) else do
+        let slice ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t.owed
+        let o ← Slice.index_usize slice t.owed_start
+        let len ← Link.owed_len_of mem o
+        ok (some { len, requested := (), least := 0#usize }, t)) := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   rw [settle.advance, Std.bind_ok, ite_of_timers mem settle.timers, Std.bind_ok,
     ite_of_prune mem settle.prune, Std.bind_ok]
-  simp only [deferred_now_eq, Std.bind_ok]
-  cases deferredAt s3.deferred s3.now <;> simp only [↓reduceIte, ite_self, Bool.false_eq_true]
+  simp only [deferred_now_eq, Std.bind_ok, core.option.Option.is_some]
 
 theorem prepare_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (s' : Link M A N O N6 R6 D6 Ow OU)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now = ok (header, s')) :
     PrepareRun mem s now header s' := by
-  have h0 := h
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at h0
-  obtain ⟨s1, hadv, h0⟩ := Library.bind_ok_inv h0
-  obtain ⟨s2, htm, h0⟩ := Library.bind_ok_inv h0
-  obtain ⟨s3, hpr, -⟩ := Library.bind_ok_inv h0
-  have settle : PrepareSettle mem s now s1 s2 s3 :=
-    { advance := hadv, timers := timers_of_ite mem htm, prune := prune_of_ite mem hpr }
-  rw [prepare_eq_settled mem settle] at h
-  cases hdef : deferredAt s3.deferred s3.now
-  case true =>
-    simp only [hdef, ↓reduceIte] at h
-    by_cases hreq : s3.owed_len = 0#usize
-    · simp only [eq_true hreq, ↓reduceIte] at h
-      by_cases hdue : s1.now >= s3.due
-      · simp only [eq_true hdue, ↓reduceIte] at h
-        obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
-        by_cases hpos : len > 0#usize
-        · simp only [eq_true hpos, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
-          exact .held settle hdef (.nd hreq hdue hlen hpos)
-        · simp only [eq_false hpos, ↓reduceIte] at h
-          obtain ⟨due, hnext, h⟩ := Library.bind_ok_inv h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
-          exact .held settle hdef (.due hreq hdue hlen hpos hnext)
-      · simp only [eq_false hdue, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact .held settle hdef (.idle hreq hdue)
-    · simp only [eq_false hreq, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact .held settle hdef (.owed hreq)
-  simp only [hdef, Bool.false_eq_true, ↓reduceIte] at h
-  by_cases hreq : s3.owed_len = 0#usize
-  · simp only [eq_true hreq, ↓reduceIte] at h
-    by_cases hdue : s1.now >= s3.due
-    · simp only [eq_true hdue, ↓reduceIte] at h
-      obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
-      by_cases hpos : len > 0#usize
-      · simp only [eq_true hpos, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact .nd settle hdef hreq hdue hlen hpos
-      · simp only [eq_false hpos, ↓reduceIte] at h
-        obtain ⟨due, hnext, h⟩ := Library.bind_ok_inv h
-        exact .due settle hdef hreq hdue hlen hpos hnext (arp_of_ite mem h)
-    · simp only [eq_false hdue, ↓reduceIte] at h
-      exact .idle settle hdef hreq hdue (arp_of_ite mem h)
-  · simp only [eq_false hreq, ↓reduceIte] at h
-    obtain ⟨slice, hslice, h⟩ := Library.bind_ok_inv h
-    obtain ⟨o, ho, h⟩ := Library.bind_ok_inv h
-    obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact .owed settle hdef hreq hslice ho hlen
-
-private theorem prefix_eq {s s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {now : U64}
-    (settle : PrepareSettle mem s now s1 s2 s3) (hdef : deferredAt s3.deferred s3.now = false) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now =
-      (if s3.owed_len = 0#usize then
-        if s1.now >= s3.due then do
-          let len ← discovery.Link.nd_ready_len mem s3 s1.now
-          if len > 0#usize then ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), s3)
-          else do
-            let i ← discovery.Link.next_due mem s3
-            if s1.now < s3.arp_due then ok (none, { s3 with due := i })
-            else Link.request_header mem { s3 with due := i }
-        else
-          if s1.now < s3.arp_due then ok (none, s3)
-          else Link.request_header mem s3
-      else do
-        let sl ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed
-        let o ← Slice.index_usize sl s3.owed_start
-        let len ← Link.owed_len_of mem o
-        ok (some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device), s3)) := by
-  rw [prepare_eq_settled mem settle]
-  simp only [hdef, Bool.false_eq_true, ↓reduceIte]
-
-private theorem held_eq {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
-    (settle : PrepareSettle mem s now s1 s2 s3) (hdef : deferredAt s3.deferred s3.now = true)
-    (tail : PrepareHeld mem s1.now s3 s') :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now = ok (none, s') := by
-  rw [prepare_eq_settled mem settle]
-  simp only [hdef, ↓reduceIte]
-  cases tail with
-  | owed hreq => simp only [eq_false hreq, ↓reduceIte]
-  | nd hreq hdue hlen hpos => simp only [eq_true hreq, eq_true hdue, eq_true hpos, ↓reduceIte, hlen, Std.bind_ok]
-  | due hreq hdue hlen hpos hnext =>
-    simp only [eq_true hreq, eq_true hdue, eq_false hpos, ↓reduceIte, hlen, hnext, Std.bind_ok]
-  | idle hreq hdue => simp only [eq_true hreq, eq_false hdue, ↓reduceIte]
+  have first := h
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at first
+  obtain ⟨s1, advance, first⟩ := Library.bind_ok_inv first
+  obtain ⟨s2, timers, first⟩ := Library.bind_ok_inv first
+  obtain ⟨s3, prune, -⟩ := Library.bind_ok_inv first
+  have settle : PrepareSettle mem s now s1 s2 s3 := ⟨advance, timers_of_ite mem timers, prune_of_ite mem prune⟩
+  rw [prepare_settled mem settle] at h
+  obtain ⟨⟨asks, t⟩, ask, h⟩ := Library.bind_ok_inv h
+  simp only [Std.uncurry_apply_pair] at h
+  cases held : deferredAt s3.deferred s3.now with
+  | true =>
+    obtain ⟨rfl, is⟩ := (prepare_ask_held mem held).mp ask
+    have still : deferredAt t.deferred t.now = true := by rw [is.with_due]; exact held
+    simp only [Option.isSome_none, Bool.false_eq_true, still, ↓reduceIte, ite_self] at h
+    cases Library.ok_inj h
+    exact .held settle held is
+  | false =>
+    replace ask := (prepare_ask_effect mem held).mp ask
+    cases asks with
+    | some => cases Library.ok_inj h; exact .asks settle held ask
+    | none =>
+      have still : deferredAt t.deferred t.now = false := by rw [ask.frame]; exact held
+      simp only [Option.isSome_none, Bool.false_eq_true, still, ↓reduceIte] at h
+      split at h
+      · cases Library.ok_inj h; exact .rest settle held ask ‹_›
+      · obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
+        obtain ⟨_, at_, h⟩ := Library.bind_ok_inv h
+        obtain ⟨_, len, h⟩ := Library.bind_ok_inv h
+        cases Library.ok_inj h
+        exact .owed settle held ask ‹_› read at_ len
 
 theorem prepare_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (s' : Link M A N O N6 R6 D6 Ow OU) (run : PrepareRun mem s now header s') :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now = ok (header, s') := by
   cases run with
-  | owed settle hdef hreq hslice ho hlen =>
-    rw [prefix_eq mem settle hdef]
-    simp only [eq_false hreq, ↓reduceIte, hslice, ho, hlen, Std.bind_ok]
-  | nd settle hdef hreq hdue hlen hpos =>
-    rw [prefix_eq mem settle hdef]
-    simp only [eq_true hreq, eq_true hdue, eq_true hpos, ↓reduceIte, hlen, Std.bind_ok]
-  | due settle hdef hreq hdue hlen hpos hnext tail =>
-    rw [prefix_eq mem settle hdef]
-    simp only [eq_true hreq, eq_true hdue, eq_false hpos, ↓reduceIte, hlen, hnext, Std.bind_ok]
-    exact ite_of_arp mem tail
-  | idle settle hdef hreq hdue tail =>
-    rw [prefix_eq mem settle hdef]
-    simp only [eq_true hreq, eq_false hdue, ↓reduceIte]
-    exact ite_of_arp mem tail
-  | held settle hdef tail => exact held_eq mem settle hdef tail
+  | asks settle free ask =>
+    rw [prepare_settled mem settle, (prepare_ask_effect mem free).mpr ask, Std.bind_ok]; rfl
+  | owed settle free ask some_ read at_ len =>
+    have still : deferredAt s'.deferred s'.now = false := by rw [ask.frame]; exact free
+    rw [prepare_settled mem settle, (prepare_ask_effect mem free).mpr ask]
+    simp only [Std.bind_ok, Std.uncurry_apply_pair, Option.isSome_none, Bool.false_eq_true, still, some_, read, at_, len,
+      ↓reduceIte]
+  | rest settle free ask none_ =>
+    rw [prepare_settled mem settle, (prepare_ask_effect mem free).mpr ask]
+    simp only [Std.bind_ok, Std.uncurry_apply_pair, Option.isSome_none, Bool.false_eq_true, none_, ↓reduceIte]
+  | held settle held is =>
+    have still : deferredAt s'.deferred s'.now = true := by rw [is.with_due]; exact held
+    rw [prepare_settled mem settle, (prepare_ask_held mem held).mpr ⟨rfl, is⟩]
+    simp only [Std.bind_ok, Std.uncurry_apply_pair, Option.isSome_none, Bool.false_eq_true, still, ↓reduceIte, ite_self]
 
 /-- The effect lemma of `Link::prepare`, the only proof that unfolds it. -/
 theorem prepare_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
@@ -405,66 +412,56 @@ theorem PrepareSettle.unique {s s1 s2 s3 s1' s2' s3' : Link M A N O N6 R6 D6 Ow 
   subst prune
   exact { clock := rfl, timers := rfl, prune := rfl }
 
+theorem zero_of_not_pos {n : Usize} (none_ : ¬ n > 0#usize) : n = 0#usize :=
+  UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_)
+
 variable {mem}
 
-/-- The answer when an owed frame is ready. -/
-theorem PrepareRun.owed_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {len : Usize}
-    {slice : Slice Owed} {o : Owed}
-    {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (run : PrepareRun mem s now header s') (settle : PrepareSettle mem s now s1 s2 s3)
-    (hdef : deferredAt s3.deferred s3.now = false)
-    (hreq : s3.owed_len ≠ 0#usize)
-    (hslice : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok slice)
-    (ho : Slice.index_usize slice s3.owed_start = ok o)
-    (hlen : Link.owed_len_of mem o = ok len) :
-    some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device) = header ∧ s3 = s' := by
-  have h := prepare_of_run mem s now header s' run
-  rw [prefix_eq mem settle hdef] at h
-  simp only [eq_false hreq, ↓reduceIte, hslice, ho, hlen, Std.bind_ok, ok.injEq,
-    Prod.mk.injEq] at h
-  exact ⟨h.1, h.2⟩
+/-- Nothing is offered where the host asks nothing and owes nothing. -/
+theorem PrepareRun.rest_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    (run : PrepareRun mem s now none s') (settle : PrepareSettle mem s now s1 s2 s3)
+    (free : deferredAt s3.deferred s3.now = false) : PrepareAsk mem s3 none s' ∧ s'.owed_len = 0#usize := by
+  cases run with
+  | rest settle' _ ask none_ =>
+    obtain ⟨rfl, rfl, rfl⟩ := settle.unique mem settle'
+    exact ⟨ask, none_⟩
+  | held settle' held =>
+    obtain ⟨rfl, rfl, rfl⟩ := settle.unique mem settle'
+    rw [free] at held
+    cases held
 
-/-- The answer when the timers are due and ND has a frame. -/
-theorem PrepareRun.nd_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {len : Usize}
-    {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+/-- `prepare` answers alike from two links that its prefix leaves alike. -/
+theorem PrepareRun.from_settle {s t s1 s2 s3 t1 t2 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {header}
     (run : PrepareRun mem s now header s') (settle : PrepareSettle mem s now s1 s2 s3)
-    (hdef : deferredAt s3.deferred s3.now = false)
-    (hreq : s3.owed_len = 0#usize) (hdue : s1.now >= s3.due)
-    (hlen : discovery.Link.nd_ready_len mem s3 s1.now = ok len) (hpos : len > 0#usize) :
-    some ({ len, requested := (), least := 0#usize } : fictionet_core.layer.Header fictionet_interface_frames.Device) = header ∧ s3 = s' := by
-  have h := prepare_of_run mem s now header s' run
-  rw [prefix_eq mem settle hdef] at h
-  simp only [eq_true hreq, eq_true hdue, eq_true hpos, ↓reduceIte, hlen, Std.bind_ok, ok.injEq,
-    Prod.mk.injEq] at h
-  exact ⟨h.1, h.2⟩
+    (settle' : PrepareSettle mem t now t1 t2 s3) : PrepareRun mem t now header s' := by
+  cases run with
+  | asks own free ask => obtain ⟨-, -, rfl⟩ := settle.unique mem own; exact .asks settle' free ask
+  | owed own free ask owes slice item len =>
+    obtain ⟨-, -, rfl⟩ := settle.unique mem own
+    exact .owed settle' free ask owes slice item len
+  | rest own free ask none_ => obtain ⟨-, -, rfl⟩ := settle.unique mem own; exact .rest settle' free ask none_
+  | held own held is => obtain ⟨-, -, rfl⟩ := settle.unique mem own; exact .held settle' held is
 
-/-- The answer when the timers are due and ND has no frame: the ARP step on the
-link with the next deadline stored. -/
-theorem PrepareRun.due_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now due : U64}
-    {len : Usize}
-    {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (run : PrepareRun mem s now header s') (settle : PrepareSettle mem s now s1 s2 s3)
-    (hdef : deferredAt s3.deferred s3.now = false)
-    (hreq : s3.owed_len = 0#usize) (hdue : s1.now >= s3.due)
-    (hlen : discovery.Link.nd_ready_len mem s3 s1.now = ok len) (hpos : ¬ (len > 0#usize))
-    (hnext : discovery.Link.next_due mem s3 = ok due) :
-    PrepareArp mem s1.now { s3 with due := due } header s' := by
-  have h := prepare_of_run mem s now header s' run
-  rw [prefix_eq mem settle hdef] at h
-  simp only [eq_true hreq, eq_true hdue, eq_false hpos, ↓reduceIte, hlen, hnext, Std.bind_ok] at h
-  exact arp_of_ite mem h
-
-/-- The answer when the timers are not due: the ARP step. -/
-theorem PrepareRun.idle_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
-    {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (run : PrepareRun mem s now header s') (settle : PrepareSettle mem s now s1 s2 s3)
-    (hdef : deferredAt s3.deferred s3.now = false)
-    (hreq : s3.owed_len = 0#usize) (hdue : ¬ (s1.now >= s3.due)) :
-    PrepareArp mem s1.now s3 header s' := by
-  have h := prepare_of_run mem s now header s' run
-  rw [prefix_eq mem settle hdef] at h
-  simp only [eq_true hreq, eq_false hdue, ↓reduceIte] at h
-  exact arp_of_ite mem h
+/-- A run that offers nothing: after the prefix (`s3`) it may store the next deadline (`u`), and a look for an ARP request
+finds none. -/
+theorem PrepareRun.nothing {s t : Link M A N O N6 R6 D6 Ow OU} {now : U64} (run : PrepareRun mem s now none t) :
+    ∃ s1 s2 s3 u, PrepareSettle mem s now s1 s2 s3 ∧
+      (u = s3 ∨ ∃ due, discovery.Link.next_due mem s3 = ok due ∧ u = { s3 with due }) ∧
+      (t = u ∨ ¬ s3.now < u.arp_due ∧ Link.request_header mem u = ok (none, t)) := by
+  have looks {clock : U64} {u : Link M A N O N6 R6 D6 Ow OU} (tail : PrepareArp mem clock u none t) :
+      t = u ∨ ¬ clock < u.arp_due ∧ Link.request_header mem u = ok (none, t) := by
+    cases tail with
+    | quiet => exact .inl rfl
+    | request late run => exact .inr ⟨late, run⟩
+  cases run with
+  | rest settle _ ask _ =>
+    cases ask with
+    | due _ _ _ next tail => exact ⟨_, _, _, _, settle, .inr ⟨_, next, rfl⟩, looks tail⟩
+    | idle _ tail => exact ⟨_, _, _, _, settle, .inl rfl, looks tail⟩
+  | held settle _ is =>
+    cases is with
+    | nd | idle => exact ⟨_, _, _, _, settle, .inl rfl, .inl rfl⟩
+    | due _ _ _ next => exact ⟨_, _, _, _, settle, .inr ⟨_, next, rfl⟩, .inl rfl⟩
 
 /-- The ARP step when no request is due answers nothing and keeps the link. -/
 theorem PrepareArp.quiet_of {now : U64} {t s' : Link M A N O N6 R6 D6 Ow OU}
@@ -475,6 +472,14 @@ theorem PrepareArp.quiet_of {now : U64} {t s' : Link M A N O N6 R6 D6 Ow OU}
   | quiet _ => exact ⟨rfl, rfl⟩
   | request hnot _ => exact absurd harp hnot
 
+/-- Before the next ARP request is due, what the host asks with moves only the next deadline. -/
+theorem PrepareAsk.quiet_arp {s t : Link M A N O N6 R6 D6 Ow OU} {header} (ask : PrepareAsk mem s header t)
+    (early : s.now < s.arp_due) : t = { s with due := t.due } := by
+  cases ask with
+  | nd => rfl
+  | due _ _ _ _ tail => obtain ⟨-, rfl⟩ := tail.quiet_of early; rfl
+  | idle _ tail => obtain ⟨-, rfl⟩ := tail.quiet_of early; rfl
+
 /-- The ARP step when a request is due answers `Link::request_header`. -/
 theorem PrepareArp.request_of {now : U64} {t s' : Link M A N O N6 R6 D6 Ow OU}
     {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
@@ -484,25 +489,6 @@ theorem PrepareArp.request_of {now : U64} {t s' : Link M A N O N6 R6 D6 Ow OU}
   | quiet hlt => exact absurd hlt harp
   | request _ run => exact run
 
-/-- An answer of no header comes from a branch where no owed frame is queued. -/
-theorem PrepareRun.owed_len_of_none {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
-    (run : PrepareRun mem s now none s') (settle : PrepareSettle mem s now s1 s2 s3)
-    (hdef : deferredAt s3.deferred s3.now = false) :
-    s3.owed_len = 0#usize := by
-  cases run with
-  | due settle' _ hreq =>
-    have same := settle.unique mem settle'
-    rw [← same.prune]
-    exact hreq
-  | idle settle' _ hreq =>
-    have same := settle.unique mem settle'
-    rw [← same.prune]
-    exact hreq
-  | held settle' hdef' _ =>
-    have same := settle.unique mem settle'
-    rw [same.prune, hdef] at hdef'
-    cases hdef'
-
 /-- The answer while the layer below deferred a frame at the link's time:
 nothing, and the link the prefix left, with the next deadline stored when the
 timers were due and ND had no frame. -/
@@ -510,52 +496,25 @@ theorem PrepareRun.held_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : 
     {header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (run : PrepareRun mem s now header s') (settle : PrepareSettle mem s now s1 s2 s3)
     (hdef : deferredAt s3.deferred s3.now = true) :
-    none = header ∧ PrepareHeld mem s1.now s3 s' := by
+    none = header ∧ PrepareHeld mem s3 s' := by
   cases run with
   | held settle' _ tail =>
-    have same := settle.unique mem settle'
-    obtain ⟨rfl, rfl, rfl⟩ := same
+    obtain ⟨rfl, rfl, rfl⟩ := settle.unique mem settle'
     exact ⟨rfl, tail⟩
-  | owed settle' hdef' | nd settle' hdef' | due settle' hdef' | idle settle' hdef' =>
-    have same := settle.unique mem settle'
-    rw [same.prune, hdef] at hdef'
-    cases hdef'
+  | asks settle' free | owed settle' free | rest settle' free =>
+    rw [(settle.unique mem settle').prune, hdef] at free
+    cases free
 
 /-- What `prepare` leaves while deferred: the prefix's link, or it with the
 next deadline stored. -/
-theorem PrepareHeld.eq_or_due {now : U64} {s3 s' : Link M A N O N6 R6 D6 Ow OU}
-    (h : PrepareHeld mem now s3 s') :
-    s' = s3 ∨ ∃ (len : Usize) (due : U64), s3.owed_len = 0#usize ∧ now >= s3.due ∧
-      discovery.Link.nd_ready_len mem s3 now = ok len ∧ ¬ (len > 0#usize) ∧
+theorem PrepareHeld.eq_or_due {s3 s' : Link M A N O N6 R6 D6 Ow OU}
+    (h : PrepareHeld mem s3 s') :
+    s' = s3 ∨ ∃ (len : Usize) (due : U64), s3.now >= s3.due ∧
+      discovery.Link.nd_ready_len mem s3 s3.now = ok len ∧ ¬ (len > 0#usize) ∧
       discovery.Link.next_due mem s3 = ok due ∧ s' = { s3 with due := due } := by
   cases h with
-  | owed _ => exact .inl rfl
-  | nd _ _ _ _ => exact .inl rfl
-  | due hreq hdue hlen hpos hnext => exact .inr ⟨_, _, hreq, hdue, hlen, hpos, hnext, rfl⟩
-  | idle _ _ => exact .inl rfl
-
-/-- While the timers were not due, what `prepare` leaves while deferred is
-the prefix's link. -/
-theorem PrepareHeld.eq_of_not_due {now : U64} {s3 s' : Link M A N O N6 R6 D6 Ow OU}
-    (h : PrepareHeld mem now s3 s') (hnd : ¬ (now >= s3.due)) : s' = s3 := by
-  cases h with
-  | due _ hge _ _ _ => exact absurd hge hnd
-  | _ => rfl
-
-/-- What `prepare` leaves while deferred keeps every field but the next
-deadline. -/
-theorem PrepareHeld.with_due {now : U64} {s3 s' : Link M A N O N6 R6 D6 Ow OU}
-    (h : PrepareHeld mem now s3 s') : s' = { s3 with due := s'.due } := by
-  cases h <;> rfl
-
-/-- A run that answered a header read no deferral. -/
-theorem PrepareRun.not_held_of_some {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
-    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (run : PrepareRun mem s now (some hd) s') (settle : PrepareSettle mem s now s1 s2 s3) :
-    deferredAt s3.deferred s3.now = false := by
-  cases hdef : deferredAt s3.deferred s3.now
-  · rfl
-  · cases (run.held_of settle hdef).1
+  | nd | idle => exact .inl rfl
+  | due hdue hlen hpos hnext => exact .inr ⟨_, _, hdue, hlen, hpos, hnext, rfl⟩
 
 /-- The timers step when the timers are due. -/
 theorem PrepareTimers.run_of {s1 s2 : Link M A N O N6 R6 D6 Ow OU} (h : PrepareTimers mem s1 s2)

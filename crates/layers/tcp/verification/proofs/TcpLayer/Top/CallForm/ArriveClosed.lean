@@ -44,7 +44,7 @@ private theorem resets_before_answer_closed (rows : RowsLaw mem.fictionet_corela
     (TcpLayerFlow.rowFor_of_find_for rows (TcpLayerFlow.oneConnection_of_find_for rows closed'.1 none_ nofun) closed'.1 none_)
     rfl rfl (fun ends => by
       simp only [TcpEffect.opensAt, asked, bind_ok, TcpLayerCookieConfirmTotal.confirms_cookie_none]; cases asks <;> rfl)
-    closed'.1 (fun i => ?_) (lw.as_ref _)
+    rfl nofun closed'.1 (fun i => ?_) (lw.as_ref _)
     (by rw [owedLen, owed, queue.cap_eq]; exact queue.len_le)
   obtain ⟨o, _, read, -⟩ := rows.1 (stepped s now).rows i
   refine ⟨o, read, fun row is => ?_⟩

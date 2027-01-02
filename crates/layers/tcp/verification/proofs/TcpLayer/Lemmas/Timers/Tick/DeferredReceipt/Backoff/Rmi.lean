@@ -341,7 +341,7 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
       refine old.expired (.inr ⟨rfl, put⟩) (TcpEffect.zeroWindow_of_probing probing) huna.symm ⟨hft, hntw⟩ shut
         (TcpLayerTopRowRecovery.reportsOn_of_row hm) (fun _ _ => ⟨fun _ => still.trans probing, ?_⟩) still
         hwf.probe_ms hwf.first_handoff hwf.probe_since (hwf.retransmissions.trans (counted_clear row).symm)
-        fun told => ?_
+        hwf.probe_owed.symm.trans fun told => ?_
       · rw [hwf.probe_ms, hwf.first_handoff]
         exact (old.asks hft hntw).handoff
       · exact (Bool.or_eq_true _ _).mpr ((hwf.r1_advised told).imp_left (r1Reached_clear row).mpr)
@@ -349,7 +349,8 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
       rw [hwb]
       have moved := windowProbes_append_backoff now.val none false na rep put old
       refine ⟨fun _ _ => ?_, fun _ _ probed => moved.asked hft hntw (hwf.probe_ms ▸ probed),
-        fun _ _ => moved.told hft hntw, fun four up shut => ?_⟩
+        fun _ _ => moved.told hft hntw, fun four up shut => ?_,
+        fun _ _ next => moved.next hft hntw (hwf.probe_owed.symm.trans next)⟩
       · refine ⟨?_, by rw [hwf.probe_ms, hwf.first_handoff]; exact (old.asks hft hntw).handoff⟩
         rw [Probes, hwf.probe_ms, hwf.probe_owed, still]
         exact (old.asks hft hntw).probing

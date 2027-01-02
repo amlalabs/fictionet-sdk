@@ -49,11 +49,16 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm im} {dev dev
     (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, after, dev')) :
     (∃ lhe ihe frames, ColdWildcardLowerCrossed driver now before after dev dev' went lhe ihe frames) ∧
       after = { before with
-        link := after.link, ip := after.ip, link_due := after.link_due, lookups := after.lookups } := by
+        link := after.link, ip := after.ip, link_due := after.link_due, lookups := after.lookups, own_last := after.own_last,
+        sent := after.sent } := by
   unfold iface.egress.InterfaceOf.lower_step at run
   obtain ⟨⟨plan, mid⟩, prepareRun, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  obtain ⟨⟨lhe, ihe, prepared⟩, midShape⟩ := coldWildcardLowerPrepared_of_run ready prepareRun
+  obtain ⟨⟨lhe, ihe, prepared⟩, shape⟩ := coldWildcardLowerPrepared_of_run ready prepareRun
+  have midShape : mid = { before with
+      link := mid.link, ip := mid.ip, link_due := mid.link_due, lookups := mid.lookups, own_last := mid.own_last,
+      sent := mid.sent } := by
+    rw [congrArg (·.own_last) shape, congrArg (·.sent) shape]; exact shape
   cases plan with
   | none =>
     cases Library.ok_inj run
@@ -75,13 +80,12 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm im} {dev dev
       cases Library.ok_inj run
       obtain ⟨_, _, writes⟩ := prepared.histories lower
       have midNow : mid.last_now = before.last_now := congrArg (·.last_now) midShape
-      have whole {link ip due} (shape : after = { mid with link := link, ip := ip, link_due := due })
-          (l : after.link = link) (i : after.ip = ip) (d : after.link_due = due) :
-          after = { before with
-            link := after.link, ip := after.ip, link_due := after.link_due, lookups := after.lookups } := by
-        rw [l, i, d, congrArg (·.lookups) shape]
-        exact shape.trans
-          (congrArg (fun x : stackOn! lm im => { x with link := link, ip := ip, link_due := due }) midShape)
+      have whole {link ip due} (shape : out = { mid with link := link, ip := ip, link_due := due }) :
+          ({ out with own_last := true, sent := true } : stackOn! lm im) = { before with
+            link := out.link, ip := out.ip, link_due := out.link_due, lookups := out.lookups, own_last := true,
+            sent := true } := by
+        rw [shape]
+        exact congrArg (fun x : stackOn! lm im => { x with link := link, ip := ip, link_due := due, own_last := true, sent := true }) midShape
       cases plan with
       | Link plan =>
         have unpadded := prepared.link_plan_unpadded
@@ -95,9 +99,9 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm im} {dev dev
         have bodyLen : body.length = frameLen.val := by
           change frameLen.val ≤ buf.val.length at enough
           rw [Slice.length, part, List.length_take]; omega
-        have wireLen := (writes body wire after.link bodyLen wrote).2
+        have wireLen := (writes body wire out.link bodyLen wrote).2
         exact ⟨⟨_, _, _, .link prepared transmit enough part wrote wireLen progress (written wireLen) send
-          (congrArg (·.lookups) shape)⟩, whole shape rfl rfl rfl⟩
+          (congrArg (·.lookups) shape)⟩, whole shape⟩
       | Ip plan =>
         cases Library.ok_inj length
         obtain ⟨rfl, rfl⟩ := prepared.ip_plan_crossed
@@ -107,13 +111,13 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm im} {dev dev
         rw [midNow] at wrote wrapped
         have room : plan.frame_len.val ≤ buf.val.length := enough
         obtain ⟨_, _, wireLen, carries⟩ := writes body packet framed wire (buf.val.take plan.link_len.val)
-          after.ip after.link (by rw [Slice.length, part, List.length_drop, List.length_take]; omega)
+          out.ip out.link (by rw [Slice.length, part, List.length_drop, List.length_take]; omega)
           (by rw [List.length_take]; omega) wrote framedIs wrapped
         have total : wire.length = plan.total.val := by
           change packet.val.length = _ at packetLen
           rw [wireLen, Slice.length, framedIs, List.length_append, List.length_take]; omega
         exact ⟨⟨_, _, _, .ip prepared transmit enough part wrote framedIs wrapped total carries
-          (written wireLen) send (congrArg (·.lookups) shape)⟩, whole shape rfl rfl rfl⟩
+          (written wireLen) send (congrArg (·.lookups) shape)⟩, whole shape⟩
 
 /-- One returned lower step, whatever it answered and however long the
 device's buffer is. -/

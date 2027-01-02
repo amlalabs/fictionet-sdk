@@ -57,15 +57,16 @@ def alive.Conn.zwp_acked
         counted_do
         let (p, b) ←
           match self.incarnation.retrans.probe_owed with
-          | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, false)
-          | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, true)
+          | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, true)
+          | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, false)
+          | conn.Probe.Next => _root_.Counted.C.pure (conn.Probe.Next, false)
         let t ←
           if b
-          then _root_.Counted.C.pure { self.incarnation.timers with persist := self.now }
-          else
+          then
             if self.incarnation.retrans.probe_ms != 0#u64
             then _root_.Counted.C.pure { self.incarnation.timers with persist := seq.FAR }
             else _root_.Counted.C.pure self.incarnation.timers
+          else _root_.Counted.C.pure { self.incarnation.timers with persist := self.now }
         let t1 ← conn.Timers.settle t
         alive.Conn.end_probes coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

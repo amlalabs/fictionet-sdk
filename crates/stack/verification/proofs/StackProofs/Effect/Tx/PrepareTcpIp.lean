@@ -22,7 +22,7 @@ variable {im : IpMemory} {M Buffer Runs Rows Owed : Type}
 for the datagram and it can be sent (`emit`), or IP must wait for a way to the
 destination: it is asked for one and TCP keeps the datagram (`later`), or the
 datagram can never leave and TCP is told why (`never`). The turn passes to UDP
-when nothing is sent now.
+when it never can.
 A datagram to an address of this host stays inside (`inside`), with a header of its own. -/
 inductive PrepareTcpIp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed) (s : stackOn! lm im)
     (host : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed) :
@@ -35,13 +35,13 @@ inductive PrepareTcpIp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Ro
       (now : tx.Stack.tx_ip_header lm.mem im.mem s unit.requested = ok (.Now header))
       (size : header.len + unit.len = ok total)
       (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false) :
-      PrepareTcpIp mem s host (.Emit ⟨header.len, total, unit.requested⟩) { s with turn := .First } host'
+      PrepareTcpIp mem s host (.Emit ⟨header.len, total, unit.requested⟩) s host'
   | inside {host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit header} {total : Usize}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (found : HeaderFound s unit.requested
         (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) true (.Now header))
       (size : header.len + unit.len = ok total) :
-      PrepareTcpIp mem s host (.Local ⟨header.len, total, unit.requested⟩) { s with turn := .First } host'
+      PrepareTcpIp mem s host (.Local ⟨header.len, total, unit.requested⟩) s host'
   | later {host' kept : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit ip home}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now =
           ok (some unit, host'))
@@ -50,7 +50,7 @@ inductive PrepareTcpIp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Ro
       (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want (im.mem)
         s.ip s.last_now unit.requested = ok ip)
       (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem host' s.last_now = ok kept) :
-      PrepareTcpIp mem s host .Retry { s with ip := ip, turn := .Second } kept
+      PrepareTcpIp mem s host .Retry { s with ip := ip } kept
   | never {host' told : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit why home}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (refused : HeaderFound s unit.requested
@@ -64,7 +64,7 @@ variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s'
 theorem prepare_tcp_ip_iff :
     tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (step, s', host') ↔ PrepareTcpIp mem s host step s' host' := by
   unfold tx.Stack.prepare_tcp_ip tx.plan_ip
-  simp only [tx_ip_header_turn, turns_back_turn, Std.bind_assoc, bind_ok]
+  simp only [Std.bind_assoc, bind_ok]
   constructor
   · intro run
     obtain ⟨⟨offer, next⟩, offered, run⟩ := Library.bind_ok_inv run
@@ -101,19 +101,19 @@ theorem prepare_tcp_ip_iff :
     · cases found with
       | stays header home =>
         simp only [offered, home, ↓reduceIte, bind_ok, uncurry_apply_pair]
-        rw [(prepare_inside_tcp_iff (s := { s with turn := .First })).mpr (.now header size)]; simp only [bind_ok, uncurry_apply_pair]
+        rw [prepare_inside_tcp_iff.mpr (.now header size)]; simp only [bind_ok, uncurry_apply_pair]
     · cases wait with
       | leaves header away =>
         simp only [offered, away, header, asked, deferred, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
       | stays header home =>
         simp only [offered, home, ↓reduceIte, bind_ok, uncurry_apply_pair]
-        rw [(prepare_inside_tcp_iff (s := { s with turn := .First })).mpr (.later header asked deferred)]; simp only [bind_ok, uncurry_apply_pair]
+        rw [prepare_inside_tcp_iff.mpr (.later header asked deferred)]; simp only [bind_ok, uncurry_apply_pair]
     · cases refused with
       | leaves header away =>
         simp only [offered, away, header, unsent, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
       | stays header home =>
         simp only [offered, home, ↓reduceIte, bind_ok, uncurry_apply_pair]
-        rw [(prepare_inside_tcp_iff (s := { s with turn := .First })).mpr (.never header unsent)]; simp only [bind_ok, uncurry_apply_pair]
+        rw [prepare_inside_tcp_iff.mpr (.never header unsent)]; simp only [bind_ok, uncurry_apply_pair]
 
 /-- The case that ran. -/
 theorem PrepareTcpIp.of_run (run : tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (step, s', host')) :
@@ -123,13 +123,6 @@ theorem PrepareTcpIp.of_run (run : tx.Stack.prepare_tcp_ip lm.mem im.mem mem s h
 theorem PrepareTcpIp.run (case_ : PrepareTcpIp mem s host step s' host') :
     tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (step, s', host') := prepare_tcp_ip_iff.mpr case_
 
-/-- With a datagram to send, the call does not read whose turn it is. -/
-theorem prepare_tcp_ip_turn (turn : fictionet_core.layer.Turn) {unit}
-    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host')) :
-    tx.Stack.prepare_tcp_ip lm.mem im.mem mem { s with turn := turn } host = tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host := by
-  unfold tx.Stack.prepare_tcp_ip
-  simp only [offered, bind_ok, uncurry_apply_pair]
-
 /-- The call reads the link only for the header, and returns it and the generation as they were:
 a change of them that the header does not see goes through the call. -/
 theorem prepare_tcp_ip_link (change : _ → _) (gen) (medium : (change s.link).medium = s.link.medium)
@@ -138,14 +131,11 @@ theorem prepare_tcp_ip_link (change : _ → _) (gen) (medium : (change s.link).m
     tx.Stack.prepare_tcp_ip lm.mem im.mem mem { s with link := change s.link, config_gen := gen } host =
       (tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host >>= fun r =>
         ok (r.1, { r.2.1 with link := change r.2.1.link, config_gen := gen }, r.2.2)) := by
-  have header (request) : tx.Stack.tx_ip_header lm.mem im.mem
-      { s with link := change s.link, config_gen := gen, turn := .First } request = tx.Stack.tx_ip_header lm.mem im.mem s request :=
-    (tx_ip_header_turn _ .First request).trans (same request)
   have turned := turns_back_reads (s := s)
-    (t := { s with link := change s.link, config_gen := gen, turn := .First }) rfl medium
+    (t := { s with link := change s.link, config_gen := gen }) rfl medium
   unfold tx.Stack.prepare_tcp_ip tx.plan_ip
-  simp only [tx_ip_header_turn, turns_back_turn, bind_tc_eq, Std.bind_assoc, bind_ok]
-  simp only [header, turned]
+  simp only [bind_tc_eq, Std.bind_assoc, bind_ok]
+  simp only [same, turned]
   refine congrArg (Std.bind _) (funext fun ⟨offer, next⟩ => ?_)
   cases offer with
   | none => simp only [uncurry_apply_pair, bind_ok]
@@ -154,7 +144,7 @@ theorem prepare_tcp_ip_link (change : _ → _) (gen) (medium : (change s.link).m
     refine congrArg (Std.bind _) (funext fun home => ?_)
     cases home with
     | true =>
-      refine (congrArg (Std.bind · _) (prepare_inside_tcp_link (s := { s with turn := .First }) change gen)).trans ?_
+      refine (congrArg (Std.bind · _) (prepare_inside_tcp_link change gen)).trans ?_
       simp only [↓reduceIte, bind_tc_eq, Std.bind_assoc]
       refine congrArg (Std.bind _) (funext fun ⟨plan, _, _⟩ => ?_)
       cases plan <;> simp only [uncurry_apply_pair, bind_ok]

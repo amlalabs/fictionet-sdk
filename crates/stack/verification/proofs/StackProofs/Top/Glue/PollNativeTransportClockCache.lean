@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollNativeLowerDrainCache
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
+import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
+import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 import StackProofs.Top.Glue.PollTcpSentIpQuietLeaves
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
@@ -50,32 +52,6 @@ theorem IpPollClockReady.withTurn {s : stackOn! lm im} (h : IpPollClockReady s) 
   lowerReady := ⟨h.lowerReady.linkDue, h.lowerReady.linkClock, h.lowerReady.ipClock⟩
   clockBound := h.clockBound
   cacheFresh := h.cacheFresh
-
-/-- Pairing `lower_drain_run_continues_last6_fresh` with `lower_drain_keeps_ready`
-yields the complete reached cursor fact for any continuing `LowerDrain`. -/
-theorem IpPollClockReady.of_lower_drain_run_true
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {s out : stackOn! lm im} {dev outDev : D} {changed continues marked : Bool}
-    (run : LowerDrain driver now s dev changed out outDev continues marked)
-    (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max)
-    (continuesRun : continues = true) :
-    out.last_now = s.last_now ∧ IpPollClockReady out := by
-  obtain ⟨hr, _⟩ := lower_drain_keeps_ready run ready
-  obtain ⟨hclock, hfresh⟩ := lower_drain_run_continues_last6_fresh run ready clockBound continuesRun
-  exact ⟨hclock, ⟨hr, by rw [hclock]; exact clockBound, hfresh⟩⟩
-
-/-- Pairing `lower_drain_continues_last6_fresh` with `lower_drain_keeps_ready`
-yields the complete reached cursor fact for `InterfaceOf.lower_drain = ok (true, ...)`. -/
-theorem IpPollClockReady.of_lower_drain_true
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {s out : ifaceOn! lm im} {dev outDev : D} {changed marked : Bool}
-    (run : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s now dev changed =
-      ok (true, out, outDev, marked))
-    (ready : LowerStackReady s.stack) (clockBound : s.stack.last_now.val < U64.max) :
-    out.stack.last_now = s.stack.last_now ∧ IpPollClockReady out.stack := by
-  obtain ⟨hr, _⟩ := lower_drain_keeps_ready (lower_drain_to_run run) ready
-  obtain ⟨hclock, hfresh⟩ := lower_drain_continues_last6_fresh run ready clockBound
-  exact ⟨hclock, ⟨hr, by rw [hclock]; exact clockBound, hfresh⟩⟩
 
 /-- A lower step returning `.Nothing` establishes `IpPollClockReady` at the same
 poll clock. -/
@@ -134,8 +110,6 @@ theorem ip_want_keeps_cache_fields
   obtain ⟨ans, hHdr, _⟩ := Library.bind_ok_inv hw
   exact ⟨⟨ans, hHdr⟩, by rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-#print axioms IpPollClockReady.of_lower_drain_run_true
-#print axioms IpPollClockReady.of_lower_drain_true
 #print axioms IpPollClockReady.of_lower_step_nothing
 #print axioms ip_want_keeps_cache_fields
 end StackGlue.Poll

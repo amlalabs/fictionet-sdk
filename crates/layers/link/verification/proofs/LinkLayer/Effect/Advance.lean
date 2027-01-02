@@ -37,6 +37,13 @@ theorem advancedNow_val (current now : U64) :
     simp only [h, ↓reduceIte]
     omega
 
+/-- The clock a call moves the link to stays there for a second call at the same time. -/
+theorem advancedNow_twice (current now : U64) :
+    advancedNow (advancedNow current now) now = advancedNow current now := by
+  apply UScalar.eq_of_val_eq
+  rw [advancedNow_val, advancedNow_val]
+  omega
+
 /-- No call turns the clock back. -/
 theorem le_advancedNow (current now : U64) : current.val ≤ (advancedNow current now).val := by
   rw [advancedNow_val]

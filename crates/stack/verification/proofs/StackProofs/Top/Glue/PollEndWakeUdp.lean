@@ -82,7 +82,7 @@ theorem QuietRound.udp_later {Turn : p.State → Prop} {mid : p.State} (ended : 
   suffices later : wake ≠ 0#u64 by
     have := UdpLayerTop.wake_far _ rows table.rowCount read later
     omega
-  obtain ⟨_, s, set, due, waits, ⟨_, at_, _⟩, _, reads, asked, turned⟩ := ended.cases
+  obtain ⟨_, s, set, due, waits, ⟨⟨_, at_, _⟩, _⟩, _, reads, asked, turned⟩ := ended.cases
   cases waits with
   | true => exact fun zero => asked rfl (zero ▸ read)
   | false =>
@@ -94,7 +94,7 @@ theorem QuietRound.udp_later {Turn : p.State → Prop} {mid : p.State} (ended : 
         mid.sockets.udp.udp.send_error = set.udp.udp.send_error := by
       obtain ⟨_, rfl⟩ | ⟨before, _, turn⟩ := turned
       · exact start
-      · rw [turn_udp_skipped_eq { s with sockets := set } due before] at turn
+      · rw [turn_udp_skipped_eq false { s with sockets := set } due before] at turn
         split at turn
         · exact tcp_turn_keeps_udp
             (Kept := fun us => UdpSocketsPollFrame p.udp set.udp us ∧ us.udp.send_error = set.udp.udp.send_error)
@@ -115,19 +115,15 @@ theorem udp_since_carries (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows 
       (fun _ s => UdpSocketsPollFrame p.udp us s.sockets.udp) := by
   have rows := p.storage.udpLayer.rows
   have entries := p.storage.udpEntries
-  have pull {s : p.State} {set : p.Sockets} (since : UdpSocketsPollFrame p.udp us s.sockets.udp)
-      (run : udpPulled p.udp s = ok set) : UdpSocketsPollFrame p.udp us set.udp := by
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact since.trans (udp_pull_all_pollFrame rows entries pulled)
   exact {
     whole := fun _ => id
     again := fun _ since pulled => since.trans (pull_phase_pollFrame rows entries pulled)
     phase := fun _ _ => {
       lower := fun _ since _ => since
-      drained := fun _ since _ => since
-      pull, pullTurn := pull
+      last := fun _ since _ => since
+      clocks := fun _ since clocked => by cases clocked; exact since
+      inner := fun _ since _ turn => since.trans (turn_pollFrame rows entries turn)
+      gave := id
       quiet := fun since reads => egress_round_reads_sockets reads ▸ since
       inside := fun _ since ⟨call⟩ =>
         since.trans (heard_pollFrame rows entries (StackEffect.Tx.SettlesInside.of_due call).heard)
@@ -169,7 +165,7 @@ theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State
   have rows := p.storage.udpLayer.rows
   have reused := swept.reused p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory
   have since := egressLoopRun_pollFrame p.storage.udpLayer.rows p.storage.udpEntries run
-  obtain ⟨⟨_, at_, _⟩, _, _, started, _, ended, rfl⟩ := answered.last_round laws rfl left here .nothing fun _ _ => trivial
+  obtain ⟨⟨⟨_, at_, _⟩, _⟩, _, _, started, _, ended, rfl⟩ := answered.last_round laws rfl left here .nothing fun _ _ => trivial
   have table := at_.udp.carrier.table
   have early := at_.clock_early
   obtain ⟨_, before_⟩ := UdpLayerTop.udp_wake_returns rows table.rowCount

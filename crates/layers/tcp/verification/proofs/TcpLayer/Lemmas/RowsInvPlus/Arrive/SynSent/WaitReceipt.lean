@@ -61,12 +61,12 @@ private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Networ
     simp only [TcpLayerFlow.OneConnection, TcpLayerFindFor.Answers, SlotSome, count, reads]
     exact ⟨one, selected⟩
   cases segmentRoute_of_take laws take with
-  | @general host final _ _ _ _ start _ named took rows =>
+  | @general host _ _ _ _ start _ named took =>
     obtain ⟨one, onSlot⟩ := onHost start
     have lookup := (named decoded decode one).trans (TcpLayerFlow.find_for_of_matched laws.rows one onSlot matched)
     cases looked_to_run mem took with
     | dropped bad => cases Library.ok_inj (decode.symm.trans bad)
-    | ignored _ _ _ => exact fun j _ => (congrArg (fun rows => (rowOps).row rows j) rows.symm).trans (start.2 j)
+    | ignored _ _ _ => exact fun j _ => start.2 j
     | kept again _ _ found =>
       cases core.result.Result.Ok.inj (Library.ok_inj (decode.symm.trans again))
       obtain ⟨_, back, read, edit⟩ := laws.rows.1 host.rows slot
@@ -82,7 +82,7 @@ private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Networ
       have notTw : current.incarnation.state ≠ .TimeWait := by rw [kept]; nofun
       have other := found_other_of_retained_tick laws tickedRun tickedSlot notTw (by simpa only [lookup] using found)
       intro j outside
-      rw [← rows, other j outside]
+      rw [other j outside]
       exact ((stored j).trans (ite_eq_right outside)).trans (start.2 j)
   | @predicted host final j _ _ _ _ _ _ _ _ _ _ start named _ took _ =>
     obtain ⟨one, onSlot⟩ := onHost start

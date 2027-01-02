@@ -44,10 +44,10 @@ theorem OwedFromPutOff.first_reset (kept : OwedFromPutOff mem t P mid s) (all : 
       ∃ owed, GoesOver owed.ends.network owed.tos q ∧ PutOffReset mem mid owed := by
   obtain empty | some_ := Nat.eq_zero_or_pos mid.owed_len.val
   · exact .inl (kept.first_reply empty rel state first)
-  obtain ⟨owed, _, _, _, native, -, -⟩ := rel.first_reply_of_nonempty (some_.trans_le kept.ring.longer)
-  have since := (ite_eq_left some_).mp (kept.ring.items _ ((owedLaw laws).as_ref s.owed) 0 native.1 owed
-    ((owedNth_iff (owedLaw laws)).mp native.nth))
-  exact .inr ⟨owed, rel.first_reply_path native state first, 0, some_.trans_le all, since, nofun⟩
+  obtain ⟨_, _, _, _, native, -, -⟩ := rel.first_reply_of_nonempty (some_.trans_le kept.ring.longer)
+  obtain ⟨item, at_, rfl⟩ := Option.map_eq_some_iff.mp ((owedNth_iff (owedLaw laws)).mp native.2)
+  have since := (ite_eq_left some_).mp (kept.ring.items _ ((owedLaw laws).as_ref s.owed) 0 native.1 item at_)
+  exact .inr ⟨_, rel.first_reply_path native state first, 0, some_.trans_le all, since, nofun⟩
 
 #print axioms OwedFromPutOff.connection
 #print axioms OwedFromPutOff.first_reset

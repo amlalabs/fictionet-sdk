@@ -113,15 +113,15 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       fun at_ j r hj _ hr => rowTw_of_rel rel2 (effNow s now) (congrArg UScalar.val hs2_clk).le before hs2_da j r (slotSome_of_count hs2_cnt hj hr)
     by_cases how : s2.owed_len > 0#usize
     · rw [ite_eq_left how] at hcl
-      obtain ⟨behind, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hprep
+      obtain ⟨behind, prepared, reply, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hprep
       obtain ⟨at0, hat0_lt, hcold⟩ := TcpLayerColdWalk.of_run (by exact hs2_cnt) hcold
       rw [← TcpLayerStepClock.clockAt_effNow now rel.clock_inv.clock_lt_far] at hcold
-      have heff2 : effNow ({ s2 with owed_behind := behind, prepared := .Nothing } : Tcp M Bf Rn Rw Ow)
+      have heff2 : effNow ({ s2 with owed_behind := behind, prepared := prepared } : Tcp M Bf Rn Rw Ow)
           (effNow s now) = effNow s now := by
         have := TcpLayerStepClock.callTime_le (effNow s now)
         apply UScalar.eq_of_val_eq; rw [effNow_val, hs2_clk]; omega
       exact choose_rows_cold_loop_tw mem hRows (effNow s now) (runsLaw laws)
-        before count.val _ s3 (effNow s now)
+        before count.val _ s3 (effNow s now) reply
         count at0 0#usize _ (by simp) hat0_lt heff2 (huv0 at0)
         (fun j r hj _ hr => TcpLayerTopTimersQuiet.quietRowWf_of_rel rel2 (slotSome_of_count hs2_cnt hj hr))
         hcold ridx _ rfl

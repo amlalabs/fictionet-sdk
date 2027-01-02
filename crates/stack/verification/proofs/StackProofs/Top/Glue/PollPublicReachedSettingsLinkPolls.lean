@@ -277,12 +277,16 @@ private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring :
   exact loop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp ran) ready
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
-theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
-    EgressLoopKeep (fun (s : ifaceOn! lm im) _ => Kept s.stack.last_now s.stack.link)
-      isIp driver now tcp udp :=
-  ⟨⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K.toLinkDrains⟩,
-    fun settles kept => by rw [settles.beside]; exact kept,
-    fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
+theorem LinkSends.steps (K : LinkSends Kept) :
+    EgressLoopKeep (fun (s : ifaceOn! lm im) _ => Kept s.stack.last_now s.stack.link) driver now tcp udp where
+  tcp_step := tcp_step_keeps_link K.toLinkSendKeeps
+  udp_step := udp_step_keeps_link K.toLinkSendKeeps
+  lower_step := lower_step_keeps_link K.toLinkDrains
+  clocks clocked kept := by obtain ⟨linked, -, -⟩ := clocked; exact K.advance kept linked
+  between := id
+  settle settles kept := by rw [settles.beside]; exact kept
+  place := (·.keeps_link K.want)
+  lookups := fun ⟨_, _, same, _⟩ kept => same ▸ kept
 
 theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :

@@ -1,6 +1,7 @@
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.FreePlace
 import LinkLayer.Effect.RequestHeader
+import LinkLayer.Effect.Wanted
 import LinkLayer.Lemmas.Arp.NextArp
 
 /-! # What the search for an ARP request to write reads
@@ -39,7 +40,7 @@ theorem request_header_none_reads {s t : lm.State} (now : t.now = s.now) (due : 
       rw [← due] at late
       have run := RequestHeaderRun.scanned (mem := lm.mem) (s := t) (s1 := t) late
         (by rw [fail_due_arp_reads lm.mem rows ring start count hold, fail, bind_tc_ok, ← rows, ← ring, ← count])
-        (.idle (by unfold Link.wanted at wanted ⊢; rw [neighbours_len_same lm.mem rows, addresses, rows]; exact wanted)
+        (.idle (wanted_same lm.mem rows addresses wanted)
           ((neighbours_len_same lm.mem rows).trans len) missing ((next_arp_same rows addresses).trans nextArp)
           ((free_place_same lm.mem rows _).trans free))
       rw [wake] at run

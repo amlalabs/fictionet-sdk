@@ -185,7 +185,7 @@ fn run(n: usize) {
     assert!(len.is_none());
     check("choose_len", n, (c, r), 2, 0, 1);
     // `Tcp.choose_rows_cold_loop`: at most two offers a round.
-    let (c, r, chosen) = counted(&tally, || t.choose_rows_cold(1));
+    let (c, r, chosen) = counted(&tally, || t.choose_rows_cold(1, false));
     assert!(chosen.is_none());
     check("choose_rows_cold", n, (c, r), 4, 0, 1);
     // `Tcp.earliest_loop`, then `Tcp.earliest_near_max_loop` past `FAR / 2`:

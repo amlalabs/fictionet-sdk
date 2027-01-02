@@ -124,7 +124,7 @@ theorem loopback_echo_data_host_readback
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
         let turn := if next < rows.slice.len then next else 0#usize
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
+          ok ({ chosen with rows := rows, reply_last := false, turn := turn, prepared := .Nothing }, out') ∧
         out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
           (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) [] loopbackEchoPayload.val) := by
@@ -218,7 +218,7 @@ theorem loopback_echo_initial_data_host_readback
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
         let turn := if next < rows.slice.len then next else 0#usize
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
+          ok ({ chosen with rows := rows, reply_last := false, turn := turn, prepared := .Nothing }, out') ∧
         out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
           (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) [] loopbackEchoPayload.val) := by

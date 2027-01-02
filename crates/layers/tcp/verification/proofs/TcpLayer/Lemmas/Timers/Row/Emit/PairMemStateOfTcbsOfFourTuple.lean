@@ -217,19 +217,19 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem choose_rows_cold_loop_origin {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (reply : Bool) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
-      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at0 seen = ok (some (at_, len), s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) reply count at0 seen = ok (some (at_, len), s1) →
       s1.prepared = Prepared.Row at_ ∧ callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
           PreparedPlanRuns mem r0 row s1.key s1.micros built0 s1.built s1.clock flags := by
-  intro fuel s s1 now count at0 seen at_ len hfuel h
-  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) (TcpLayerStepClock.clockAt now) count
+  intro fuel s s1 now reply count at0 seen at_ len hfuel h
+  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) (TcpLayerStepClock.clockAt now) reply count
     (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at0 seen _ hfuel trivial h
-  obtain ⟨hp, s0, a0, -, -, hof⟩ := hans at_ len rfl
+  obtain ⟨hp, s0, a0, -, -, hof, -⟩ := hans at_ len rfl
   obtain ⟨_, hclk, horig⟩ := offer_row_origin hRows s0 s1 a0 at_ now len hof hp
   exact ⟨hp, hclk, horig⟩
 

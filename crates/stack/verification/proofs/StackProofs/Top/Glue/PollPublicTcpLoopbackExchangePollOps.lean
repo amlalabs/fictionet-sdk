@@ -127,9 +127,9 @@ theorem BareIpLoopbackStackQuiet.inside {s : stackOn! lm im} (quiet : BareIpLoop
 /-- Quiet `lower_drain` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_lower_drain_idle
     (ifc : ifaceOn! lm im) (eff : fictionet_core.Time) (dev : BareIpLoopbackState)
-    (changed : Bool) (hQuiet : BareIpLoopbackStackQuiet ifc.stack) :
-    iface.egress.InterfaceOf.lower_drain lm.mem im.mem bareIpLoopbackDevice ifc eff dev changed =
-      ok (true, ifc, dev, changed) := by
+    (ss : AppVecSockets) (changed : Bool) (hQuiet : BareIpLoopbackStackQuiet ifc.stack) :
+    iface.egress.InterfaceOf.lower_drain true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc eff dev ss changed =
+      ok (.Nothing, ifc, dev, ss, changed) := by
   have hNeedLink : tx.Stack.needs_link_drain lm.mem im.mem ifc.stack = ok false := by
     unfold tx.Stack.needs_link_drain
     rw [hQuiet.linkOwedLen, hQuiet.lastNow, hQuiet.linkDue, u64_max_eq]
@@ -156,7 +156,7 @@ theorem bare_ip_loopback_lower_drain_idle
     rw [hStackLinkEta, hNeedIp, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hPmtu, Std.bind_ok, Std.bind_ok]; rfl
-  exact StackGlue.lower_drain_of_run (.idle hStep (.inr (IpEffect.not_ready_empty hQuiet.ipOwesNone)))
+  exact lower_drain_of_run (s := ⟨ifc, dev, ss⟩) (.none_left hQuiet.own hStep (.inr (IpEffect.not_ready_empty hQuiet.ipOwesNone)))
 
 /-- `tx.Stack.tx_ip_header` succeeds with a 20-byte IPv4 header for any TCP
 request from `192.0.2.1` to `192.0.2.1` of payload at most `1480` bytes. -/

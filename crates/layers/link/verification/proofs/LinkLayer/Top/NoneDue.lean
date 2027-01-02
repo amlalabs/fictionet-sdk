@@ -52,22 +52,21 @@ private theorem due_later {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     rw [held.with_due] at never
     rw [show _ = LinkEffect.deferredAt .Never _ from congrArg (LinkEffect.deferredAt · _) never] at off
     exact absurd off Bool.false_ne_true
-  | due settle _ _ _ idle zero next arp =>
+  | rest settle _ ask _ =>
     obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem s t).symm.trans settle.advance)
-    obtain ⟨_, clock, inv', settled, asks', room'⟩ := LinkLayerWakeProgress.settle_post inv settle
-    obtain ⟨_, next', bound, -⟩ := LinkLayerNdCore.next_due_spec _ inv'.own_len_le
-    obtain rfl := Library.ok_inj (next.symm.trans next')
-    rw [(LinkNoHangs.arp_tail_floor (inv'.with_due bound) clock arp).1]
-    refine (LinkLayerWakeProgress.next_due_ahead inv' (asks' asks) settled (fun _ => (room' (room.frame rfl rfl le_rfl)).room_for_nd)
-      ?_).trans_eq (LinkLayerWakeProgress.next_due_eq_pureNextDue _ inv'.own_len_le next).symm
-    rw [clock, idle]
-    exact congrArg ok (UScalar.eq_of_val_eq (Nat.le_zero.mp (Nat.le_of_not_lt zero)))
-  | idle settle _ _ early arp =>
-    obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem s t).symm.trans settle.advance)
-    obtain ⟨_, clock, inv', -⟩ := LinkLayerWakeProgress.settle_post inv settle
-    rw [(LinkNoHangs.arp_tail_floor inv' clock arp).1]
-    rw [clock]
-    exact (Nat.min_le_left ..).trans (Nat.lt_of_not_le early)
+    obtain ⟨_, post⟩ := LinkLayerWakeProgress.settle_post inv settle
+    cases ask with
+    | due _ idle zero next arp =>
+      obtain ⟨_, next', bound, -⟩ := LinkLayerNdCore.next_due_spec _ post.inv.own_len_le
+      obtain rfl := Library.ok_inj (next.symm.trans next')
+      obtain rfl := LinkEffect.zero_of_not_pos zero
+      rw [(LinkNoHangs.arp_tail_floor (post.inv.with_due bound) rfl arp).1]
+      exact (LinkLayerWakeProgress.next_due_ahead post.inv (post.asks asks) post.settled
+        (fun _ => (post.capacity (room.frame rfl rfl le_rfl)).room_for_nd) idle).trans_eq
+        (LinkLayerWakeProgress.next_due_eq_pureNextDue _ post.inv.own_len_le next).symm
+    | idle early arp =>
+      rw [(LinkNoHangs.arp_tail_floor post.inv rfl arp).1]
+      exact (Nat.min_le_left ..).trans (Nat.lt_of_not_le early)
 
 private theorem none_due {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (asks : LinkLayerWakeProgress.SolicitAtInv s) (room : ResolutionCapacity s) (early : t.val < U64.max / 2) (there : s'.now.val ≤ t.val)

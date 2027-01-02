@@ -81,6 +81,8 @@ inductive LocalCall (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now :
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop
   /-- The clock moves, and what has ended ends. -/
   | ticks {h'} (run : Host.set_now mem h now = ok h') : LocalCall mem now h h'
+  /-- Owed messages that no longer fit their paths are dropped. -/
+  | drops {h'} (run : Host.settle_owed mem h now = ok h') : LocalCall mem now h h'
   /-- The header of a transport's packet is written. -/
   | wraps {h' send out out'} (run : Host.wrap mem h now send out = ok (h', out')) : LocalCall mem now h h'
   /-- An owed message is written. -/
@@ -206,6 +208,7 @@ theorem wraps_or_rests (call : LocalCall mem now h h') :
     (∃ send out out', Host.wrap mem h now send out = ok (h', out')) ∨ Rests now h h' True := by
   cases call with
   | ticks run => exact .inr (host_set_now_moves run).rests.learning
+  | drops run => exact .inr (host_settle_owed_moves run).rests.learning
   | wraps run => exact .inl ⟨_, _, _, run⟩
   | leaves run => exact .inr (emit_icmp_at_rests run).learning
   | arrives run => exact .inr (arrive_local_rests run).1.learning

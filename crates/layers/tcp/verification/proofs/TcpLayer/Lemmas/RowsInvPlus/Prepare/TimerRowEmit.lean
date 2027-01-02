@@ -151,10 +151,11 @@ theorem timer_row_written_told
     TcpLayerTopTimersRowEmit.emit_row_wire_spec now hd at_ row inc.pair out out' rel prep selected
       rel' hslot hpair_eq hout'_len hwr
   have past := (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
+  have planned := TcpLayerTopTimersRowEmitResidual.PreparedRowPlan.of_prepare now hd at_ row hRows prep selected hslot
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot'' hcnt_eq hother_eq hs''_clk
     hs''_ro hs''_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore hcs_nm hrm0
     hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩
-    (TcpLayerTopTimersRowEmitResidual.PreparedRowPlan.of_prepare now hd at_ row hRows prep selected hslot) selected past
+    planned selected past
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
@@ -710,7 +711,18 @@ theorem timer_row_written_told
     ⟨row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩,
     .of_slot hStep hR hR' hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl), fun free =>
       .one (free.synLeads hq hslot ready0.live hpair_eq),
-    fun waits => .one (waits.passes hR hq selected hslot ready0.live hpair_eq)⟩
+    fun waits opening => .one (waits.passes opening hR hq selected hslot ready0.live hpair_eq fun syn => ?_)⟩
+  -- The plan has a SYN only while SND.UNA is ISS, which it is not in TIME-WAIT.
+  have bounds := hwf_ft0 ready0.live
+  have sync := hRows.syn_una_iss_sync at_ row hslot ready0.live
+  have unanswered : ¬ TcpEffect.SynAnswered row := fun answered => by
+    rcases planned.flags.syn_only_at_unacked (hsyn.symm.trans syn) with sent | next
+    · exact answered.ne' (congrArg UScalar.val (sync.1 (.inl sent)))
+    · exact (answered.trans_le bounds.una_le_next).ne' (congrArg UScalar.val next)
+  refine ⟨unanswered, fun ended => ?_⟩
+  have states := sync.2 (UScalar.eq_of_val_eq (le_antisymm (Nat.not_lt.mp unanswered) bounds.iss_le_una))
+  rw [ended] at states
+  simp at states
 
 /-- `Layer.emit` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
 theorem timer_row_emit_told

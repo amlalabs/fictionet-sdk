@@ -46,7 +46,7 @@ def tx.Stack.puts_off
   let (l, b) ←
     match self.lookups with
     | Lookups.Last => _root_.Counted.C.pure (Lookups.Last, false)
-    | Lookups.PutOff => _root_.Counted.C.pure (Lookups.PutOff, false)
+    | Lookups.PutOff _ => _root_.Counted.C.pure (self.lookups, false)
     | Lookups.Now => _root_.Counted.C.pure (Lookups.Now, true)
   if b
   then _root_.Counted.C.pure (false, { self with lookups := l })
@@ -55,7 +55,22 @@ def tx.Stack.puts_off
       fictionet_layer_link.Counted.Link.takes_known
         fictionet_layer_linkmemoryMemoryInst self.link request.next_hop
     if b1
-    then _root_.Counted.C.pure (true, { self with lookups := Lookups.PutOff })
+    then
+      let (l1, b2) ←
+        match l with
+        | Lookups.Last => _root_.Counted.C.pure (Lookups.Last, false)
+        | Lookups.PutOff a =>
+          counted_do
+          let b3 ←
+            match a with
+            | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
+            | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure true
+          _root_.Counted.C.pure (l, b3)
+        | Lookups.Now => _root_.Counted.C.pure (Lookups.Now, false)
+      if b2
+      then _root_.Counted.C.pure (true, { self with lookups := l1 })
+      else
+        _root_.Counted.C.pure (true, { self with lookups := (Lookups.PutOff request.next_hop) })
     else _root_.Counted.C.pure (false, { self with lookups := l })
 
 theorem tx.Stack.puts_off.up

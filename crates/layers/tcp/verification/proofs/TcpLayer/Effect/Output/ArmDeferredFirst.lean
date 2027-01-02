@@ -42,7 +42,7 @@ structure ArmsDeferred (row : conn.Conn B E) (plan : output.Plan) : Prop where
   waits : armDeferredFirstWaits row plan = true
   first : row.incarnation.retrans.first_handoff = .None → row.incarnation.timers.retransmit = seq.FAR ∧
     (row.incarnation.retrans.probe_ms = 0#u64 ∨
-      row.incarnation.retrans.probe_owed = .Owed ∧ row.incarnation.retrans.probe_since = seq.FAR)
+      row.incarnation.retrans.probe_owed ≠ .No ∧ row.incarnation.retrans.probe_since = seq.FAR)
   again : row.incarnation.retrans.first_handoff = .Deferred →
     zeroWindow row = true ∧ row.incarnation.retrans.probe_since = seq.FAR
 

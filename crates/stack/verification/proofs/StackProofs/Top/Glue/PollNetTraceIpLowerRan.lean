@@ -98,7 +98,7 @@ theorem lowerIpCalls_ran {s ready : stackOn! lm im} {plan : Option tx.LowerStep}
       obtain ⟨⟨asked_, retry⟩, wait, branch⟩ := Library.bind_ok_inv branch
       cases Library.ok_inj branch
       have askedIp : left_.ip = prepared := by
-        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
+        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> rfl
       have waitIp : waiting.ip = prepared := ip.trans askedIp
       dsimp only
       follow whole

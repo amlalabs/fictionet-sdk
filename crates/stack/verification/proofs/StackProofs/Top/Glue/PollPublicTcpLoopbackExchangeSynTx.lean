@@ -149,6 +149,7 @@ structure BareIpLoopbackSynTxOutcome
       rows := loopbackTwoTcpRows opened.listenRow rowAfter
       turn := 0#usize
       prepared := .Nothing
+      reply_last := false
       built := synBuilt }
   afterState : rowAfter.incarnation.state = .SynSent
   afterEnds : rowAfter.incarnation.ends =
@@ -250,6 +251,7 @@ structure BareIpLoopbackNativeSynTxOutcome
       rows := loopbackSynTable listenRow rowAfter extra
       turn := loopbackSynNextTurn extra
       prepared := .Nothing
+      reply_last := false
       built := synBuilt }
   afterState : rowAfter.incarnation.state = .SynSent
   afterEnds : rowAfter.incarnation.ends =
@@ -579,6 +581,7 @@ theorem bare_ip_loopback_native_syn_tx
       rows := loopbackSynTable listenRow rowAfter extra
       turn := loopbackSynNextTurn extra
       prepared := .Nothing
+      reply_last := false
       built := synBuilt }
   have hEmit : ∀ (out : Slice U8), out.length = 32 →
       ∃ out' : Slice U8,

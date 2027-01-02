@@ -63,8 +63,6 @@ structure LoopbackTcpEchoAckPoll
     ifc loopbackZeroInstant ⟨[pkt], none⟩ ss =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
-  /-- Nothing went inside the host in this poll. -/
-  turns : ifcAfter.local_turns = 0#u8
   receivedHost : AppVecTcpHost
   received : ∀ seg : Slice U8, seg.val = pkt.val.drop 20 →
     Tcp.take vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
@@ -162,6 +160,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
   let clientAfter := if clientAck then sent else peer
   let hostAfter : AppVecTcpHost := { hostPrep with
     rows := loopbackTcpRowsOf serverAfter clientAfter extra
+    reply_last := false
     turn := loopbackEchoAfterAckTurn clientAck extra
     prepared := .Nothing }
   have afterLayout : hostAfter.rows = loopbackEchoAckRows clientAck sent peer extra := by cases clientAck <;> rfl
@@ -178,6 +177,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     obtain ⟨out', run, len, body⟩ := nativeEmit out outLen
     let writeback (reached : alloc.vec.Vec LoopbackTcpRow) : AppVecTcpHost := { hostPrep with
       rows := reached
+      reply_last := false
       turn := if next < reached.slice.len then next else 0#usize
       prepared := .Nothing }
     have finalWriteback : writeback hostAfter.rows = hostAfter := by unfold writeback; rw [nativeTurn]
@@ -228,7 +228,8 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
       quiet rfl rfl rfl (by simp [loopbackHdr20IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit deferred reports postQuiet
       fun due => ⟨_, finish due⟩
-  let ifcAfter : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip := ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm im :=
+    { ifc with local_turns := 0#u8, stack := { ifc.stack with ip := ip, turn := .Second, sent := true } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     ss { tableClocked ss 0#u64 with udp_quiet := true } { received with udp_quiet := true } pulled (socketsAfter due) true true
     .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress
@@ -241,7 +242,6 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     acknowledgment := acknowledgment
     poll := poll
     quiet := afterQuiet
-    turns := rfl
     receivedHost := hostRx
     received := take
     readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

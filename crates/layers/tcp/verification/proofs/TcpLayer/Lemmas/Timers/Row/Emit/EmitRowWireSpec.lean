@@ -220,7 +220,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · rfl
   let turn' : Usize := if next_turn < cnt then next_turn else 0#usize
   let s'' : Tcp M Bf Rn Rw Ow :=
-    { s' with rows := back0 (some row'), turn := turn', prepared := .Nothing }
+    { s' with rows := back0 (some row'), reply_last := false, turn := turn', prepared := .Nothing }
   have hemit : Tcp.write_chosen mem s' now out = ok (s'', out') := by
     simp only [TcpEffect.Tcp.write_chosen_eq]
     rw [step_clock_eq, bind_ok]

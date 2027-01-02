@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Effect.Tcp.ResetsFirst
+import TcpLayer.Lemmas.RowsInvPlus.WithMarks
 import TcpLayer.Lemmas.Tier1.EndsInUse
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Top.Join.ResolutionHost.HostOpenActive
@@ -129,9 +130,13 @@ theorem TcpEventMtuOpenRel.step_open_active
   have size := Slice.len_val ((owedLaw laws).view s1.owed)
   obtain ⟨room, left, -⟩ := Library.sub_ok (Slice.len ((owedLaw laws).view s1.owed)) s1.owed_len
     (size ▸ rel.clock_inv.owed_len_le)
-  obtain ⟨s_fl, hfl, heq_fl⟩ : ∃ s_fl, Tcp.flush_resets_first mem s1 at_ ends = ok s_fl ∧
-      TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl s1 :=
-    ⟨s1, TcpEffect.flush_resets_first_none none1, TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1⟩
+  obtain ⟨s_fl, marked⟩ := TcpEffect.owed_go_first_total (mem := mem) (s := s1) (ends := ends) (lw := owedLaw laws)
+    rel.clock_inv.owed_start_lt rel.clock_inv.owed_len_le
+  have hfl : Tcp.flush_resets_first mem s1 at_ ends true = ok s_fl :=
+    (TcpEffect.flush_resets_first_none none1).trans marked
+  obtain ⟨owed, is, ⟨same, -⟩⟩ := TcpEffect.owed_go_first_marks (owedLaw laws) marked
+  have heq_fl : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl { s with owed, clock := eff } :=
+    is ▸ TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem _
   have ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt,
       hi_row, hi_gen, hi_ck, _, hi_dev, _⟩ := heq_fl
   have hgen_fl : s_fl.generation = s.generation := hi_gen
@@ -178,7 +183,7 @@ theorem TcpEventMtuOpenRel.step_open_active
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcnt1.trans hi_cnt
   have hrow' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
-    intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j, s1]
+    intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   have hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔ (at_ = j ∧ row' = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj) := by
     intro j rj; constructor
     · rintro ⟨n, hn, hj, hr⟩; rw [hcnt'] at hn; rw [hrow' j] at hr
@@ -246,18 +251,19 @@ theorem TcpEventMtuOpenRel.step_open_active
       (effectiveMtu initMtu (dynLog ++ [.settle (.base ev)])) s'
       (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]
-    exact fresh_open_dynamicClockInv rel.clock_inv heff heq_fl rfl hcnt' hslot_cases hthl rfl rfl
+    exact fresh_open_dynamicClockInv (rel.clock_inv.with_marks same) heff heq_fl rfl hcnt' hslot_cases hthl rfl rfl
       (by rw [hr'_now])
       (.of_free (by rw [hr'_ecn, conn.EcnState.OFF_eq]))
       (FreshIsnClock.of_due hr'_isn)
       fun before => TcpLayerTopHandshakeOpen.owes_of_active before rel.host_queue.owed_match hnet fun _ _ slot =>
-        (TcpLayerTopRowsInvPlusHost.ResetsGone.of_flush laws (TcpEffect.flush_resets_first_none none_)).pair laws slot
+        (TcpLayerTopRowsInvPlusHost.ResetsGone.of_flush laws
+          (TcpEffect.flush_resets_first_none (opens := false) none_)).pair laws slot
   have hhq' : HostQueueInv mem laws s' (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [hdyn_proj]
-    have heq_fl' : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl { s with clock := s'.clock } := by
+    have heq_fl' : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl { s with owed, clock := s'.clock } := by
       have hs'_clk : s'.clock = eff := hi_clk
       rw [hs'_clk]; exact heq_fl
-    exact fresh_open_hostQueueInv rel.host_queue heq_fl' rfl
+    exact fresh_open_hostQueueInv (rel.host_queue.with_marks same) heq_fl' rfl
       hslot hslot_cases howed_eq hrep_eq hrst hr'_rst hrep0 hr'_repp hpend_eq hr'_cd hr'_nega
   have hno_obl_new : NoPendingEndpointObligations tcpEndpointConfig
       TcpLayerTopHandshakeOpen.defaultAgreed (entries inc.log) false := by

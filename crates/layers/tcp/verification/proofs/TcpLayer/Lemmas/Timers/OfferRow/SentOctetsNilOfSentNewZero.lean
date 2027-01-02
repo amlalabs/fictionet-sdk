@@ -233,13 +233,15 @@ theorem ack_not_occupies :
   decide
 
 /-- A planned segment that uses no sequence space and starts at SND.MAX, or is the keep-alive
-one octet below SND.NXT with SND.MAX = SND.UNA; either is a bare `ACK`. The second goes only while no acknowledgment is
-owed, and on a row of the slow planner (`COLD_TX`) only when it is due (`TcpEffect.askDue`). -/
+one octet below SND.NXT with SND.MAX = SND.UNA; either is a bare `ACK`. The second goes
+only while no acknowledgment is owed or when it is due (`TcpEffect.askDue`), on a row of the slow planner (`COLD_TX`)
+only when it is due. -/
 def QuietAt (r : conn.Conn B E) (plan : output.Plan) : Prop :=
   ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false ∧
   ((plan.seq = TcpEffect.emptySeqOf r.incarnation.send ∧ r.incarnation.ack_owed = true) ∨
     (plan.seq.val + 1 = r.incarnation.send.next.val ∧
-      r.incarnation.send.max = r.incarnation.send.una ∧ r.incarnation.ack_owed = false ∧
+      r.incarnation.send.max = r.incarnation.send.una ∧
+      (r.incarnation.ack_owed = false ∨ TcpEffect.askDue r = true) ∧
       ((r.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → TcpEffect.askDue r = true))) ∧
   plan.flags = arrive.ACK
 
@@ -325,7 +327,8 @@ theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool} (hot : (r.incarnati
     exact hka.1.2
   obtain ⟨hle, hv⟩ := TcpLayerScoreboard.sub_ok _ _ _ hi
   have h1 : (1#u64 : U64).val = 1 := rfl
-  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu, by simpa using (Bool.and_eq_true_iff.mp hka).2, absurd hot⟩, rfl⟩
+  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu, .inl (by simpa using (Bool.and_eq_true_iff.mp hka).2), absurd hot⟩,
+    rfl⟩
 
 theorem first_hole_ge (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (frm mx h_start h_end : U64)
     (h : assemble.Runs.first_hole eR eM r frm mx = ok (h_start, h_end)) :

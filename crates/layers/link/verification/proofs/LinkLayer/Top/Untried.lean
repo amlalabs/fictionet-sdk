@@ -95,11 +95,11 @@ private theorem unsent_timer (ready : LinkReady a)
       exact (List.mem_or_eq_of_mem_set written).elim (unsent own · is) fun same => by subst same; exact (other is).elim
   | neighbour _ _ timer run =>
     refine still (TellsNone.trans ?_ (.unsendable6 run)).tests
-    rcases timer with rfl | timer
+    rcases timer with rfl | ⟨-, timer⟩
     exacts [.refl _, .neighbour_timer timer]
   | router _ _ _ _ drop run =>
     have tells : TellsNone a b := (TellsNone.routers_changed run).after (by rw [drop_router_frame lm.mem drop]; rfl) rfl
-      (by rw [drop_router_frame lm.mem drop])
+      (by rw [drop_router_frame lm.mem drop]; rfl)
     exact still tells.tests
   | due => exact unsent
 

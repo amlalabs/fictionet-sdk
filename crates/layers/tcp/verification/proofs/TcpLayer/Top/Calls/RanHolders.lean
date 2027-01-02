@@ -58,8 +58,8 @@ theorem CallsRan.listens (ran : CallsRan mem deviceMtu opens now host calls last
 /-- Calls that give no name leave each row with the generation it had, or cleared. -/
 theorem CallsRan.numbers (ran : CallsRan mem deviceMtu opens now host calls last)
     (live : TcpRel mem laws config key cookieKey deviceMtu host log events)
-    (unnamed : ∀ c ∈ calls, ∀ who octets, c.2 ≠ .inl (.Named who, octets)) : NumbersKept mem but host last :=
-  ran.each (R := NumbersKept mem but) live .trans (fun kept _ => kept.numbers) fun here live run =>
+    (unnamed : ∀ c ∈ calls, ∀ who octets, c.2 ≠ .inl (.Named who, octets)) : TcpLayerTopJoin.NumbersKept mem but host last :=
+  ran.each (R := TcpLayerTopJoin.NumbersKept mem but) live .trans (fun kept _ => kept.numbers) fun here live run =>
     call_numbers laws (rows_counted live) run (unnamed _ here)
 
 /-- The row of a place where no call changes who holds it, after the run. -/

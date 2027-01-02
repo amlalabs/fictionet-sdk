@@ -110,11 +110,7 @@ Composes the per-function TCP proofs (`TcpLayerUser`, `TcpLayerHost`,
 * `take_dispatch_rfc`: the whole-host ingress `Tcp.take` composes queue
   backpressure (`Untaken`), wire decoding (`Received ... (.drop e)`),
   MUST-57/63 SYN discard (`Lookup.Dispatch ... .ignored`), and TCB / listener /
-  CLOSED lookup (`Lookup.Dispatch`).
-* `prepare_emit_reset_rfc`: the `Layer` trait's `wake`, `prepare`, and `emit`
-  on a host with a queued reset wake immediately (`0#u64`), prepare a 20-byte
-  TCP datagram (`protocol = 6`), and emit an encoded segment meeting
-  `TcpProtoSpec.RstFormOk` (RFC 9293 §3.5.2). -/
+  CLOSED lookup (`Lookup.Dispatch`). -/
 
 /-! ## Notations into `rfc/tcp` (no package definitions in statements) -/
 

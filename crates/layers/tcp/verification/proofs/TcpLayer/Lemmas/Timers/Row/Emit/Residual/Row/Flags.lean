@@ -303,16 +303,16 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (reply : Bool) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
-      Tcp.choose_rows_cold_loop mem s now count at0 seen = ok (some (at_, len), s1) →
+      Tcp.choose_rows_cold_loop mem s now reply count at0 seen = ok (some (at_, len), s1) →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan) := by
-  intro fuel s s1 now count at0 seen at_ len hfuel h
-  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) now count
+  intro fuel s s1 now reply count at0 seen at_ len hfuel h
+  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) now reply count
     (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at0 seen _ hfuel trivial h
-  obtain ⟨hp, s0, a0, -, -, hof⟩ := hans at_ len rfl
+  obtain ⟨hp, s0, a0, -, -, hof, -⟩ := hans at_ len rfl
   exact offer_flag_facts hRows s0 s1 a0 at_ now len hof hp
 
 private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
@@ -402,10 +402,10 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
     · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
       obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
       split at hcl
-      · obtain ⟨_, len, self3, -, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row selected
+      · obtain ⟨_, _, _, len, self3, -, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row selected
         obtain ⟨cnt, counted, -⟩ := bind_ok_inv hc3
         obtain ⟨at0, -, hc3⟩ := TcpLayerColdWalk.of_run counted hc3
-        exact choose_rows_cold_loop_flag_facts laws.rows cnt.val _ self3 eff cnt at0 0#usize at_ len (by simp) hc3
+        exact choose_rows_cold_loop_flag_facts laws.rows cnt.val _ self3 eff _ cnt at0 0#usize at_ len (by simp) hc3
       · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
         split at hcl
         · rename_i hpos

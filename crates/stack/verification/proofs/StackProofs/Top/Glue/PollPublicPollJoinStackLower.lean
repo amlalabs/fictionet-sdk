@@ -389,6 +389,9 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
         (at_.lower.anyIpCopied.trans (lower_step_keeps_installed_routes run).anyIp.symm)
       sizesCopied := by change PayloadsAt _ stack.sizes; rw [sizes]; exact at_.lower.sizesCopied
       medium
+      bare := fun bare => by
+        have before_ : before.ifaceState.stack.link.medium = .Ip := at_.lower.medium.trans (medium.symm.trans bare)
+        exact ((lower_step_lookups_left run).same (not_not_intro before_)).trans (at_.lower.bare before_)
       marked := by rw [gen]; exact at_.lower.marked
       maxTime := by rw [clock]; exact at_.lower.maxTime
       timeRead := by rw [clock]; exact at_.lower.timeRead

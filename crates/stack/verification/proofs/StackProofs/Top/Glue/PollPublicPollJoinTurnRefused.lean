@@ -18,10 +18,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {T : U64}
+variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {T : U64} {finds : Prop}
 
 /-- The layers below, when IP refused the request `rq` for the host itself. -/
-private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (ready : PublicTurnReady p before m)
+private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (ready : PublicTurnReady p before m finds)
     (clock : IpEgressClockReadyAt before.ifaceState.stack.last_now before.ifaceState.stack.ip) (control : Control)
     {rq : IpSend U32 fictionet_interface_datagrams.Leading} {why}
     (headed : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) before.ifaceState.stack.ip rq = ok (.Never why))
@@ -47,7 +47,7 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
 
 /-- What passed in the turn: the request and its refusal. -/
 theorem PublicPollAt.refused_passed (at_ : PublicPollAt p before m) (udpLaws : PublicUdpLawfulSince p)
-    (synced : PublicSynced p before m) (ready : PublicTurnReady p before m)
+    (synced : PublicSynced p before m) (ready : PublicTurnReady p before m finds)
     (clock : IpEgressClockReadyAt before.ifaceState.stack.last_now before.ifaceState.stack.ip) {turn : layer.Turn}
         {control : Control}
     (refused : TurnRefusedInside p.tcp p.udp turn (publicUnlimited before) (publicUnlimited after)) :

@@ -44,7 +44,7 @@ outer join's `JoinResolution` is built here (`JoinResolution.pairUpperResolving`
 * `tcpWaiting`, `udpWaiting`: a transport whose `prepare` offered an output
   records it as waiting on the resolution (`waiting_for_v6`) and then defers
   it; the pair sends both calls to the transport whose turn it is, the one
-  that offered the output (`pair_prepare_turn`).
+  that offered the output (`pair_prepare_chosen`).
 
 `iface_resolution_failure` then says: for every `.failed t` UDP took, the
 link handed up a record with resolution token `t` (taken by IP before IP

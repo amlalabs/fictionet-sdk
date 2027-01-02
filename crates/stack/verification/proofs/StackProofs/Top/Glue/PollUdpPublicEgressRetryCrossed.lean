@@ -73,12 +73,12 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm im) (rq : IpSe
   /-- Link has no address for the next hop IP chose, and the stack put the
   lookup off so other output goes first. Link and IP stayed in place; `token`
   names an already-running IPv6 lookup if there is one. -/
-  | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
+  | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U128} {hop} (ethernet : isIp = false)
       (header : (ipLayer im).header s.ip rq = ok (.Now hd, s.ip))
       (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
       (resolving : lm.takes.LayerInst.resolving_v6 s.link hd.requested = ok (token, s.link))
       (stack : s' = { s with
-        turn := s'.turn, lookups := .PutOff,
+        turn := s'.turn, lookups := .PutOff hop,
         link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due })
       (nextPass : tx.Stack.lookups_next lm.mem im.mem s' = ok (true, { s' with lookups := .Now })) :
       TransportRetryCrossed isIp s s' rq (.later token) (token.toList.map fun t => .resolving t.val) []

@@ -34,7 +34,7 @@ theorem UdpSocketOccupiedTable.write_slot
           sockets.tag_of after.set landed.generation = ok landed.tag ∧ landed.tag ≠ 0#u64
       | .Free => landed.tag = 0#u64 ∧
           ∀ sock, (udpRowsOf udp).row after.udp.rows slot = ok (some sock) → sock.tx.len = 0#usize
-      | .Leaving => landed.tag = 0#u64 ∧ landed.error = none ∧ landed.pending = sockets.udp.Pending.NONE) :
+      | .Leaving => landed.generation ≠ 0#u32 ∧ landed.tag = 0#u64 ∧ landed.error = none ∧ landed.pending = sockets.udp.Pending.NONE) :
     UdpSocketOccupiedTable udp after capacity := by
   obtain ⟨original, originalRead, originalLength, originalCount, facts⟩ := table.backing
   obtain rfl := Library.ok_inj (originalRead.symm.trans entriesRead)

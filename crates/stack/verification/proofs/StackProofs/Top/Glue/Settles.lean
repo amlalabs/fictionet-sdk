@@ -1,6 +1,3 @@
-import LinkLayer.Top.CalledTables
-import StackProofs.Top.Glue.PollNetTraceLinkStage
-import StackProofs.Top.Glue.PollPublicLinkPrepared
 import StackProofs.Top.Glue.PollUntold
 
 /-! # Below the transports nothing ends
@@ -18,7 +15,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {im : IpMemory} {p : PublicProfile} {i : p.Iface} {m : PublicModel p}
+variable {im : IpMemory}
 
 /-- What is the same in `s` as in `start`. -/
 structure Settles (start s : stackOn! lm im) : Prop where
@@ -34,28 +31,9 @@ theorem Untold.settles {start a b : stackOn! lm im} (untold : Untold a b) (held 
   six := untold.six.trans held.six
   clock := untold.clock.trans held.clock
 
-/-- Where Link's clock is the stack's, an Ethernet link that public calls reach is in order. -/
-private theorem reached_ethernet (reached : PublicLowerReached p i m)
-    (now_ : i.stack.last_now.val ≤ i.stack.link.now.val) (medium : i.stack.link.medium = .Ethernet) :
-    EthernetAt i.stack.link := by
-  obtain ⟨target, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
-  have early := staged.targetTime
-  rw [(callTime_eq_val_of_le_max_instant reached.maxTime).2.1] at early
-  have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, m.base.linkClock.to_rel staged.link
-    ((LinkReceiveLimit.limited_now ..).trans (UScalar.eq_of_val_eq (Nat.le_antisymm
-      (by simpa only [LinkReceiveLimit.limited_now] using m.base.linkClock.clock_le staged.link) (early.trans now_))))⟩
-  exact .of_limited (related.ethernet (related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans medium)))
-
-/-- **Where Link has nothing to do** and owes IP nothing, what follows can be measured. -/
-theorem Settles.start (lower : PublicLowerReached p i m)
-    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (owes : i.stack.link.owed_up_len.val = 0) :
-    Settles i.stack i.stack := by
-  have room : 2 < i.stack.link.upward_notices.val := by rw [lower.called.notices_val]; decide
-  have reached := (Nat.min_le_left i.stack.last_now.val (U64.max - 1)).trans none_.1
-  refine ⟨?_, .refl _, rfl, rfl⟩
-  cases medium : i.stack.link.medium with
-  | Ip => exact .of_bare (lower.bare_link medium).quiet medium lower.called room reached owes
-  | Ethernet => exact .of_start (reached_ethernet lower none_.1 medium) lower.called.ready.1 room reached none_.idle owes
+/-- **Where Link is settled** what follows can be measured. -/
+theorem Settles.start {s : stackOn! lm im} (settled : LinkSettled s.last_now s.link s.link) : Settles s s :=
+  ⟨settled, .refl _, rfl, rfl⟩
 
 variable {start a : stackOn! lm im}
 

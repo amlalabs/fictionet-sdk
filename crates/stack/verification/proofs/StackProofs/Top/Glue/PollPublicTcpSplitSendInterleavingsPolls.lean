@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Top.Glue.PollBetween
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPhases
 import StackProofs.Top.Glue.PollPublicTcpSplitSendExpiry
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
@@ -121,23 +122,15 @@ private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : fiction
     have first : TcpRoomMarksSame s.sockets.tcp sock1.tcp := by
       refine TcpRoomMarksSame.trans ?_ last
       exact ⟨rfl, rfl, rfl, id⟩
-    cases went with
-    | Sent | Full | Nothing => cases Library.ok_inj run; exact first
-    | Retry =>
-      obtain ⟨⟨low, st1, dev2⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      cases low with
-      | Retry | Nothing => cases Library.ok_inj run; exact first
-      | Full =>
-        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
-        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-          (cases Library.ok_inj run; exact first)
-      | Sent =>
-        obtain ⟨⟨continues, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
-        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-          cases continues <;> (cases Library.ok_inj run; exact first)
+    cases went <;> (cases Library.ok_inj run; exact first)
+
+private theorem drain_marks {isIp : Bool} {now : fictionet_core.Time} {s out : State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp driver now tcp udp s before went out changed) : TcpRoomMarksSame s.sockets.tcp out.sockets.tcp :=
+  run.keeps (Rel := fun a b => TcpRoomMarksSame a.sockets.tcp b.sockets.tcp) .trans
+    (fun ran => by obtain ⟨_, _, same⟩ := Library.bind_ok_inv ran; cases Library.ok_inj same; exact .refl _)
+    fun {s _ _} ran => between_keeps (Holds := fun t => TcpRoomMarksSame s.sockets.tcp t.sockets.tcp)
+      (Turn := fun t => TcpRoomMarksSame s.sockets.tcp t.sockets.tcp) ran (.refl _)
+      (fun clocked => by cases clocked; exact ⟨rfl, rfl, rfl, id⟩) (fun kept _ turned => kept.trans (turn_marks turned)) id id
 
 private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} {s out : State}
     {before changed resume : Bool}
@@ -150,20 +143,22 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : fictio
     induction walk with
     | stop done => exact egress_round_marks done
     | next round _ ih => exact (egress_round_marks round).trans ih
-  refine run.keeps ⟨fun turn kept => ?_, fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩,
-    fun _ kept => ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩⟩ fun settles run => ?_
-  · cases turn with
-    | turn _ _ => exact kept
-    | told _ _ above =>
-      obtain ⟨_, _, _, _, rfl⟩ := StackEffect.socket_unblocked_ran above
-      exact ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩
-  obtain ⟨call⟩ := settles
-  refine (socketSet_heard_marks (StackEffect.Tx.SettlesInside.of_due call).heard).trans ?_
+  have lookups {a b : State} (turn : LookupsTurn tcp udp a b) : TcpRoomMarksSame a.sockets.tcp b.sockets.tcp := by
+    cases turn with
+    | turn => exact .refl _
+    | told _ _ _ above => exact socketSet_unblocked_marks above
+  have settled {a b : State} (settles : PhaseSettles tcp udp a b) : TcpRoomMarksSame a.sockets.tcp b.sockets.tcp := by
+    obtain ⟨call⟩ := settles
+    exact socketSet_heard_marks (StackEffect.Tx.SettlesInside.of_due call).heard
+  refine run.keeps (Holds := fun a => TcpRoomMarksSame s.sockets.tcp a.sockets.tcp) {
+    place := fun _ => id
+    lookups := fun turn kept => kept.trans (lookups turn)
+    textWaits := fun _ kept => kept.trans ⟨rfl, rfl, rfl, id⟩
+    runTimers := fun _ kept => kept.trans ⟨rfl, rfl, rfl, fun _ => rfl⟩ } fun settles run => ?_
+  refine (settled settles).trans ?_
   cases run with
-  | full _ => exact .refl _
-  | ready _ turns =>
-    have last := rounds turns
-    exact last
+  | full drain | again drain => exact drain_marks drain
+  | ready drain turns => exact (drain_marks drain).trans (rounds turns)
 
 theorem egress_loop_marks (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut) (slot : Usize)
     {isIp udpEmpty : Bool} {now : fictionet_core.Time} {s out : State} {before changed : Bool}
@@ -171,7 +166,7 @@ theorem egress_loop_marks (laws : TcpStorageLaws TcpMem) (law : SliceLawful Entr
     TcpSlotMarks tcp slot s.sockets.tcp out.sockets.tcp :=
   run.keeps (Rel := fun a b => TcpSlotMarks tcp slot a.sockets.tcp b.sockets.tcp) .trans
     (fun pulled => (pull_phase_frame laws law slot pulled).toTcpSlotMarks)
-    fun phase => (until_blocked_marks phase).marks
+    fun ran => (until_blocked_marks ran).marks
 
 /-! ### The three calls -/
 

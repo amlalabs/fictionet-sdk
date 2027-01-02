@@ -29,16 +29,12 @@ variable {s ready s_ : lm.State} {now : U64} {out out_ : Slice U8}
 private theorem emit_framed {header} (prepared : lm.layer.prepare s now = ok (some header, ready))
     (ran : lm.layer.emit ready now out = ok (s_, out_)) :
     Framed out out_ ready.address ARP ∨ Discovery out out_ ready.address := by
-  obtain ⟨clock, frame⟩ := prepared_ready prepared
+  obtain ⟨clock, goes⟩ := prepared_ready (out := out) prepared
   have same : advancedLink ready now = ready := by rw [advancedLink, clock, advancedNow_twice, ← clock]
   cases same ▸ emit_frame ran with
   | arp framed => exact .inl framed
   | discovery framed => exact .inr framed
-  | nothing _ owes quiet idle =>
-    obtain ⟨_, wanted, len⟩ := idle
-    obtain ready_ | ⟨_, _, wanted_, len_, found⟩ := frame owes
-    · exact absurd quiet ready_
-    · exact absurd ((Library.ok_inj (wanted_.symm.trans wanted)).trans (Library.ok_inj (len.symm.trans len_))) found
+  | nothing _ none_ nd arp => exact absurd arp (goes none_ nd)
 
 private theorem framed_word {frame : Slice U8} {source : Std.Array U8 6#usize} {kind : U16}
     (framed : Framed out frame source kind) : word frame.val 12 = word (core.num.U16.to_be_bytes kind).val 0 := by

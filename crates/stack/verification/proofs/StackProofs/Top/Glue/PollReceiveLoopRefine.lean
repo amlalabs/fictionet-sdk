@@ -75,7 +75,7 @@ structure SocketDispatchHyp
       let pair ← (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.unblocked
         ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
-          s.stack.turn, control.holder⟩
+          control.turn, control.chosen, control.holder⟩
       ok ⟨pair.first, pair.second⟩)
   arriveEq : ∀ record,
     (do
@@ -85,7 +85,7 @@ structure SocketDispatchHyp
       let (answer, pair) ← (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).arrive
         ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
-          s.stack.turn, control.holder⟩ s.stack.last_now record
+          control.turn, control.chosen, control.holder⟩ s.stack.last_now record
       ok (StackGlue.arrivalRefusal answer, ⟨pair.first, pair.second⟩))
   tooBigEq : ∀ ss1 holder1,
     (do
@@ -95,7 +95,7 @@ structure SocketDispatchHyp
       let (lesson, pair) ← (transportsLearns tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).learned
         ⟨ss1.tcp.host, fictionet_layer_tcp.PROTOCOL, ss1.udp.udp, fictionet_layer_udp.PROTOCOL,
-          s.stack.turn, holder1⟩
+          control.turn, control.chosen, holder1⟩
       ok (lesson, ⟨pair.first, pair.second⟩))
 
 end StackGlue.Poll

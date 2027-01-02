@@ -44,7 +44,8 @@ inductive PlannedRun (row : conn.Conn B E) (now : U64) (built : output.Built) :
       (occupies : (((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) || probing row) = true)
       (stopped : timers = row.incarnation.timers ∨
         conn.Timers.settle { row.incarnation.timers with persist := seq.FAR } = ok timers)
-      (goes : code = 1#u8 → output.Conn.plan_ack iR iM eR eM row = ok (some next.plan)) :
+      (goes : code = 1#u8 → output.Conn.plan_ack iR iM eR eM row = ok (some next.plan))
+      (refused : arrive.Conn.retransmission_allowed iR iM eR eM row plan.flags now = ok false) :
     PlannedRun row now built code { row with owes, incarnation.cc := cc, incarnation.timers := timers } next
 
 variable {iR iM eR eM}
@@ -91,28 +92,29 @@ theorem plan_row_run {row out : conn.Conn B E} {key : Array U8 32#usize} {micros
       rcases TcpLayerWalk.ite_cases run with ⟨before, run⟩ | ⟨-, run⟩
       · simp only [lift, bind_ok, probing_eq] at run
         rcases TcpLayerWalk.ite_cases run with ⟨occupies, run⟩ | ⟨-, run⟩
-        · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-          rcases TcpLayerWalk.ite_cases run with ⟨-, run⟩ | ⟨-, run⟩
+        · obtain ⟨_, refused, run⟩ := Library.bind_ok_inv run
+          rcases TcpLayerWalk.ite_cases run with ⟨-, run⟩ | ⟨denied, run⟩
           · obtain ⟨sent, build, run⟩ := Library.bind_ok_inv run
             cases sent <;> obtain ⟨rfl, rfl, rfl⟩ := ends run
             · exact .segment plan nofun
             · exact .segment plan fun _ => build_plan _ _ _ _ build
-          · obtain ⟨reached, -, run⟩ := Library.bind_ok_inv run
+          · rw [Bool.eq_false_iff.mpr denied] at refused
+            obtain ⟨reached, -, run⟩ := Library.bind_ok_inv run
             obtain ⟨timers, settle, run⟩ := Library.bind_ok_inv run
             obtain ⟨ack, owed, run⟩ := Library.bind_ok_inv run
             have stopped := (TcpLayerWalk.ite_cases settle).symm.imp (fun same => (Library.ok_inj same.2).symm) And.right
             cases ack with
             | none =>
               obtain ⟨rfl, rfl, rfl⟩ := ends run
-              exact .denied plan before occupies stopped nofun
+              exact .denied plan before occupies stopped nofun refused
             | some =>
               obtain ⟨sent, build, run⟩ := Library.bind_ok_inv run
               cases sent with
-              | none => obtain ⟨rfl, rfl, rfl⟩ := ends run; exact .denied plan before occupies stopped nofun
+              | none => obtain ⟨rfl, rfl, rfl⟩ := ends run; exact .denied plan before occupies stopped nofun refused
               | some =>
                 have same := build_plan _ _ _ _ build
                 obtain ⟨rfl, rfl, rfl⟩ := ends run
-                exact .denied plan before occupies stopped fun _ => same ▸ owed
+                exact .denied plan before occupies stopped (fun _ => same ▸ owed) refused
         · obtain ⟨sent, build, run⟩ := Library.bind_ok_inv run
           cases sent <;> obtain ⟨rfl, rfl, rfl⟩ := ends run
           · exact .segment plan nofun

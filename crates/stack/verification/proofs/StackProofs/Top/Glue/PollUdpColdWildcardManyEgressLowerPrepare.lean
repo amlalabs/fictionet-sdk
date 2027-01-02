@@ -146,9 +146,9 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm im} {plan : O
       obtain ⟨waiting, first, turn, rfl, rfl, wanted, first_after⟩ : ∃ waiting first turn, wait = some first ∧
           left = { from_ with link := waiting, ip, lookups := turn } ∧
           (lm.takes.LayerInst.want_retry headed s.last_now unit.requested = ok (some first, waiting) ∨
-            waiting = headed ∧ first = .OnLowerProgress ∧ turn = .PutOff) ∧
+            waiting = headed ∧ first = .OnLowerProgress ∧ StackEffect.Tx.putOff turn = true) ∧
           ∀ target, first = .At target → s.last_now.val < target.val := by
-        rcases StackEffect.Tx.askRetry_ran asks with ⟨waiting, wanted, rfl⟩ | ⟨rfl, rfl⟩
+        rcases StackEffect.Tx.askRetry_ran asks with ⟨waiting, wanted, rfl⟩ | ⟨⟨_, rfl⟩, rfl⟩
         · change lm.takes.LayerInst.want_retry headed from_.last_now unit.requested = _ at wanted
           obtain ⟨first, rfl⟩ := StackDriven.Prepare.link_retry_some { from_ with link := headed } unit.requested wanted
           rw [nowEq] at wanted
@@ -202,7 +202,7 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm im} {plan : O
         cases next <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)
       obtain ⟨rfl, rfl⟩ := done
       replace turnEq : same.lookups = turn := (congrArg (·.lookups) lastShape).trans turnEq
-      exact ⟨⟨_, _, .deferred idle ipRun header (wanted.imp_right fun off => ⟨off.1, off.2.1, turnEq.trans off.2.2⟩)
+      exact ⟨⟨_, _, .deferred idle ipRun header (wanted.imp_right fun off => ⟨off.1, off.2.1, turnEq ▸ off.2.2⟩)
           second kept retry_after chosen (congrArg (·.lookups) start ▸ spares)⟩,
         congrArg (fun x : stackOn! lm im => { x with ip := ip₂, lookups := same.lookups }) whole⟩
 

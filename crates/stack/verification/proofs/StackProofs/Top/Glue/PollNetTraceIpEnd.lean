@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEgressEnd
-import StackProofs.Top.Glue.PollNetTraceIpOp
+import StackProofs.Top.Glue.PollNetTraceIpPartsRan
 
 /-! # What the end of a phase of egress asks of IP
 
@@ -15,21 +15,26 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {s out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
 
 /-- The calls on IP that the end of a phase makes. -/
 def EgressEnd.ipCalls (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) (ended : EgressEnd) : Result (List (IpCallAt im)) := do
-  let goes ← match ended with
-    | .full => ok false
-    | .again => ok true
-    | .spent => StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp false
-    | .quiet asked => StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked
-  if goes = false ∧ s.ifaceState.stack.lookups = .PutOff then
+  let tells ← match ended with
+    | .full => ok (decide (s.ifaceState.stack.lookups ≠ .Last))
+    | .again => ok false
+    | .spent => do
+      let goes ← StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp false
+      ok (!goes && StackEffect.Tx.putOff s.ifaceState.stack.lookups)
+    | .quiet asked => do
+      let goes ← StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked
+      ok (!goes && StackEffect.Tx.putOff s.ifaceState.stack.lookups)
+  if tells then
     let ip ← (StackDriven.ipTakes im).LayerInst.unblocked s.ifaceState.stack.ip
     ok [⟨.unblocked, s.ifaceState.stack.last_now, s.ifaceState.stack.ip, ip⟩]
   else ok []
+
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+variable {s out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
 
 /-- There is one at most, and it tells IP that it may send. -/
 theorem EgressEnd.ipCalls_told {ended : EgressEnd} {calls : List (IpCallAt im)} (made : ended.ipCalls udp s = ok calls) :
@@ -69,13 +74,19 @@ private theorem full_calls {marked : Bool} {answer : Bool × Bool}
   obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   rw [StackEffect.full_eq] at ran
-  obtain ⟨⟨stack, _⟩, took, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, _⟩, ends, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
-  split at took
-  · rename_i off; simpa [EgressEnd.ipCalls, off] using told_calls took
-  · rename_i on; cases Library.ok_inj took; exact ⟨[], by simp [EgressEnd.ipCalls, on], .none _⟩
+  unfold StackEffect.lookupsEnd at ends
+  split at ends
+  · rename_i last; cases Library.ok_inj ends; exact ⟨[], by simp [EgressEnd.ipCalls, last], .none _⟩
+  · rename_i off
+    obtain ⟨_, took, ends⟩ := Library.bind_ok_inv ends
+    rw [(StackEffect.Tx.takePlace_ran took).frame] at ends
+    simpa [EgressEnd.ipCalls, off] using
+      told_calls (s := { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with link := _, link_due := _, lookup_at := _ } } }) ends
 
+/-- **The end of a phase made the calls listed for it.** -/
 theorem EgressEnd.settle_calls {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
     (run : ended.settle tcp udp s marked = ok (answer, out)) :
     ∃ calls, ended.ipCalls udp s = ok calls ∧ IpCallsRan calls s.ifaceState.stack.ip out.ifaceState.stack.ip := by

@@ -48,10 +48,10 @@ theorem emit_tcp_ip_eq
     (udp : fictionet_layer_udp.memory.Memory X U P D A)
     (s : stackOn! lm im) (t next : fictionet_layer_tcp.Tcp T B G C O)
     (u : fictionet_layer_udp.Udp X U P D A)
-    (holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
+    (turn offered holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (plan : tx.IpPlan) (input payload body packet : Slice U8)
     (putPayload putPacket : Slice U8 → Slice U8) (ip : _)
-    (bare : plan.request.options.len = 0#u8) (tcpTurn : s.turn = .First)
+    (bare : plan.request.options.len = 0#u8) (selected : offered = .First)
     (head : plan.hdr_len ≤ plan.total) (grant : plan.total = input.len)
     (part : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) input
       { start := plan.hdr_len, «end» := plan.total } = ok (payload, putPayload))
@@ -68,10 +68,10 @@ theorem emit_tcp_ip_eq
     tx.Stack.emit_tcp_ip lm.mem im.mem tcp s t plan input = ok ({ s with ip := ip, turn := .Second }, next, putPacket wire) ∧
     ifaceEmit tcp udp lm im
       ⟨⟨s.link, s.ip, inner⟩,
-        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩,
+        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, offered, holder⟩,
         .Upper plan.hdr_len plan.request plan.total⟩ s.last_now input =
       ok (⟨⟨s.link, ip, inner⟩,
-        ⟨next, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
+        ⟨next, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .Second, offered, holder⟩,
         .Nothing⟩, putPacket wire) := by
   have room : plan.total ≤ input.len := le_of_eq grant
   have outLen := (Counted.len_index_mut_range_to prefixPacket).2.2 wire
@@ -100,7 +100,7 @@ theorem emit_tcp_ip_eq
       (StackDriven.Prepare.ipLayer im) lm.takes StackDriven.Prepare.linkTold
       (StackDriven.Prepare.ipLearns im) ⟨s.link, s.ip, inner⟩ s.last_now plan.request packet = _ at networkWrap
     have noPadding : ¬ plan.total < (putPacket wire).len := by rw [exactGrant]; exact lt_irrefl _
-    simp only [part, tcpTurn, emitted, prefixPacket, networkWrap, noPadding, bind_ok,
+    simp only [part, selected, emitted, prefixPacket, networkWrap, noPadding, bind_ok,
       uncurry_apply_pair, ↓reduceIte]
 
 #print axioms emit_tcp_ip_eq

@@ -4,6 +4,8 @@ import LinkLayer.Top.LookupsKept
 import LinkLayer.Top.SettledPull
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.InsideSockets
+import StackProofs.Top.Glue.LinkSettledSends
+import StackProofs.Top.Glue.PollBetween
 import StackProofs.Top.Glue.PollEgressLowerReadiness
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
@@ -44,7 +46,7 @@ theorem HopsKept.trans {a b c : StackEffect.StackIp im} (first : HopsKept a b) (
   Keeps.trans IpHostView.Routed.trans first second
 
 /-- What IP does for a send keeps its routing. -/
-private theorem routing_sends (start : StackEffect.StackIp im) :
+theorem routing_sends (start : StackEffect.StackIp im) :
     IpAwayKeeper fun ip : StackEffect.StackIp im => routing ip.host = routing start.host where
   lower_progress ran := (congrArg routing (lower_progress_host ran)).trans
   emit ran := (emit_keeps_routing ran).routing.trans
@@ -53,20 +55,6 @@ private theorem routing_sends (start : StackEffect.StackIp im) :
   path_mtu_clock ran := (path_mtu_clock_keeps_routing ran).routing.trans
   want ran := (want_keeps_routing ran).routing.trans
   wrap ran := (wrap_keeps_routing ran).routing.trans
-
-/-- Every call of the sending side keeps a settled link so. -/
-private theorem settled_sends {start : lm.State} :
-    LinkSends fun now => LinkSettled now start where
-  want := LinkLayerArp.want_preserves LinkSettled.keeper
-  send_to := LinkSettled.send_to
-  wrap_resolved := LinkLayerArp.wrap_resolved_preserves LinkSettled.keeper
-  advance kept ran := (LinkSettled.keeper.start kept ran).holds
-  prepare := LinkLayerArp.prepare_preserves LinkSettled.keeper
-  emit := LinkLayerArp.emit_preserves LinkSettled.keeper
-  want_retry kept ran := LinkLayerArp.want_preserves LinkSettled.keeper kept (want_of_want_retry _ ran)
-  header := LinkSettled.header
-  wrap := LinkLayerArp.wrap_preserves LinkSettled.keeper
-  pull kept ran := (kept.pull ran).1
 
 structure Untold (a b : stackOn! lm im) : Prop where
   link : LookupsKept a.link b.link
@@ -90,7 +78,7 @@ theorem trans (first : Untold a b) (second : Untold b c) : Untold a c :=
 /-- Link and IP are the same. -/
 theorem copy (link : b.link = a.link) (ip : b.ip = a.ip) (clock : b.last_now = a.last_now)
     (lookups : b.lookups = a.lookups) : Untold a b :=
-  ⟨link ▸ .refl _, ip ▸ .refl _, clock, lookups.trans, ip ▸ rfl, by rw [link, clock]; exact id⟩
+  ⟨link ▸ .refl _, ip ▸ .refl _, clock, fun off => lookups ▸ off, ip ▸ rfl, by rw [link, clock]; exact id⟩
 
 /-- IP has the routing it had. -/
 theorem of_routing (link : LookupsKept a.link b.link) (ip : routing b.ip.host = routing a.ip.host) (clock : b.last_now = a.last_now)
@@ -203,7 +191,7 @@ theorem settles_inside (settles : StackEffect.Tx.SettlesInside upper a u b u') (
 theorem deliver_frame {octets} (ran : Stack.deliver_frame lm.mem im.mem upper a u octets = ok (b, u')) : Heard upper a.last_now u u'
     (Untold a b) := by
   have clock := (deliver_frame_keeps_fields upper ran).1
-  have lookups : LookupsStayPutOff a b := (deliver_frame_keeps_config_gen upper ran).2.trans
+  have lookups : LookupsStayPutOff a b := fun off => (deliver_frame_keeps_config_gen upper ran).2 ▸ off
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨arrival, linked⟩, arrived, ran⟩ := Library.bind_ok_inv ran
   have heard {ip' : StackDriven.IpState im} (more : arrival ≠ .Done) (link : b.link = linked) (ip : b.ip = ip')
@@ -253,6 +241,11 @@ private theorem linkKeeper (start : lm.State) : LinkSendKeeps fun _ => LookupsKe
   want kept ran := kept.trans (.want ran)
   wrap_resolved kept ran := kept.trans (.wrap_resolved ran)
 
+/-- A lookup that was put off takes its place: Link is asked for the neighbour, and the lookups are still put off. -/
+theorem place {a b : stackOn! lm im} (taken : StackEffect.Tx.PlaceTaken a b) : Untold a b :=
+  .of_routing (taken.keeps_link (Kept := fun _ => LookupsKept a.link) (linkKeeper _).want (.refl _)) (by rw [taken.frame]) (by rw [taken.frame])
+    (fun off => by rw [taken.frame]; exact off) (taken.keeps_link (Kept := fun clock => LinkSettled clock _) settled_sends.want)
+
 section Egress
 
 variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : fictionet_core.Time}
@@ -276,6 +269,13 @@ theorem udp_step {s s' : ifaceOn! lm im} {dev dev' : D} {isIp : Bool}
     .of_routing (udp_step_keeps_link (linkKeeper _) ran (.refl _)) (kept.1 rfl)
       (udp_step_keeps_ready isIp driver tcp udp ran ready).2.2 (udp_step_lookups_left ran).put_off
       (udp_step_keeps_link settled_sends.toLinkSendKeeps ran)
+
+/-- Before the transports' turn between two frames Link and IP are told the time. -/
+theorem clocked {s start : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} (clocked : BetweenClocked s start) :
+    Untold s.ifaceState.stack start.ifaceState.stack := by
+  obtain ⟨linked, now_, settles⟩ := clocked
+  exact .of_routing (.advance linked) ((settle_owed_keeps_routing settles).routing.trans (set_now_keeps_routing now_).routing) rfl id
+    fun held => settled_sends.advance held linked
 
 /-- A segment that stays inside is written, and then the sockets hear what comes of it. IP chooses its next hops as before. -/
 theorem tcp_stayed {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
@@ -342,6 +342,7 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
 
 #print axioms tcp_step
 #print axioms udp_step
+#print axioms clocked
 #print axioms tcp_stayed
 #print axioms udp_stayed
 #print axioms settles_inside

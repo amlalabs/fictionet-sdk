@@ -25,7 +25,7 @@ theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : fic
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     timed.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now.val ≤ U64.max / 1000 := by
   obtain ⟨_, timed', ran, _, _, _, _, _, _, kept, _⟩ := advance_time_related before.ifaceState timestamp
-    before.sockets (control := ⟨.First, .Nothing, .Nothing⟩) rfl
+    before.sockets (control := ⟨.First, .First, .First, .Nothing, .Nothing⟩) rfl
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans advance)
   have same := (routes_due_clock routes).1
   exact ⟨same.symm, same ▸ (kept reached.lower.maxTime reached.lower.timeRead).2.1⟩

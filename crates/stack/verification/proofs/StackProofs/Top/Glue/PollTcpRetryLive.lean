@@ -42,7 +42,7 @@ theorem tcp_defer_eth_operations
         | none => ok offered
         | some resolution => (tcpLayer mem).waiting_for_v6 offered resolution) = ok marked ∧
       (tcpLayer mem).deferred marked tick = ok after ∧
-      next = lookupWaitState asked .Second := by
+      next = lookupWaitState asked := by
   cases StackEffect.Tx.DeferTcpEth.of_run returned with
   | @waits _ _ token marked _ _ asks read recorded synced wrote =>
     obtain ⟨_, resolving, _⟩ := LinkLayerTop.resolving_v6_answers _ frame
@@ -68,7 +68,7 @@ private theorem tcp_prepare_eth_retry_network_write
   | unresolved _ _ hop waits =>
     obtain ⟨rfl, _⟩ := LinkLayerTop.send_to_prepared hop
     obtain ⟨_, _, _, asks, _, _, _, rfl⟩ := tcp_defer_eth_operations waits.run
-    rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | rfl
+    rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | ⟨_, rfl⟩
     · exact .linkWant _ rfl want
     · exact .unchanged rfl rfl
   | refused _ _ hop _ _ =>
@@ -116,20 +116,5 @@ theorem tcp_step_retry_network_write
       cases StackEffect.Iface.TurnBackTcp.of_run turned
 
 #print axioms tcp_step_retry_network_write
-
-/-- A lookup put off is a native transport retry with no Link or IP operation. -/
-structure TcpLookupPutOff (memory : sockets.TcpMemory TM TE B G C O)
-    (before after : State) (went : iface.Went) : Prop where
-  retry : went = .Retry
-  device : after.dev = before.dev
-  stack : after.ifaceState.stack =
-    lookupWaitState { before.ifaceState.stack with lookups := .PutOff } .Second
-  transport : ∃ offer offered token marked,
-    (tcpLayer memory.fictionet_layer_tcpmemoryMemoryInst).prepare before.sockets.tcp.host before.ifaceState.stack.last_now =
-      ok (some offer, offered) ∧
-    (match (generalizing := false) token with
-      | none => ok offered
-      | some resolution => (tcpLayer memory.fictionet_layer_tcpmemoryMemoryInst).waiting_for_v6 offered resolution) = ok marked ∧
-    (tcpLayer memory.fictionet_layer_tcpmemoryMemoryInst).deferred marked before.ifaceState.stack.last_now = ok after.sockets.tcp.host
 
 end StackGlue.Poll

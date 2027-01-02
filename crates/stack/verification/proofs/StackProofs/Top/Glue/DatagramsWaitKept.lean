@@ -42,16 +42,13 @@ private theorem DatagramsWait.intake (p : PublicProfile) : WaitsIntake p (Datagr
 theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p) (DatagramsWait p) where
   toWaitsIntake := DatagramsWait.intake p
   reported waits run := by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run; exact waits
-  pulled waits run := by
-    obtain ⟨_, _, _, -, pulled, rfl⟩ := udpPulled_ran run
-    exact fun t => ((waits t).pull_all pulled).weaker fun _ _ _ => And.right
   runTimers _ waits _ := waits
-  tcp here _ waits ran away :=
+  tcp here waits ran away :=
     have ⟨_, hears⟩ := tcp_step_sockets ran
     ((DatagramsWait.intake p).calls (by exact waits) hears).weaker
-      (·.untold ((Untold.tcp_step here.choose_spec.1.lower.ready ran).resolve_right away))
+      (·.untold ((Untold.tcp_step here.1.choose_spec.1.lower.ready ran).resolve_right away))
   tcp_wrote _ waits _ _ := waits
-  udp here rest waits ran away := waits.udp_step here rest.1 rest.2.routesNow ran away
+  udp here waits ran away := waits.udp_step here ran away
   udp_wrote _ waits offered wrote := waits.wrote offered wrote
 
 #print axioms DatagramsWait.kept

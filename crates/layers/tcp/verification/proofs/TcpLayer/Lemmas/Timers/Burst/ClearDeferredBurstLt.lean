@@ -72,7 +72,7 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   rcases Prod.mk.inj (ok_inj h) with ⟨hs'', _⟩; subst hs''
   obtain ⟨owed, s3, htake, hs2⟩ := TcpEffect.write_reset_frame hwr
   have htake_lt := take_owed_burst_lt mem (stepped s now) s3 owed htake
-  have hprep_eq : burst mem { s2 with prepared := Prepared.Nothing } = burst mem s3 := by
+  have hprep_eq : burst mem { s2 with reply_last := true, prepared := Prepared.Nothing } = burst mem s3 := by
     rcases hs2 with rfl | rfl <;> rfl
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
@@ -101,7 +101,7 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
   obtain ⟨⟨owed, s2⟩, htake, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain rfl := ok_inj h
   have htake_lt := take_owed_burst_lt mem (stepped s now) s2 owed htake
-  have hprep_eq : burst mem { s2 with prepared := Prepared.Nothing } = burst mem s2 := rfl
+  have hprep_eq : burst mem { s2 with reply_last := true, prepared := Prepared.Nothing } = burst mem s2 := rfl
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s2 : s2.clock = (stepped s now).clock := by

@@ -8,7 +8,7 @@ import LinkLayer.Top.Nd.Bridge
 `work most now s`, in order of weight:
 1. `burst s = linkBurst s * 2^67 + dadRetryRank s`, the measure
    `MeetsRfc.progress` proves `emit` and `unsent` lower
-   (`LinkLayerTop.prepare_some_burst_lt`); `prepare`'s timers, prune and
+   (`LinkLayerTop.emit_burst_lt`, `LinkLayerTop.unsent_burst_lt`); `prepare`'s timers, prune and
    ARP pass do not raise it, nor does a pull (`pull_up_burst`);
 2. `most + 1` while the layer below has not answered "later" at the call's clock
    (`heldAt`): a `prepare` that offers a frame finds no mark, and
@@ -73,38 +73,34 @@ theorem work_lt_of_burst {now : U64} {s s' : lm.State} (few : LinkDriven.pullsLe
 theorem emit_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} {out out' : Slice U8}
-    (inv : StateInv c s q) (hsol : SolicitAtInv s) (few : LinkDriven.pullsLeft now s' ≤ most)
+    (inv : StateInv c s q) (cap : ResolutionCapacity s) (few : LinkDriven.pullsLeft now s' ≤ most)
     (hp : lm.layer.prepare s now = ok (some hd, s₁)) (len : out.length = hd.len.val)
     (he : lm.layer.emit s₁ now out = ok (s', out')) :
     work most now s' < work most now s :=
   work_lt_of_burst few (burst_lt (Or.inl
-    ((LinkLayerTop.prepare_some_burst_lt (LinkLayerNdBridge.topDeps c) now hd inv hsol hp).1
-      out s' out' len he)))
+    (LinkLayerTop.emit_burst_lt (LinkLayerNdBridge.topDeps c) inv cap hp len he)))
 
 /-- **`unsent` lowers the work.** -/
 theorem unsent_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     {f : fictionet_interface_datagrams.SendRefusal}
-    (inv : StateInv c s q) (hsol : SolicitAtInv s) (few : LinkDriven.pullsLeft now s' ≤ most)
+    (inv : StateInv c s q) (hsol : SolicitAtInv s) (cap : ResolutionCapacity s) (few : LinkDriven.pullsLeft now s' ≤ most)
     (hp : lm.layer.prepare s now = ok (some hd, s₁))
     (hu : lm.layer.unsent s₁ now f = ok s') :
     work most now s' < work most now s :=
-  work_lt_of_burst few (burst_lt
-    (((LinkLayerTop.prepare_some_burst_lt (LinkLayerNdBridge.topDeps c) now hd inv hsol hp).2.1
-      f s' hu).imp id fun h => ⟨h.1, h.2.1⟩))
+  work_lt_of_burst few (burst_lt (LinkLayerTop.unsent_burst_lt (LinkLayerNdBridge.topDeps c) inv hsol cap hp hu))
 
 /-- **`deferred` lowers the work**: the burst does not rise, and the mark is
 left at the call's clock where there was none. -/
 theorem deferred_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (inv : StateInv c s q) (hsol : SolicitAtInv s) (few : LinkDriven.pullsLeft now s' ≤ most)
+    (inv : StateInv c s q) (few : LinkDriven.pullsLeft now s' ≤ most)
     (hp : lm.layer.prepare s now = ok (some hd, s₁))
     (hd' : lm.layer.deferred s₁ now = ok s') :
     work most now s' < work most now s := by
-  obtain ⟨b1, r1⟩ := (LinkLayerTop.prepare_some_burst_lt (LinkLayerNdBridge.topDeps c) now hd
-    inv hsol hp).2.2
+  have less := (LinkLayerTop.prepare_no_more inv hp).1
   have before := prepare_some_unheld inv hp
   have after := deferred_held hd'
   have same : burst s' = burst s₁ := by
@@ -114,7 +110,7 @@ theorem deferred_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : lm.State}
     rw [h', ok.injEq] at e
     subst e
     rfl
-  have b : burst s' ≤ burst s := by rw [same]; exact burst_le b1 r1
+  have b : burst s' ≤ burst s := by rw [same]; exact burst_le less.burst_le (less.own_le _ dadRetryWeight_tentOnly)
   have : burst s' * (2 * (most + 1)) ≤ burst s * (2 * (most + 1)) := Nat.mul_le_mul_right _ b
   unfold work
   rw [before, after]
@@ -135,7 +131,7 @@ theorem up_lowers {c : _root_.Link.Calls.Config} {s s' : lm.State}
     rw [d, n]
     change LinkEffect.deferredAt s.deferred
         (LinkEffect.advancedNow (LinkEffect.advancedNow s.now now) now) = _
-    rw [advancedNow_twice]
+    rw [LinkEffect.advancedNow_twice]
   have : burst s' * (2 * (most + 1)) ≤ burst s * (2 * (most + 1)) := Nat.mul_le_mul_right _ (burst_le b1 r1)
   unfold work
   rw [held]

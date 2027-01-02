@@ -119,7 +119,7 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
         ok (.Ok (), bothSet) ∧
       LoopbackEchoServerName bothSet f.server server.generation ∧
-      Nonempty (LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
+      Nonempty (LoopbackTcpEchoFirstPoll (loopBegun p3.iface3) { before with tcp := bothSet } f.client
         server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64) := by
   obtain ⟨serverEntry, clientEntry, _, serverRun, clientRun, clientLookup, serverName⟩ :=
     bare_ip_loopback_tcp_echo_options_pair_with_server_name p3 p4
@@ -173,9 +173,9 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
     rw [row.timers]
     unfold conn.Timers.NONE
     exact timerFar
-  have next := bare_ip_loopback_tcp_echo_first_poll p3.iface3
+  have next := bare_ip_loopback_tcp_echo_first_poll (loopBegun p3.iface3)
     { before with tcp := bothSet } f.client server client none clientPort serverPort
-    p2.cliNext64 p2.synAckTx.srvNext64 fields row.owned p3.quiet3 p3.iface3Now p3.iface3Changed
+    p2.cliNext64 p2.synAckTx.srvNext64 fields row.owned { p3.quiet3 with } p3.iface3Now p3.iface3Changed
     synced udpError noUdp p4.polled.tcpPending p4.polled.tcpRoomGiven rfl clientLookup
     (by change before.tcp.host.owed_len = _; rw [establishedClock]; exact p4.hostOwedLen)
     (by change before.tcp.host.deferred_mask = _; rw [establishedClock]; exact p4.hostDeferredMask)

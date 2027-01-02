@@ -95,30 +95,37 @@ theorem PairKept.of_same {next row : conn.Conn B E}
     PairKept opens (pairOf next) (pairOf row) :=
   ⟨fun now => .inl ⟨live now, ends⟩, fun ends owed => .inl (reset ends owed)⟩
 
-/-- A receive side: IRS, whether the peer's SYN turned timestamps on, RCV.NXT and the right edge of the window it
-offered. -/
+/-- What came from the peer: IRS, whether its SYN turned timestamps on, RCV.NXT, the right edge of the window offered to it, and
+whether it acknowledged our SYN. -/
 structure Received where
   irs : Nat
   stamps : conn.Stamps
   next : Nat
   edge : Nat
+  answered : Prop
 
-/-- One receive side after another of the same connection: neither RCV.NXT nor the edge moved back. -/
+/-- What came from the peer later on the same connection: neither RCV.NXT nor the edge moved back, and our SYN stays
+acknowledged. -/
 instance : Preorder Received where
-  le a b := (a.irs, a.stamps) = (b.irs, b.stamps) ∧ a.next ≤ b.next ∧ a.edge ≤ b.edge
-  le_refl _ := ⟨rfl, le_refl _, le_refl _⟩
+  le a b := (a.irs, a.stamps) = (b.irs, b.stamps) ∧ a.next ≤ b.next ∧ a.edge ≤ b.edge ∧ (a.answered → b.answered)
+  le_refl _ := ⟨rfl, le_refl _, le_refl _, id⟩
   le_trans _ _ _ early late :=
-    ⟨early.1.trans late.1, early.2.1.trans late.2.1, early.2.2.trans late.2.2⟩
+    ⟨early.1.trans late.1, early.2.1.trans late.2.1, early.2.2.1.trans late.2.2.1, late.2.2.2 ∘ early.2.2.2⟩
 
-/-- Where the receive side of a row is. -/
+/-- The peer acknowledged our SYN: SND.UNA is past ISS. -/
+def SynAnswered (row : conn.Conn B E) : Prop := row.incarnation.send.iss.val < row.incarnation.send.una.val
+
+/-- What came from the peer of a row. -/
 def received (row : conn.Conn B E) : Received :=
   ⟨row.incarnation.recv.irs.val, row.incarnation.agreed.stamps, row.incarnation.recv.next.val,
-    row.incarnation.recv.edge.val⟩
+    row.incarnation.recv.edge.val, SynAnswered row⟩
 
 theorem received_of_recv {next row : conn.Conn B E} (same : next.incarnation.recv = row.incarnation.recv)
-    (stamps : next.incarnation.agreed.stamps = row.incarnation.agreed.stamps) : received row ≤ received next := by
+    (stamps : next.incarnation.agreed.stamps = row.incarnation.agreed.stamps)
+    (answered : SynAnswered row → SynAnswered next := by exact id) : received row ≤ received next := by
   unfold received
   rw [same, stamps]
+  exact ⟨rfl, le_rfl, le_rfl, answered⟩
 
 theorem le_of_add {a b c : U64} (run : a + b = ok c) : a.val ≤ c.val := by
   have sum := UScalar.add_equiv a b
@@ -129,7 +136,7 @@ theorem le_of_add {a b c : U64} (run : a + b = ok c) : a.val ≤ c.val := by
 theorem received_widened {row : conn.Conn B E} {candidate edge : U64}
     (run : seq.max64 row.incarnation.recv.edge candidate = ok edge) :
     received row ≤ received { row with incarnation.recv.edge := edge } :=
-  ⟨rfl, le_refl _, (Nat.le_max_left _ _).trans_eq (max64_val run).symm⟩
+  ⟨rfl, le_refl _, (Nat.le_max_left _ _).trans_eq (max64_val run).symm, id⟩
 
 /-- The fields `Keeps` reads: `waiter`, the state, the FIN, the lengths of the receive and send rings, the receive
 side, the start of the receive ring, the two sockets with the reset that is owed, and the numbering. -/
@@ -374,7 +381,7 @@ theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.sta
 macro "receive_moved" : tactic =>
   `(tactic| first
     | exact le_refl _
-    | (refine ⟨rfl, ?_, le_refl _⟩; apply TcpEffect.le_of_add; assumption))
+    | (refine ⟨rfl, ?_, le_refl _, id⟩; apply TcpEffect.le_of_add; assumption))
 
 /-- `Keeps` of a row written out: its state, its FIN and what it has to send are as they were, or it is
 CLOSED, or the state the step found says that the send side was not over, or still is. -/
@@ -385,6 +392,6 @@ macro "keeps_row" : tactic =>
     | exact TcpEffect.Keeps.of_closed rfl rfl rfl rfl id
     | (refine TcpEffect.Keeps.of_open rfl ?_ ?_ ?_ ?_ ?_ ?_ <;>
         simp_all [TcpEffect.Paired, TcpEffect.SendShut, TcpEffect.sendShut,
-          TcpEffect.ListenEmpty, TcpEffect.Synchronized, TcpEffect.received]))
+          TcpEffect.ListenEmpty, TcpEffect.Synchronized, TcpEffect.received, TcpEffect.SynAnswered]))
 
 end TcpEffect

@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.BareNetwork
 import StackProofs.Top.Glue.PollEgressKept
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollEgress
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
+import StackProofs.Top.Glue.PollPublicPollJoinEgress
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollRankTcp
@@ -221,7 +222,7 @@ private abbrev AtTurn (start : p.recording.State) (m₀ : PublicModel p.recordin
   ∃ m, LoopPoint p.recording start m₀ read s m ∧ PublicTurnReady p.recording s m ∧
     AllAskedFor p.recording start m₀ read s.dev.2
 
-private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
+private theorem tcp_step_notes {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
       before.sockets = ok (went, after.toTuple)) : AtTurn start m₀ read after := by
@@ -277,7 +278,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
       cases Library.ok_inj step; exact asks
     | _ => cases Library.ok_inj step; exact asks
 
-private theorem udp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
+private theorem udp_step_notes {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
       before.sockets = ok (went, after.toTuple)) : AtTurn start m₀ read after := by
@@ -350,31 +351,33 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
           exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
 
-/-- Each thing that the end of a phase may do reads no frame and writes none. -/
-private theorem LoopPoint.ends : SettleKeeps p.tcp p.udp fun s : p.recording.State =>
-    ∃ m, LoopPoint p.recording start m₀ read s m ∧ AllAskedFor p.recording start m₀ read s.dev.2 := by
-  have laws := public_poll_step_laws p.recording
-  have quiet {a b : p.recording.State} (events) (none_ : PublicNoDevice a b events) (frame : Slice U8) :
-      .received frame ∉ events := by rw [none_.1]; exact List.not_mem_nil
-  refine ⟨fun turn ⟨m, cur, asks⟩ => ?_, fun called ⟨m, cur, asks⟩ => ?_, fun called ⟨m, cur, asks⟩ => ?_⟩
-  · have ran := laws.lookups turn m cur.reached cur.synced
-    cases turn with
-    | turn =>
-      obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1) (.refl _)
-      exact ⟨next, cur', asks⟩
-    | told _ _ above =>
-      obtain ⟨_, _, told, -, rfl⟩ := StackEffect.socket_unblocked_ran above
-      obtain ⟨next, cur', -⟩ := cur.ran ran quiet (fun _ _ more => more.1)
-        (TcpLayerTopJoin.RunsKept.of_unblocked p.storage.tcpLayer told).holders
-      exact ⟨next, cur', asks⟩
-  · obtain ⟨_, _, ran, kept, -⟩ := TcpTop.held_text_waits_step (PublicPollAt.tcpLive cur.reached cur.synced).1 _
-    obtain rfl := Library.ok_inj (called.symm.trans ran)
-    obtain ⟨next, cur', -⟩ := cur.ran (laws.textWaits called m cur.reached cur.synced) quiet (fun _ _ more => more.1)
-      kept.holders
-    exact ⟨next, cur', asks⟩
-  · obtain ⟨next, cur', -⟩ := cur.ran (laws.runTimers called m cur.reached cur.synced) quiet (fun _ _ more => more.1)
-      (TcpLayerTopJoin.RowsKept.of_run_timers p.storage.tcpLayer called).holders
-    exact ⟨next, cur', asks⟩
+/-- Nor are the marks of the loop itself. -/
+private theorem LoopPoint.begun (cur : LoopPoint p.recording start m₀ read s m) :
+    LoopPoint p.recording start m₀ read s.begun m := by
+  obtain ⟨_, _, seen⟩ := cur.seen
+  exact ⟨cur.synced, ⟨_, _, { seen with
+    there := seen.there.withTurns _ _, quiet := { seen.quiet with }, timed := { seen.timed with } }⟩, cur.rows⟩
+
+/-- Nor is whose turn it is between two frames. -/
+private theorem LoopPoint.gaveBetween (cur : LoopPoint p.recording start m₀ read s m) :
+    LoopPoint p.recording start m₀ read s.gaveBetween m := by
+  obtain ⟨_, _, seen⟩ := cur.seen
+  exact ⟨cur.synced, ⟨_, _, { seen with
+    there := PublicReached.gaveBetween seen.there, quiet := { seen.quiet with }, timed := { seen.timed with } }⟩, cur.rows⟩
+
+private theorem no_frames {a b : p.recording.State} (events) (none_ : PublicNoDevice a b events) (frame : Slice U8) :
+    .received frame ∉ events := by rw [none_.1]; exact List.not_mem_nil
+
+/-- The end of a phase reads no frame and writes none. -/
+private theorem LoopPoint.settle {out : p.recording.State} {ended : EgressEnd} {marked : Bool}
+    {answer : Bool × Bool} (cur : LoopPoint p.recording start m₀ read s m)
+    (run : ended.settle p.tcp p.udp s marked = ok (answer, out)) : ∃ next, LoopPoint p.recording start m₀ read out next := by
+  obtain ⟨_, next, _, -, saw, here, -⟩ := public_end_sent (now := s.ifaceState.now) (public_poll_step_laws p.recording) run
+    cur.reached ⟨cur.synced, rfl⟩
+  have ⟨last, there, _⟩ := cur.ran ⟨next, _, saw.follows, saw.device, saw.frames, saw.bypass, saw.read, saw.overLimit,
+    saw.limit, saw.quiet, saw.timed, saw.there, here.synced⟩ sent_no_frame (fun _ _ => id)
+    (((settle_polled p.storage.tcpLayer.rows run).tcp cur.reached.lower.maxTime).numbers p.storage.tcpLayer).holders
+  exact ⟨last, there⟩
 
 /-- **The asks of an egress loop**, from a point of the call. -/
 theorem LoopPoint.loop {out : p.recording.State} {now : fictionet_core.Time} {isIp udpEmpty marked changed : Bool}
@@ -384,6 +387,7 @@ theorem LoopPoint.loop {out : p.recording.State} {now : fictionet_core.Time} {is
     AllAskedFor p.recording start m₀ read out.dev.2 := by
   have medium {s' m'} (at_ : LoopPoint p.recording start m₀ read s' m') :
       isIp = isIpMediumBool s'.ifaceState.stack.link.medium := by rw [medium, cur.medium, at_.medium]
+  have laws := public_poll_step_laws p.recording
   have kept : EgressKept p.recording.driver now p.tcp p.udp isIp
       (fun s : p.recording.State =>
         ∃ m, LoopPoint p.recording start m₀ read s m ∧ AllAskedFor p.recording start m₀ read s.dev.2)
@@ -392,36 +396,38 @@ theorem LoopPoint.loop {out : p.recording.State} {now : fictionet_core.Time} {is
       (AtTurn start m₀ read) :=
     { lower := fun ⟨at_, settled⟩ step =>
         have ⟨_, cur, _⟩ := id at_
-        ⟨lower_step_asked at_ settled step, (public_poll_step_laws p.recording).lower_settled step cur.reached settled⟩
-      drained := fun ⟨⟨_, before, _⟩, settled⟩ run _ ⟨m, cur, asks⟩ =>
-        ⟨m, cur, (public_poll_step_laws p.recording).drain_ready run before.reached settled cur.reached, asks⟩
+        ⟨lower_step_asked at_ settled step, laws.lower_settled step cur.reached settled⟩
+      clocks := fun ⟨⟨_, cur, asks⟩, settled⟩ clocked => by
+        have ran := laws.between clocked settled _ cur.reached cur.synced
+        cases clocked
+        obtain ⟨next, cur', _, _, ready⟩ := cur.ran ran no_frames (fun _ _ more => more.1) (.refl _)
+        exact ⟨next, cur', ready, asks⟩
+      between := fun ⟨m, cur, ready, asks⟩ => ⟨⟨m, cur.gaveBetween, asks⟩, ready.settled⟩
+      drained := fun ⟨⟨_, before, _⟩, settled⟩ run ⟨⟨m, cur, asks⟩, _⟩ => by
+        obtain ⟨_, _, _, _, _, ⟨_, drained⟩, _⟩ := lower_drain_sent laws run before.reached
+          ⟨⟨before.synced, (medium before).trans (congrArg isIpMediumBool before.reached.lower.medium)⟩, settled⟩
+        exact ⟨m, cur, (drained rfl).ready laws cur.reached, asks⟩
       settles := fun ⟨m, cur, asks⟩ settles => by
-        have ⟨next, cur', _, _, settled, _⟩ := cur.ran ((public_poll_step_laws p.recording).inside settles m cur.reached cur.synced)
-          (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1)
+        have ⟨next, cur', _, _, settled, _⟩ := cur.ran (laws.inside settles m cur.reached cur.synced) no_frames
+          (fun _ _ more => more.1)
           (((settles.tcp_polled p.storage.tcpLayer.rows).tcp cur.reached.lower.maxTime).numbers p.storage.tcpLayer).holders
         cases settles
         exact ⟨⟨next, cur', asks⟩, settled⟩
       here := And.left
-      settled := And.right
       below := fun ⟨m, cur, ready, asks⟩ => ⟨⟨m, cur, asks⟩, ready.settled⟩
-      tcpStep := fun at_ step => tcp_step_asked at_ (medium at_.choose_spec.1) step
-      udpStep := fun at_ step => udp_step_asked at_ (medium at_.choose_spec.1) step
+      tcpStep := fun at_ step => tcp_step_notes at_ (medium at_.choose_spec.1) step
+      udpStep := fun at_ step => udp_step_notes at_ (medium at_.choose_spec.1) step
       facade := fun ⟨m, cur, ready, asks⟩ same entries => ⟨m, cur.facade same entries, { ready with }, asks⟩
-      pull := fun ⟨m, cur, asks⟩ pulled =>
-        have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).udpPull pulled m cur.reached cur.synced)
-          (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) (.refl _)
-        ⟨next, cur', asks⟩
       pullPhase := fun ⟨m, cur, asks⟩ pulled =>
-        have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).pullPhase pulled m cur.reached cur.synced)
-          (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1)
+        have ⟨next, cur', _⟩ := cur.ran (laws.pullPhase pulled m cur.reached cur.synced) no_frames
+          (fun _ _ more => more.1)
           ((pull_phase_tcp_polled (reads := 0#u64) p.storage.tcpLayer.rows p.storage.tcpEntries
             cur.reached.lower.maxTime pulled).1.numbers p.storage.tcpLayer).holders
         ⟨next, cur', asks⟩
-      ends := LoopPoint.ends }
-  obtain ⟨_, _, seen⟩ := cur.seen
-  exact (kept.loop ⟨m, ⟨cur.synced, ⟨_, _, { seen with
-    there := seen.there.withTurns _, quiet := { seen.quiet with }, timed := { seen.timed with } }⟩,
-    cur.rows⟩, asks⟩ run).choose_spec.2
+      ends := fun ⟨_, cur, asks⟩ run =>
+        have ⟨next, there⟩ := cur.settle run
+        ⟨next, there, (EgressEnd.settle_beside run).1 ▸ asks⟩ }
+  exact (kept.loop ⟨m, cur.begun, asks⟩ run).choose_spec.2
 
 end Loop
 

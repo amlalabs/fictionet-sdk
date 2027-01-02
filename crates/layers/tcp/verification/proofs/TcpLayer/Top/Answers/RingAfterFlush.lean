@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Queue.Marks
 import TcpLayer.Lemmas.Tier1.RingAfterFlush
 import TcpProtoSpec.Wire
 
@@ -23,14 +24,20 @@ def CookieQueued (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : con
   CookieFor ((owedLaw laws).view s.owed).val ends s.owed_start.val s.owed_len.val
 
 /-- Moving the resets that leave before a SYN to the ring puts no SYN there. -/
-theorem CookieQueued.of_flush {at_ : Usize} {pair : conn.Ends}
+theorem CookieQueued.of_flush {at_ : Usize} {pair : conn.Ends} {opens : Bool}
     (startLt : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (capOk : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
-    (run : Tcp.flush_resets_first mem s at_ pair = ok s') (queued : CookieQueued laws s' ends) :
+    (run : Tcp.flush_resets_first mem s at_ pair opens = ok s') (queued : CookieQueued laws s' ends) :
     CookieQueued laws s ends := by
   refine (TcpEffect.flush_resets_first_induct (P := fun t =>
     t.owed_start.val < ((owedLaw laws).view t.owed).length ∧ ((owedLaw laws).view t.owed).length ≤ Usize.max / 2 ∧
-      (CookieQueued laws t ends → CookieQueued laws s ends)) run ?_ ⟨startLt, capOk, id⟩).2.2 queued
+      (CookieQueued laws t ends → CookieQueued laws s ends)) run ?_ ?_ ⟨startLt, capOk, id⟩).2.2 queued
+  on_goal 2 =>
+    rintro a b marked ⟨startLt, capOk, before⟩
+    obtain ⟨_, rfl, ⟨same, -⟩⟩ := TcpEffect.owed_go_first_marks (owedLaw laws) marked
+    refine ⟨same.length.symm ▸ startLt, same.length.symm ▸ capOk, fun ⟨k, inside, item, at_, syn, is⟩ => before ?_⟩
+    obtain ⟨_, at_⟩ := same.ring at_
+    exact ⟨k, inside, _, at_, syn, is⟩
   rintro a b i one ⟨startLt, capOk, before⟩
   have grown := TcpLayerTier1.ringGrown_of_flush laws startLt capOk one
   refine ⟨by rw [grown.start, grown.places]; exact startLt, grown.places ▸ capOk, fun queued => before ?_⟩

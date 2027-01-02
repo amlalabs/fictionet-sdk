@@ -109,7 +109,7 @@ theorem lost_unsent_step
             rows := back (some (TcpLayerSentFrame.setPath pm
               (TcpLayerTopTimersBurst.unsentAfterSent
                 (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after))),
-            turn := turn', prepared := .Nothing }
+            reply_last := false, turn := turn', prepared := .Nothing }
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
@@ -183,7 +183,7 @@ theorem lost_unsent_step
   set cs2 := TcpLayerTopTimersTickReads.csAppend cs1 (slotRecordId at_ (TcpLayerSentFrame.setPath pm row))
     init next [.entry (.sent tx more)] with hcs2
   set S2 : Tcp M Bf Rn Rw Ow :=
-    { s' with rows := back (some rowF), turn := turn', prepared := .Nothing } with hS2
+    { s' with rows := back (some rowF), reply_last := false, turn := turn', prepared := .Nothing } with hS2
   set es1 := TcpLayerSizeRefusal.sizeCalls nm inc.pair t limit.val tx0 more0 none with hes1
   set ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ (TcpLayerSentFrame.setPath pm row))
     next.pair tx more (tcpRefusalOf (.TooLarge limit)) true with hev
@@ -428,7 +428,7 @@ theorem lost_unsent_step
         recordId_eq stepB⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
   refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B rowsB fun old => P.skips ?_,
-    fun _ => .of_noSyn, fun _ => .of_noSyn⟩
+    fun _ => .of_noSyn, fun _ _ => .of_noSyn⟩
   · obtain rfl | here := List.mem_cons.mp here
     · refine ⟨P.fits.trans ?_, P.plain⟩
       rw [out1.proto, pathLimit, List.foldl_append]

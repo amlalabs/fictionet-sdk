@@ -123,11 +123,11 @@ theorem bare_ip_loopback_udp_plan {im : IpMemory} (s : stackOn! lm im) (udp : Ap
     ∃ total : Usize, total.val = 20 + len.val ∧
       tx.Stack.prepare_udp_ip lm.mem im.mem (StackEffect.StorageSliceVec.vecUdpMemory .Off) s udp =
         ok (.Emit ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩,
-          { s with turn := .Second }, { udp with chosen := 0#usize }) := by
+          s, { udp with chosen := 0#usize }) := by
   obtain ⟨bytes, _, ipHeader, _⟩ := bare_ip_loopback_ipv4_header s.ip ready len fits
   have support : fictionet_layer_link.Link.supports_family lm.mem s.link loopAddress = ok true := by
     rw [LinkEffect.supports_family_eq]
-  have txHeader : tx.Stack.tx_ip_header lm.mem im.mem { s with turn := .Second }
+  have txHeader : tx.Stack.tx_ip_header lm.mem im.mem s
       (bareIpLoopbackUdpHeader len none .Want).requested =
       ok (.Now (frameHeader bytes)) := by
     unfold tx.Stack.tx_ip_header
@@ -135,7 +135,7 @@ theorem bare_ip_loopback_udp_plan {im : IpMemory} (s : stackOn! lm im) (udp : Ap
   obtain ⟨total, add, exactLen⟩ := Library.ok_of_spec
     (Usize.add_spec (x := 20#usize) (y := len) (by scalar_tac))
   refine ⟨total, exactLen, ?_⟩
-  exact (StackEffect.Tx.PrepareUdpIp.emit prepare ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans txHeader) add
+  exact (StackEffect.Tx.PrepareUdpIp.emit prepare txHeader add
     (StackEffect.Tx.turns_back_loopback (by rw [ready.config]; rfl) medium _)).run
 
 #print axioms bare_ip_loopback_ipv4_header

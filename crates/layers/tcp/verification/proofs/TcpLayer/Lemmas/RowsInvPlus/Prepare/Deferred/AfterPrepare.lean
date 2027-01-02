@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Queue.RowSent
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.AfterPrepare
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
@@ -29,10 +30,12 @@ theorem deferred_after_prepare_plus {priorConfig : TcpHostConfig} {s chosen : Tc
     ∃ next, (tcpTakes mem).LayerInst.deferred chosen now = ok next ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu next (after ++ deferredSteps mem chosen now) crossed ∧
       r.At (r.clock after now) (deferredSteps mem chosen now) ∧
-      OnTime r after (deferredSteps mem chosen now) (r.clock after now) (r.clock after now) := by
+      OnTime r after (deferredSteps mem chosen now) (r.clock after now) (r.clock after now) ∧
+      OwedAfter laws chosen next after (deferredSteps mem chosen now) := by
   obtain ⟨-, reset | ⟨at_, _, selected, -⟩⟩ :=
     TcpLayerTopTimersBurstHost.prepare_some_spec now hd H.toRel prepared
   · exact (resetAfterPrepare_plus now hd H prepared reset ready).2.2.2
-  · exact timerRowDeferred_plus now hd at_ H prepared selected planned ready
+  · obtain ⟨next, run, kept, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prepared selected planned ready
+    exact ⟨next, run, kept, atTime, onTime, .stays (TcpLayerQueue.stays_of_deferred selected run)⟩
 
 end TcpLayerTopRowsInvPlusPrepare

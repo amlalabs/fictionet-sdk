@@ -45,7 +45,8 @@ private theorem no_udp {h : sockets.UdpHandle} {entries : Slice sockets.UdpEntry
     have blank : entry.tag = 0#u64 := by
       cases state : entry.state with
       | Named => exact absurd state unnamed
-      | Free | Leaving => rw [state] at kind; exact kind.1
+      | Free => rw [state] at kind; exact kind.1
+      | Leaving => rw [state] at kind; exact kind.2.1
     exact absurd (tag.symm.trans blank) minted
 
 /-- Where the rows keep their queues, an add takes the smallest that was free and large enough. -/

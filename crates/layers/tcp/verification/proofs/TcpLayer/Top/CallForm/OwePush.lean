@@ -166,7 +166,8 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only
     let o : Owed :=
       { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16,
-        tos := traffic &&& 252#u8, hop_limit := none, ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
+        tos := traffic &&& 252#u8, hop_limit := none, ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr,
+        goes_first := false }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
     refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ (traffic &&& 252#u8) none ts_present ts_val ts_ecr _).mpr
       (.reset (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
@@ -176,7 +177,8 @@ theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only
     let o : Owed :=
       { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16,
-        tos := traffic &&& 252#u8, hop_limit := none, ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
+        tos := traffic &&& 252#u8, hop_limit := none, ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr,
+        goes_first := false }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
     refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ (traffic &&& 252#u8) none ts_present ts_val ts_ecr _).mpr
       (.resetAck (r := (true, { s with owed := back places1, owed_len := len1 })) rfl

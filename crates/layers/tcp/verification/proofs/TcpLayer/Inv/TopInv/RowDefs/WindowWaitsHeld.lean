@@ -29,7 +29,7 @@ theorem ProbesTimed.held {armed : U64} (timed : ProbesTimed row a log) (unowed :
       a log := by
   have least : persist.val ≤ row.timers.persist.val := sooner.trans
     (arms.elim (fun same => (congrArg UScalar.val same.1).le) fun new => new.1 ▸ le_far _)
-  refine ⟨fun none_ => ?_, fun some_ => ?_, fun _ owed => (nomatch unowed.symm.trans owed), timed.put_off⟩
+  refine ⟨fun none_ => ?_, fun some_ => ?_, fun _ => absurd unowed, timed.put_off⟩
   · obtain ⟨restarted, -, -, -, timer⟩ := timed.first none_
     have runs : (row.ecn.timer_hold = true ∧ persist.val ≤ row.timers.retransmit.val) ∨
         persist.val ≤ row.now.val + (TcpEffect.rtoMs row).val :=

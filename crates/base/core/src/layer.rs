@@ -1051,8 +1051,13 @@ where
     pub second: B,
     /// The second layer's number.
     pub second_number: u8,
-    /// Whose output `prepare` chose, and whose turn is first next.
+    /// Whose turn is first next. It passes when an output went or never can
+    /// go. One that waits leaves it as it was: if the turn passed, the other
+    /// layer could fill the device at every poll, and what stands behind that
+    /// output would never go.
     pub turn: Turn,
+    /// Whose output `prepare` chose.
+    pub chosen: Turn,
     /// Which layer last answered [`Arrival::Held`]: the one that holds a
     /// unit the pair handed on.
     holder: Turn,
@@ -1073,6 +1078,7 @@ where
             second,
             second_number,
             turn: Turn::First,
+            chosen: Turn::First,
             holder: Turn::First,
         }
     }
@@ -1114,22 +1120,23 @@ where
     }
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn prepare(&mut self, now: u64) -> Option<Header<A::Requested>> {
-        let first_go = matches!(self.turn, Turn::First);
-        if first_go {
+        if matches!(self.turn, Turn::First) {
             if let Some(out) = self.first.prepare(now) {
+                self.chosen = Turn::First;
                 return Some(out);
             }
             if let Some(out) = self.second.prepare(now) {
-                self.turn = Turn::Second;
+                self.chosen = Turn::Second;
                 return Some(out);
             }
             return None;
         }
         if let Some(out) = self.second.prepare(now) {
+            self.chosen = Turn::Second;
             return Some(out);
         }
         if let Some(out) = self.first.prepare(now) {
-            self.turn = Turn::First;
+            self.chosen = Turn::First;
             return Some(out);
         }
         None
@@ -1137,7 +1144,7 @@ where
 
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
-        let first_go = matches!(self.turn, Turn::First);
+        let first_go = matches!(self.chosen, Turn::First);
         if first_go {
             self.first.emit(now, out);
             self.turn = Turn::Second;
@@ -1147,11 +1154,11 @@ where
         }
     }
 
-    /// The output `prepare` answered can never go: the layer whose turn it
-    /// was drops it, and the turn passes as after `emit`.
+    /// The output `prepare` answered can never go: the layer it is of drops
+    /// it, and the turn passes as after `emit`.
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn unsent(&mut self, now: u64, why: A::Unsendable) {
-        let first_go = matches!(self.turn, Turn::First);
+        let first_go = matches!(self.chosen, Turn::First);
         if first_go {
             self.first.unsent(now, why);
             self.turn = Turn::Second;
@@ -1161,22 +1168,20 @@ where
         }
     }
 
-    /// The output `prepare` answered cannot go yet: the layer whose turn it
-    /// was is told (`deferred`), and the turn passes as after `emit`.
+    /// The output `prepare` answered cannot go yet: the layer it is of is
+    /// told (`deferred`), and the turn stays as it was.
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn deferred(&mut self, now: u64) {
-        let first_go = matches!(self.turn, Turn::First);
+        let first_go = matches!(self.chosen, Turn::First);
         if first_go {
             self.first.deferred(now);
-            self.turn = Turn::Second;
         } else {
             self.second.deferred(now);
-            self.turn = Turn::First;
         }
     }
 
     fn waiting_for_v6(&mut self, hop: u128) {
-        match self.turn {
+        match self.chosen {
             Turn::First => self.first.waiting_for_v6(hop),
             Turn::Second => self.second.waiting_for_v6(hop),
         }

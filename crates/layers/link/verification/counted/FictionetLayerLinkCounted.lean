@@ -76,6 +76,7 @@ public import FictionetLayerLinkCounted.Link_place_of_loop0
 public import FictionetLayerLinkCounted.Link_place_to_add
 public import FictionetLayerLinkCounted.Link_place_to_teach
 public import FictionetLayerLinkCounted.Link_pop_owed
+public import FictionetLayerLinkCounted.Link_prepare_ask
 public import FictionetLayerLinkCounted.Link_prepare_header
 public import FictionetLayerLinkCounted.Link_pull_owed
 public import FictionetLayerLinkCounted.Link_queue_up

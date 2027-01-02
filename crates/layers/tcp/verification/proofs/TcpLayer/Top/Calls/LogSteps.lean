@@ -162,7 +162,8 @@ theorem TcpRel.of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     (base.2.1.opened.of_call base.1.toRel after.toRel made timed)
   have both := base.of_ordinary after names rfl (·.of_waiterKept (.of_callRows rows))
     (·.of_callRows · inv.1.gen_mono rows markers) (.of_crossed rfl base.1.kept after.kept (by simp))
-    (base.skips_of_silent after) (base.leads_of_silent after (base.leads.free.of_callRows base.pairsOnce rows))
+    (base.skips_of_silent after) (base.leads_of_silent after (base.leads.free.of_callRows base.pairsOnce rows)
+      (base.leads.waits.of_call base.1 made after rows) (base.leads.known.of_call base.1 made after))
   exact ⟨x, rfl, _, by rw [clock], step_on_clock kept base both timed onTime⟩
 
 /-- `TcpRel.of_named` for a call that is no RECEIVE, whose steps read no names. -/
@@ -225,6 +226,8 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
       rw [effNow_val, base.1.clock_inv.clock_eq]
       rfl
     have rows := (RowsKept.refl s).of_pull laws made
+    obtain ⟨_, _, inv, _⟩ := base.1.witness
+    obtain ⟨_, counted, _⟩ := inv.1.count_ok
     have quiet : ∀ asked ∈ tookAbove tcpReading hBase (pulled p), asked = .call 0 .abort := by
       cases p <;> simp [tookAbove, pulled]
     have names := base.2.1.of_quiet (lasting_settledBefore l) base.1.toRel.kept after.toRel.kept
@@ -233,8 +236,10 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
     have stable := (RowsRel.of_pull laws made).mono
       (S := fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
       (fun _ _ _ ⟨_, same⟩ => by subst same; rfl)
+    have host := TcpLayerNoHangs.pull_kept (scope := .still) laws counted (.refl _) made
     have both := base.of_rowsKept after names (by cases p <;> rfl) rows
-      (.of_stable stable) (by cases p <;> simp [pulled]) (by cases p <;> rfl)
+      (.stays (host.stays id)) (NumbersKept.of_kept host).settled (.of_stable stable)
+      (by cases p <;> simp [pulled]) (by cases p <;> rfl) (by cases p <;> simp [pulled, MayOpen])
     dsimp only [tcpTakes] at made
     dsimp only [tcpHostApiWithSettleOn] at run
     rw [made, bind_ok] at run

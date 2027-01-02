@@ -91,7 +91,7 @@ def iface.egress.InterfaceOf.send_udp_eth
         socket_set.udp.udp plan buf
     let device1 := lent_back (some buf1)
     let device2 ← deviceDeviceInst.send device1
-    ok (true, stack1,
+    ok (true, { stack1 with sent := true },
       { socket_set with udp := { socket_set.udp with udp := u } }, device2)
 
 end fictionet_stack

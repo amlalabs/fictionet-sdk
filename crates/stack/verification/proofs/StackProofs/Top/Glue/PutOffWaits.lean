@@ -68,7 +68,7 @@ theorem putOffKeeper {P : StackEffect.StackIp im → Prop} (keeps : ∀ {i i'}, 
 
 /-- `PutOffWaits` on the stack in a poll. -/
 abbrev PutOffHeld (medium : fictionet_layer_link.Medium) (s : stackOn! lm im) : Prop :=
-  PutOffWaits medium s.link s.ip (s.lookups = .PutOff)
+  PutOffWaits medium s.link s.ip (StackEffect.Tx.putOff s.lookups)
 
 namespace PutOffWaits
 

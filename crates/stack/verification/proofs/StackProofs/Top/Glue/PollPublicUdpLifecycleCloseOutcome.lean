@@ -62,7 +62,11 @@ theorem UdpCloseOutcome.occupied {before after : UdpSocks} {h : sockets.UdpHandl
     · refine ⟨trivial, fun sock now => ?_⟩
       obtain ⟨_, rfl, is⟩ := reused sock now
       exact is.idle idle
-    · trivial
+    · obtain ⟨_, again, length, _, facts⟩ := table.backing
+      cases Library.ok_inj (again.symm.trans closed.priorEntries)
+      have fact := facts slot entry (length ▸ (List.getElem?_eq_some_iff.mp closed.selected).1) closed.selected
+      rw [closed.named] at fact
+      exact ⟨fact.1, trivial, trivial, trivial⟩
 
 variable (layer : UdpStorageLaws (udpMemOf udp))
   (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

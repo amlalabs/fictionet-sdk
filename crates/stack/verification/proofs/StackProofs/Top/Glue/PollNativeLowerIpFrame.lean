@@ -84,10 +84,10 @@ private theorem prepare_link_keeps_ip {s mid : stackOn! lm im} {o : Option tx.Li
     dsimp only at h
     split at h <;> (cases (Library.ok_pair_inj h).2; have hEq := sync_link_due_preserves_ip hsync; exact hEq)
 
-private theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : stackOn! lm im} {o : Option tx.IpStep}
+theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : stackOn! lm im} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip lm.mem im.mem s = ok (o, mid)) :
     IpKept P s.ip mid.ip ∧ ((∃ retry, o = some (.DrainLink (some retry))) → s.link.medium ≠ .Ip) := by
-  refine ⟨StackEffect.Tx.prepare_ip_ip h keep.prepare fun {_ why _} kept unsent =>
+  refine ⟨StackEffect.Tx.prepare_ip_ip h keep.prepare fun {_ _ why _} _ kept unsent =>
     kept.trans (keep.unsent (now := s.last_now) (why := why) unsent), ?_⟩
   rintro ⟨_, rfl⟩ bare
   obtain ⟨_, _, later⟩ := StackEffect.Tx.prepare_ip_waits h
@@ -216,7 +216,8 @@ theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : d
       obtain ⟨⟨_, _⟩, hemit, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
       pop step; cases Library.ok_inj step
-      exact hr1.trans (hEmit hemit)
+      have kept := hEmit hemit
+      exact hr1.trans kept
 
 #print axioms native_lower_step_keeps_ip_property
 

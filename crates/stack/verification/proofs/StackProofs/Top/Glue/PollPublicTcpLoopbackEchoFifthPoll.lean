@@ -18,7 +18,7 @@ structure LoopbackTcpEchoFifthPoll (ifc : ifaceOn! lm im) (ss : AppVecSockets) (
     (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) where
   socketsAfter : AppVecSockets
   poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-    ifc loopbackZeroInstant ⟨[pkt], none⟩ ss = ok (.SocketStateChanged, { ifc with local_turns := 0#u8 }, ⟨[], none⟩, socketsAfter)
+    ifc loopbackZeroInstant ⟨[pkt], none⟩ ss = ok (.SocketStateChanged, loopBegun ifc, ⟨[], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifc.stack
   readback : LoopbackTcpEchoPollReadback ifc ifc ss socketsAfter hostRx
   host : socketsAfter.tcp.host = hostRx

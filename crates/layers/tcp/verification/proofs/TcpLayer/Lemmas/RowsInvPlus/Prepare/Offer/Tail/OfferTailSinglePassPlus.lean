@@ -658,7 +658,8 @@ theorem offer_tail_single_pass_plus
                           invEq (fun e found t time =>
                             (nextRel.clock_inv.host_time_le e found t time).trans_eq (congrArg UScalar.val nextClock)) noReset atTime
                           (by rw [same]; exact past) (by rw [same]; exact records) (by rw [same]; exact hp) hEarlier
-                          (by rw [same]; exact probing) (by rw [same]; exact asks) (hBlocked rfl) whenReached whenNotReached
+                          (by rw [same]; exact probing) (by rw [same]; exact asks) hNoAckOwed
+                            (hBlocked rfl) whenReached whenNotReached
                           hRmiNoAck2)
                     (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ => deniedPast.mono le)
                 obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
@@ -685,9 +686,19 @@ theorem offer_tail_single_pass_plus
                   offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
               | some ack =>
                 let nextRow : conn.Conn Bf Rn := current
-                have hUnaLtMax : row2.send.una.val < row2.send.max.val := flight.resolve_right fun probe => by
-                  cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAckRun with
-                  | owed owed _ => exact Bool.noConfusion ((TcpEffect.ack_not_owed_of_askDue probe.2.2).symm.trans owed)
+                have deniedWaits {clock : U64} {reports advice : Bool} (is : clock = effNow s now)
+                    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId i row2)) key cookieKey
+                      deviceMtu cs (l ++ es) clock reports advice i row2) :
+                    ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs (l ++ es) i row2 inc →
+                      WindowWaits current inc.agreed (entries inc.log) := fun inc active => by
+                  subst is
+                  rcases flight with flight | ⟨noText, probing, asks⟩
+                  · exact .of_flight active.2.2 four (invariant.slot_wf.connected four) flight
+                      fun opens => ite_eq_left_iff.mpr fun _ => (invariant.window_waits inc active).opening opens
+                  · have same : row2 = row := (hCont.resolve_right fun text => noText text.1).2.symm
+                    exact TcpLayerTopTimersOfferRow.windowWaits_stopped_probe invariant (by rw [same]; exact atTime)
+                      (by rw [same]; exact past) (by rw [same]; exact hp) hEarlier (by rw [same]; exact probing)
+                      (by rw [same]; exact asks) (hBlocked rfl) active
                 have hNotSyn : row.state ≠ .SynSent := by
                   intro hss
                   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAckRun with
@@ -734,10 +745,11 @@ theorem offer_tail_single_pass_plus
                       nextNotBefore nextDue nextSlot update hro hao rfl rfl rfl rfl rfl rfl rfl rfl hRmiAck
                       (fun invariant => by
                         have tr := TcpLayerTopTimersProgress.slotInv_denied_ack_selected mem
-                          (slotInv_update_cc_local invariant cc epoch) owes four hUnaLtMax
+                          (slotInv_update_cc_local invariant cc epoch) owes four
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
-                        exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
+                        exact TcpLayerTopTimersTickFrame.slotInv_host
+                          (tr (deniedWaits nextClock (slotInv_update_cc_local invariant cc epoch))) rfl hro hao)
                       (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ => deniedPast.mono le)
                   obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                     H_den nextRows.2 nextSlot update rfl
@@ -796,10 +808,11 @@ theorem offer_tail_single_pass_plus
                       nextNotBefore nextDue nextSlot update hro hao rfl rfl rfl rfl rfl rfl rfl rfl hRmiAck
                       (fun invariant => by
                         have tr := TcpLayerTopTimersProgress.slotInv_denied_ack_selected mem
-                          (slotInv_update_cc_local invariant cc epoch) owes four hUnaLtMax
+                          (slotInv_update_cc_local invariant cc epoch) owes four
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
-                        exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
+                        exact TcpLayerTopTimersTickFrame.slotInv_host
+                          (tr (deniedWaits nextClock (slotInv_update_cc_local invariant cc epoch))) rfl hro hao)
                       (hdtw := fun _ old _ _ le => old.frame rfl rfl rfl rfl id fun _ => deniedPast.mono le)
                   obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                     H_den nextRows.2 nextSlot update rfl

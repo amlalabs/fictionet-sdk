@@ -34,7 +34,7 @@ private theorem tickAcked_burst (clear : row.incarnation.cold_mask.val &&& conn.
     have stopped : timerReached (TcpEffect.tickAcked row true).incarnation.timers.ack now = 0 := timerReached_far now
     exact rowBurstLe_of_ticking_lt le_rfl (tickingCount_lt clear clear rfl rfl rfl le_rfl
       (stopped.trans_le (Nat.zero_le _))
-      (probeWork_le id id rfl rfl (.inl rfl) le_rfl fun _ => le_max_right _ _)
+      (probeWork_le id id rfl .rfl (.inl rfl) le_rfl fun _ => le_max_right _ _)
       (.inr ⟨rfl, rfl, .inr (.inl (by rw [stopped, reached_one due]; exact Nat.one_pos))⟩))
 
 /-- A probe that becomes owed has used up its timer. -/
@@ -50,7 +50,10 @@ private theorem probeOwed_burst (clear : row.incarnation.cold_mask.val &&& conn.
   have used : probeWork now (TcpEffect.settledRow (TcpEffect.probeOwed (TcpEffect.timedOut row) now)) = 0 := by
     unfold probeWork
     split_ifs
-    · exact (Nat.zero_add _).trans (ite_eq_left rfl)
+    · cases owed : row.incarnation.retrans.probe_owed <;>
+        rw [show (TcpEffect.settledRow (TcpEffect.probeOwed (TcpEffect.timedOut row) now)).incarnation.retrans.probe_owed
+          = _ from congrArg TcpEffect.probeAsked owed] <;>
+        exact (Nat.zero_add _).trans (ite_eq_left rfl)
     · exact congrArg₂ (· + ·) later (ite_eq_left rfl)
     · rfl
   by_cases work : probeWork now row = 0
@@ -61,7 +64,7 @@ private theorem probeOwed_burst (clear : row.incarnation.cold_mask.val &&& conn.
     split at due_
     · cases owed : row.incarnation.retrans.probe_owed with
       | No => rw [owed] at due_; dsimp only at due_; omega
-      | Owed =>
+      | Owed | Next =>
         have idle : row.incarnation.timers.ack = seq.FAR := by
           unfold ackRuns at idle
           by_contra runs
@@ -73,7 +76,9 @@ private theorem probeOwed_burst (clear : row.incarnation.cold_mask.val &&& conn.
           rw [before, counted, work, used]
           exact Nat.add_le_add_right (Nat.add_le_add_left ((timerReached_far now).trans_le (Nat.zero_le _)) _) _
         · unfold rowSendProgress
-          rw [owed, show (TcpEffect.settledRow (TcpEffect.probeOwed (TcpEffect.timedOut row)
+          rw [show (TcpEffect.settledRow (TcpEffect.probeOwed (TcpEffect.timedOut row) now)).incarnation.retrans.probe_owed
+            = _ from congrArg TcpEffect.probeAsked owed, owed,
+              show (TcpEffect.settledRow (TcpEffect.probeOwed (TcpEffect.timedOut row)
             now)).incarnation.ack_owed = row.incarnation.ack_owed by
               change (row.incarnation.timers.ack != seq.FAR || row.incarnation.ack_owed) = _
               rw [idle, bne_self_eq_false, Bool.false_or]]

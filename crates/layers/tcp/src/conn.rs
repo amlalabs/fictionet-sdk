@@ -257,8 +257,10 @@ pub enum KeepAlive {
 pub enum Probe {
     /// None owed.
     No,
-    /// One owed.
+    /// One owed. An owed acknowledgment goes before it.
     Owed,
+    /// One owed, and an acknowledgment went before it: it goes next.
+    Next,
 }
 
 /// Whether an acknowledgment arrived since the last zero-window probe went

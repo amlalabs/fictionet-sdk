@@ -2,12 +2,10 @@
 module
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 import all FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
-public import FictionetLayerLinkCounted.HEADER
 public import FictionetLayerLinkCounted.Link_advance
 public import FictionetLayerLinkCounted.Link_deferred_now
 public import FictionetLayerLinkCounted.Link_owed_len_of
-public import FictionetLayerLinkCounted.Link_request_header
-public import FictionetLayerLinkCounted.discovery_Link_next_due_loop0
+public import FictionetLayerLinkCounted.Link_prepare_ask
 public import FictionetLayerLinkCounted.discovery_Link_prune_owed
 public import FictionetLayerLinkCounted.discovery_Link_timers_loop0
 public import CoreProofs.Lemmas.CountedBound
@@ -47,45 +45,24 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     if self2.owed_len > 0#usize
     then discovery.Link.prune_owed memoryMemoryInst self2 self1.now
     else _root_.Counted.C.pure self2
-  if self3.owed_len = 0#usize
-  then
-    if self1.now >= self3.due
-    then
-      let len ← discovery.Link.nd_ready_len memoryMemoryInst self3 self1.now
-      if len > 0#usize
-      then
-        let b ← Link.deferred_now memoryMemoryInst self3
-        if b
-        then _root_.Counted.C.pure (none, self3)
-        else _root_.Counted.C.pure (some { len, requested := (), least := 0#usize }, self3)
-      else
-        let i ← discovery.Link.next_due memoryMemoryInst self3
-        if self1.now < self3.arp_due
-        then _root_.Counted.C.pure (none, { self3 with due := i })
-        else
-          let b ← Link.deferred_now memoryMemoryInst { self3 with due := i }
-          if b
-          then _root_.Counted.C.pure (none, { self3 with due := i })
-          else Link.request_header memoryMemoryInst { self3 with due := i }
-    else
-      if self1.now < self3.arp_due
-      then _root_.Counted.C.pure (none, self3)
-      else
-        let b ← Link.deferred_now memoryMemoryInst self3
-        if b
-        then _root_.Counted.C.pure (none, self3)
-        else Link.request_header memoryMemoryInst self3
+  let (asks, self4) ← Link.prepare_ask memoryMemoryInst self3
+  let b := core.option.Option.is_some asks
+  if b
+  then _root_.Counted.C.pure (asks, self4)
   else
-    let b ← Link.deferred_now memoryMemoryInst self3
-    if b
-    then _root_.Counted.C.pure (none, self3)
+    if self4.owed_len = 0#usize
+    then _root_.Counted.C.pure (asks, self4)
     else
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-          self3.owed)
-      let o ← _root_.Counted.lift (Slice.index_usize s self3.owed_start)
-      let i ← Link.owed_len_of memoryMemoryInst o
-      _root_.Counted.C.pure (some { len := i, requested := (), least := 0#usize }, self3)
+      let b1 ← Link.deferred_now memoryMemoryInst self4
+      if b1
+      then _root_.Counted.C.pure (asks, self4)
+      else
+        let s ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+            self4.owed)
+        let o ← _root_.Counted.lift (Slice.index_usize s self4.owed_start)
+        let i ← Link.owed_len_of memoryMemoryInst o
+        _root_.Counted.C.pure (some { len := i, requested := (), least := 0#usize }, self4)
 
 theorem Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -101,10 +78,8 @@ theorem Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.up
   have := @fictionet_layer_link.Counted.Link.advance.up
   have := @fictionet_layer_link.Counted.discovery.Link.timers.up
   have := @fictionet_layer_link.Counted.discovery.Link.prune_owed.up
-  have := @fictionet_layer_link.Counted.discovery.Link.nd_ready_len.up
+  have := @fictionet_layer_link.Counted.Link.prepare_ask.up
   have := @fictionet_layer_link.Counted.Link.deferred_now.up
-  have := @fictionet_layer_link.Counted.discovery.Link.next_due.up
-  have := @fictionet_layer_link.Counted.Link.request_header.up
   have := @fictionet_layer_link.Counted.Link.owed_len_of.up
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   count_walk
@@ -123,10 +98,8 @@ theorem Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.dow
   have := @fictionet_layer_link.Counted.Link.advance.down
   have := @fictionet_layer_link.Counted.discovery.Link.timers.down
   have := @fictionet_layer_link.Counted.discovery.Link.prune_owed.down
-  have := @fictionet_layer_link.Counted.discovery.Link.nd_ready_len.down
+  have := @fictionet_layer_link.Counted.Link.prepare_ask.down
   have := @fictionet_layer_link.Counted.Link.deferred_now.down
-  have := @fictionet_layer_link.Counted.discovery.Link.next_due.down
-  have := @fictionet_layer_link.Counted.Link.request_header.down
   have := @fictionet_layer_link.Counted.Link.owed_len_of.down
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   count_walk

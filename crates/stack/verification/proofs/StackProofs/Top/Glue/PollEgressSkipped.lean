@@ -25,7 +25,7 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 /-- With TCP ineligible, both turn orders call only UDP, with no TCP
 fallback and no forced UDP yield. -/
 theorem turn_tcp_skipped_eq (state : State) (waits changed : Bool) :
-    iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp state.ifaceState now state.dev
+    iface.egress.InterfaceOf.turn isIp false lm.mem im.mem driver tcp udp state.ifaceState now state.dev
       state.sockets (false, waits) changed =
       if waits then iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp state.ifaceState
         now state.dev state.sockets false changed
@@ -47,23 +47,23 @@ theorem turn_tcp_skipped_eq (state : State) (waits changed : Bool) :
       cases went <;> rfl
 
 /-- With UDP ineligible, both turn orders call only TCP, with no UDP
-fallback and no forced TCP yield. -/
-theorem turn_udp_skipped_eq (state : State) (due changed : Bool) :
-    iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp state.ifaceState now state.dev
+fallback. TCP yields only where the turn is for one frame. -/
+theorem turn_udp_skipped_eq (one : Bool) (state : State) (due changed : Bool) :
+    iface.egress.InterfaceOf.turn isIp one lm.mem im.mem driver tcp udp state.ifaceState now state.dev
       state.sockets (due, false) changed =
       if due then iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp state.ifaceState
-        now state.dev state.sockets false changed
+        now state.dev state.sockets one changed
       else ok (.Nothing, state.ifaceState, state.dev, state.sockets, changed) := by
   cases first : state.ifaceState.stack.turn with
   | Second =>
-    rw [turn_udp_first_eq isIp driver tcp udp _ _ _ _ _ _ _ first]
+    rw [turn_udp_first _ _ _ _ _ _ _ _ _ _ _ _ first]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
   | First =>
-    rw [turn_tcp_first_eq isIp driver tcp udp _ _ _ _ _ _ _ first]
+    rw [turn_tcp_first _ _ _ _ _ _ _ _ _ _ _ _ first]
     cases due with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
+    | false => simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, Bool.and_false]
     | true =>
-      simp only [↓reduceIte, Bool.false_eq_true]
+      simp only [↓reduceIte, Bool.false_eq_true, Bool.or_false, Bool.and_false]
       refine Eq.trans ?_ (Std.bind_pure _)
       congr 1
       funext value

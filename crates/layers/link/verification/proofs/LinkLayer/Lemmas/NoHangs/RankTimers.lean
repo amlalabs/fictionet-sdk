@@ -6,7 +6,7 @@ import LinkLayer.Effect.Prepare
 
 /-! # The timers and the prune do not raise `nhRank`
 
-`discovery::Link::timers` keeps or lowers the core (`linkBurst_timers_le`),
+`discovery::Link::timers` keeps or lowers the core (`timers_no_more`),
 leaves the ARP table and deadline, and stores `next_due`, so the ND flag is
 down after it (`timers_rank`). `prune_owed` runs the timers when due and
 drops expired anycast advertisements, which lowers or keeps the core and
@@ -28,7 +28,7 @@ theorem timers_rank {c : _root_.Link.Calls.Config} {s s' : lm.State} {q : _root_
     coreWakeRank s' ≤ coreWakeRank s ∧ arpAsksLeft s' = arpAsksLeft s ∧
       arpFlag s' = arpFlag s ∧ dueFlag s' = 0 ∧ nhRank s' ≤ nhRank s := by
   have post := timers_rank_post inv htm
-  have core := (linkBurst_timers_le inv htm).2.1
+  have core := (timers_no_more inv htm).core_le
   have unres := arpAsksLeft_congr post.neighbours
   have arp := arpFlag_congr post.arp_due post.addresses_len post.neighbours
   have due := dueFlag_zero post.due_eq

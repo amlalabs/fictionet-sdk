@@ -67,18 +67,9 @@ theorem prepare_mark {now} {r}
       | due _ run => exact timers_mark mem run
       | early => rfl
     exact (pruned.trans timed).trans (advance_mark mem settle.advance)
-  have asked {t header next} {at_ : U64} (arp : LinkEffect.PrepareArp mem at_ t header next) :
-      next.deferred = t.deferred := by
-    cases arp with
-    | quiet => rfl
-    | request _ run => exact request_header_mark mem run
-  have held {t next} {at_ : U64} (is : LinkEffect.PrepareHeld mem at_ t next) : next.deferred = t.deferred := by
-    cases is <;> rfl
   cases (LinkEffect.prepare_effect mem ..).mp run with
-  | owed settle | nd settle => exact settled settle
-  | due settle _ _ _ _ _ _ arp => exact (asked arp :).trans (settled settle :)
-  | idle settle _ _ _ arp => exact (asked arp).trans (settled settle)
-  | held settle _ is => exact (held is).trans (settled settle)
+  | asks settle _ ask | owed settle _ ask | rest settle _ ask => exact (congrArg (·.deferred) ask.frame).trans (settled settle)
+  | held settle _ is => exact (congrArg (·.deferred) is.with_due).trans (settled settle)
 
 theorem want_retry_mark {now} {request} {r}
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry mem s now request = ok r) :
@@ -171,7 +162,7 @@ theorem drop_unsent_mark {now} {r}
     (run : Link.drop_unsent mem s now = ok r) : r.deferred = s.deferred := by
   revert run
   unfold Link.drop_unsent
-  mark_walk s.deferred [emit_mark mem, request_header_mark mem]
+  mark_walk s.deferred [prepare_mark mem, emit_mark mem]
 
 theorem dad_refused_mark {now} {«at»} {r}
     (run : discovery.Link.dad_refused mem s now «at» = ok r) : r.deferred = s.deferred := by

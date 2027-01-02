@@ -30,7 +30,7 @@ theorem PublicPollAt.synced_of_settled {state : p.State} {m : PublicModel p} (at
 
 /-- After the last pull before egress: the sockets have synced, and no wait of Link's is over. -/
 abbrev PublicPulled (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
-  PublicSynced p state m ∧ LinkPulled state.ifaceState ∧ PublicCalm m.base state.ifaceState
+  PublicSynced p state m ∧ LinkPulled state.ifaceState
 
 /-- The pull of a poll neither sends nor gives IP a unit. -/
 theorem PullSteps.idle {s : stackOn! p.link p.ip} {set : p.Sockets} {steps : List (IpStepMade p.ip p.TransportTurn)}
@@ -132,8 +132,8 @@ theorem public_last_pull_ran {state : p.State} {quiet : Bool} {next : p.Iface} {
     {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state ⟨next, state.dev, set⟩ m (PullSteps p state.ifaceState.stack state.sockets)
       (PublicPulled p ⟨next, state.dev, set⟩) :=
-  PublicPollMade.weaken (public_pull_phase_ran laws run at_ synced) (fun _ h => h) fun _ base _ synced =>
-    ⟨synced, at_.pull_phase_places run, base ▸ at_.pull_phase_calm run⟩
+  PublicPollMade.weaken (public_pull_phase_ran laws run at_ synced) (fun _ h => h) fun _ _ _ synced =>
+    ⟨synced, at_.pull_phase_places run⟩
 
 /-- The pull before frames, the frames, and the pull after them. -/
 private theorem plain_ran {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {set : p.Sockets}

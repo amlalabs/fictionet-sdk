@@ -28,10 +28,10 @@ variable {o : Offsets} {s : Settings} {g told : Program} {r more later : Records
 /-- The program after a call in which `more` came, no frame passed and only TCP's sockets had a part. `at_` is the step. -/
 noncomputable def Program.heard (g : Program) (more : Records) (at_ : Step) (tcpNow : Nat) : Program :=
   { g.reported more.tcpEvents with
-    settledAt := none, idle := false, addrs := heldBy at_.addressing, now := at_.now, tcpNow }
+    settledAt := none, addrs := heldBy at_.addressing, now := at_.now, tcpNow }
 
-/-- So it is after a call on one of those sockets, on a listener, or one that sets the receive limit there is. -/
-theorem Program.after_heard (on : (ofListener step.call || onListener step.call) = true ∨ step.call = .receiveLimit g.limit)
+/-- So it is after a call on one of those sockets, or on a listener. -/
+theorem Program.after_heard (on : (ofListener step.call || onListener step.call) = true)
     (read : step.read = [])
     (wrote : step.wrote = []) (quiet : more.udpLog = []) (tcpNow : Nat) :
     g.after o s step r more tcpNow = g.heard more step tcpNow := by
@@ -43,13 +43,13 @@ theorem Program.after_heard (on : (ofListener step.call || onListener step.call)
       (fun _ => g.udpError h) = g.udpError h := by
     rw [quiet]
     cases g.port h <;> rfl
+  have leaves : LeavesIp g step := by
+    unfold LeavesIp
+    cases call : step.call <;> rw [call] at on <;> trivial
   unfold Program.after Program.heard Program.reported
   simp only [read, wrote, List.map_nil, List.append_nil, no_reset_unread read, no_octets_unread read, none_, udp, and_false,
-    exists_false, ite_false]
-  rcases on with on | on
-  · cases call : step.call <;> rw [call] at on <;> first | rfl | cases on
-  · rw [on]
-    rfl
+    exists_false, ite_false, leaves, ite_true]
+  cases call : step.call <;> rw [call] at on <;> first | rfl | cases on
 
 theorem reportsOn_append (nm : fictionet_interface_streams.tcp.TcpName) (a b : List TcpLayerTopJoin.LayerEvSettle) :
     reportsOn nm (a ++ b) = reportsOn nm a ++ reportsOn nm b := by
@@ -100,7 +100,7 @@ private theorem Program.heard_at {tcpNow : Nat} {told : Program} (h : sockets.Tc
     (icmp : told.icmp = put g.icmp h none) (abandoned : told.abandoned = put g.abandoned h 0) :
     told.heard more part tcpNow = { told with
       icmp := put (g.heard more part tcpNow).icmp h none, abandoned := put (g.heard more part tcpNow).abandoned h 0
-      settledAt := none, idle := false, addrs := heldBy part.addressing, now := part.now, tcpNow } := by
+      settledAt := none, addrs := heldBy part.addressing, now := part.now, tcpNow } := by
   unfold Program.heard Program.reported
   simp only [icmp, abandoned]
   congr 1 <;> funext k <;> by_cases same : k = h

@@ -84,7 +84,7 @@ theorem not_due_at_rest {g : Program} {t : Nat} {nm : fictionet_interface_stream
 /-- TCP's clock is not past the stack's. -/
 theorem Stood.tcp_clock {g : Program} (stood : Stood codeOffsets s n state m g r) :
     state.sockets.tcp.host.clock.val ≤ state.ifaceState.stack.last_now.val :=
-  stood.tcp.inTime.host_clock stood.with_.program stood.with_.reached stood.with_.holds stood.with_.records
+  stood.with_.tcpDue.clock
 
 /-- The stack's clock is 2^63 milliseconds and more before never. -/
 theorem Stood.clock_early {g : Program} (stood : Stood codeOffsets s n state m g r) :

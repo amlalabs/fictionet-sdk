@@ -25,7 +25,7 @@ structure LowerAt (m : PublicModel p) (s : stackOn! p.link p.ip) : Prop where
   ip : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip m.ipLog m.ipEvents
   clock : s.ip.host.now.val ≤ callTime s.last_now
 
-theorem PublicTurnReady.lowerAt {before : p.State} (ready : PublicTurnReady p before m) :
+theorem PublicTurnReady.lowerAt {before : p.State} {finds : Prop} (ready : PublicTurnReady p before m finds) :
     LowerAt m (unlimitedStack before.ifaceState.stack) :=
   ⟨ready.lower.link, ready.lower.ip, ready.lower.clock⟩
 

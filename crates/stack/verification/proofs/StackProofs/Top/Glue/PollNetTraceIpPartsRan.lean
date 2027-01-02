@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceIpReceiveRan
-import StackProofs.Top.Glue.PollNetTraceIpPoll
+import StackProofs.Top.Glue.PollNetTraceIpParts
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollReceivePrep
@@ -121,7 +121,7 @@ theorem receive_frames_steps {isIp acquiring received : Bool} {now : fictionet_c
     obtain ⟨calls, made, ran⟩ := deliver_branch_calls branch delivered
     have kept : stack.link.medium = s.stack.link.medium :=
       (deliver_frame_keeps_fields (socketUpper p.tcp p.udp)
-        ((deliver_branch_eq isIp acquiring p.tcp p.udp s.stack set frame branch).symm.trans delivered)).2.2
+        ((deliver_branch_eq isIp acquiring p.tcp p.udp s.stack set frame branch).symm.trans delivered)).2.2.2
     obtain ⟨rest, then_, after_⟩ := ih fun plain => by
       change isIp = isIpMediumBool stack.link.medium
       rw [kept]; exact medium plain

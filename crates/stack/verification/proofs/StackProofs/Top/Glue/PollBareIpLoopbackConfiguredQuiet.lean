@@ -38,6 +38,7 @@ preserved across bare-IP loopback TCP polls. -/
 structure BareIpLoopbackStackQuiet (s : stackOn! lm im) : Prop where
   medium : s.link.medium = .Ip
   lookups : s.lookups = .Last
+  own : s.own_last = false
   lastNow : s.last_now = 0#u64
   linkOwedLen : s.link.owed_len = 0#usize
   linkOwedUpLen : s.link.owed_up_len = 0#usize
@@ -431,7 +432,8 @@ theorem bare_ip_loopback_configured_interface_quiet
     rw [hIface1Eq, hNextEq]
   refine ⟨{
     medium := mediumIp
-    lookups := by rw [hStEq]; exact (StackEffect.copied_keeps_lookups copied).trans (StackEffect.iface_new_lookups newCall)
+    lookups := by rw [hStEq]; exact (StackEffect.copied_keeps_turns copied).1.trans (StackEffect.iface_new_turns newCall).1
+    own := by rw [hStEq]; exact (StackEffect.copied_keeps_turns copied).2.trans (StackEffect.iface_new_turns newCall).2
     lastNow := by rw [hStEq]; change out.last_now = _; rw [copyNow]; exact hLastNow0
     linkOwedLen := by rw [hStEq]; change out.link.owed_len = _; rw [copyLink]; exact hLinkFields.2.2.2.2.2.2.2.1
     linkOwedUpLen := by rw [hStEq]; change out.link.owed_up_len = _; rw [copyLink]; exact hLinkFields.2.2.2.2.2.2.2.2.1

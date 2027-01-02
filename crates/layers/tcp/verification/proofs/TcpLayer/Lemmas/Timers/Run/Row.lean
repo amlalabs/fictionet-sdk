@@ -178,7 +178,7 @@ private theorem tick_at (H : TcpTopInvPlus mem laws config key cookieKey deviceM
       refine ⟨⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', rows', notBefore', due'⟩, rel.only_logged,
         rel.opened⟩, atNow, onTime, frame, (fun row' found => ?_), ?_⟩
       · have quiet := TcpLayerTopTimersQuiet.tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock s.clock row ticked
-          (TcpLayerTopTimersQuiet.quietRowWf_of_rel H.toRel slot) le_rfl runs tick
+          (TcpLayerTopTimersQuiet.quietRowWf_of_rel H.toRel slot) le_rfl tick
         obtain rfl := SlotSome.unique found installed
         obtain ⟨-, -, timeWait, idle, -⟩ := quiet.2.1 far
         exact ahead_of_idle rel found timeWait idle

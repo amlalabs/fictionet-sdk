@@ -18,7 +18,7 @@ import StackProofs.Effect.Tx.DeferUdpEth
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.SendUdpEth
 
-/-! Each step of egress keeps `LowerStackReady`: `InterfaceOf.lower_step`, also where it does nothing, `LowerDrain`,
+/-! Each step of egress keeps `LowerStackReady`: `InterfaceOf.lower_step`, also where it does nothing,
 `InterfaceOf.tcp_step` and `InterfaceOf.udp_step`, also where the answer is `.Retry`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -48,11 +48,20 @@ private theorem sync_link_due_keeps_ready {s s' : stackOn! lm im}
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> (cases Library.ok_inj h; exact ⟨⟨hdue, hl, hi⟩, rfl⟩)
 
+/-- A lookup put off may take its place: Link's clock stays at most the stack's, and its due time is noted. -/
+theorem _root_.StackEffect.Tx.PlaceTaken.keeps_ready {s left : stackOn! lm im} (taken : StackEffect.Tx.PlaceTaken s left)
+    (ready : LowerStackReady s) : LowerStackReady left ∧ left.last_now = s.last_now := by
+  cases taken with
+  | none => exact ⟨ready, rfl⟩
+  | @asked hop link lookup_at _ _ want due =>
+    have clock := LinkLayerTop.ClockBound.want (request := ⟨.V6 hop, 0#u32, 0#u8⟩) ready.linkClock le_rfl want
+    exact sync_link_due_keeps_ready (s := { s with link, lookup_at }) due clock ready.ipClock
+
 private theorem ready_turn {s : stackOn! lm im} {t : layer.Turn} (hr : LowerStackReady s) :
     LowerStackReady { s with turn := t } :=
   ⟨hr.linkDue, hr.linkClock, hr.ipClock⟩
 
-/-! ## Section 1: Lower-step readiness (`InterfaceOf.lower_step` & `LowerDrain`) -/
+/-! ## Section 1: Lower-step readiness (`InterfaceOf.lower_step`) -/
 
 /-- `tx.Stack.prepare_link` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_link_keeps_ready {s mid : stackOn! lm im} {o : Option tx.LinkPlan}
@@ -78,7 +87,7 @@ theorem prepare_ip_keeps_ready {s mid : stackOn! lm im} {o : Option tx.IpStep}
     (fun before asked => LinkLayerTop.ClockBound.want_retry before le_rfl asked)
   have ip := StackEffect.Tx.prepare_ip_ip (P := (·.host.now.val ≤ s.last_now.val)) h
     (fun prepared => ip_prepare_clock_le prepared hr.ipClock le_rfl)
-    fun before unsent => by rw [ip_unsent_keeps_now unsent]; exact before
+    fun _ before unsent => by rw [ip_unsent_keeps_now unsent]; exact before
   exact ⟨⟨due, now ▸ link, now ▸ ip⟩, now⟩
 
 /-- `tx.Stack.prepare_lower_ip` preserves `LowerStackReady` and `last_now`. -/
@@ -229,7 +238,7 @@ theorem lower_step_keeps_ready {driver : device.Device D} {now : fictionet_core.
       simp only [Std.uncurry_apply_pair] at step
       pop step; cases Library.ok_inj step
       obtain ⟨hr2, hn2⟩ := emit_lower_keeps_ready hemit hr1
-      exact ⟨hr2, hn2.trans hn1⟩
+      exact ⟨{ hr2 with }, hn2.trans hn1⟩
 
 /-- The state returned by a lower `.Nothing` before the next transport or quiet
 step preserves `LowerStackReady` and `last_now` unconditionally. -/
@@ -249,20 +258,6 @@ theorem LowerStackReady.settles {U : Type} {above : Upper U} {s s' : stackOn! lm
       (fun ended held => (ip_expire_keeps ended held (Nat.min_le_left ..)).1) ready.ipClock
   rw [settles.beside]
   exact ⟨{ ready with ipClock := clock }, rfl⟩
-
-/-- Every returned `LowerDrain` preserves `LowerStackReady` and `last_now`
-unconditionally. -/
-theorem lower_drain_keeps_ready {driver : device.Device D} {now : fictionet_core.Time}
-    {s out : stackOn! lm im} {dev outDev : D} {before continues marked : Bool}
-    (run : LowerDrain driver now s dev before out outDev continues marked)
-    (hr : LowerStackReady s) :
-    LowerStackReady out ∧ out.last_now = s.last_now := by
-  induction run with
-  | idle step | blocked step | retry step => exact lower_step_keeps_ready step hr
-  | sent step _ ih | dropped step _ _ ih =>
-    obtain ⟨hr1, hn1⟩ := lower_step_keeps_ready step hr
-    obtain ⟨hr2, hn2⟩ := ih hr1
-    exact ⟨hr2, hn2.trans hn1⟩
 
 /-! ## Section 2: Transport-step readiness (`tcp_step`, `udp_step`, and `.Retry`) -/
 
@@ -431,7 +426,7 @@ theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
       | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_tcp_ip_keeps_ready tcp.fictionet_layer_tcpmemoryMemoryInst hemit hr1
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨⟨hr2.linkDue, hr2.linkClock, hr2.ipClock⟩, rfl, hn2.trans hn1⟩)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨tes, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
@@ -450,7 +445,7 @@ theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
       | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_tcp_eth_keeps_ready tcp.fictionet_layer_tcpmemoryMemoryInst hemit hr1
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨⟨hr2.linkDue, hr2.linkClock, hr2.ipClock⟩, rfl, hn2.trans hn1⟩)
 
 /-- The native intermediate stack returned by `InterfaceOf.tcp_step` with
 `.Retry` before its first lower step satisfies `LowerStackReady` (no `PollReach`
@@ -616,7 +611,7 @@ theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
       | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_udp_ip_keeps_ready udp.fictionet_layer_udpmemoryMemoryInst hemit hr1
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨⟨hr2.linkDue, hr2.linkClock, hr2.ipClock⟩, rfl, hn2.trans hn1⟩)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨ues, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
@@ -635,7 +630,7 @@ theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩)
       | sent _ hemit _ =>
         obtain ⟨hr2, hn2⟩ := emit_udp_eth_keeps_ready udp.fictionet_layer_udpmemoryMemoryInst hemit hr1
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr2, rfl, hn2.trans hn1⟩)
+        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨⟨hr2.linkDue, hr2.linkClock, hr2.ipClock⟩, rfl, hn2.trans hn1⟩)
 
 /-- The native intermediate stack returned by `InterfaceOf.udp_step` with
 `.Retry` before its first lower step satisfies `LowerStackReady` (no `PollReach`
@@ -658,7 +653,6 @@ theorem udp_step_retry_ready (isIp : Bool)
 #print axioms emit_lower_keeps_ready
 #print axioms lower_step_keeps_ready
 #print axioms lower_step_nothing_ready
-#print axioms lower_drain_keeps_ready
 #print axioms prepare_tcp_ip_keeps_ready
 #print axioms defer_tcp_eth_keeps_ready
 #print axioms prepare_tcp_eth_keeps_ready

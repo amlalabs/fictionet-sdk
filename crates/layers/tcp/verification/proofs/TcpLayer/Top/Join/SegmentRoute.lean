@@ -41,8 +41,9 @@ theorem ReadsAs.one {a b : Rw} {net : fictionet_proto_tcp.segment.Network} {sp d
     (one : OneConnection mem a net sp dp) : OneConnection mem b net sp dp := by
   simpa only [OneConnection, Answers, reads.2] using one
 
-/-- What the host shows of itself to a segment: the key and the time of its cookies, its own key, and the microseconds. -/
-def shows (host : Tcp M Bf Rn Rw Ow) := (host.cookies, host.cookie_sent_at, host.key, host.micros)
+/-- What the host shows of itself to a segment: the key and the time of its cookies, how much it owes, its own key, and the
+microseconds. -/
+def shows (host : Tcp M Bf Rn Rw Ow) := (host.cookies, host.cookie_sent_at, host.owed_len, host.key, host.micros)
 
 variable (mem) in
 /-- The lookup `look` finds the row for the segment, as a scan of the rows does. -/
@@ -70,11 +71,10 @@ variable (mem) in
 inductive SegmentRoute (before : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (now : U64) (after : Tcp M Bf Rn Rw Ow) : Prop
   /-- By the general path. -/
-  | general {host final : Tcp M Bf Rn Rw Ow} {looked : Lookup} {traffic : U8} {mtu : U32} {out : Arrived}
+  | general {host : Tcp M Bf Rn Rw Ow} {looked : Lookup} {traffic : U8} {mtu : U32} {out : Arrived}
       (start : ReadsAs mem before.rows host.rows) (shown : shows host = shows before)
       (named : NamesRow mem host net bytes fun sp dp => lookOf mem host net sp dp looked)
-      (run : Tcp.take_general_looked mem host net bytes syns traffic now mtu looked = ok (out, final))
-      (rows : final.rows = after.rows)
+      (run : Tcp.take_general_looked mem host net bytes syns traffic now mtu looked = ok (out, after))
   /-- By header prediction. -/
   | predicted {host final : Tcp M Bf Rn Rw Ow} {i headerLen : Usize} {out : Arrived}
       {w0 seqWire ackWire w3 w4 i1 i3 i4 : U32} (start : ReadsAs mem before.rows host.rows)
@@ -95,7 +95,7 @@ private theorem reads_stepped : ReadsAs mem before.rows (TcpLayerStepClock.stepp
 private theorem of_unlooked {mtu : U32} (start : ReadsAs mem before.rows host.rows) (shown : shows host = shows before)
     (run : Tcp.take_general_looked mem host net bytes syns traffic now mtu .Unlooked = ok (out, after)) :
     SegmentRoute mem before net bytes syns now after :=
-  .general start shown (fun _ _ _ => rfl) run rfl
+  .general start shown (fun _ _ _ => rfl) run
 
 /-- The row that header prediction works on, named by the ports it read. -/
 private theorem names_predicted (laws : TcpStorageLaws mem) {i headerLen : Usize}
@@ -122,7 +122,7 @@ private theorem of_declined {mtu : U32} (laws : TcpStorageLaws mem) {next : Tcp 
     SegmentRoute mem before net bytes syns now after := by
   obtain ⟨same, count, reads⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem laws.rows host i bytes
     seqWire ackWire w3 w4 offset headerLen flags window now next declined
-  refine .general ⟨count.trans start.1, fun j => (reads j).trans (start.2 j)⟩ ((congrArg shows same).trans shown) ?_ run rfl
+  refine .general ⟨count.trans start.1, fun j => (reads j).trans (start.2 j)⟩ ((congrArg shows same).trans shown) ?_ run
   intro d decoded one
   simp only [OneConnection, Answers, reads] at one
   exact (TcpLayerFindFor.find_for_congr_rows count reads (named d decoded one).symm).symm
@@ -146,7 +146,7 @@ private theorem of_unfiled {mtu : U32} (laws : TcpStorageLaws mem) (start : Read
   obtain ⟨slot, found, run⟩ := Library.bind_ok_inv run
   cases slot with
   | none =>
-    refine .general start shown ?_ run rfl
+    refine .general start shown ?_ run
     intro d decoded _
     obtain ⟨source, destination, -⟩ := TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d decoded _ _ _ _ _ _
       _ _ w0Run seqRun ackRun w3Run i1Run i3Run i4Run lenRun

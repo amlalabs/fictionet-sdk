@@ -1,3 +1,6 @@
+import LinkLayer.Top.BareQuiet
+import LinkLayer.Top.PullAnyLimit
+import LinkLayer.Top.PullSettles
 import LinkLayer.Top.SendAnyLimit
 import LinkLayer.Top.EthernetAt
 import LinkLayer.Top.NoneDue
@@ -10,7 +13,7 @@ Before the step Link may be behind the clock its log has come to. Its first `pre
 answers as a link that stands at the log (`LinkRelated`). On Ethernet Link's invariant holds there. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
-open LinkLayerTop LinkReceiveLimit
+open LinkLayerForm LinkLayerTop LinkReceiveLimit
 
 set_option autoImplicit false
 
@@ -50,23 +53,40 @@ theorem prepare {o} {now : U64} (related : LinkRelated b link)
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans ran)
   exact ⟨_, _, kept⟩
 
+theorem pull {answer} {now : U64} (related : LinkRelated b link)
+    (ran : p.link.takes.pull link now = ok (answer, next)) : LinkRelated b next := by
+  obtain ⟨_, _, rel⟩ := related
+  obtain ⟨_, _, _, run, kept, -⟩ := b.link.m₁.pull now rel
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans ran)
+  exact ⟨_, _, kept⟩
+
+/-- The same of a link with a limit, whose clock went on to that of the pull. -/
+theorem pull_unlimited {answer} {now : U64} (related : LinkRelated b (limited core.num.Usize.MAX (LinkEffect.advancedLink link now)))
+    (ran : p.link.takes.pull link now = ok (answer, next)) :
+    LinkRelated b (limited core.num.Usize.MAX (LinkEffect.advancedLink next now)) := by
+  obtain ⟨_, ran, left⟩ := pull_any_receive_limit (set_receive_limit_eq ..) (pull_advanced ran)
+  cases Library.ok_inj ((set_receive_limit_eq ..).symm.trans left)
+  exact related.pull ran
+
 private theorem whole (limit : link.receive_limit = core.num.Usize.MAX) : limited core.num.Usize.MAX link = link :=
   limited_same ((receive_limit_eq p.link.mem link).trans (congrArg ok limit))
 
 private theorem read (related : LinkRelated b link) :
-    link.medium = b.medium ∧ (b.medium = .Ethernet → EthernetAt link ∧ link.unreachable_ms.val ≤ 3000) := by
+    link.medium = b.medium ∧ (b.medium = .Ip → BareQuiet link) ∧
+      (b.medium = .Ethernet → EthernetAt link ∧ link.unreachable_ms.val ≤ 3000) := by
   obtain ⟨_, _, rel⟩ := related
   rw [b.linkRel] at rel
   have hold := b.linkHold
   generalize b.medium = medium at rel ⊢
   unfold configuredLinkLogRelForMedium at rel
   split at rel
-  · obtain ⟨⟨_, body⟩, -⟩ := rel
-    exact ⟨body.inv.medium, nofun⟩
+  · obtain ⟨bare, limit⟩ := rel
+    have quiet : BareQuiet link := BareIpLogRel.quiet ((whole limit).symm ▸ bare)
+    exact ⟨quiet.medium, fun _ => quiet, nofun⟩
   · split at rel <;> obtain ⟨⟨_, body⟩, limit⟩ := rel
-    · exact ⟨body.inv.medium, fun _ => ⟨.inl ⟨_, _, (whole limit).symm ▸ body.inv, (whole limit).symm ▸ body.solicit_at⟩,
+    · exact ⟨body.inv.medium, nofun, fun _ => ⟨.inl ⟨_, _, (whole limit).symm ▸ body.inv, (whole limit).symm ▸ body.solicit_at⟩,
         body.inv.unreachable_eq.symm.trans_le hold⟩⟩
-    · exact ⟨body.inv.shadow.medium, fun _ => ⟨.inr ⟨_, _, (whole limit).symm ▸ body.inv⟩,
+    · exact ⟨body.inv.shadow.medium, nofun, fun _ => ⟨.inr ⟨_, _, (whole limit).symm ▸ body.inv⟩,
         body.inv.shadow.unreachable_eq.symm.trans_le hold⟩⟩
 
 /-- After a `prepare` that had nothing to send, Link's timers are after its clock. -/
@@ -85,10 +105,12 @@ theorem none_due {t : U64} (related : LinkRelated b link) (early : t.val < U64.m
 
 theorem medium (related : LinkRelated b link) : link.medium = b.medium := related.read.1
 
-theorem ethernet (related : LinkRelated b link) (medium : b.medium = .Ethernet) : EthernetAt link := (related.read.2 medium).1
+theorem quiet (related : LinkRelated b link) (medium : b.medium = .Ip) : BareQuiet link := related.read.2.1 medium
+
+theorem ethernet (related : LinkRelated b link) (medium : b.medium = .Ethernet) : EthernetAt link := (related.read.2.2 medium).1
 
 theorem hold (related : LinkRelated b link) (medium : b.medium = .Ethernet) : link.unreachable_ms.val ≤ 3000 :=
-  (related.read.2 medium).2
+  (related.read.2.2 medium).2
 
 end LinkRelated
 

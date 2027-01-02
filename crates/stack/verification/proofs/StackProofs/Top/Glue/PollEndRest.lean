@@ -55,7 +55,7 @@ theorem udp_step_rests (rests : Rest a.stack)
   cases went with
   | Sent => exact kept.udp rests (.inl rfl) step
   | Full => exact kept.udp rests (.inr rfl) step
-  | Nothing => rwa [(udp_step_nothing_keeps_stack step).1]
+  | Nothing => rwa [(udp_step_nothing_inv step).1]
   | Retry => exact (on rfl).elim
 
 private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack)
@@ -82,7 +82,7 @@ private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack)
 
 /-- A turn that sent, had nothing to send, or met a full device. -/
 theorem turn_rests {due may x y : Bool} (rests : Rest a.stack)
-    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set (due, may) x =
+    (run : iface.egress.InterfaceOf.turn isIp false p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set (due, may) x =
       ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   cases due with
   | false =>
@@ -115,32 +115,18 @@ theorem turn_rests {due may x y : Bool} (rests : Rest a.stack)
 
 end transports
 
-variable (laws : PublicPollStepLaws p)
-
-include laws
-
-/-- `Rest` holds after a drain that goes on. -/
-theorem drained_rests {s : p.Iface} {stack stack' : stackOn! p.link p.ip} {dev dev' : p.D} {set : p.Sockets}
-    {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
-    (on : continues = true) (here : PublicLowerState p isIp ⟨{ s with stack }, dev, set⟩) : Rest stack' := by
-  induction run with
-  | idle step => exact kept.lower (s := { s with stack := _ }) here step
-  | retry step => exact (lower_step_not_retry _ _ _ _ _ _ step).elim
-  | blocked => cases on
-  | sent step _ ih | dropped step _ _ ih => exact ih on (here.lower_step laws (s := { s with stack := _ }) step)
-
 /-- A phase of the loop: `Rest` holds where a turn of the transports starts. -/
 theorem RestKept.loop :
     LoopKept p isIp udpEmpty tcpIdle now (fun _ => True) (fun s => Rest s.ifaceState.stack) where
-  lower := fun _ _ _ => trivial
-  drained := fun {s _ _ _ _} here _ drain => drained_rests kept laws (s := s.ifaceState) drain rfl here
-  pull := fun _ _ => trivial
-  pullTurn := fun rests _ => rests
-  quiet := fun _ _ => trivial
-  turn := fun _ rests _ run => ⟨trivial, fun sent => turn_rests kept rests run (by simp [sent])⟩
-  inside := fun _ _ _ => trivial
+  lower _ _ _ := trivial
+  last here _ := kept.lower here
+  clocks _ _ _ := trivial
+  inner _ _ _ _ := trivial
+  gave _ := trivial
+  quiet _ _ := trivial
+  turn _ rests _ run := ⟨trivial, fun sent => turn_rests kept rests run (by simp [sent])⟩
+  inside _ _ _ := trivial
 
-omit laws in
 /-- Where the rounds stopped with nothing more to send, `Rest` holds, and the layers below have nothing to do now. -/
 theorem QuietRound.rests {mid : p.State}
     (ended : QuietRound p isIp udpEmpty tcpIdle now (fun s => Rest s.ifaceState.stack) mid) :
@@ -149,14 +135,12 @@ theorem QuietRound.rests {mid : p.State}
   · exact ⟨quiet, carried⟩
   · exact ⟨quiet, turn_rests kept carried turn nofun⟩
 
-omit laws in
 /-- And where they stopped with the turns inside the host spent. -/
 theorem SpentRound.rests {mid : p.State}
     (spent : SpentRound p isIp udpEmpty tcpIdle now (fun s => Rest s.ifaceState.stack) mid) : Rest mid.ifaceState.stack :=
   have ⟨_, _, _, _, _, _, _, _, carried, _, turn⟩ := spent.cases
   turn_rests kept carried turn nofun
 
-omit laws in
 theorem StoppedRound.rests {mid : p.State} {last : EgressEnd}
     (stopped : StoppedRound p isIp udpEmpty tcpIdle now (fun s => Rest s.ifaceState.stack) mid last) :
     StackEffect.owesNow mid.ifaceState.stack = ok false ∧ Rest mid.ifaceState.stack := by
@@ -165,6 +149,10 @@ theorem StoppedRound.rests {mid : p.State} {last : EgressEnd}
   | spent => exact ⟨stopped.2, stopped.1.rests kept⟩
   | _ => exact stopped.elim
 
+variable (laws : PublicPollStepLaws p)
+
+include laws
+
 /-- **Where a loop ends of which the device refused nothing**, `Rest` holds, and the layers below have nothing to do now,
 whether or not a packet to the host itself waits for the next poll. -/
 theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : Bool}
@@ -172,7 +160,7 @@ theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : 
     (none : noFull = true) (here : PublicLoopState p isIp start) :
     PublicLoopState p isIp out ∧ StackEffect.owesNow out.ifaceState.stack = ok false ∧ Rest out.ifaceState.stack := by
   have loop : LoopCarries p isIp now (fun _ _ => True) (fun _ s => Rest s.ifaceState.stack) :=
-    ⟨fun _ _ => RestKept.loop kept laws, fun _ _ _ => trivial, fun _ _ _ => trivial⟩
+    ⟨fun _ _ => kept.loop, fun _ _ _ => trivial, fun _ _ _ => trivial⟩
   refine ⟨(run.keeps laws here loop fun _ _ => trivial).1, ?_⟩
   subst none
   obtain ⟨_, _, ⟨_, ended, rfl⟩ | ⟨_, _, _, _, -, -, settled, ⟨-, no⟩ | ⟨rfl, spent⟩⟩⟩ := run.ends laws here loop fun _ _ => trivial

@@ -296,7 +296,7 @@ theorem step_fresh_open_active_plus
       (rowRecords_of_open_active_mtu (lwB := bufLaw laws) (lwE := runsLaw laws) (ends := ends) (mtu := deviceMtu) hpos hcl (hRows.next_rtt_default at_ row ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩) href hoa hcar hown
         (by rw [heff, H.clock_inv.clock_eq]; exact (Nat.max_comm _ _).le)).1⟩
   exact ⟨g, row', back, ev, hg, hmut, hoa,
-    hev_eq.trans (by simp only [slotRecordId, hrow'_facts.2.2]; rfl), hev_eq ▸ hPlus'.with_unread _ _ _ true, hOT⟩
+    hev_eq.trans (by simp only [slotRecordId, hrow'_facts.2.2]; rfl), hev_eq ▸ hPlus'.with_unread _ _ _ _ true, hOT⟩
 
 end OpenCalls
 

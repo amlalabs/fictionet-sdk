@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_reset_first
+public import FictionetLayerTcp.Groups.Tcp_owed_go_first_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,12 +54,16 @@ def Tcp.flush_resets_first
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (ends : conn.Ends) :
+  («at» : Std.Usize) (ends : conn.Ends) (opens : Bool) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       self.rows
-  Tcp.flush_resets_first_loop memoryMemoryInst self «at» ends count 0#usize
+  let self1 ←
+    Tcp.flush_resets_first_loop memoryMemoryInst self «at» ends count 0#usize
+  if opens
+  then Tcp.owed_go_first memoryMemoryInst self1 ends
+  else ok self1
 
 end fictionet_layer_tcp

@@ -493,7 +493,7 @@ theorem size_refusal_send_lowered_step
         have := ready0.len_eq; have := hbh.1; have := hbh.2.2.1; omega
       obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_bare, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
         TcpLayerTopTimersReset.send_of_owed_fields
-          ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
+          ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32, false⟩
           hd.len hlen_le4 hd.requested hsend
       simp only [tcpReading]
       refine ⟨?_, ?_, hrq_proto, hrq_bare, ?_, ?_, ?_, rfl, ?_⟩
@@ -534,6 +534,6 @@ theorem size_refusal_send_lowered_step
       · trivial
       · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here; trivial,
     fun skips => skips.append H' (sizeCalls_sendsNoText nm inc.pair t limit.val tx more current),
-    fun _ => .of_noSyn (by cases current <;> rfl), fun _ => .of_noSyn (by cases current <;> rfl)⟩
+    fun _ => .of_noSyn (by cases current <;> rfl), fun _ _ => .of_noSyn (by cases current <;> rfl)⟩
 
 end TcpLayerSizeRefusal

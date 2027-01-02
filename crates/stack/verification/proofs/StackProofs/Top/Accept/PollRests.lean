@@ -22,18 +22,18 @@ private theorem loop_rests {start mid : p.State} {next : p.Sockets} {now : ficti
     {isIp udpEmpty received changed swept noFull : Bool} {clock : U64}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed noFull)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
-    (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
+    (start_ : PublicLoopState p isIp start ∧ TcpBegins p start)
     (at_ : mid.ifaceState.stack.last_now = clock) (time : next.tcp.now = clock) :
     (∃ t, TcpTop.RestsAt p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu next.tcp.host n.base.mtu) t) ∨
       next.tcp.host.text_untimed = false := by
   subst at_
   have laws := public_poll_step_laws p
-  obtain ⟨here, covers⟩ := start_
+  obtain ⟨here, begins⟩ := start_
   have swept_ {I} := end_egress_poll_keeps p.storage.tcpMemory (tcp := p.tcp) (udp := p.udp) (I := I) (ss := mid.sockets) (after := next)
     (swept := swept) (now := mid.ifaceState.stack.last_now)
   have kept := (swept_ (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial) sweep trivial).2.2
-  rcases egress_loop_tcp_ends laws loop here covers (kept.symm.trans time) with rests | ⟨_, _, -, waits, timers⟩
-  · obtain ⟨⟨_, public_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
+  rcases egress_loop_tcp_ends laws loop here begins (kept.symm.trans time) with rests | ⟨_, _, -, waits, timers⟩
+  · obtain ⟨⟨⟨_, public_, synced, _⟩, -⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
     obtain ⟨_, _, _, rests⟩ := sweep_tcp_rests public_ synced rests sweep
     exact .inl ⟨_, rests.frame (next := tcpAtMtu next.tcp.host n.base.mtu)
       { rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ } fun _ => rfl⟩

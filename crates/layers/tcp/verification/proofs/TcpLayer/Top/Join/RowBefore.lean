@@ -58,7 +58,7 @@ theorem row_before (laws : TcpStorageLaws mem) {now : U64} {endpoints : fictione
       cases opens with
       | false => exact (Library.ok_pair_inj last).2 ▸ RowsKept.refl _
       | true =>
-        obtain ⟨-, rfl⟩ | ⟨-, _, flush⟩ := TcpEffect.clearPair_inv last
+        obtain ⟨-, rfl⟩ | ⟨-, _, _, flush⟩ := TcpEffect.clearPair_inv last
         · exact RowsKept.refl _
         · exact (ArriveSteps.kept (key := s.key) (micros := s.micros) (now := now)).flush_resets_first laws (RowsKept.refl _) flush
     obtain ⟨next, slot, held⟩ := kept.forth i c there

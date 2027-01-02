@@ -1,5 +1,7 @@
+import TcpLayer.Lemmas.Queue.OwedAfter
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Steps
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.ReplyTaken
+import TcpLayer.Lemmas.RowsInvPlus.WithUnread
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.ClearDeferredKeepsWithReads
 
 /-! # The neighbor of the chosen owed reply is not resolved yet
@@ -72,13 +74,13 @@ theorem deferred_reset_plus (now : U64)
     ∃ s', (tcpTakes mem).LayerInst.deferred s now = ok s' ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ deferredSteps mem s now) h ∧
       r.At (r.clock l now) (deferredSteps mem s now) ∧
-      OnTime r l (deferredSteps mem s now) (r.clock l now) (r.clock l now) := by
+      OnTime r l (deferredSteps mem s now) (r.clock l now) (r.clock l now) ∧ OwedAfter laws s s' l (deferredSteps mem s now) := by
   intro r
   by_cases early : (effNow s now).val < seq.FAR.val - 1
   · rw [deferredSteps_waits selected early, List.append_nil]
-    refine ⟨_, TcpLayerTopTimersChosen.deferred_chosen_reset mem s now selected early, ?_, List.forall_mem_nil _,
-      fun recoverable => by rwa [List.append_nil]⟩
-    rw [stepped_of_le s now (by have := effNow_val s now; rw [← reached] at this; omega)]
+    have run := TcpLayerTopTimersChosen.deferred_chosen_reset mem s now selected early
+    rw [stepped_of_le s now (by have := effNow_val s now; rw [← reached] at this; omega)] at run
+    refine ⟨_, run, ?_, List.forall_mem_nil _, fun recoverable => by rwa [List.append_nil], .stays (.of_same rfl rfl rfl)⟩
     exact reply_waits H (Nat.zero_lt_of_lt below) reached since early
   · rw [deferredSteps_dropped selected early]
     have clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8 := by
@@ -105,11 +107,11 @@ theorem deferred_reset_plus (now : U64)
       cases replies with
       | nil => cases oldest
       | cons => simp [HostCalls.owedStep, last]
-    obtain ⟨kept, atTime, onTime⟩ := reply_taken now H taken below owes first
+    obtain ⟨kept, atTime, onTime, left⟩ := reply_taken now H taken below owes first
       (ev := .droppedReply (effNow s now).val) (h' := h) dropped rfl rfl (fun _ => rfl) nofun rfl rfl
       (kept_append_same_host_silent H.kept rfl rfl rfl rfl rfl)
-    refine ⟨_, ?_, kept, atTime, onTime⟩
-    exact (TcpLayerTopTimersChosen.deferred_chosen_reset_ceiling mem s now selected
-      (Nat.le_of_not_lt early)).trans (TcpEffect.Tcp.unsent_chosen_reset selected take)
+    exact ⟨_, (TcpLayerTopTimersChosen.deferred_chosen_reset_ceiling mem s now selected
+      (Nat.le_of_not_lt early)).trans (TcpEffect.Tcp.unsent_chosen_reset selected take),
+      kept.with_unread _ _ _ _ _, atTime, onTime, .taken owes left rfl taken⟩
 
 end TcpLayerTopRowsInvPlusPrepare

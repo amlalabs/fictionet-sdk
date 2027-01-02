@@ -14,11 +14,22 @@ places), a setting (`Tcp.host_set`), or one of the requests whose work is a
 numeral. The premises read the rows and the owed ring of the state
 `step_clock` gives; `Tcp.step_clock.keeps` gives them from the state's own. -/
 
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result Counted
 
-counted_work fictionet_layer_tcp.Counted.Tcp.host_call {n : Std.Usize} {O : Nat}
-  (hc : ∀ now1 self1 c, (fictionet_layer_tcp.Counted.Tcp.step_clock memoryMemoryInst self now).run = ok ((now1, self1), c) →
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows = ok n)
-  (hO : ∀ now1 self1 c, (fictionet_layer_tcp.Counted.Tcp.step_clock memoryMemoryInst self now).run = ok ((now1, self1), c) →
-    ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed = ok p →
-      p.length ≤ O)
+set_option autoImplicit false
+
+namespace fictionet_layer_tcp.Counted
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+theorem Tcp.host_call.work (laws : TcpLayerTopInv.TcpStorageLaws mem) (self : Tcp M Bf Rn Rw Ow) (now : Std.U64)
+    (call : fictionet_interface_streams.tcp.TcpHostCall) {n : Std.Usize} {O : Nat}
+    (hc : ∀ now1 self1 c, (Tcp.step_clock mem self now).run = ok ((now1, self1), c) →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows = ok n)
+    (hO : ∀ now1 self1 c, (Tcp.step_clock mem self now).run = ok ((now1, self1), c) →
+      ∀ p, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed = ok p → p.length ≤ O) :
+    Bounded (Tcp.host_call mem self now call) (22 * n.val + 13 * O + 363) := by
+  unfold Tcp.host_call
+  bound_done
+
+end fictionet_layer_tcp.Counted

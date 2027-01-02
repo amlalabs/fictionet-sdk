@@ -44,6 +44,7 @@ private theorem path_too_big_local_limit4 {told} (run : Host.path_too_big_local 
 theorem LocalCall.counts (call : LocalCall mem now h h') (within : ErrorsWithin h.limit4 n) : ErrorsWithin h'.limit4 n := by
   cases call with
   | ticks run => exact (host_set_now_moves run).limit4 ▸ within
+  | drops run => exact (host_settle_owed_moves run).limit4 ▸ within
   | wraps run => obtain ⟨_, _, _, _, _, _, -, -, rfl⟩ := IpEffect.host_wrap_writes run; exact within
   | leaves run =>
     unfold Host.emit_icmp_at at run

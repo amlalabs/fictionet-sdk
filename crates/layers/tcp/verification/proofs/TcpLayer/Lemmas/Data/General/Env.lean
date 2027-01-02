@@ -105,7 +105,7 @@ theorem openEnv_of_slot
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (htr : EnvTrace (bufLaw laws) row inc.agreed inc.proto)
-    (hfar : row.now.val < seq.FAR.val) (late : row.retrans.probe_owed = .Owed → 0 < row.now.val) :
+    (hfar : row.now.val < seq.FAR.val) (late : row.retrans.probe_owed ≠ .No → 0 < row.now.val) :
     ∃ rs, OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row inc.agreed inc.proto rs := by
   obtain ⟨hft, hnss, hntw⟩ := four_of hst
   have hwf := hRows.slot_wf i row hslot

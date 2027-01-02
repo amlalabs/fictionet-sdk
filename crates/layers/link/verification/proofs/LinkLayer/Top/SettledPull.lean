@@ -32,9 +32,9 @@ namespace LinkSettled
 private theorem took (kept : LinkSettled now a b) (notice : TookNotice b item popped) : LinkSettled now a popped := by
   obtain ⟨parts, told, ready⟩ := notice
   obtain ⟨start, count, rfl⟩ : ∃ start count, popped = { b with owed_up_start := start, owed_up_len := count } := ⟨_, _, parts⟩
-  refine ⟨kept.host.trans ⟨rfl, rfl, rfl, rfl, rfl, .rfl⟩, kept.reached, ⟨ready, kept.tests.tested, fun _ _ => trivial⟩,
+  refine ⟨kept.host.trans ⟨rfl, rfl, rfl, rfl, rfl, .rfl, id⟩, kept.reached, ⟨ready, kept.tests.tested, fun _ _ => trivial⟩,
     ⟨kept.cache.rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id, kept.cache.asks,
-      fun row member some_ looks => (kept.cache.waits row member some_ looks).of_same looks rfl fun e => e.of_same rfl rfl rfl,
+      fun row member some_ ends => kept.cache.sendable row member some_ (ends.of_same rfl rfl rfl),
       kept.cache.lives, fun item owed => kept.cache.told item (told ▸ .tail _ owed), ?_,
       kept.cache.failed⟩, ⟨⟨{ kept.arp.table.1 with }, kept.arp.table.2⟩, kept.arp.spent, kept.arp.known, kept.arp.failed⟩,
     kept.learns.trans (.same rfl), kept.start⟩
@@ -73,9 +73,9 @@ theorem of_frame (kept : LinkSettled now a b)
   replace coherent := coherent kept.arp.table.1
   generalize c.address = address, c.neighbour_hint = hint, c.receive_limit = limit at frame
   subst frame
-  exact ⟨kept.host.trans ⟨rfl, rfl, rfl, rfl, rfl, .rfl⟩, kept.reached, kept.tests.unread,
+  exact ⟨kept.host.trans ⟨rfl, rfl, rfl, rfl, rfl, .rfl, id⟩, kept.reached, kept.tests.unread,
     ⟨kept.cache.rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id, kept.cache.asks,
-      fun row member some_ looks => (kept.cache.waits row member some_ looks).of_same looks rfl fun e => e.of_same rfl rfl rfl,
+      fun row member some_ ends => kept.cache.sendable row member some_ (ends.of_same rfl rfl rfl),
       kept.cache.lives, kept.cache.told, kept.cache.few, kept.cache.failed⟩,
     ⟨⟨coherent, kept.arp.table.2⟩, kept.arp.spent, kept.arp.known, kept.arp.failed⟩, kept.learns.trans (.same rfl),
     kept.start⟩
@@ -112,9 +112,10 @@ theorem of_bare {config : memory.Config} {defers : Prop} (quiet : BareQuiet a) (
   have ready := called.ready
   refine ⟨.refl a, reached, .of_untested ready.1 fun i inside own read => (inv.own_assigned i inside own read).assigned, ?_,
     .refl ready.2.1 (.inl fun row member due => (inv.nb_idle row member).1 due.1), .refl a,
-    ⟨ready.1, fun ether => (nomatch bare.symm.trans ether), fun row member some_ => (empty row member some_).elim, room⟩⟩
+    ⟨ready.1, fun ether => (nomatch bare.symm.trans ether), room⟩⟩
   refine ⟨⟨fun _ _ _ _ _ _ _ read _ some_ _ => (empty _ (List.mem_of_getElem? read) some_).elim,
       fun row member some_ => (empty row member some_).elim, fun row member some_ => (empty row member some_).elim,
+      lasts_pos inv.s_retrans_pos inv.s_reachable_pos,
       fun row member some_ => (empty row member some_).elim, fun row member some_ => (empty row member some_).elim⟩,
     fun row member spent => empty row member spent.1, fun row member some_ => (empty row member some_).elim, fun router member => by simp [lifetimeOver, inv.routers_empty router member],
     by simp [toldUp, none_, ringElems_zero], by simpa [toldUp, none_, ringElems_zero] using placesLeft_le a.nd,

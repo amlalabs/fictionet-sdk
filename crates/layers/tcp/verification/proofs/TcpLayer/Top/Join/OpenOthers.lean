@@ -146,7 +146,7 @@ theorem open_active_rows (laws : TcpStorageLaws mem) {now : U64} {la ra : fictio
           | (simp only [Aeneas.Std.uncurry_apply_pair] at run)
           | (split at run))
         all_goals
-          have taken := resetsTaken_of_flush_first laws ‹Tcp.flush_resets_first _ _ _ _ = ok _›
+          have taken := resetsTaken_of_flush_first laws ‹Tcp.flush_resets_first _ _ _ _ _ = ok _›
           have select := ‹mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut _ _ = ok _›
           obtain ⟨_, _, read, edit⟩ := laws.rows.1 (Tcp.rows ‹_›) at_
           cases Library.ok_inj (edit.symm.trans select)

@@ -56,16 +56,18 @@ def
     Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request) ×
     (Slice Std.U8))
   := do
-  let first_go ←
-    match self.turn with
-    | layer.Turn.First => ok true
-    | layer.Turn.Second => ok false
+  let (t, first_go) ←
+    match self.chosen with
+    | layer.Turn.First => ok (layer.Turn.First, true)
+    | layer.Turn.Second => ok (layer.Turn.Second, false)
   if first_go
   then
-    let (t, out1) ← TakesInst1.LayerInst.emit self.first now out
-    ok ({ self with first := t, turn := layer.Turn.Second }, out1)
+    let (t1, out1) ← TakesInst1.LayerInst.emit self.first now out
+    ok ({ self with first := t1, turn := layer.Turn.Second, chosen := t },
+      out1)
   else
-    let (t, out1) ← LayerInst.emit self.second now out
-    ok ({ self with second := t, turn := layer.Turn.First }, out1)
+    let (t1, out1) ← LayerInst.emit self.second now out
+    ok ({ self with second := t1, turn := layer.Turn.First, chosen := t },
+      out1)
 
 end fictionet_core

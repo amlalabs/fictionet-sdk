@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Data.Arrive.Due.Keep.PreludeStep
 import TcpLayer.Lemmas.RowsInvPlus.Host.TickEnds
 import TcpLayer.Lemmas.Timers.Tick.Calm.Main
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
+import TcpLayer.Lemmas.Timers.Tick.Early
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Main
 
 /-! # A row after a tick that kept its connection
@@ -43,24 +44,46 @@ structure Lives (row : conn.Conn Bf Rn) (now : U64) : Prop where
   quiet : IsOpenDataState row.state →
     TcpLayerTopTimersTickRto.KaQuiet row now ∧ TcpEffect.isFinWait2Due row now ≠ true
 
-/-- The next tick does not end the connection. -/
-theorem Lives.stays (lives : Lives row now) (premises : TickPremises row) : ¬ TickEnds mem row now := by
+/-- The timers of the row that are due at `now` ran: they change nothing when they run once more. -/
+def TickFixed (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (now : U64) : Prop :=
+  ∀ ⦃time next⦄, time.val ≤ now.val → TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := time } now next → next = { row with now }
+
+private theorem clock_of_le {time : U64} (le : time.val ≤ now.val) : (if now > time then now else time) = now := by
+  split
+  · rfl
+  · exact UScalar.eq_of_val_eq (by scalar_tac)
+
+/-- No timer of the row is due. -/
+theorem TickFixed.of_early (early : ¬ TcpLayerTopTimersTickEarly.TickDue row now) : TickFixed mem row now := by
+  intro _ _ le run
+  dsimp only [TcpLayerTickRowForTake.TickRun] at run
+  rw [clock_of_le le, ite_eq_right fun due => early (due.imp_right .inr)] at run
+  exact run
+
+theorem Lives.fixed (lives : Lives row now) (premises : TickPremises row) : TickFixed mem row now := by
   obtain ⟨state, rfl, settled, quiet⟩ := lives
   have fixed : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row row.now = ok row :=
     state.elim
       (fun open_ => TcpLayerTopDataArriveDueKeep.tick_settled_open _ _ _ _ row _ premises open_ rfl settled (quiet open_))
       fun closing => TcpLayerTopCloseArriveClosingTick.tick_settled _ _ _ _ row _ premises closing rfl settled
+  intro _ _ le run
+  dsimp only [TcpLayerTickRowForTake.TickRun] at run
+  rw [clock_of_le le] at run
+  split at run
+  · exact Library.ok_inj (run.symm.trans fixed)
+  · exact run
+
+/-- The next tick does not end the connection. -/
+theorem Lives.stays (lives : Lives row now) (premises : TickPremises row) : ¬ TickEnds mem row now := by
+  have state := lives.state
   rintro (waits | ⟨row1, closed, run⟩)
   · rw [waits] at state
     exact state.elim id nofun
-  · have same_time : ¬ row.now > row.now := Nat.lt_irrefl _
-    simp only [TcpLayerTickRowForTake.TickRun, same_time, ↓reduceIte] at run
-    have same : row1 = row := by
-      split at run
-      · exact Library.ok_inj (run.symm.trans fixed)
-      · exact run
-    rw [← same, closed] at state
+  · obtain rfl := lives.fixed premises (lives.clock ▸ le_rfl) run
+    rw [show row.state = _ from closed] at state
     exact state.elim id nofun
 
 /-- The reset of an older connection that goes to the queue leaves the row's connection as it was. -/

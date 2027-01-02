@@ -34,6 +34,18 @@ theorem PublicBookStill.same {m next : PublicModel p} (base : next.base = m.base
     (linkLog : next.linkLog = m.linkLog := by rfl) : PublicBookStill m next :=
   ⟨base, owed, ipLog, .same ipEvents, .same linkLog⟩
 
+/-- Neither IP nor Link was called, and so their histories are as they were. -/
+structure PublicBelowStill (m next : PublicModel p) : Prop extends PublicBookStill m next where
+  linkLog : next.linkLog = m.linkLog
+  linkEvents : next.linkEvents = m.linkEvents
+  ipEvents : next.ipEvents = m.ipEvents
+
+theorem PublicBelowStill.same {m next : PublicModel p} (base : next.base = m.base := by rfl) (owed : next.owed = m.owed := by rfl)
+    (ipLog : next.ipLog = m.ipLog := by rfl) (ipEvents : next.ipEvents = m.ipEvents := by rfl)
+    (linkLog : next.linkLog = m.linkLog := by rfl) (linkEvents : next.linkEvents = m.linkEvents := by rfl) :
+    PublicBelowStill m next :=
+  { PublicBookStill.same base owed ipLog ipEvents linkLog with linkLog, linkEvents, ipEvents }
+
 theorem PublicPollRan.weaken {a b : p.State} {m : PublicModel p} {d d' : List (PublicDeviceEvent p.D) → Prop}
     {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) (told := told) p a b m d e) (device : ∀ x, d x → d' x)
     (extra : ∀ next, next.base = m.base → PublicPollAt p b next → e next → e' next) : PublicPollRan

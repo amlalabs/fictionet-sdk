@@ -93,7 +93,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Lemmas.Timers.Waited
 
@@ -847,8 +847,8 @@ theorem unsent_quiet_tick_carried
   have findAfter := find_for_after_same_ends afterRows.1 hslot_s0 four selected
     (show HasFourTuple current.state from by rw [state]; trivial) ends hfind_s0
   have prepareAfter : 0 < after.owed_len.val → OwesReply mem after (effNow s now) :=
-    fun positive => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      (effNow s now) afterInv.toRel positive (prepareTotal (effNow s now) afterInv)
+    fun positive => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus
+      (effNow s now) afterInv positive (prepareTotal (effNow s now))
   have quietArrival := synRecv_unsent_quiet_selected_plus afterInv prepareAfter
     proto dg src dst net bytes decoded sy slot current haddr hnet hbytes hdec
     hunicast hsy hign findAfter selected state

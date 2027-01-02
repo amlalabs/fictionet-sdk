@@ -10,9 +10,7 @@ import TcpLayer.Top.Wake.ByClock
 /-! # TCP's clock is not past the clock of the interface
 
 `TcpInTime` says it of the text: no event of TCP's record is later than the time TCP has, and that is not later
-than the interface's clock. It holds at the start (`TcpInTime.start`), and one call keeps it (`TcpInTime.step`).
-
-`TcpInTime.host_clock` reads it off the native host. -/
+than the interface's clock. It holds at the start (`TcpInTime.start`), and one call keeps it (`TcpInTime.step`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -50,21 +48,5 @@ theorem TcpInTime.step (inTime : TcpInTime o s g r) {told : Program} {more : Rec
   have := inTime.record
   rw [IpLayerTop.latest_append]
   omega
-
-variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
-
-/-- The clock of the native host is not past the stack's. -/
-theorem TcpInTime.host_clock (inTime : TcpInTime codeOffsets s g r) (program : ProgramOf codeOffsets s state g r)
-    (reached : PublicReached p state m) (holds : StackAcceptJoin.HoldsSettings s m) {n : Nat}
-    (records : RecordsOf n m r) :
-    state.sockets.tcp.host.clock.val ≤ state.ifaceState.stack.last_now.val := by
-  have record := inTime.record
-  rw [tcpRules_code, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, records.tcpLog] at record
-  have clock := TcpTop.latest_eq_host_clock reached.tcp.1
-  obtain ⟨now, read, knew⟩ := program.now
-  obtain rfl := Library.ok_inj ((StackEffect.impl_now_eq _).symm.trans read)
-  have ms := StackAcceptJoin.last_now_eq_msOf reached.lower.timeRead
-  rw [ms, ← knew]
-  exact (clock ▸ record).trans inTime.clock
 
 end StackAccept

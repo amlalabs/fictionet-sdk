@@ -55,16 +55,19 @@ theorem pull_phase_silent {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sock
     (none_ : start.stack.link.owed_up_len = 0#usize)
     (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp start before = ok (idle, final, after)) :
     final.stack.ip = start.stack.ip ∧ final.stack.last_now = start.stack.last_now ∧
-      BareQuiet final.stack.link ∧ final.stack.link.owed_up_len = 0#usize := by
+      BareQuiet final.stack.link ∧ final.stack.link.owed_up_len = 0#usize ∧
+      final.stack.link.device_mtu = start.stack.link.device_mtu ∧ final.stack.own_last = start.stack.own_last := by
   obtain ⟨drained, copied, _, _, _, calls⟩ := pull_phase_calls ran
   have first : drained.ip = start.stack.ip ∧ drained.last_now = start.stack.last_now ∧
-      BareQuiet drained.link ∧ drained.link.owed_up_len = 0#usize := by
+      BareQuiet drained.link ∧ drained.link.owed_up_len = 0#usize ∧
+      drained.link.device_mtu = start.stack.link.device_mtu ∧ drained.own_last = start.stack.own_last := by
     cases calls.notices with
-    | idle => exact ⟨rfl, rfl, quiet, none_⟩
+    | idle => exact ⟨rfl, rfl, quiet, none_, rfl, rfl⟩
     | drained _ loop synced =>
-      obtain ⟨link, ip, now⟩ := StackEffect.sync_link_due_frame synced
+      rw [StackEffect.sync_link_due_run] at synced
+      cases Library.ok_inj synced
       cases loop with
-      | stop pull => exact ⟨ip, now, by rw [link]; exact (quiet.pull none_ pull).2⟩
+      | stop pull => have ⟨quiet, none_, mtu⟩ := (quiet.pull none_ pull).2; exact ⟨rfl, rfl, quiet, none_, mtu, rfl⟩
       | up pull => cases (quiet.pull none_ pull).1
       | taken pull => cases (quiet.pull none_ pull).1
   have copy := calls.copy
@@ -75,8 +78,9 @@ theorem pull_phase_silent {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sock
   · rw [← (Library.ok_pair_inj copy).2]; exact first
   · obtain ⟨_, copied, copy⟩ := Library.bind_ok_inv copy
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj copy
-    obtain ⟨link, ip, -, now, -⟩ := copied_preserves_layers copied
-    exact ⟨ip.trans first.1, now.trans first.2.1, link ▸ first.2.2⟩
+    obtain ⟨link, ip, -, now, -, -, own, -⟩ := copied_preserves_layers copied
+    obtain ⟨ip', now', quiet, none_, mtu, own'⟩ := first
+    exact ⟨ip.trans ip', now.trans now', link ▸ quiet, link ▸ none_, link ▸ mtu, own.trans own'⟩
 
 #print axioms deliver_frame_bare_link
 #print axioms pull_phase_silent

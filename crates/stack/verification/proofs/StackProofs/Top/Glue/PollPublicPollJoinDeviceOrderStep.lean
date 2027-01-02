@@ -145,7 +145,7 @@ private def transportWriteShape {D A : Type} (driver : device.Device D) (now : f
   | some buffer =>
     let (next, host, bytes) ← emit buffer
     let after ← driver.send (back (some bytes))
-    ok (true, next, write host, after)
+    ok (true, { next with sent := true }, write host, after)
 
 private theorem transport_send_recorded {A : Type} {bareTransport : Bool} {dev dev' : D} {len : Usize}
     {s s' : stackOn! lm im} {set set' : Sockets} {sent : Bool} {emit : Slice U8 → Result (stackOn! lm im × A × Slice U8)}
@@ -257,8 +257,8 @@ theorem udp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       cases Library.ok_inj returned
       refine ⟨[], [], ?_, fun _ => .inr (.inr (.mk prepared turned)),
         fun l => by simp only [turned, Std.bind_ok, uncurry_apply_pair, List.append_nil]⟩
-      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl, -⟩ | ⟨⟨rfl, -⟩, -⟩
-      exacts [.later, .inside]
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl | rfl, -⟩ | ⟨⟨rfl, -⟩, -⟩
+      exacts [.later, .idle (.inl rfl), .inside]
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, send, returned⟩ := Library.bind_ok_inv returned
       obtain ⟨entries, calls, step, asked, over⟩ := transport_send_recorded (bareTransport := false)
@@ -282,8 +282,8 @@ theorem udp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       cases Library.ok_inj returned
       refine ⟨[], [], ?_, fun _ => .inr (.inr (.mk prepared turned)),
         fun l => by simp only [turned, Std.bind_ok, uncurry_apply_pair, List.append_nil]⟩
-      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl, -⟩ | ⟨⟨rfl, -⟩, -⟩
-      exacts [.later, .inside]
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl | rfl, -⟩ | ⟨⟨rfl, -⟩, -⟩
+      exacts [.later, .idle (.inl rfl), .inside]
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, send, returned⟩ := Library.bind_ok_inv returned
       obtain ⟨entries, calls, step, asked, over⟩ := transport_send_recorded (bareTransport := true)

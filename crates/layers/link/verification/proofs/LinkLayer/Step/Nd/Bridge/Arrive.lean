@@ -447,16 +447,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     rw [ite_eq_left hst_pos]
                     change discovery.Link.prune_owed lm.mem st now1 = ok s_out
                     rw [← hst_now]; exact hpr_st
-                  have howes_ns : Machines.Calls.OwesPrepare lm.takes s now ∨
-                      Machines.Calls.HeldBack lm.takes s now := by
-                    rcases owes_of_prepare_prefix_ready inv now htim_ok' hpr_if (Or.inl (by omega)) with h | _
-                    · exact Or.inl h
-                    · -- The owed queue is full and its front frame was deferred at the
-                      -- link's time: `prepare` answers none, and after `unblocked` it offers
-                      -- that frame.
-                      exact Or.inr (heldBack_of_settle
-                        { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem htim_ok',
-                          prune := LinkEffect.prune_of_ite lm.mem hpr_if } (by omega) inv_out.owed_start_lt)
+                  have howes_ns : Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now :=
+                    owes_of_settle
+                      { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem htim_ok',
+                        prune := LinkEffect.prune_of_ite lm.mem hpr_if } inv_out (by omega)
                   have done : ok (.Done, s_out) = E :=
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
@@ -537,7 +531,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       by_cases hd : s_t.due ≤ s_t.now
                       · obtain ⟨s_a, _, q_a, tp⟩ := LinkLayerNdCore.timers_spec inv_t
                         exact ⟨s_a, q_a, by rw [ite_eq_left hd]; exact tp.run,
-                          (LinkLayerWakeProgress.linkBurst_timers_le inv_t tp.run).2.2.1, tp.inv⟩
+                          (LinkLayerWakeProgress.timers_no_more inv_t tp.run).owed_le, tp.inv⟩
                       · exact ⟨s_t, q_t, by rw [ite_eq_right hd], le_refl _, inv_t⟩
                     obtain ⟨s_a, q_a, hsa, hsa_ol, inv_a⟩ := hle_t
                     obtain ⟨s_b, _, _, ep⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv_a
@@ -555,17 +549,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     omega
                   have hpr_if : (if s_t.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t s1.now else ok s_t) = ok s_p := by
                     rw [ite_eq_left hst_pos]; exact hpr_ok
-                  have howes_arp : Machines.Calls.OwesPrepare lm.takes s now ∨
-                      Machines.Calls.HeldBack lm.takes s now := by
-                    rcases owes_of_prepare_prefix_ready inv now htim_ok hpr_if (Or.inl (by rw [hsp_full]; decide)) with h | _
-                    · exact Or.inl h
-                    · -- The owed queue is full and its front frame was deferred at the
-                      -- link's time: `prepare` answers none, and after `unblocked` it offers
-                      -- that frame.
-                      exact Or.inr (heldBack_of_settle
-                        { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem htim_ok,
-                          prune := LinkEffect.prune_of_ite lm.mem hpr_if } (by rw [hsp_full]; decide)
-                        inv_p.owed_start_lt)
+                  have howes_arp : Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now :=
+                    owes_of_settle
+                      { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem htim_ok,
+                        prune := LinkEffect.prune_of_ite lm.mem hpr_if } inv_p (by rw [hsp_full]; decide)
                   have hctrl_arp : (_root_.Link.Calls.rfc c).controlOnly [] (.frame b) :=
                     Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_arp]⟩
                   exact ⟨.Done, s_p, _, q_p, arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun_pre hab_pre

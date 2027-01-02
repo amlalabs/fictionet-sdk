@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.HandshakeStays.HardIcmp
 import TcpLayer.Lemmas.Late.HalfOpenStays
 
 /-! # The invariant's reading of a record is one of a record that the code wrote -/
@@ -29,8 +28,8 @@ theorem CodeRead.of_host (logged : OnlyLogged (toHostLog l)) (opened : OpenedLog
   noPassiveIcmp := Uniq.activeNoPassiveIcmp_of_hostReads reads named (opened.first _)
   timer := opened.timer _
   text := opened.text _
-  quoted z inside q t last unsent := by
-    obtain ⟨⟨e, flight⟩, -⟩ := TcpLayerHandshakeStays.quoted_of_hardIcmp reads named inside last (rows.listen_start_clean _ named)
-    simp [IcmpError.seqInFlight, SendStream.iss_none_of_ourSyns_nil q unsent] at flight
+  quoted _ _ atZ _ _ _ split := (TcpLayerHandshakeStays.error_of_hardIcmp reads named atZ split).1
+  cookies := .of_host reads.2.cookieOpensOk
+  listened _ inside _ _ _ _ := listening_before reads.2.cookieOpensOk (reads.1 _ named) inside
 
 end TcpLayerLate

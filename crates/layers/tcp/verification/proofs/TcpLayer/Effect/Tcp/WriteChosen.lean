@@ -28,7 +28,7 @@ theorem Tcp.write_chosen_eq
       | Prepared.Nothing => ok (self1, out)
       | Prepared.Reset =>
         let (self2, out1) ← Tcp.write_reset memoryMemoryInst self1 out
-        ok ({ self2 with prepared := Prepared.Nothing }, out1)
+        ok ({ self2 with reply_last := true, prepared := Prepared.Nothing }, out1)
       | Prepared.Row row =>
         let (o, row_mut_back) ←
           memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -68,11 +68,11 @@ theorem Tcp.write_chosen_eq
             t
         if next < i
         then
-          ok ({ self1 with rows := t, turn := next, prepared := Prepared.Nothing },
+          ok ({ self1 with rows := t, reply_last := false, turn := next, prepared := Prepared.Nothing },
             out1)
         else
           ok
-            ({ self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing
+            ({ self1 with rows := t, reply_last := false, turn := 0#usize, prepared := Prepared.Nothing
              }, out1)
       ) : Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))) := rfl
 

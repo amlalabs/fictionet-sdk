@@ -38,10 +38,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {w : U64}
 
 theorem wake_by_late_ack (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false)
     {i : Nat} {x : Rx} {more : RecvMore} (came : (entries log)[i]? = some (.received x more))
@@ -52,14 +52,14 @@ theorem wake_by_late_ack (rel : TcpRel mem laws config key cookieKey deviceMtu s
       PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
-  exact wake_before_late_ack inv.toRel run reads named member live
+  exact wake_before_late_ack inv.toRel wakes reads named member live
     (unacked_of_entries ((reads.1 nm named).2.2.2.2.2.2.2.2 c member) came owes none_after)
 
 theorem wake_by_resend (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {y : UInt32}
     (waits : earliestRtoPosition c.agreed (entries log) = some y)
@@ -75,13 +75,13 @@ theorem wake_by_resend (rel : TcpRel mem laws config key cookieKey deviceMtu s l
       PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
-  exact TcpLayerLate.wake_before_resend inv run reads named member live waits first took
+  exact TcpLayerLate.wake_before_resend inv wakes reads named member live waits first took
 
 theorem wake_by_expired (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) (late : ¬ RetransmittedOnExpiry c.agreed (entries log)) {y : UInt32}
     (waits : earliestRtoPosition c.agreed (entries log) = some y)
@@ -93,7 +93,7 @@ theorem wake_by_expired (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     w.val = 0 ∨ PutOff mem s nm ∨ StoppedByR2 c.agreed (entries log) y t := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
-  exact TcpLayerLate.wake_at_expiry inv run reads named member live late waits first took later
+  exact TcpLayerLate.wake_at_expiry inv wakes reads named member live late waits first took later
 
 theorem wake_by_time_wait (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}

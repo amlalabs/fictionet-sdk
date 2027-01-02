@@ -206,10 +206,12 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
             hc, hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2, hs3, hs4, hs5, lift, bind_ok, hconn]
 
 theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (s : Tcp M Bf Rn Rw Ow) (n : Usize) (now : U64)
-    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) :
-    ∃ t', Tcp.choose_rows_cold mem s now = ok (none, { s with rows := t' }) ∧
+    (s : Tcp M Bf Rn Rw Ow) (n : Usize) (now : U64) (reply : Bool)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) (ring : TcpLayerTopInv.OwedRing lw s) :
+    ∃ t', Tcp.choose_rows_cold mem s now reply = ok (none, { s with rows := t' }) ∧
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
@@ -223,8 +225,8 @@ theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
   have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
     simp only [at0]; split <;> rfl
   rw [hcond, bind_ok]
-  obtain ⟨t', run, closed, reads⟩ := choose_rows_cold_loop_closed hRows n now n.val s at0 0#usize
-    (by simp) (by simpa using hat0) hcl
+  obtain ⟨t', run, closed, reads⟩ := choose_rows_cold_loop_closed hRows n now reply n.val s at0 0#usize
+    (by simp) (by simpa using hat0) hcl ring
   exact ⟨t', run, closed, reads⟩
 
 /-! ### Stepping `take` on all-closed rows -/

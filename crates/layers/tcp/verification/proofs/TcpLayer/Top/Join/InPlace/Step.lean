@@ -40,7 +40,8 @@ theorem OpenResolutionRelWithSettle.of_rows_step
     {s s' : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} (now : U64) {crossed : List LayerEv}
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
     (quiet : crossed.filterMap crossedResolution = []) (whole : ∀ why, .unsent why ∉ crossed)
-    (silent : downs crossed = [])
+    (silent : downs crossed = []) (closed : ∀ x ∈ crossed, ¬ MayOpen x) (stays : TcpEffect.QueueStays mem s s')
+    (settled_ : TcpTop.SettledKept mem s s')
     {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
     (stable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) s s')
     (step : ∀ {config l hBase settled}, Lasting settled → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l hBase →
@@ -57,7 +58,9 @@ theorem OpenResolutionRelWithSettle.of_rows_step
   exact ⟨_, step_on_clock kept base
     (base.of_ordinary after names quiet (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows (.of_stable stable))
       (.of_crossed rfl base.1.kept after.kept whole) (base.skips_of_silent after silent)
-      (base.leads_of_silent after (base.leads.free.of_rows base.pairsOnce (rows.mono fun _ _ _ => (·.1.pair))) silent))
+      (base.leads_of_silent after (base.leads.free.of_rows base.pairsOnce (rows.mono fun _ _ _ => (·.1.pair)))
+        (base.leads.waits.quiet base.1 after closed stays (rows.connections fun same => ⟨same.1.toHeldAs, same.1.pair⟩))
+        (base.leads.known.kept base.1 after settled_ fun _ _ inside => closed _ inside trivial) silent))
       timed onTime⟩
 
 /-- A step of the rows that the base history reads as one call of the application at the time `now`, which sends nothing. -/
@@ -65,6 +68,8 @@ theorem OpenResolutionRelWithSettle.of_in_place
     {s s' : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} (now : U64) {q : HostQ}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
+    (closed : ¬ MayOpen (.above (.call q))) (stays : TcpEffect.QueueStays mem s s')
+    (settled_ : TcpTop.SettledKept mem s s')
     {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
     (stable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) s s')
     (step : ∀ {config l hBase settled}, Lasting settled → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l hBase →
@@ -83,7 +88,10 @@ theorem OpenResolutionRelWithSettle.of_in_place
   obtain ⟨rel, timed, onTime⟩ := step_on_clock kept base
     (base.of_ordinary after names rfl (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows (.of_stable stable))
       (.of_crossed rfl base.1.kept after.kept (by simp)) (base.skips_of_silent after)
-      (base.leads_of_silent after (base.leads.free.of_rows base.pairsOnce (rows.mono fun _ _ _ => (·.1.pair))))) timed onTime
+      (base.leads_of_silent after (base.leads.free.of_rows base.pairsOnce (rows.mono fun _ _ _ => (·.1.pair)))
+        (base.leads.waits.quiet base.1 after (by simpa [MayOpen] using closed) stays
+          (rows.connections fun same => ⟨same.1.toHeldAs, same.1.pair⟩))
+        (base.leads.known.kept base.1 after settled_ (by simp)))) timed onTime
   exact ⟨_, rel, timed, onTime, by rwa [project_map_base]⟩
 
 end TcpLayerTopJoin

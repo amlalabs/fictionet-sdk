@@ -41,9 +41,12 @@ theorem UdpSocketOccupiedTable.named_of_lookup
         refine ⟨entries, entry, entriesRead, rfl, inside, atRow, ?_, same⟩
         cases state : entry.state with
         | Named => rfl
-        | Free | Leaving =>
+        | Free =>
             rw [state] at info
             exact (minted (same.symm.trans info.1)).elim
+        | Leaving =>
+            rw [state] at info
+            exact (minted (same.symm.trans info.2.1)).elim
       · simp only [same, ↓reduceIte] at read
         cases Library.ok_inj read
 

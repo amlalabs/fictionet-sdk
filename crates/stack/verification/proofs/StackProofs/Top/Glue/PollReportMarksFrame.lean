@@ -62,9 +62,9 @@ theorem socket_arrive_marks {before after : Socks} {now : U64} {record : Above} 
     (run : (socketUpper tcp udp).arrive before now record = ok (refusal, after)) :
     SocketMarksKept before after ∧
       (protocolOf record = ok fictionet_layer_tcp.PROTOCOL → after.arrived_changed = true ∧ SocketsKept before after) ∧
-      ∀ {turn holder y pair}, (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      ∀ {turn chosen holder y pair}, (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).arrive ⟨before.tcp.host, fictionet_layer_tcp.PROTOCOL,
-          before.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now record = ok (.Up y, pair) →
+          before.udp.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ now record = ok (.Up y, pair) →
         after.arrived_changed = true := by
   have whole := run
   change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp before now record = _ at run
@@ -289,9 +289,9 @@ theorem deliver_frame_tells {s next : stackOn! lm im} {before mid after : Socks}
     (first : FrameTold (socketUpper tcp udp) s frame before mid)
     (handed : HandedIn (networkTakes lm im) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
     (protocolOf record = ok fictionet_layer_tcp.PROTOCOL → SocketsMarked after) ∧
-      ∀ {turn holder y pair}, (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
+      ∀ {turn chosen holder y pair}, (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).arrive ⟨mid.tcp.host, fictionet_layer_tcp.PROTOCOL,
-          mid.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ s.last_now record = ok (.Up y, pair) →
+          mid.udp.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ s.last_now record = ok (.Up y, pair) →
         SocketsMarked after := by
   rcases deliver_frame_given run first pending with ⟨none_, _⟩ | ⟨_, _, _, again, gave, kept⟩
   · exact (none_ _ handed).elim

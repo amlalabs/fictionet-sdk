@@ -122,7 +122,7 @@ owed a timer that runs has no more than one RTO to go (`timer`). When the probe 
 (`went`), one is owed (`restarted`), and its RTO counts from the last of them. The last minute of the clock says
 nothing of that. -/
 structure FirstProbeWaits (row : conn.Conn Bf Rn) (went : List Nat) : Prop where
-  restarted : ∀ last ∈ went.head?, row.retrans.probe_owed = .Owed ∧ last ≤ row.now.val ∧
+  restarted : ∀ last ∈ went.head?, row.retrans.probe_owed ≠ .No ∧ last ≤ row.now.val ∧
     row.retrans.una_since.val < row.now.val
   due : ClosedDue row (row.retrans.una_since.val + (TcpEffect.rtoMs row).val)
   over : (TcpEffect.rtoMs row).val ≤ 2 * (row.now.val - went.headD row.retrans.una_since.val) ∨
@@ -173,7 +173,7 @@ structure ProbesTimed (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)
   first : row.retrans.probe_ms = 0#u64 → FirstProbeWaits row (probesSince a log)
   next : row.retrans.probe_ms ≠ 0#u64 →
     ∃ last earlier, probesSince a log = last :: earlier ∧ ProbeWaits row last earlier
-  again : row.retrans.probe_ms ≠ 0#u64 → row.retrans.probe_owed = .Owed → AgainBy a log row.timers.persist
+  again : row.retrans.probe_ms ≠ 0#u64 → row.retrans.probe_owed ≠ .No → AgainBy a log row.timers.persist
   put_off : CountsPutOff row → row.ecn.timer_hold = false ∧ AgainBy a log row.timers.retransmit
 
 /-- The row runs no timer for a probe, and owes none. -/
@@ -361,7 +361,7 @@ structure ProbeClockKept (before after : conn.Conn Bf Rn) : Prop where
     (after.timers.persist.val ≤ before.timers.persist.val ∨
       ClosedDue after (after.retrans.una_since.val + (TcpEffect.rtoMs after).val))) := by exact .inl rfl
   ms : after.retrans.probe_ms = before.retrans.probe_ms := by rfl
-  owed : after.retrans.probe_owed = before.retrans.probe_owed := by rfl
+  owed : after.retrans.probe_owed = .No ↔ before.retrans.probe_owed = .No := by exact Iff.rfl
   stopped : ProbeStopped before before.now → ProbeStopped after before.now ∨ RowReadyOrDeferred after := by exact .inl
   put_off : PutOffKept before after := by exact fun counts => ⟨counts, fun off => ⟨off, le_rfl⟩⟩
 
@@ -376,7 +376,7 @@ theorem ClosedDue.frame {before after : conn.Conn Bf Rn} {due : Nat} (kept : Clo
 
 theorem FirstProbeWaits.frame {before after : conn.Conn Bf Rn} {went : List Nat} (waits : FirstProbeWaits before went)
     (same : ProbeClockKept before after) : FirstProbeWaits after went where
-  restarted last at_ := (waits.restarted last at_).imp same.owed.trans fun ⟨went, later⟩ =>
+  restarted last at_ := (waits.restarted last at_).imp same.owed.not.mpr fun ⟨went, later⟩ =>
     ⟨went.trans same.now, same.una_since ▸ later.trans_le same.now⟩
   due := by
     have kept := waits.due.frame same
@@ -390,7 +390,7 @@ theorem FirstProbeWaits.frame {before after : conn.Conn Bf Rn} {went : List Nat}
     rcases waits.backoff with whole | unowed | whole
     · rw [same.una_since, same.rto]
       exact .inl (whole.trans (Nat.sub_le_sub_right same.now _))
-    · exact .inr (.inl (same.owed.trans unowed))
+    · exact .inr (.inl (same.owed.mpr unowed))
     rcases same.hold with ⟨-, later | ⟨begun, again⟩⟩ | ⟨-, past, set_⟩
     rotate_left
     · refine .inr (.inr (again.sooner ?_))
@@ -409,7 +409,7 @@ theorem FirstProbeWaits.frame {before after : conn.Conn Bf Rn} {went : List Nat}
     rcases same.persist with still | ⟨-, timer, -⟩
     · have le := (congrArg UScalar.val still).le
       rw [same.rto]
-      rcases waits.timer (same.owed.symm.trans unowed) with held | off | soon
+      rcases waits.timer (same.owed.mp unowed) with held | off | soon
       · exact same.hold.imp (held.of_frame ·.1 le) fun ended =>
           .inr (le.trans (held.2.trans (ended.2.1.trans (Nat.le_add_right _ _))))
       · exact .inr (.inl (still.trans off))
@@ -431,7 +431,7 @@ theorem ProbeWaits.frame {before after : conn.Conn Bf Rn} {last : Nat} {earlier 
   timer unowed := by
     have still := (congrArg UScalar.val (same.persist.resolve_right fun started => probed started.1)).le
     rw [same.ms]
-    rcases waits.timer (same.owed.symm.trans unowed) with held | runs
+    rcases waits.timer (same.owed.mp unowed) with held | runs
     · exact same.hold.imp (held.of_frame ·.1 still) fun ended =>
         still.trans (held.2.trans (ended.2.1.trans (le_max_left _ _)))
     · exact .inr (still.trans (runs.trans (max_le_max_right _ same.now)))
@@ -449,7 +449,7 @@ theorem ProbesTimed.frame {before after : conn.Conn Bf Rn} {a a' : Agreed} {log 
   again some_ owed := by
     rw [same.ms] at some_
     rw [same.persist.resolve_right fun started => some_ started.1]
-    exact again (timed.again some_ (same.owed.symm.trans owed))
+    exact again (timed.again some_ (same.owed.not.mp owed))
   put_off counts :=
     have ⟨was, kept⟩ := same.put_off counts
     have ⟨off, soon⟩ := timed.put_off was
@@ -476,7 +476,8 @@ theorem ProbesTimed.backed_off {before after : conn.Conn Bf Rn} {a : Agreed} {lo
       cases went : probesSince a log with
       | nil => exact begun
       | cons last => exact (restarted last (by rw [went]; rfl)).2.1
-    refine ⟨fun last at_ => (restarted last at_).imp owed.trans fun ⟨went, later⟩ => ⟨went.trans now, una_since ▸ later.trans_le now⟩,
+    refine ⟨fun last at_ => (restarted last at_).imp (owed ▸ ·) fun ⟨went, later⟩ =>
+      ⟨went.trans now, una_since ▸ later.trans_le now⟩,
       .inl ready, ?_, .inr (.inr (next.sooner (una_since ▸ start))), fun unowed => .inr ?_⟩
     rotate_left
     · rw [persist]
@@ -546,7 +547,9 @@ theorem WindowWaits.of_frame {before after : conn.Conn Bf Rn} {a : Agreed} {log 
   { since := fun live shut k e stood at_ => una_since ▸ kept.since (live ∘ over) shut k e stood at_
     counted := fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
     closed := fun live waits => persist.elim
-      (fun same => (kept.closed (live ∘ over) waits).frame rfl ⟨ready, now, una_since, rto, .inl ⟨fun on => ⟨hold.trans on, retransmit⟩, .inl retransmit⟩, .inl same, ms, owed, stopped, counts⟩)
+      (fun same => (kept.closed (live ∘ over) waits).frame rfl ⟨ready, now, una_since, rto,
+        .inl ⟨fun on => ⟨hold.trans on, retransmit⟩, .inl retransmit⟩, .inl same, ms, iff_of_eq (congrArg (· = .No) owed),
+        stopped, counts⟩)
       (·.2.1 live waits)
     asked := fun live => by unfold EarlierProbes; rw [una_since]; exact kept.asked (live ∘ over)
     calm := fun live rested none_ => persist.elim

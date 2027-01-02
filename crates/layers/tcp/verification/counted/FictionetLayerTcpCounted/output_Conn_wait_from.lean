@@ -34,6 +34,7 @@ def output.Conn.wait_from
         match self.incarnation.retrans.probe_owed with
         | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, true)
         | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, false)
+        | conn.Probe.Next => _root_.Counted.C.pure (conn.Probe.Next, false)
       if b
       then
         if self.incarnation.send.una > self.incarnation.send.iss

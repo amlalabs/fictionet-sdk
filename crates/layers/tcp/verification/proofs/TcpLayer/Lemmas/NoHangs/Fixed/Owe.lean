@@ -36,18 +36,19 @@ private theorem queue_owed_resets (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn R
   have queued := TcpEffect.Tcp.queue_owed_spec (stands.ring (owedLaw laws)) h
   have low := stands.chosen
   refine ⟨.of_ring queued.ring (by rw [chosen, queued.len]; omega), fun nth before owed => ?_⟩
-  rw [owedNth_iff (owedLaw laws), owedNth_iff (owedLaw laws), queued.places nth (by omega)]
+  simp only [owedNth_iff (owedLaw laws), queued.places nth (show nth < _ by omega)]
 
 theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o : Owed}
     {r : Bool × Tcp M Bf Rn Rw Ow}
     (h : Tcp.queue_owed mem s o = ok r) (sends : PlainHost mem s₁ → PlainSend o.tos o.hop_limit) (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ r.2 := by
   have resets := queue_owed_resets laws h
+  have stays := fun quiet => (hq.stays quiet).trans (TcpEffect.QueueStays.of_queued h)
   obtain ⟨places, _, read, again, back⟩ := laws.owed s.owed
   cases (TcpEffect.queue_owed_effect mem s o r).mp h with
   | full asMut _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans asMut)
-    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, hq.time,
+    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, stays, hq.time,
       fun on => (hq.reset on).imp_right (·.trans resets), fun was =>
         ⟨(hq.plain was).rows, fun reset ⟨nth, below, _, left, held⟩ => ?_⟩⟩
     obtain rfl := Library.ok_inj ((back _ rfl).symm.trans left)
@@ -62,13 +63,13 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
       simp at write
     obtain ⟨_, again', rfl⟩ := Library.ok_of_spec (Slice.update_spec places slot o inside)
     obtain rfl := Library.ok_inj (again'.symm.trans write)
-    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut length rfl).trans hq.owed, hq.time,
+    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut length rfl).trans hq.owed, stays, hq.time,
       fun on => (hq.reset on).imp_right (·.trans resets), fun was =>
         ⟨(hq.plain was).rows, fun reset ⟨k, lt, _, left, held⟩ => ?_⟩⟩
     obtain rfl := Library.ok_inj ((back _ length).symm.trans left)
     have len := TcpLayerArrive.add_ok _ _ _ grow
     have same : (Slice.set places slot o).length = places.length := by simp
-    rw [same, Slice.set_val_eq, List.getElem?_set] at held
+    rw [ringAt, same, Slice.set_val_eq, List.getElem?_set] at held
     split at held
     · exact Option.some.inj held ▸ sends was
     next other =>
@@ -104,9 +105,27 @@ theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
     exact owe_with_ts_kept laws owe (fun was => by simpa only [owedReset, PlainReset] using ((hq.plain was).slot laws slot).reset)
       (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := .none_ }, rfl, .same rfl⟩))
 
+/-- Setting the marks of replies keeps the host. -/
+private theorem owed_go_first_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends}
+    (h : Tcp.owed_go_first mem s ends = ok s') (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
+  have stays := TcpEffect.QueueStays.of_marked h
+  obtain ⟨owed, rfl, ⟨same, -⟩⟩ := TcpEffect.owed_go_first_marks (owedLaw laws) h
+  have items (nth other) : OwedNth mem { s with owed } nth other ↔ OwedNth mem s nth other := by
+    rw [owedNth_iff (owedLaw laws), owedNth_iff (owedLaw laws)]
+    exact iff_of_eq (congrArg (· = _) (same.places _ _))
+  refine ⟨hq.table, { hq.choice with }, ?_, fun quiet => (hq.stays quiet).trans stays, hq.time, fun on =>
+    (hq.reset on).imp_right (·.trans ?_), fun was =>
+    ⟨(hq.plain was).rows, fun reset ⟨nth, below, held⟩ => (hq.plain was).owed reset ⟨nth, below, (items nth reset).mp held⟩⟩⟩
+  · rw [← hq.owed, owedPlaces_of_eq mem ((owedLaw laws).as_ref _), owedPlaces_of_eq mem ((owedLaw laws).as_ref _), same.length]
+  · refine .of_places (TcpEffect.chosenOwed_congr rfl rfl) fun stands => ⟨.of_ring (lw := owedLaw laws) ?_ stands.chosen,
+      fun nth _ owed => items nth owed⟩
+    have ring := stands.ring (owedLaw laws)
+    exact ⟨same.length.symm ▸ ring.start_lt, same.length.symm ▸ ring.len_le⟩
+
 theorem flush_resets_first_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
-    (h : Tcp.flush_resets_first mem s at_ ends = ok s') (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' :=
-  TcpEffect.flush_resets_first_induct (P := HostKept mem scope s₁) h (flush_row_reset_kept laws) hq
+    {opens : Bool} (h : Tcp.flush_resets_first mem s at_ ends opens = ok s')
+    (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' :=
+  TcpEffect.flush_resets_first_induct (P := HostKept mem scope s₁) h (flush_row_reset_kept laws) (owed_go_first_kept laws) hq
 
 theorem step_clock_kept {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}
     (h : Tcp.step_clock mem s now = ok (t, s')) (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by

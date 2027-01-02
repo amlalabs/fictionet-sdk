@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesEthEmitNd
 import LinkLayer.Effect.WriteRequest
 import LinkLayer.Effect.PopOwed
@@ -169,23 +170,17 @@ theorem places_write_arp_octets (s : PLink) (arp : ArpOut) (out : Slice U8)
 /-- Popping and emitting the head owed frame (`owed_len ≠ 0`) produces a valid
 `LinkEmittedMove.answers` move and preserves `PlacesLinkStateRel`. -/
 theorem places_emit_owed_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
-    {l l'' : PLink} {now : U64} {item : Owed} {out out' : Slice U8}
-    (h : PlacesLinkStateRel p set v l) (heth : l.medium = .Ethernet) (hnow : l.now = now)
-    (hms : now.val = v.ms)
+    {l l2 : PLink} {popped item : Owed} {out out' : Slice U8}
+    (h : PlacesLinkStateRel p set v l) (heth : l.medium = .Ethernet)
     (hne : l.owed_len ≠ 0#usize)
     (hget : l.owed.val[l.owed_start.val]? = some item)
     (hlen_of : Link.owed_len_of Effect.Places.placesMem item = ok (UScalar.ofNatCore out.length (by
       have := out.property; scalar_tac)))
-    (hinv'' : PlacesLinkInv l'') (hextra'' : Top.ExtraSettleInv l'')
-    (hemit : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Effect.Places.placesMem l now out = ok (l'', out')) :
+    (hinv'' : PlacesLinkInv l2) (hextra'' : Top.ExtraSettleInv l2)
+    (hpop : Link.pop_owed Effect.Places.placesMem l 0#usize = ok (popped, l2))
+    (hwritten : LinkEffect.OwedWritten Effect.Places.placesMem l2 out popped out') :
     out'.length = out.length ∧
-    ∃ v', LinkEmittedMove p out'.val v v' ∧ PlacesLinkStateRel p set v' l'' := by
-  have hemit_run := hemit
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit_run
-  rw [places_advance_idem_of_now_eq hnow hms, Std.bind_ok, ite_eq_right hne] at hemit_run
-  obtain ⟨⟨popped, l2⟩, hpop, hemit_run⟩ := Library.bind_ok_inv hemit_run
-  simp only [Std.uncurry_apply_pair] at hemit_run
+    ∃ v', LinkEmittedMove p out'.val v v' ∧ PlacesLinkStateRel p set v' l2 := by
   have hpos : (0#usize).val < l.owed_len.val := by
     have : l.owed_len.val ≠ 0 := fun hz => hne (UScalar.eq_of_val_eq hz); scalar_tac
   obtain ⟨_, _, hl2_fr, hsplit_owed, hlist_l2, _⟩ :=
@@ -207,18 +202,6 @@ theorem places_emit_owed_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
       rw [hget] at hg; exact (Option.some.inj hg).symm
     | later h0 => exact absurd rfl h0
   subst hpop_eq
-  have hl2_eq_l'' : l'' = l2 := by
-    cases popped with
-    | Arp arp =>
-      obtain ⟨_, _, hok⟩ := Library.bind_ok_inv hemit_run
-      exact (Library.ok_pair_inj hok).1.symm
-    | Nd msg =>
-      obtain ⟨_, _, hemit_run⟩ := Library.bind_ok_inv hemit_run
-      obtain ⟨⟨_, _⟩, _, hemit_run⟩ := Library.bind_ok_inv hemit_run
-      simp only [Std.uncurry_apply_pair] at hemit_run
-      obtain ⟨_, _, hok⟩ := Library.bind_ok_inv hemit_run
-      exact (Library.ok_pair_inj hok).1.symm
-  subst l''
   -- Split `PlacesOwedInv` at head element `popped`
   have howed_cons : owedList l = popped :: owedList l2 := by
     simpa only [show (0#usize).val = 0 from rfl, List.take_zero, List.nil_append, Nat.zero_add,
@@ -283,15 +266,12 @@ theorem places_emit_owed_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
              by rw [hl2_fr]; exact hl.v6_lookups⟩ }
     cases popped with
     | Arp arp =>
-      dsimp only at hemit_run
       have h60 : out.length = 60 := by
         have hm := Library.ok_inj hlen_of
         have hv := congrArg UScalar.val hm
         simpa [LinkEffect.min_frame_eq] using hv.symm
       obtain ⟨outW, hw_run, houtW_len, houtW_val⟩ := places_write_arp_octets l2 arp out h60
-      rw [hw_run, Std.bind_ok] at hemit_run
-      obtain ⟨_, hout'_eq⟩ := Library.ok_pair_inj hemit_run
-      subst out'
+      obtain rfl := Library.ok_inj (hw_run.symm.trans hwritten)
       obtain ⟨hop2, hsnd_own, rest, pad, hrest6, hcar⟩ := hmatch
       have hnot1 : arp.operation ≠ 1#u16 := by rw [hop2]; decide
       have haddr_eq : l2.address = l.address := by rw [hl2_fr]
@@ -305,7 +285,6 @@ theorem places_emit_owed_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
           (core.num.U32.to_be_bytes arp.target).property⟩ ⟨arp.target_link.property, hrest6⟩ hcar
       exact ⟨by omega, v', .answers hst howed_split hans, hrel'⟩
     | Nd msg =>
-      dsimp only at hemit_run
       obtain ⟨r, s, ov, target, before6, icmp6, hhdr, hsrc, hopt, ht0, ht1, htm, hd0, hd1, hdm,
         hansFor, hcar6, hty, hpt, hdst_eq, hreach⟩ := hmatch
       obtain ⟨pl, pl_post⟩ := LinkLayerNdWire.ndwire_packet_len_spec msg
@@ -350,15 +329,11 @@ theorem places_emit_owed_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
         exact places_sendOpts_six _ msg.source 2#u8 l2.address (Or.inr (Or.inl rfl)) (fun hc => by cases hc)
       obtain ⟨outW, W, hwriteW, houtW_len, hW_len, houtW_val, hW_na, _⟩ :=
         places_ndwire_write_octets l2.address msg l2.address out hout_len hpm_ok
-      obtain ⟨out1, hout1, hemit_run⟩ := Library.bind_ok_inv hemit_run
-      obtain ⟨⟨s1s, back0⟩, hidx0, hemit_run⟩ := Library.bind_ok_inv hemit_run
-      simp only [Std.uncurry_apply_pair] at hemit_run
-      obtain ⟨s2s, hndw, hemit_run⟩ := Library.bind_ok_inv hemit_run
-      obtain ⟨_, hout'_eq⟩ := Library.ok_pair_inj hemit_run
+      obtain ⟨out1, s1s, back0, s2s, hout1, hidx0, hndw, rfl⟩ := hwritten
       have houtW_eq : back0 s2s = outW := by
         rw [hout1, Std.bind_ok, hidx0, Std.bind_ok, Std.uncurry_apply_pair, hndw, Std.bind_ok] at hwriteW
         exact Library.ok_inj hwriteW
-      subst out'; rw [houtW_eq]
+      rw [houtW_eq]
       let flags : Nat := (if r then 4 else 0) + (if s then 2 else 0) + (if ov then 1 else 0)
       have hdisc : v.Discovery p l.address.val 136 (flags * 32)
           (core.num.U128.to_be_bytes target).val (ownOption 2 l.address.val)
@@ -400,35 +375,13 @@ theorem places_emit_arp_req_eth {R : Type} {p : Nat} {set : PortSet} {v : View R
     (hne8 : idx ≠ 8#usize)
     (hlen60 : out.length = 60)
     (hinv'' : PlacesLinkInv l'') (hextra'' : Top.ExtraSettleInv l'')
-    (hwr : Link.write_request Effect.Places.placesMem l out = ok (l'', out')) :
+    (hwr : Link.write_request Effect.Places.placesMem l out = ok (true, l'', out')) :
     out'.length = 60 ∧
     ∃ v', LinkEmittedMove p out'.val v v' ∧ PlacesLinkStateRel p set v' l'' := by
   have hwanted' : Link.wanted Effect.Places.placesMem l l.now = ok idx := hnow.symm ▸ hwanted
-  have hidx_lt : idx.val < 8 := by
-    obtain ⟨w, hw, hle, _⟩ := Top.places_wanted_ok l now
-    obtain rfl := Library.ok_inj (hwanted.symm.trans hw)
-    have : idx.val ≠ 8 := fun hc => hne8 (UScalar.eq_of_val_eq hc); omega
-  -- Extract wanted-row properties from `LinkEffect.wanted_effect`
-  have hrow_spec : l.addresses_len ≠ 0#usize ∧
-      ∃ n, l.neighbours.val[idx.val]? = some n ∧ LinkEffect.isPending n.kept ∧
-        n.want = .Yes ∧ n.sent.val < 3 ∧ LinkEffect.spacedNow n.asked now = true := by
-    cases (LinkEffect.wanted_effect Effect.Places.placesMem l now idx).mp hwanted with
-    | unaddressed hcnt _ =>
-      rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
-      exact absurd rfl hne8
-    | scan hcnt haddr hfirst =>
-      rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
-      cases hfirst with
-      | none _ => exact absurd rfl hne8
-      | hit _ _ _ hhit =>
-        cases hhit with
-        | hit asRef read hasks =>
-          change Array.Insts.CoreConvertAsRefSlice.as_ref l.neighbours = ok _ at asRef
-          rw [LinkLayerState.array_as_ref_eq] at asRef; obtain rfl := Library.ok_inj asRef
-          obtain ⟨_, hnget⟩ := places_slice_get_eq l.neighbours read
-          obtain ⟨hp, hw, hs3, hsp⟩ := (LinkEffect.asksNow_eq_true _ now).mp hasks
-          exact ⟨haddr, _, hnget, hp, hw, hs3, hsp⟩
-  obtain ⟨haddr_ne0, n, hnget, hpend, hwant_yes, hsent_lt3, hspaced_now⟩ := hrow_spec
+  obtain ⟨hidx_lt, haddr_ne0, n, hnget, asks⟩ :=
+    (Effect.Interface.places_wanted hwanted).resolve_left fun none_ => hne8 none_.1
+  obtain ⟨hpend, hwant_yes, hsent_lt3, hspaced_now⟩ := (LinkEffect.asksNow_eq_true n now).mp asks
   have hpend_or : n.kept = .Wanted ∨ n.kept = .Unresolved := by
     unfold LinkEffect.isPending at hpend; cases hk : n.kept <;> rw [hk] at hpend <;> simp at hpend ⊢
   have hn_mem : n ∈ l.neighbours.val := List.mem_of_getElem? hnget
@@ -448,7 +401,7 @@ theorem places_emit_arp_req_eth {R : Type} {p : Nat} {set : PortSet} {v : View R
     let out1 ← Link.write_arp Effect.Places.placesMem { l with neighbours := t }
       { operation := 1#u16, target_link := Array.repeat 6#usize 0#u8, target := n0.address, sender := i2 } out
     let self1 ← Link.rearm_arp Effect.Places.placesMem { l with neighbours := t }
-    ok (self1, out1)) = ok (l'', out') at hwr_run
+    ok (true, self1, out1)) = ok (true, l'', out') at hwr_run
   rw [LinkLayerState.array_as_ref_eq, Std.bind_ok] at hwr_run
   obtain ⟨n0, hn0, hwr_run⟩ := Library.bind_ok_inv hwr_run
   have hn0_eq : n0 = n := by
@@ -469,7 +422,7 @@ theorem places_emit_arp_req_eth {R : Type} {p : Nat} {set : PortSet} {v : View R
   obtain ⟨outW, hw_run, houtW_len, houtW_val⟩ := places_write_arp_octets { l with neighbours := t } arpOut out hlen60
   rw [hw_run, Std.bind_ok] at hwr_run
   obtain ⟨self1, hrearm, hok⟩ := Library.bind_ok_inv hwr_run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+  obtain ⟨_, rfl, rfl⟩ := Library.ok_triple_inj hok
   obtain ⟨_, hrearm_fr⟩ := LinkLayerArp.rearm_arp_frame Effect.Places.placesMem hrearm
   have hi1v : i1.val = n.sent.val + 1 := by rw [Library.add_val hi1]; rfl
   have hnb'' : self1.neighbours.val = l.neighbours.val.set idx.val newRow := by
@@ -677,6 +630,52 @@ theorem places_emit_arp_req_eth {R : Type} {p : Nat} {set : PortSet} {v : View R
 
 /-! ## 4. Top-level Ethernet `Link::prepare` + `Link::emit` containment theorem -/
 
+private theorem places_write_nd_ready_of_len_zero {s : PLink} {now : U64}
+    (hinv : PlacesLinkInv s) (hextra : Top.ExtraSettleInv s)
+    (hnd : discovery.Link.nd_ready_len Effect.Places.placesMem s now = ok 0#usize) (out : Slice U8) :
+    discovery.Link.write_nd_ready Effect.Places.placesMem s now out = ok (false, s, out) := by
+  have hlen0 : (0#usize : Usize).val = 0 := rfl
+  obtain ⟨dad, hdad, _, _⟩ := Top.places_ready_dad_ok s now hinv
+  obtain ⟨ns, hns⟩ := Top.places_ready_ns_ok s now hinv
+  have hrs := Top.places_ready_rs_false (now := now) hextra
+  unfold discovery.Link.nd_ready_len at hnd; rw [hdad, Std.bind_ok] at hnd
+  by_cases hdl : dad < s.nd.own_len
+  · rw [ite_eq_left hdl] at hnd
+    change Std.bind (Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.own) _ = _ at hnd
+    rw [LinkLayerState.array_as_ref_eq, Std.bind_ok] at hnd
+    obtain ⟨_, _, hnd⟩ := Library.bind_ok_inv hnd
+    obtain ⟨msg, _, hnd⟩ := Library.bind_ok_inv hnd
+    obtain ⟨pl, hpl, hadd⟩ := Library.bind_ok_inv hnd
+    obtain ⟨_, pl_post⟩ := LinkLayerNdWire.ndwire_packet_len_spec msg
+    obtain rfl := Library.ok_inj (hpl.symm.trans pl_post.run)
+    have hv := Library.add_val hadd; have hge := pl_post.len_ge
+    have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
+    omega
+  · rw [ite_eq_right hdl, hns, Std.bind_ok, Effect.Interface.places_cache_len_eq, Std.bind_ok] at hnd
+    by_cases hnsl : ns < 8#usize
+    · rw [ite_eq_left hnsl] at hnd
+      obtain ⟨i2, hi2, hnd⟩ := Library.bind_ok_inv hnd
+      obtain ⟨i3, hi3, hadd⟩ := Library.bind_ok_inv hnd
+      have hv1 := Library.add_val hi2; have hv2 := Library.add_val hi3; have hv3 := Library.add_val hadd
+      have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
+      omega
+    · unfold discovery.Link.write_nd_ready
+      rw [hdad, Std.bind_ok, ite_eq_right hdl, hns, Std.bind_ok, Effect.Interface.places_cache_len_eq,
+        Std.bind_ok, ite_eq_right hnsl, hrs, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+
+/-- A frame of Neighbor Discovery that goes after `Link::prepare` is the one the host asked for, and as long. -/
+private theorem places_ask_nd_len {s s' s'' : PLink} {o} {out out' : Slice U8}
+    (hinv : PlacesLinkInv s') (hextra : Top.ExtraSettleInv s')
+    (ask : LinkEffect.PrepareAsk Effect.Places.placesMem s o s') (hdue : s'.now ≥ s'.due)
+    (hwnr : discovery.Link.write_nd_ready Effect.Places.placesMem s' s'.now out = ok (true, s'', out')) :
+    ∃ own, o = some own ∧ discovery.Link.nd_ready_len Effect.Places.placesMem s' s'.now = ok own.len := by
+  obtain ⟨ready, hnd, hown⟩ := Top.places_ask_ready ask hdue
+  have hne : ready ≠ 0#usize := by
+    rintro rfl
+    cases Library.ok_inj (hwnr.symm.trans (places_write_nd_ready_of_len_zero hinv hextra hnd out))
+  obtain ⟨own, rfl, rfl⟩ := hown hne
+  exact ⟨own, rfl, hnd⟩
+
 /-- Ethernet `Link::prepare` and `Link::emit` containment theorem on router `Places` links. -/
 theorem places_prepare_eth {R : Type} {p : Nat} {set : PortSet} {v : View R} {l : PLink}
     (now : U64)
@@ -693,99 +692,87 @@ theorem places_prepare_eth {R : Type} {p : Nat} {set : PortSet} {v : View R} {l 
             out'.length = own.len.val ∧
             LinkEmittedMove p out'.val v v' ∧
             PlacesLinkStateRel p set v' l'' := by
-  obtain ⟨o, l', hprep, hl'_rel, hl'_eth, hl'_now, hready⟩ := places_prepare_eth_step now h heth hms
+  obtain ⟨o, l', hprep, hl'_rel, hl'_eth, hl'_now⟩ := places_prepare_eth_step now h heth hms
   obtain ⟨o0, l0', hprep0, _, _, hemit_ok⟩ :=
-    Top.places_prepare_emit_ok_inv_now l now h.inv (fun x t ⟨o1, hp1⟩ hxinv hge hlt =>
-      Top.places_due_sound_of_le_now hxinv (Top.places_prepare_extra_inv h.inv h.extra hp1) hge hlt)
+    Top.places_prepare_emit_ok_inv_now l now h.inv
   obtain ⟨ho_eq, hl'_eq⟩ := Library.ok_pair_inj (hprep.symm.trans hprep0)
   subst o0 l0'
   refine ⟨o, l', hprep, hl'_rel, fun own hown out hout_len => ?_⟩
   obtain ⟨l'', out', hemit, hinv'', _⟩ := hemit_ok own hown out hout_len
   have hextra'' : Top.ExtraSettleInv l'' := Top.places_emit_extra_inv hl'_rel.inv hl'_rel.extra hemit
   have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
-  cases hready own hown with
-  | owed hne item hget hlen_of =>
-    have hlen_of' : Link.owed_len_of Effect.Places.placesMem item =
-        ok (UScalar.ofNatCore out.length (by have := out.property; scalar_tac)) := by
-      have : UScalar.ofNatCore out.length (by have := out.property; scalar_tac) = own.len :=
-        UScalar.eq_of_val_eq (by rw [UScalar.ofNatCore_val_eq]; exact hout_len)
-      rw [this]; exact hlen_of
-    obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
-      places_emit_owed_eth hl'_rel hl'_eth hl'_now hms hne hget hlen_of' hinv'' hextra'' hemit
-    exact ⟨l'', out', v', hemit, by omega, hmove, hrel''⟩
-  | nd hz hnd hpos =>
-    have hemit_run := hemit
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit_run
-    rw [places_advance_idem_of_now_eq hl'_now hms, Std.bind_ok, ite_eq_left hz] at hemit_run
-    obtain ⟨⟨wrote, s2, out1⟩, hwnr, hemit_run⟩ := Library.bind_ok_inv hemit_run
-    simp only [Std.uncurry_apply_pair] at hemit_run
-    rw [hl'_now] at hwnr
-    unfold discovery.Link.write_nd_ready at hwnr
-    unfold discovery.Link.nd_ready_len at hnd
-    obtain ⟨dad, hdad, hwnr⟩ := Library.bind_ok_inv hwnr
-    rw [hdad, Std.bind_ok] at hnd
-    by_cases hdl : dad < l'.nd.own_len
-    · rw [ite_eq_left hdl] at hwnr hnd
-      obtain ⟨⟨s1d, out1d⟩, hed, hwnr_ok⟩ := Library.bind_ok_inv hwnr
-      simp only [Std.uncurry_apply_pair] at hwnr_ok
-      obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj hwnr_ok
-      simp only [↓reduceIte] at hemit_run
-      obtain ⟨hs_eq, ho_eq⟩ := Library.ok_pair_inj hemit_run
-      subst s1d out1d
-      have hlen_dad : ∀ o msg pl, l'.nd.own.val[dad.val]? = some o → discovery.dad_probe o = ok msg →
-          ndwire.packet_len msg = ok pl → out.length = 14 + pl.val := by
-        intro o msg pl hog hpr hpl
-        change Std.bind (Array.Insts.CoreConvertAsRefSlice.as_ref l'.nd.own) _ = _ at hnd
-        rw [LinkLayerState.array_as_ref_eq, Std.bind_ok] at hnd
-        obtain ⟨o0, ho0, hnd⟩ := Library.bind_ok_inv hnd
-        have ho0_eq : o0 = o := by
-          have hg := (places_slice_get_eq l'.nd.own ho0).2; rw [hog] at hg; exact (Option.some.inj hg).symm
-        subst o0; rw [hpr, Std.bind_ok, hpl, Std.bind_ok] at hnd
-        have hv := Library.add_val hnd; omega
-      obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
-        places_emit_dad_eth hl'_rel hl'_eth hms hdad hdl hlen_dad hinv'' hextra'' hed
-      exact ⟨l'', out', v', hemit, by omega, hmove, hrel''⟩
-    · rw [ite_eq_right hdl] at hwnr hnd
-      obtain ⟨ns, hns, hwnr⟩ := Library.bind_ok_inv hwnr
-      rw [hns, Std.bind_ok, Effect.Interface.places_cache_len_eq, Std.bind_ok] at hnd
-      rw [Effect.Interface.places_cache_len_eq, Std.bind_ok] at hwnr
-      by_cases hnsl : ns < 8#usize
-      · rw [ite_eq_left hnsl] at hwnr hnd
-        obtain ⟨⟨s1n, out1n⟩, hen, hwnr_ok⟩ := Library.bind_ok_inv hwnr
+  have hsteps := LinkEffect.emit_steps Effect.Places.placesMem hemit
+  rw [show LinkEffect.advancedLink l' now = l' from Library.ok_inj
+    ((LinkEffect.advance_eq _ l' now).symm.trans (places_advance_idem_of_now_eq hl'_now hms))] at hsteps
+  subst hown hl'_now
+  cases LinkEffect.prepare_to_run Effect.Places.placesMem l _ _ l' hprep with
+  | asks _ _ ask =>
+    cases hsteps with
+    | nd hdue hwnr =>
+      obtain ⟨_, ⟨⟩, hnd⟩ := places_ask_nd_len hl'_rel.inv hl'_rel.extra ask hdue hwnr
+      unfold discovery.Link.write_nd_ready at hwnr
+      unfold discovery.Link.nd_ready_len at hnd
+      obtain ⟨dad, hdad, hwnr⟩ := Library.bind_ok_inv hwnr
+      rw [hdad, Std.bind_ok] at hnd
+      by_cases hdl : dad < l'.nd.own_len
+      · rw [ite_eq_left hdl] at hwnr hnd
+        obtain ⟨⟨s1d, out1d⟩, hed, hwnr_ok⟩ := Library.bind_ok_inv hwnr
         simp only [Std.uncurry_apply_pair] at hwnr_ok
-        obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj hwnr_ok
-        simp only [↓reduceIte] at hemit_run
-        obtain ⟨hs_eq, ho_eq⟩ := Library.ok_pair_inj hemit_run
-        subst s1n out1n
-        have hlen86 : out.length = 86 := by
-          obtain ⟨i2, hi2, hnd⟩ := Library.bind_ok_inv hnd
-          obtain ⟨i3, hi3, hnd⟩ := Library.bind_ok_inv hnd
-          have hv1 := Library.add_val hi2; have hv2 := Library.add_val hi3; have hv3 := Library.add_val hnd
-          have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [LinkEffect.ipv6_header_eq]
-          have h24 : (24#usize : Usize).val = 24 := rfl
-          have h8 : (8#usize : Usize).val = 8 := rfl
-          omega
+        obtain ⟨_, rfl, rfl⟩ := Library.ok_triple_inj hwnr_ok
+        have hlen_dad : ∀ o msg pl, l'.nd.own.val[dad.val]? = some o → discovery.dad_probe o = ok msg →
+            ndwire.packet_len msg = ok pl → out.length = 14 + pl.val := by
+          intro o msg pl hog hpr hpl
+          change Std.bind (Array.Insts.CoreConvertAsRefSlice.as_ref l'.nd.own) _ = _ at hnd
+          rw [LinkLayerState.array_as_ref_eq, Std.bind_ok] at hnd
+          obtain ⟨o0, ho0, hnd⟩ := Library.bind_ok_inv hnd
+          have ho0_eq : o0 = o := by
+            have hg := (places_slice_get_eq l'.nd.own ho0).2; rw [hog] at hg; exact (Option.some.inj hg).symm
+          subst o0; rw [hpr, Std.bind_ok, hpl, Std.bind_ok] at hnd
+          have hv := Library.add_val hnd; omega
         obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
-          places_emit_ns_eth hl'_rel hl'_eth hl'_now hms hns hnsl hlen86 hinv'' hextra'' hen
-        exact ⟨l'', out', v', hemit, by omega, hmove, hrel''⟩
-      · rw [ite_eq_right hnsl, Top.places_ready_rs_false (now := now) hl'_rel.extra, Std.bind_ok] at hnd
-        simp only [Bool.false_eq_true, ↓reduceIte] at hnd
-        have h0 := Library.ok_inj hnd
-        rw [← h0] at hpos; exact absurd hpos (by decide)
-  | arp hz hdad hns hrs hlen_min idx hw hne8 =>
-    have hemit_run := hemit
-    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit_run
-    rw [places_advance_idem_of_now_eq hl'_now hms, Std.bind_ok, ite_eq_left hz, hl'_now] at hemit_run
-    have hwnr_false : discovery.Link.write_nd_ready Effect.Places.placesMem l' now out = ok (false, l', out) := by
-      unfold discovery.Link.write_nd_ready
-      rw [hdad, Std.bind_ok, ite_eq_right (by scalar_tac), hns, Std.bind_ok,
-        Effect.Interface.places_cache_len_eq, Std.bind_ok, ite_eq_right (by decide),
-        hrs, Std.bind_ok, ite_eq_right Bool.false_ne_true]
-    rw [hwnr_false, Std.bind_ok, Std.uncurry_apply_pair] at hemit_run
-    simp only [Bool.false_eq_true, ↓reduceIte] at hemit_run
-    have hlen60 : out.length = 60 := by rw [hout_len, hlen_min]; simp [LinkEffect.min_frame_eq]
-    obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
-      places_emit_arp_req_eth hl'_rel hl'_eth hl'_now hms hw hne8 hlen60 hinv'' hextra'' hemit_run
-    exact ⟨l'', out', v', hemit, by omega, hmove, hrel''⟩
+          places_emit_dad_eth hl'_rel hl'_eth hms hdad hdl hlen_dad hinv'' hextra'' hed
+        exact ⟨_, _, v', hemit, by omega, hmove, hrel''⟩
+      · rw [ite_eq_right hdl] at hwnr hnd
+        obtain ⟨ns, hns, hwnr⟩ := Library.bind_ok_inv hwnr
+        rw [hns, Std.bind_ok, Effect.Interface.places_cache_len_eq, Std.bind_ok] at hnd
+        rw [Effect.Interface.places_cache_len_eq, Std.bind_ok] at hwnr
+        by_cases hnsl : ns < 8#usize
+        · rw [ite_eq_left hnsl] at hwnr hnd
+          obtain ⟨⟨s1n, out1n⟩, hen, hwnr_ok⟩ := Library.bind_ok_inv hwnr
+          simp only [Std.uncurry_apply_pair] at hwnr_ok
+          obtain ⟨_, rfl, rfl⟩ := Library.ok_triple_inj hwnr_ok
+          have hlen86 : out.length = 86 := by
+            obtain ⟨i2, hi2, hnd⟩ := Library.bind_ok_inv hnd
+            obtain ⟨i3, hi3, hnd⟩ := Library.bind_ok_inv hnd
+            have hv1 := Library.add_val hi2; have hv2 := Library.add_val hi3; have hv3 := Library.add_val hnd
+            have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [LinkEffect.ipv6_header_eq]
+            have h24 : (24#usize : Usize).val = 24 := rfl
+            have h8 : (8#usize : Usize).val = 8 := rfl
+            omega
+          obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
+            places_emit_ns_eth hl'_rel hl'_eth rfl hms hns hnsl hlen86 hinv'' hextra'' hen
+          exact ⟨_, _, v', hemit, by omega, hmove, hrel''⟩
+        · rw [ite_eq_right hnsl, Top.places_ready_rs_false hl'_rel.extra, Std.bind_ok] at hwnr
+          cases Library.ok_inj hwnr
+    | arp hnd _ hwr =>
+      obtain ⟨idx, cnt, hw, hcnt, hne⟩ := LinkEffect.write_request_found hwr
+      obtain rfl := Library.ok_inj (hcnt.symm.trans (Effect.Interface.places_neighbours_len_eq l'))
+      have hlen60 : out.length = 60 := by rw [hout_len, ask.arp_len hnd]; simp [LinkEffect.min_frame_eq]
+      obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
+        places_emit_arp_req_eth hl'_rel hl'_eth rfl hms hw hne hlen60 hinv'' hextra'' hwr
+      exact ⟨l'', out', v', hemit, by omega, hmove, hrel''⟩
+    | owed hnd harp _ _ _ | nothing hnd harp _ => exact absurd harp (ask.goes hnd)
+  | owed _ _ ask hne hslice hidx hlen_of =>
+    cases hsteps with
+    | nd hdue hwnr => obtain ⟨_, ⟨⟩, _⟩ := places_ask_nd_len hl'_rel.inv hl'_rel.extra ask hdue hwnr
+    | arp _ hdue hwr => exact absurd hwr (ask.rests hdue)
+    | nothing _ _ hz => exact absurd hz hne
+    | owed _ _ _ hpop hwritten =>
+      obtain rfl := Library.ok_inj ((LinkLayerState.array_as_ref_eq _).symm.trans hslice)
+      obtain ⟨hout'_len, v', hmove, hrel''⟩ :=
+        places_emit_owed_eth hl'_rel hl'_eth hne (places_slice_get_eq l'.owed hidx).2
+          (hlen_of.trans (congrArg ok (UScalar.eq_of_val_eq (by rw [UScalar.ofNatCore_val_eq]; exact hout_len.symm))))
+          hinv'' hextra'' hpop hwritten
+      exact ⟨_, out', v', hemit, hout'_len.trans hout_len, hmove, hrel''⟩
 
 end RouterProofs.Contained.Link

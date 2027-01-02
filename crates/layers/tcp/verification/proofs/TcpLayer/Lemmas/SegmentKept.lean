@@ -30,7 +30,7 @@ structure SegmentKept (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (log es : List (CallsEv Msg)) : Prop where
   skips : SkipsKept config key cookieKey deviceMtu log es
   syns : PairsFree mem s → EachAt (fun done => SynLeads (log ++ done)) es
-  passes : PairWaits mem s → EachAt (fun done => SynPasses (WaitsBefore mem s) (log ++ done)) es
+  passes : PairWaits mem s → OpeningWaits mem s log → EachAt (fun done => SynPasses (WaitsBefore mem s) (log ++ done)) es
 
 /-- A SYN of a connection in the table leaves with no reset of an ABORT owed for its pair. -/
 theorem PairsFree.synLeads (free : PairsFree mem s) (queue : HostQueueInv mem laws s log) {i : Usize} {row : conn.Conn Bf Rn}

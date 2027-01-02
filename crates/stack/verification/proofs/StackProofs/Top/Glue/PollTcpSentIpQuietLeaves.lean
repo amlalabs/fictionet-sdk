@@ -39,10 +39,10 @@ theorem tcp_step_sent_ip_step
       ∃ req buf buf', (ipLayer im).wrap s.stack.ip s.stack.last_now req buf = ok (s'.stack.ip, buf')) := by
   cases isIp with
   | true =>
-    obtain stayed | ⟨_, _, _, _, _, _, _, _, _, _, _, emitted, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
+    obtain stayed | ⟨_, _, _, _, _, _, _, _, _, _, _, ⟨out, emitted, left⟩, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
     · exact .inl stayed
     refine .inr ?_
-    generalize s'.stack = out at emitted ⊢
+    rw [left]
     unfold tx.Stack.emit_tcp_ip at emitted
     dsimp only at emitted
     split at emitted
@@ -57,11 +57,11 @@ theorem tcp_step_sent_ip_step
       · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
     · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
   | false =>
-    obtain stayed | ⟨_, header, _, _, _, total, _, _, _, _, _, _, _, _, _, _, emitted, _⟩ :=
+    obtain stayed | ⟨_, header, _, _, _, total, _, _, _, _, _, _, _, _, _, _, ⟨out, emitted, left⟩, _⟩ :=
       tcp_eth_step_sent_operations driver tcp udp step
     · exact .inl stayed
     refine .inr ?_
-    generalize s'.stack = out at emitted ⊢
+    rw [left]
     generalize (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total) = long
       at emitted
     unfold tx.Stack.emit_tcp_eth at emitted

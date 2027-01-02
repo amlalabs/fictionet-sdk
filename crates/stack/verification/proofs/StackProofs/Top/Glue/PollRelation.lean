@@ -46,8 +46,12 @@ abbrev Joined (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (TM UM B Runs 
 
 /-- Control kept by the generic join and represented by the current call
 and its receipts in the fused poll. These values are threaded through
-each matched call, including a prepare that is followed by TX denial. -/
+each matched call, including a prepare that is followed by TX denial. The
+turn is the join's own: poll asks one transport, and the join is given
+that one's turn before it. -/
 structure Control where
+  turn : layer.Turn
+  chosen : layer.Turn
   holder : layer.Turn
   networkPending : layer.Pending (Frame U32)
   transportPending : layer.Pending (IpSend U32 fictionet_interface_datagrams.Leading)
@@ -64,7 +68,7 @@ def joinedView (s : ifaceOn! lm im)
     Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
   ⟨⟨s.stack.link, s.stack.ip, control.networkPending⟩,
     ⟨sockets.tcp.host, fictionet_layer_tcp.PROTOCOL, sockets.udp.udp,
-      fictionet_layer_udp.PROTOCOL, s.stack.turn, control.holder⟩,
+      fictionet_layer_udp.PROTOCOL, control.turn, control.chosen, control.holder⟩,
     control.transportPending⟩
 
 /-- A step matches the complete layer states, protocol numbers, turn and

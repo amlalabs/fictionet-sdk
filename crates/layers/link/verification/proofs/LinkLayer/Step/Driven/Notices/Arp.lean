@@ -98,12 +98,12 @@ theorem request_header_kept {s s' : lm.State}
     exact (fail_due_arp_kept (Nat.le_refl _) fail).trans (.unread (by frame_same [frame]) (·.unread (by rw [frame]; rfl)))
 
 theorem write_request_kept {s s' : lm.State} {out out' : Slice U8}
-    (run : Link.write_request lm.mem s out = ok (s', out')) : CountKept s s' := by
+    (run : Link.write_request lm.mem s out = ok (true, s', out')) : CountKept s s' := by
   have ready := (write_request_ready · run)
   obtain ⟨at_, count, _, _, none, some⟩ := write_request_effect lm.mem run
   by_cases same : at_ = count
   · rw [none same]; exact .refl s
-  · obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, kept⟩ := some same
+  · obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, -, kept⟩ := some same
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
     obtain ⟨_, read, wrote⟩ := nb_index_mut_bounds _ _ _ _ index
     refine arp_row_kept read (by rw [write.1]; exact wrote _) kept.mono ready fun due => ?_

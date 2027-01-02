@@ -56,7 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Inv.FreeToAnswer
 
 /-! # The carried SYN-RECEIVED arrival
@@ -306,8 +306,8 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state cond v6 _
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun positive =>
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
-      (prepareTotal now H)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H positive
+      (prepareTotal now)
   apply TcpLayerTopJoin.ArriveWithWaits.of_cleared
   exact TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_deferred_waiting_carried_of
     H prepare prepareTotal deferred proto dg src dst net bytes decoded sy slot row addresses network
@@ -336,8 +336,8 @@ theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state quiet _ _
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun positive =>
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
-      (prepareTotal now H)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H positive
+      (prepareTotal now)
   refine TcpLayerTopJoin.ArriveWithWaits.of_cleared ?_
   exact (TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_quiet_selected_plus H prepare
     proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast syns ignore

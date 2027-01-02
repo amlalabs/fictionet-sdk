@@ -133,7 +133,7 @@ private theorem Drained.beside {ip : StackIp im} {more : Nat} {a b : StackIp im 
 private theorem drain_local_icmp_loop_run {ip : StackIp im} {host reasm} {places steps : Usize}
     (run : tx.Stack.drain_local_icmp_loop lm.mem im.mem above s.last_now s.link_due s.config_gen s.generation s.sources s.addresses
         s.sizes
-      s.link ip.host ip.reasm ip.deferred_at ip.retry ip.failed_v6 s.turn s.lookups upper s.last_now places steps =
+      s.link ip.host ip.reasm ip.deferred_at ip.retry ip.failed_v6 s.turn s.own_last s.lookups s.lookup_at s.sent upper s.last_now places steps =
         ok (host, reasm, upper')) :
     Drained above s (places.val - steps.val) (ip, upper) ({ ip with host, reasm }, upper') := by
   generalize left : places.val - steps.val = n
@@ -275,10 +275,10 @@ variable (change : type_of% s.link → type_of% s.link) (gen : U64)
 private theorem drain_local_icmp_loop_link (medium : (change s.link).medium = s.link.medium) (ip : StackIp im) (upper : U)
     (places steps : Usize) :
     tx.Stack.drain_local_icmp_loop lm.mem im.mem above s.last_now s.link_due gen s.generation s.sources s.addresses s.sizes
-        (change s.link) ip.host ip.reasm ip.deferred_at ip.retry ip.failed_v6 s.turn s.lookups upper s.last_now places steps =
+        (change s.link) ip.host ip.reasm ip.deferred_at ip.retry ip.failed_v6 s.turn s.own_last s.lookups s.lookup_at s.sent upper s.last_now places steps =
       tx.Stack.drain_local_icmp_loop lm.mem im.mem above s.last_now s.link_due s.config_gen s.generation s.sources s.addresses
           s.sizes
-        s.link ip.host ip.reasm ip.deferred_at ip.retry ip.failed_v6 s.turn s.lookups upper s.last_now places steps := by
+        s.link ip.host ip.reasm ip.deferred_at ip.retry ip.failed_v6 s.turn s.own_last s.lookups s.lookup_at s.sent upper s.last_now places steps := by
   generalize left : places.val - steps.val = n
   induction n using Nat.strongRecOn generalizing ip upper steps with | ind n ih =>
   rw [tx.Stack.drain_local_icmp_loop.eq_def, tx.Stack.drain_local_icmp_loop.eq_def (l := s.link)]

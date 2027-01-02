@@ -72,7 +72,7 @@ inductive ColdWildcardLowerPrepared (s mid : stackOn! lm im) :
       (ipReady : (ipTakes im).LayerInst.prepare s.ip s.last_now = ok (some unit, ip))
       (later : lm.takes.LayerInst.header link unit.requested = ok (.Later, headed))
       (wanted : lm.takes.LayerInst.want_retry headed s.last_now unit.requested = ok (some first, waiting) ∨
-        waiting = headed ∧ first = .OnLowerProgress ∧ mid.lookups = .PutOff)
+        waiting = headed ∧ first = .OnLowerProgress ∧ StackEffect.Tx.putOff mid.lookups)
       (again : lm.takes.LayerInst.prepare waiting s.last_now = ok (next, mid.link))
       (kept : (ipTakes im).LayerInst.deferred_for ip s.last_now retry = ok mid.ip)
       (after : ∀ target, retry = .At target → s.last_now.val < target.val)
@@ -161,7 +161,8 @@ structure ColdWildcardLowerReturn (pack : LinkBundlePack linkBase mtu E)
   ipOnTime : OnTime (ipOwnClockRfc ipCfg e4 g4 g6 six) ipLog ipEvents
     (callTime start.last_now) (callTime start.last_now)
   stack : final = { start with
-    link := final.link, ip := final.ip, link_due := final.link_due, lookups := final.lookups }
+    link := final.link, ip := final.ip, link_due := final.link_due, lookups := final.lookups, own_last := final.own_last,
+    sent := final.sent }
   ready : LowerStackReady final
 
 end StackGlue.Poll

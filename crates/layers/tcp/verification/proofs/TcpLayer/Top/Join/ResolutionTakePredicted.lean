@@ -1,4 +1,5 @@
 import TcpLayer.Top.Join.RowsKeptHost
+import TcpLayer.Effect.Arrive.AckTimerStep
 import TcpLayer.Effect.Arrive.AckWaiter
 import TcpLayer.Effect.Arrive.FastPathStep
 import TcpLayer.Effect.Ring.StartKept
@@ -79,12 +80,13 @@ local elab "predict_step " h:ident " from " source:ident
              | text_moved $(mkIdent `live) from (by assumption)
              | text_moved $(mkIdent `live) from (.refl _)
              | (refine HolderKept.trans ?_ (by assumption)
-                exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id) (by receive_moved)))))
+                exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id)
+                  ⟨rfl, by first | exact le_rfl | exact le_of_add (by assumption), le_rfl, by assumption⟩))))
     else if headName == ``Bind.bind || headName == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let keep := match operation.getAppFn with
         | .const ``fictionet_layer_tcp.arrive.Conn.ack_of_syn _ => some ``ack_of_syn_waiter
-        | .const ``fictionet_layer_tcp.arrive.Conn.advance_una _ => some ``advance_una_waiter
+        | .const ``fictionet_layer_tcp.arrive.Conn.advance_una _ => some ``advance_una_taken
         | .const ``fictionet_layer_tcp.arrive.Conn.take_window _ => some ``take_window_waiter
         | .const ``fictionet_layer_tcp.output.Conn.start_wait _ => some ``start_wait_run_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.after_ack _ => some ``after_ack_waiter
@@ -103,11 +105,12 @@ local elab "predict_step " h:ident " from " source:ident
       else
         let opType ← inferType operation
         if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Sending)).isSome then
-          -- The answer to the ACK: the send side it writes back has the FIN it read.
+          -- The answer to the ACK: the send side it writes back has the FIN, the ISS and the SND.UNA it read.
           let readTerm ← rowRead operation
           evalTactic (← `(tactic| (
             obtain ⟨⟨_, _, _, _, sending, _, _, _⟩, chosen, $h:ident⟩ := Library.bind_ok_inv $arg
-            have sentFin : sending.fin = ($readTerm).incarnation.send.fin := by
+            have ⟨sentFin, answered⟩ : sending.fin = ($readTerm).incarnation.send.fin ∧
+                (SynAnswered $readTerm → sending.iss.val < sending.una.val) := by
               clear $h:ident
               rcases TcpLayerWalk.ite_cases chosen with ⟨_, chosen⟩ | ⟨_, chosen⟩
               · obtain ⟨⟨_, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
@@ -117,12 +120,13 @@ local elab "predict_step " h:ident " from " source:ident
                 obtain ⟨⟨_, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
                 obtain ⟨⟨_, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
                 obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
-                have same := congrArg (·.2.2.2.2.1.fin) (Library.ok_inj chosen)
-                refine same.symm.trans ?_
+                have same := congrArg (·.2.2.2.2.1) (Library.ok_inj chosen)
+                refine ⟨(congrArg (·.fin) same).symm.trans ?_, by rw [← same]; exact id⟩
                 cases found : ($readTerm).incarnation.send.fin <;> simp only [found] at finRead <;>
                   exact (Library.ok_pair_inj finRead).1.symm
               · obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
-                exact (congrArg (·.2.2.2.2.1.fin) (Library.ok_inj chosen)).symm)))
+                have same := congrArg (·.2.2.2.2.1) (Library.ok_inj chosen)
+                exact ⟨(congrArg (·.fin) same).symm, by rw [← same]; exact id⟩)))
         else if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
           evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
         else if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Agreed)).isSome then
@@ -201,26 +205,31 @@ private theorem predictedStateAckRows
       split <;> refine .of_write laws read rfl keeps (fun opening => ?_)
       all_goals simp [PredictedAckState, opening] at state
     have opened : ∀ {rowNow row1 : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack : U64},
-        PredictedOpened mem rowNow seqWire window ack row1 → Keeps row1 rowNow := by
+        PredictedOpened mem rowNow seqWire window ack row1 → Keeps row1 rowNow ∧
+          row1.incarnation.send.una.val = rowNow.incarnation.send.una.val := by
       intro _ _ _ _ _ o
       cases o with
-      | ackOfSyn _ _ step => exact ack_of_syn_waiter step
-      | kept _ => exact .refl _
+      | ackOfSyn _ _ step => exact ⟨ack_of_syn_waiter step, congrArg UScalar.val (ack_of_syn_timer step).2.2.2.1⟩
+      | kept _ => exact ⟨.refl _, rfl⟩
     cases (Tcp.take_predicted_state_ack_effect mem before i bytes now _).mp run with
     | bad_sum _ _ read _ _ _ options =>
       obtain rfl := same_agreed options
       exact .of_write laws read rfl (.refl _) (fun _ => rfl)
-    | taken_go _ _ read _ _ tests options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+    | taken_go _ _ read _ _ tests options _ inside _ _ _ _ o _ advance_ok window_ok after_ok =>
       obtain rfl := same_agreed options
       refine written read tests.1 (HolderKept.trans ?_ ((after_ack_waiter after_ok).trans
-        ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok :).trans (opened o :)))))
+        ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok
+          ((opened o).2.trans_le (Nat.le_of_lt inside.1)) :).trans
+          ((opened o).1 :)))))
       unfold TcpLayerTopDataGeneralPredictedAckState.owedAfter
         TcpLayerTopDataGeneralPredictedSpec.tsAfter
       split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> exact .refl _
-    | taken_other _ _ read _ _ tests options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+    | taken_other _ _ read _ _ tests options _ inside _ _ _ _ o _ advance_ok window_ok after_ok =>
       obtain rfl := same_agreed options
       exact written read tests.1 ((after_ack_waiter after_ok).trans
-        ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok :).trans (opened o :))))
+        ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok
+          ((opened o).2.trans_le (Nat.le_of_lt inside.1)) :).trans
+          ((opened o).1 :))))
 
 include laws in
 private theorem predictedRows

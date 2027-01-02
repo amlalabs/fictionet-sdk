@@ -27,7 +27,7 @@ inductive TransportProduced (now : fictionet_core.Time) (calls : List (IpCallAt 
     IpStepKind p.TransportTurn → iface.Went → Entries → DeviceCalls → p.D → Prop
   | tcp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
       {device : DeviceCalls} {dev' : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-      (medium : isIp = isIpMediumBool state.stack.link.medium)
+      (medium : went = .Sent → isIp = isIpMediumBool state.stack.link.medium)
       (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp state now dev set =
         ok (went, state', dev', set'))
       (order : PublicStepOrder p.driver now isIp dev went entries device dev')
@@ -39,7 +39,7 @@ inductive TransportProduced (now : fictionet_core.Time) (calls : List (IpCallAt 
       TransportProduced now calls dev (.tcp ⟨state, set, state', set'⟩) went entries device dev'
   | udp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
       {device : DeviceCalls} {dev' : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-      (medium : isIp = isIpMediumBool state.stack.link.medium)
+      (medium : went = .Sent → isIp = isIpMediumBool state.stack.link.medium)
       (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp state now dev set =
         ok (went, state', dev', set'))
       (order : PublicStepOrder p.driver now isIp dev went entries device dev')
@@ -52,11 +52,11 @@ inductive TransportProduced (now : fictionet_core.Time) (calls : List (IpCallAt 
 
 /-- What one step left on the device, from the device before it to the one after. -/
 inductive StepProduced (now : fictionet_core.Time) : IpStepMade p.ip p.TransportTurn → p.D → Entries → DeviceCalls → p.D → Prop
-  /-- A configure, an acquisition, a pull, a setter, the settling of what the host owes itself and the turn of the lookups
-  do not touch the device. -/
+  /-- A configure, an acquisition, a pull, a setter, the settling of what the host owes itself, the turn of the lookups and
+  the setting of the clocks do not touch the device. -/
   | still {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.ip)} (dev : p.D)
       (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ (∃ turn, kind = .settle turn) ∨
-        ∃ turn, kind = .lookups turn)
+        (∃ turn, kind = .lookups turn) ∨ kind = .clocks)
       (none_ : ipCallsWriting calls = []) : StepProduced now ⟨kind, calls⟩ dev [] [] dev
   | frame {frame : Slice U8} {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)} {dev lent next : p.D} {limit : Usize}
       (receive : p.driver.receive dev now = ok (some frame, lent)) (release : p.driver.release lent = ok next)

@@ -31,10 +31,13 @@ theorem «fictionet_layer_tcp.output.Conn.arm_deferred_first»
   rw [_root_.TcpEffect.arm_deferred_first_eq] at h
   obtain rfl := Library.ok_inj h
   split
-  · have lasts : Lasts seat (_root_.TcpEffect.armDeferredRow self now) self :=
-      ⟨le_rfl, id, .inr (.inr fun _ => .inr ⟨rfl, fun _ put => ⟨rfl, by
+  · next armed =>
+    have none_ := (_root_.TcpEffect.armDeferredEligible_iff.mp armed).empty
+    have lasts : Lasts seat (_root_.TcpEffect.armDeferredRow self now) self :=
+      ⟨le_rfl, id, .inr (.inr fun _ => .inr ⟨rfl, fun _ ⟨waits, since⟩ => ⟨.inl rfl, by
+        have put := waits.resolve_right (by rw [none_]; exact lt_irrefl _)
         change (_root_.TcpEffect.armDeferredRetrans self now).retry_since = _
-        simp only [_root_.TcpEffect.armDeferredRetrans, put.1, put.2]⟩⟩)⟩
+        simp only [_root_.TcpEffect.armDeferredRetrans, put, since]⟩⟩)⟩
     unfold _root_.TcpEffect.armDeferredRow
     kept_close
   · kept_close

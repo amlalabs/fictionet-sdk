@@ -1,7 +1,7 @@
 import IpLayer.Effect.Settled.Send
 import IpLayer.Lemmas.DeferralKept
 import IpLayer.Top.Rfc.AcquisitionCompletionSteps
-import IpLayer.Top.Routed.Prepares
+import IpLayer.Top.Routed.Clocks
 import IpLayer.Top.Settings.CallsAt
 
 /-! # Time passes between two packets
@@ -92,6 +92,21 @@ theorem CallsAt.ticks (here : CallsAt mem c₀ limits h k s st) {now : U64} {hos
   obtain ⟨es, st', time, after, -⟩ := here.passes (.still at_ (hostIds_idle rfl (value ▸ Nat.le_max_left ..)) rfl
     (.inr (UScalar.eq_of_val_eq (value.trans (is ▸ Nat.max_comm ..))))) (is ▸ Nat.le_max_right ..) fit
   exact ⟨es, st', clock ▸ time, here.wait ▸ after⟩
+
+/-- **The clock goes on to `now`, and the first messages owed that do not fit their paths then are dropped.** IP is ready for
+a packet of a transport. -/
+theorem CallsAt.clocks (here : CallsAt mem c₀ limits h k s st) {now : U64}
+    {ticked settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (forward : s.host.now.val ≤ now.val) (small : now.val < U64.max)
+    (ticks : Host.set_now mem s.host now = ok ticked) (drops : Host.settle_owed mem ticked now = ok settled) :
+    ∃ es st', TimePasses c₀ (st.clock now) st k.ids es st' (hostIds settled) ∧
+      CallsAt mem c₀ limits h { k with ids := hostIds settled, offered := none } { s with host := settled } st' ∧
+      settled.now = now ∧ HeadReady mem now.val settled := by
+  obtain ⟨_, _, ready, reached, head⟩ := here.at_.clocks forward small ticks drops
+  obtain ⟨es, st', time, after, -⟩ :=
+    here.passes ready forward ((IpEffect.set_now_fit ticks).trans (IpEffect.settle_owed_fit drops))
+  have clock : st.clock now = now.val := by
+    rw [IpEvolvedState.clock, here.aged, Machines.callNow_of_lt small, max_eq_left forward]
+  exact ⟨es, st', clock ▸ time, here.wait ▸ after, reached, head⟩
 
 /-- **The reassemblies whose time has come end.** -/
 theorem CallsAt.expire (here : CallsAt mem c₀ limits h k s st) (now : U64) :

@@ -1,6 +1,6 @@
 import IpLayer.Top.Inside.SelfRest
 import IpLayer.Top.RoutesRest
-import StackProofs.Top.Accept.AtRestLower
+import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.RecordHop
 import StackProofs.Top.Accept.RecordHops4
 

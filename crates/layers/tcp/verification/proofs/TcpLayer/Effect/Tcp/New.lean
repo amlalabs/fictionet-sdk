@@ -33,6 +33,7 @@ abbrev Tcp.fresh (rows : Rw) (owed : Ow) (key : Array Std.U8 32#usize) :
     owed_start := 0#usize
     owed_len := 0#usize
     owed_behind := 0#usize
+    reply_last := false
     cookies := none
     cookie_sent_at := none
     generation := 0#u64
@@ -118,6 +119,7 @@ theorem Tcp.new_eq
                   owed_start := 0#usize,
                   owed_len := 0#usize,
                   owed_behind := 0#usize,
+                  reply_last := false,
                   key,
                   cookies := none,
                   cookie_sent_at := none,

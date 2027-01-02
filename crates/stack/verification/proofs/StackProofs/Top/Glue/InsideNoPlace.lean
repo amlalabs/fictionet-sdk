@@ -25,6 +25,9 @@ def NoPlaceInside (s : ifaceOn! lm im) : Prop :=
     (tx.can_wrap_local_len rq total = ok false ∨
       fictionet_layer_ip.reasm.Reassembly.local_scratch (ipMem im) s.stack.ip.reasm total = ok none)
 
+/-- It finds none, though the poll may take in more packets of the host itself. -/
+abbrev HeldInside (s : ifaceOn! lm im) : Prop := ¬ iface.egress.LOCAL_TURN_LIMIT ≤ s.local_turns ∧ NoPlaceInside s
+
 private theorem sum_least {a b total : Usize} (sum : a + b = ok total) : a ≤ total := by
   have added := UScalar.add_equiv a b
   rw [sum] at added

@@ -19,12 +19,6 @@ namespace StackEffect.Tx
 
 variable {im : IpMemory}
 
-/-- The header does not depend on whose turn it is. -/
-theorem tx_ip_header_turn (s : stackOn! lm im) (turn : fictionet_core.layer.Turn)
-    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :
-    tx.Stack.tx_ip_header lm.mem im.mem { s with turn := turn } request = tx.Stack.tx_ip_header lm.mem im.mem s request := by
-  rfl
-
 /-- What `turns_back` asks: whether the address is the host's own at IP's clock. -/
 theorem turns_back_eq (s : stackOn! lm im) (address : fictionet_core.addresses.Address) :
     tx.Stack.turns_back lm.mem im.mem s address = (do
@@ -38,11 +32,6 @@ theorem turns_back_reads {s t : stackOn! lm im} (ip : t.ip = s.ip) (medium : t.l
     (address : fictionet_core.addresses.Address) :
     tx.Stack.turns_back lm.mem im.mem t address = tx.Stack.turns_back lm.mem im.mem s address := by
   simp only [turns_back_eq, is_ip_medium_eq, ip, medium]
-
-theorem turns_back_turn (s : stackOn! lm im) (turn : fictionet_core.layer.Turn)
-    (address : fictionet_core.addresses.Address) :
-    tx.Stack.turns_back lm.mem im.mem { s with turn := turn } address = tx.Stack.turns_back lm.mem im.mem s address := by
-  exact turns_back_reads (s := s) (t := { s with turn := turn }) rfl rfl address
 
 /-- A loopback device that carries bare IP brings back every packet itself, so none stays inside the host. -/
 theorem turns_back_loopback {s : stackOn! lm im} (loopback : s.ip.host.config.loopback = true) (medium : s.link.medium = .Ip)

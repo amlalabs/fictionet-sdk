@@ -98,6 +98,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : ifaceOn! lm im) (ss : AppVec
   let hostAfter : AppVecTcpHost := { chosen with
     rows := loopbackTcpRowsOf sent client extra
     turn := 1#usize
+    reply_last := false
     prepared := .Nothing }
   have serverAt : hostAfter.rows.slice.val[(0#usize).val]? = some sent := by cases extra <;> rfl
   have clientAt : hostAfter.rows.slice.val[(1#usize).val]? = some client := by cases extra <;> rfl
@@ -136,7 +137,8 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : ifaceOn! lm im) (ss : AppVec
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit deferred reports quietAfter
       fun due => ⟨_, finish due⟩
-  let after : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second } }
+  let after : ifaceOn! lm im :=
+    { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second, sent := true } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     ss pulled pulled pulled (socketsAfter due) false true .SocketStateChanged quietStack now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress

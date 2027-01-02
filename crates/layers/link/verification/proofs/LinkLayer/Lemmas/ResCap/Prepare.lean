@@ -1,4 +1,6 @@
 import LinkLayer.Effect.Discovery.ArpKeptCore
+import LinkLayer.Lemmas.ResCap.Preserve
+import LinkLayer.Effect.Unsent
 import LinkLayer.Lemmas.ResCap.Nd
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 
@@ -31,7 +33,6 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
     · rfl
   have inv1 := inv.tick now1 clock
   have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  have prep := (LinkEffect.prepare_effect lm.mem s now output s').mp run
   obtain ⟨s2, q2, timerRun, clock2, inv2, capacity2⟩ :
       ∃ s2 q2, LinkEffect.PrepareTimers lm.mem s1 s2 ∧
         s2.now = s1.now ∧ StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
@@ -53,38 +54,52 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       exact ⟨s3, q3, .owed work (by rw [← clock2]; exact prune), inv3,
         (prune_owed_preserves_resCapInv ⟨capacity2, inv2.cache_nodup, inv2.notice_places.room⟩ prune).1⟩
     · exact ⟨s2, q2, .empty work, inv2, capacity2⟩
-  have finishHeader (candidate : lm.State) (valid : StateInv c candidate q3)
-      (frame : candidate = { s3 with due := candidate.due })
-      (result : LinkEffect.PrepareArp lm.mem s1.now candidate output s') : ResolutionCapacity s' := by
-    have available : ResolutionCapacity candidate := capacity3.frame (by rw [frame]) (by rw [frame]) (by rw [frame]) (by rw [frame])
-    cases result with
-    | quiet _ => exact available
-    | request _ result => exact request_header_preserves_resolution_capacity valid result available
+  have arp {t : lm.State} {hd} (valid : StateInv c t q3) (room : ResolutionCapacity t)
+      (tail : LinkEffect.PrepareArp lm.mem s3.now t hd s') : ResolutionCapacity s' := by
+    cases tail with
+    | quiet _ => exact room
+    | request _ run => exact request_header_preserves_resolution_capacity valid run room
+  have asked {hd} (ask : LinkEffect.PrepareAsk lm.mem s3 hd s') : ResolutionCapacity s' := by
+    cases ask with
+    | nd => exact capacity3
+    | due _ _ _ next tail =>
+      obtain ⟨_, is, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
+      cases Library.ok_inj (is.symm.trans next)
+      exact arp (inv3.with_due bounded) (capacity3.frame rfl rfl (le_refl _)) tail
+    | idle _ tail => exact arp inv3 capacity3 tail
   have settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := timerRun, prune := pruneRun }
-  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · cases (prep.held_of settle hheld).2 with
-    | due _ _ _ _ _ => exact capacity3.frame rfl rfl (le_refl _)
-    | _ => exact capacity3
-  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
-  by_cases allWaiting : s3.owed_len = 0#usize
-  · by_cases due : s3.due ≤ s1.now
-    · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
-        LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
-      have lengthRead := nd_ready_len_post.len_run
-      by_cases readyNd : len > 0#usize
-      · rw [← (prep.nd_of settle hdef allWaiting due lengthRead readyNd).2]
-        exact capacity3
-      · obtain ⟨deadline, next, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
-        exact finishHeader { s3 with due := deadline } (inv3.with_due bounded) rfl
-          (prep.due_of settle hdef allWaiting due lengthRead readyNd next)
-    · exact finishHeader s3 inv3 rfl (prep.idle_of settle hdef allWaiting due)
-  · obtain ⟨item, readItem, _⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
-        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
-    obtain ⟨_, readLength, _⟩ := LinkLayerNdWire.owed_len_of_spec item
-    rw [← (prep.owed_of settle hdef allWaiting (mem_owed_ref s3.owed) readItem readLength).2]
-    exact capacity3
+  cases (LinkEffect.prepare_effect lm.mem s now output s').mp run with
+  | asks settle' _ ask | owed settle' _ ask | rest settle' _ ask =>
+    obtain ⟨rfl, rfl, rfl⟩ := settle.unique lm.mem settle'
+    exact asked ask
+  | held settle' _ held =>
+    obtain ⟨rfl, rfl, rfl⟩ := settle.unique lm.mem settle'
+    rw [held.with_due]
+    exact capacity3.frame rfl rfl (le_refl _)
+
+/-- A frame that did not go leaves a notice reserved for every live resolution. -/
+theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : lm.State}
+    {q : _root_.Link.Calls.State} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s) (run : lm.layer.unsent s now why = ok s') :
+    ResolutionCapacity s' := by
+  have cap1 : ResolutionCapacity (LinkEffect.advancedLink s now) := cap.frame rfl rfl (le_refl _)
+  cases LinkEffect.unsent_effect.mp run with
+  | tested _ _ _ run =>
+    unfold discovery.Link.dad_refused at run
+    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    rw [← Library.ok_inj run]
+    exact cap1.frame rfl rfl (le_refl _)
+  | dropped _ run =>
+    have inv1 := inv.tick (LinkEffect.advancedLink s now).now (LinkEffect.le_advancedNow s.now now)
+    cases LinkEffect.drop_unsent_run run with
+    | kept prepared => exact prepare_preserves_resolution_capacity inv1 cap1 prepared
+    | written prepared _ emitted =>
+      exact emit_preserves_resolution_capacity (prepare_preserves_resolution_capacity inv1 cap1 prepared) emitted
 
 /-- Native Link commands preserve the resolution reservation carried by the driver. -/
 theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : lm.State}

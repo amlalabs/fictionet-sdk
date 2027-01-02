@@ -41,6 +41,9 @@ def bareIpLoopbackDevice : device.Device BareIpLoopbackState where
     | none => ok s
     | some frame => ok { queue := s.queue ++ [frame], pending := none }
 
+/-- The interface where an egress loop begins, and after one that sent nothing. -/
+abbrev loopBegun (s : ifaceOn! lm im) : ifaceOn! lm im := { s with local_turns := 0#u8, stack.sent := false }
+
 /-- All transmit calls lend the exact requested extent. -/
 def bareIpLoopbackStorage : LoopbackStorageSpec bareIpLoopbackDevice where
   backing := fun _ len => zeroFrame len

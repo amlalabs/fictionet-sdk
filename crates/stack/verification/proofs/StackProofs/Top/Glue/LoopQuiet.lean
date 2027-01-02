@@ -14,24 +14,28 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- From `start` the loop comes to `mid`, the first state where its rounds stopped with nothing below the transports that goes
-on, by phases of which each sent all that the layers below had. The rounds ended as `last` says: with nothing more to send, or
+on, by phases that ended with another to follow. The rounds ended as `last` says: with nothing more to send, or
 with the turns inside the host spent. -/
 inductive LoopQuiet (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time) (last : EgressEnd) : Bool → Bool → p.State → p.State →
     Prop
-  | here {udpEmpty tcpIdle before after marked asked : Bool} {start settled mid : p.State} {stack : stackOn! p.link p.ip}
-      {dev : p.D} (inside : PhaseSettles p.tcp p.udp start settled)
-      (lower : LowerDrain p.driver now settled.ifaceState.stack settled.dev before stack dev true after)
-      (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp
-        ⟨{ settled.ifaceState with stack }, dev, settled.sockets⟩ after mid marked last true)
+  | here {udpEmpty tcpIdle before after marked asked : Bool} {start settled ready mid : p.State}
+      (inside : PhaseSettles p.tcp p.udp start settled)
+      (lower : LowerDrain isIp p.driver now p.tcp p.udp settled before .Nothing ready after)
+      (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp ready after mid marked last true)
       (stops : last = .quiet asked ∨ last = .spent)
       (quiet : StackEffect.goesOn p.udp mid.ifaceState.stack mid.sockets.udp.udp asked = ok false) :
       LoopQuiet p isIp now last udpEmpty tcpIdle start mid
-  | later {udpEmpty tcpIdle before after marked noFull reported : Bool} {start settled next mid : p.State}
-      {stack : stackOn! p.link p.ip} {dev : p.D} {ended : EgressEnd} {face : p.Iface} {set : p.Sockets}
+  /-- A transport asked IP again before the layers below had sent all they had. -/
+  | asked {udpEmpty tcpIdle before marked reported : Bool} {start settled next mid : p.State} {face : p.Iface} {set : p.Sockets}
       (inside : PhaseSettles p.tcp p.udp start settled)
-      (lower : LowerDrain p.driver now settled.ifaceState.stack settled.dev before stack dev true after)
-      (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp
-        ⟨{ settled.ifaceState with stack }, dev, settled.sockets⟩ after next marked ended noFull)
+      (lower : LowerDrain isIp p.driver now p.tcp p.udp settled before .Retry next marked)
+      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp next.ifaceState next.sockets = ok (reported, face, set))
+      (rest : LoopQuiet p isIp now last false false ⟨face, next.dev, set⟩ mid) :
+      LoopQuiet p isIp now last udpEmpty tcpIdle start mid
+  | later {udpEmpty tcpIdle before after marked noFull reported : Bool} {start settled ready next mid : p.State}
+      {ended : EgressEnd} {face : p.Iface} {set : p.Sockets} (inside : PhaseSettles p.tcp p.udp start settled)
+      (lower : LowerDrain isIp p.driver now p.tcp p.udp settled before .Nothing ready after)
+      (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp ready after next marked ended noFull)
       (again : ended.settle p.tcp p.udp next marked = ok ((true, true), next))
       (pulled : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp next.ifaceState next.sockets = ok (reported, face, set))
       (rest : LoopQuiet p isIp now last false false ⟨face, next.dev, set⟩ mid) :
@@ -62,21 +66,28 @@ theorem LoopQuiet.keeps (laws : PublicPollStepLaws p) (kept : QuietCarries p isI
     PublicLoopState p isIp mid ∧ ∃ leftOut tcpIdle, (leftOut = true → udpEmpty = true) ∧ Between tcpIdle mid ∧
       StoppedRound p isIp leftOut tcpIdle now (Turn tcpIdle) mid last := by
   induction run with
-  | @here udpEmpty tcpIdle _ _ _ asked _ _ _ _ _ inside lower turns stops quiet =>
+  | @here udpEmpty tcpIdle _ _ _ asked _ _ _ _ inside lower turns stops quiet =>
     have once := kept.phase udpEmpty tcpIdle
     have carried := once.inside here carried inside
     have here := here.inside laws inside
-    obtain ⟨there, between, round, spent⟩ := rounds_kept laws once turns (here.drained laws lower) (once.drained here carried lower)
+    obtain ⟨there, between, round, spent⟩ :=
+      rounds_kept laws once turns (here.drained laws lower) ((once.drain laws lower here carried).2.2 rfl)
     refine ⟨there, _, _, id, between, ?_⟩
     rcases stops with rfl | rfl
     · obtain ⟨_, _, public_, turn, round⟩ := round asked rfl
       exact ⟨_, _, _, _, public_, turn, round, quiet⟩
     · exact ⟨spent rfl, (StackEffect.goesOn_false quiet).1⟩
-  | @later udpEmpty tcpIdle _ _ _ _ _ _ _ _ _ _ _ _ _ _ inside lower turns _ pulled _ ih =>
+  | @asked udpEmpty tcpIdle _ _ _ _ _ _ _ _ _ inside lower pulled _ ih =>
+    have once := kept.phase udpEmpty tcpIdle
+    obtain ⟨⟨there, -⟩, between, -⟩ := once.drain laws lower (here.inside laws inside) (once.inside here carried inside)
+    obtain ⟨there, _, _, named, stopped⟩ := ih (there.pull_phase laws pulled) (kept.again there (kept.whole there between) pulled)
+    exact ⟨there, _, _, fun out => (nomatch named out), stopped⟩
+  | @later udpEmpty tcpIdle _ _ _ _ _ _ _ _ _ _ _ _ _ inside lower turns _ pulled _ ih =>
     have once := kept.phase udpEmpty tcpIdle
     have carried := once.inside here carried inside
     have here := here.inside laws inside
-    obtain ⟨there, between, -⟩ := rounds_kept laws once turns (here.drained laws lower) (once.drained here carried lower)
+    obtain ⟨there, between, -⟩ :=
+      rounds_kept laws once turns (here.drained laws lower) ((once.drain laws lower here carried).2.2 rfl)
     obtain ⟨there, _, _, named, stopped⟩ := ih (there.pull_phase laws pulled) (kept.again there (kept.whole there between) pulled)
     exact ⟨there, _, _, fun out => (nomatch named out), stopped⟩
 
@@ -96,18 +107,8 @@ theorem EgressRoundAnswered.ran {s : p.State} {before noFull : Bool} {answer : E
     egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before = ok answer := by
   cases round with
   | quiet reads idle => asked reads; simp only [idle]; rfl
-  | nothing reads on turn | full reads on turn _ | sent reads on turn =>
+  | nothing reads on turn | full reads on turn _ | sent reads on turn | retry reads on turn =>
     asked reads; simp only [on, ↓reduceIte, turn, Std.bind_ok, uncurry_apply_pair]
-  | retryIdle reads on turn step idle =>
-    asked reads
-    rcases idle with rfl | rfl <;> simp only [on, ↓reduceIte, turn, step, Std.bind_ok, uncurry_apply_pair]
-  | retryFull reads on turn step pulled =>
-    asked reads; simp only [on, ↓reduceIte, turn, step, pulled, Std.bind_ok, uncurry_apply_pair]
-  | @retryBlocked _ _ _ _ _ _ _ _ st _ _ _ stack _ reads on turn step drain pulled
-  | @retryDrained _ _ _ _ _ _ _ _ st _ _ _ stack _ reads on turn step drain pulled =>
-    asked reads
-    simp only [on, ↓reduceIte, turn, step, lower_drain_of_run (ifaceState := { st with stack }) drain, pulled, Std.bind_ok, uncurry_apply_pair,
-      Bool.false_eq_true]
 
 theorem EgressRoundsAnswered.ran {s out : p.State} {before marked noFull : Bool} {ended : EgressEnd}
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before out marked ended noFull) :
@@ -120,7 +121,8 @@ theorem EgressPhaseAnswered.ran {s out : p.State} {before changed resume noFull 
     (phase : EgressPhaseAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed resume noFull) :
     PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed resume := by
   cases phase with
-  | full inside lower settled => exact ⟨_, _, _, _, inside, .full lower, settled⟩
+  | full inside lower _ settled => exact ⟨_, _, _, _, inside, .full lower, settled⟩
+  | again inside lower settled => exact ⟨_, _, _, _, inside, .again lower, settled⟩
   | ready inside lower turns settled => exact ⟨_, _, _, _, inside, .ready lower turns.ran, settled⟩
 
 theorem EgressResumeAnswered.ran {s out : p.State} {noFull : Bool}
@@ -153,11 +155,11 @@ theorem keeps (laws : PublicPollStepLaws p) (kept : LoopCarries p isIp now Betwe
 theorem keeps_link {Kept : U64 → p.link.State → Prop} (kept : LinkSends Kept) (run : LoopAfter p isIp now mid out)
     (held : Kept mid.ifaceState.stack.last_now mid.ifaceState.stack.link) :
     Kept out.ifaceState.stack.last_now out.ifaceState.stack.link := by
-  have settled {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool} {next : p.State}
-      (run : ended.settle p.tcp p.udp mid marked = ok (answer, next)) :
+  have settled {marked asked : Bool} {answer : Bool × Bool} {next : p.State}
+      (run : (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok (answer, next)) :
       Kept next.ifaceState.stack.last_now next.ifaceState.stack.link :=
-    have ⟨_, _, same, _⟩ := EgressEnd.settle_iface run
-    same ▸ held
+    have ⟨_, taken, _, _, _, same, _⟩ := EgressEnd.settle_iface run
+    same ▸ taken.keeps_link kept.want held
   cases run with
   | ends run => exact settled run
   | again run rest => exact resume_keeps_link kept rest.ran (settled run)

@@ -59,13 +59,13 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (by rw [entries, values]; rfl)
     (by simp only [p4.serverState, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]) p4.serverQuiet.sendRing
   let o : Opening serverPort clientPort began.iface0 began.ss := {
-    iface1 := f.iface1, iface2 := p1.iface1, iface3 := p2.iface2, iface4 := p3.iface3, iface5 := p3.iface3
+    iface1 := f.iface1, iface2 := p1.iface1, iface3 := p2.iface2, iface4 := p3.iface3, iface5 := loopBegun p3.iface3
     told := began.told, added₁ := began.added₁, added₂ := began.added₂, s₁ := p1.ss1, s₂ := p2.ss2, s₃ := p3.ss3, s₄ := p4.polled.ss4
     listening := began.listening, connecting := began.connecting, server := f.server, client := f.client
     mintedServer, mintedClient, syn := p1.synFrame, synAck := p2.synAckFrame, ack := p3.ackFrame, accepted
     setIpAddrs := began.setIpAddrs, adds := began.adds, addServer := began.addServer, addClient := began.addClient
     listen := began.listen, connect := began.connect, poll₁ := began.first.symm.trans p1.poll1
-    poll₂ := p2.poll2, poll₃ := p3.poll3, poll₄ := turns_unspent p3.iface3Turns ▸ p4.polled.poll4, status }
+    poll₂ := p2.poll2, poll₃ := p3.poll3, poll₄ := p4.polled.poll4, status }
   obtain ⟨_, _, serverRun, clientRun, _, one, received, two_, app, _, _, _, _, third, _, last, _, release, ⟨plan⟩, ⟨run⟩⟩ :=
     bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse p3 p4 scratch scratchFits out outFits
   obtain ⟨ended_, facts, listens⟩ := released_end (spare := none) run plan mintedServer mintedClient serverPort none
@@ -128,14 +128,14 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     h.established.serverQuiet.sendRing
   let o : Opening serverPort clientPort began.iface0 began.ss := {
     iface1 := h.fixture.iface1, iface2 := h.first.iface1, iface3 := h.second.iface2, iface4 := h.third.iface3
-    iface5 := h.third.iface3
+    iface5 := loopBegun h.third.iface3
     told := began.told, added₁ := began.added₁, added₂ := began.added₂, s₁ := h.first.ss1, s₂ := h.second.ss2, s₃ := h.third.ss3
     s₄ := h.established.polled.ss4
     listening := began.listening, connecting := began.connecting, server := h.fixture.server, client := h.fixture.client
     mintedServer, mintedClient, syn := h.first.synFrame, synAck := h.second.synAckFrame, ack := h.third.ackFrame, accepted
     setIpAddrs := began.setIpAddrs, adds := began.adds, addServer := began.addServer, addClient := began.addClient
     listen := began.listen, connect := began.connect, poll₁ := began.first.symm.trans h.first.poll1
-    poll₂ := h.second.poll2, poll₃ := h.third.poll3, poll₄ := turns_unspent h.third.iface3Turns ▸ h.established.polled.poll4, status }
+    poll₂ := h.second.poll2, poll₃ := h.third.poll3, poll₄ := h.established.polled.poll4, status }
   obtain ⟨after, fresh, listening, _, _, accept, continuity, listens, serverRun, clientRun, _, one, received, two_, app, _, _, _, _,
     third, _, last, _, release, ⟨plan⟩, ⟨run⟩⟩ :=
     bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse h serverNonzero distinct scratch scratchFits out outFits

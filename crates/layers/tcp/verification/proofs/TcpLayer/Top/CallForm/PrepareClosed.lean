@@ -67,16 +67,14 @@ private theorem chooseOwing_closed
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨answer, behind, prepared, first, means⟩ := next_owed_answers ring
-  rw [TcpEffect.Tcp.chooseOwing, first, bind_ok]
-  cases answer with
-  | some => exact ⟨_, s.rows, _, _, rfl, means, closed, fun _ => rfl⟩
-  | none =>
-    obtain ⟨table, walk, closed', reads⟩ := choose_rows_cold_closed lawful
-      { s with owed_behind := behind, prepared := prepared } n eff closed
+  rcases TcpEffect.Tcp.chooseOwing_next (eff := eff) first with choice | choice <;> rw [choice]
+  · exact ⟨_, s.rows, _, _, rfl, means, closed, fun _ => rfl⟩
+  · obtain ⟨table, walk, closed', reads⟩ := choose_rows_cold_closed (lw := lw) lawful
+      { s with owed_behind := behind, prepared := prepared } n eff answer.isSome closed ⟨ring.start_lt, ring.len_le⟩
     obtain ⟨answer, _, _, again, means⟩ := next_owed_answers (mem := mem) (lw := lw)
       (s := { s with rows := table, owed_behind := behind, prepared := prepared })
       ⟨ring.start_lt, ring.len_le⟩
-    exact ⟨answer, table, _, _, by simp only [uncurry_apply_pair, walk, bind_ok]; exact again,
+    exact ⟨answer, table, _, _, by rw [TcpEffect.Tcp.chooseAfterRows, walk, bind_ok]; exact again,
       means, closed', reads⟩
 
 /-- Clearing what was put off touches no closed row. -/

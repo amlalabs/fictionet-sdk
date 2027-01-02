@@ -126,99 +126,91 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
     · exact .inr (.inr ⟨i, hi, o, ho, ht⟩)
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
   · obtain ⟨-, held⟩ := run.held_of settle hheld
-    rcases held.eq_or_due with h | ⟨len, d, -, -, -, -, hd, h⟩
+    rcases held.eq_or_due with h | ⟨len, d, -, -, -, hd, h⟩
     · rw [h]; exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
     · obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
       rw [hd, ok.injEq] at hd'; subst hd'
       rw [h]; exact wake_ne_max_of_hasActiveOrTentative (inv3.with_due hdb) (hhat_due d hhat3)
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
-  by_cases hreq_eq : s3.owed_len = 0#usize
-  · -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
-    -- Helper: finishing from any `s4` with `StateInv c s4 q3` and `HasActiveOrTentative s4`
-    have hfinish : ∀ (s4 : lm.State), StateInv c s4 q3 → HasActiveOrTentative s4 →
-        LinkEffect.deferredAt s4.deferred s4.now = false →
-        LinkEffect.PrepareArp lm.mem s.now s4 none s'' →
-        ∃ w : U64, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max := by
-      intro s4 inv4 hhat4 hdef4 htail
-      by_cases harp : s.now < s4.arp_due
-      · obtain ⟨-, rfl⟩ := htail.quiet_of harp; exact wake_ne_max_of_hasActiveOrTentative inv4 hhat4
-      · have htail := htail.request_of harp
-        have hreq_none := request_header_none_exact inv4 htail
-        have hs''_eq := hreq_none.fields
-        have hquiet_s'' := hreq_none.quiet
-        have hw := wake_eval s'' (by rw [hs''_eq]; exact hdef4)
-        have hs4_due_lt : s4.owed_up_len.val > 0 ∨ s4.due.val < U64.max := by
-          have tested {i : Nat} (hi : i < s4.nd.own_len.val) {o : nd.Own} (ho : s4.nd.own.val[i]? = some o)
-              (htent : o.state = .Tentative) : s4.due.val < U64.max := by
-            have hdb := inv4.due_bound.2.1 i hi o ho htent
-            have hdad := inv4.own_dad_inv i hi o ho htent
-            have hlt : o.deadline.val < U64.max := by
-              have hle1 : o.dad.sent.val ≤ 1 := hdad.sent_le
-              by_cases hs0 : o.dad.sent.val = 0
-              · rw [(hdad.unsent hs0).2]; unfold activeAt; have := u64_max_nat; omega
-              · rw [(hdad.sent_once (by omega)).2.2]; unfold activeAt; have := u64_max_nat; omega
-            omega
-          rcases hhat4 with hup | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, htent⟩
-          · exact Or.inl hup
-          · right
-            have hn := List.mem_of_getElem? hn_get
-            have hdb := inv4.due_bound.2.2.1 n hn hnz
-            rcases hlive with ⟨hfl, _⟩ | ⟨hnf, hlive⟩
-            · have := (inv4.cache_failed n hn hnz hfl).2.2; omega
-            · have hact : n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe :=
-                hlive.imp_right (.imp And.left And.left)
-              by_cases hwn : n.want_ns = .Nothing
-              · have hdl := (inv4.cache_fields n hn hnz).deadline_eq hnf
-                have hlt : n.deadline.val < U64.max := by
-                  rw [hdl]; unfold cacheDeadline
-                  rcases hact with h | h | h <;> simp only [h, hwn] <;> (unfold activeAt; have := u64_max_nat; omega)
+  -- Finishing from any `s4` with `StateInv c s4 q3` and `HasActiveOrTentative s4`
+  have hfinish : ∀ (s4 : lm.State), StateInv c s4 q3 → HasActiveOrTentative s4 →
+      LinkEffect.deferredAt s4.deferred s4.now = false →
+      LinkEffect.PrepareArp lm.mem s3.now s4 none s'' →
+      ∃ w : U64, lm.layer.wake s'' = ok w ∧ w.val ≠ U64.max := by
+    intro s4 inv4 hhat4 hdef4 htail
+    by_cases harp : s3.now < s4.arp_due
+    · obtain ⟨-, rfl⟩ := htail.quiet_of harp; exact wake_ne_max_of_hasActiveOrTentative inv4 hhat4
+    · have htail := htail.request_of harp
+      have hreq_none := request_header_none_exact inv4 htail
+      have hs''_eq := hreq_none.fields
+      have hquiet_s'' := hreq_none.quiet
+      have hw := wake_eval s'' (by rw [hs''_eq]; exact hdef4)
+      have hs4_due_lt : s4.owed_up_len.val > 0 ∨ s4.due.val < U64.max := by
+        have tested {i : Nat} (hi : i < s4.nd.own_len.val) {o : nd.Own} (ho : s4.nd.own.val[i]? = some o)
+            (htent : o.state = .Tentative) : s4.due.val < U64.max := by
+          have hdb := inv4.due_bound.2.1 i hi o ho htent
+          have hdad := inv4.own_dad_inv i hi o ho htent
+          have hlt : o.deadline.val < U64.max := by
+            have hle1 : o.dad.sent.val ≤ 1 := hdad.sent_le
+            by_cases hs0 : o.dad.sent.val = 0
+            · rw [(hdad.unsent hs0).2]; unfold activeAt; have := u64_max_nat; omega
+            · rw [(hdad.sent_once (by omega)).2.2]; unfold activeAt; have := u64_max_nat; omega
+          omega
+        rcases hhat4 with hup | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, htent⟩
+        · exact Or.inl hup
+        · right
+          have hn := List.mem_of_getElem? hn_get
+          have hdb := inv4.due_bound.2.2.1 n hn hnz
+          rcases hlive with ⟨hfl, _⟩ | ⟨hnf, hlive⟩
+          · have := (inv4.cache_failed n hn hnz hfl).2.2; omega
+          · have hact : n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe :=
+              hlive.imp_right (.imp And.left And.left)
+            by_cases hwn : n.want_ns = .Nothing
+            · have hdl := (inv4.cache_fields n hn hnz).deadline_eq hnf
+              have hlt : n.deadline.val < U64.max := by
+                rw [hdl]; unfold cacheDeadline
+                rcases hact with h | h | h <;> simp only [h, hwn] <;> (unfold activeAt; have := u64_max_nat; omega)
+              omega
+            · have hwn_le := hdb.2 hwn
+              by_cases waits : awaitsTest s4.nd
+              · obtain ⟨-, o, member, tests⟩ := waits
+                obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+                have inside' : i < s4.nd.own_len.val := by simp at inside; omega
+                exact tested inside' (by rw [← List.getElem?_take_of_lt inside', List.getElem?_eq_getElem inside]) tests
+              · have := u64_max_nat
+                rw [nsDueAt_sends waits, activeAt] at hwn_le
                 omega
-              · have hwn_le := hdb.2 hwn
-                by_cases waits : awaitsTest s4.nd
-                · obtain ⟨-, o, member, tests⟩ := waits
-                  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
-                  have inside' : i < s4.nd.own_len.val := by simp at inside; omega
-                  exact tested inside' (by rw [← List.getElem?_take_of_lt inside', List.getElem?_eq_getElem inside]) tests
-                · have := u64_max_nat
-                  rw [nsDueAt_sends waits, activeAt] at hwn_le
-                  omega
-          · exact Or.inr (tested hi ho htent.1)
-        refine ⟨_, hw, ?_⟩
-        split_ifs with h1 h2
-        · have h0 : (0#u64).val = 0 := rfl; have := u64_max_nat; omega
-        · have hdue_eq : s''.due = s4.due := by rw [hs''_eq]
-          have hs''_up0 : s''.owed_up_len.val = 0 := by
-            simp only [Bool.or_eq_true, not_or] at h1
-            have hng : ¬ (s''.owed_up_len > 0#usize) := fun h => h1.2 (decide_eq_true h)
-            have : ¬ (0 < s''.owed_up_len.val) := fun h => hng h
-            omega
-          have hup_eq : s''.owed_up_len = s4.owed_up_len := by rw [hquiet_s'' hs''_up0]
-          have hup0 : s4.owed_up_len.val = 0 := by rw [← hup_eq]; exact hs''_up0
-          have hlt_due : s4.due.val < U64.max := hs4_due_lt.elim (fun h => by omega) id
-          have : s''.arp_due.val < s''.due.val := h2; rw [hdue_eq] at this; omega
-        · have hdue_eq : s''.due = s4.due := by rw [hs''_eq]
-          have hs''_up0 : s''.owed_up_len.val = 0 := by
-            simp only [Bool.or_eq_true, not_or] at h1
-            have hng : ¬ (s''.owed_up_len > 0#usize) := fun h => h1.2 (decide_eq_true h)
-            have : ¬ (0 < s''.owed_up_len.val) := fun h => hng h
-            omega
-          have hup_eq : s''.owed_up_len = s4.owed_up_len := by rw [hquiet_s'' hs''_up0]
-          have hup0 : s4.owed_up_len.val = 0 := by rw [← hup_eq]; exact hs''_up0
-          have hlt_due : s4.due.val < U64.max := hs4_due_lt.elim (fun h => by omega) id
-          rw [hdue_eq]; omega
-    by_cases hdue3 : s.now ≥ s3.due
-    · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s.now inv3.own_len_le
-      have hlen := nd_ready_len_post.len_run
-      by_cases hpos : len > 0#usize
-      · cases (run.nd_of settle hdef hreq_eq hdue3 hlen hpos).1
-      · obtain ⟨d4, hd4, hd4_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-        let s4 : lm.State := { s3 with due := d4 }
-        have inv4 : StateInv c s4 q3 :=
-          inv3.with_due hd4_bound
-        exact hfinish s4 inv4 (hhat_due d4 hhat3) hdef (run.due_of settle hdef hreq_eq hdue3 hlen hpos hd4)
-    · exact hfinish s3 inv3 hhat3 hdef (run.idle_of settle hdef hreq_eq hdue3)
-  · -- The owed-frame branch answers a header, never `none`.
-    exact absurd (run.owed_len_of_none settle hdef) hreq_eq
+        · exact Or.inr (tested hi ho htent.1)
+      refine ⟨_, hw, ?_⟩
+      split_ifs with h1 h2
+      · have h0 : (0#u64).val = 0 := rfl; have := u64_max_nat; omega
+      · have hdue_eq : s''.due = s4.due := by rw [hs''_eq]
+        have hs''_up0 : s''.owed_up_len.val = 0 := by
+          simp only [Bool.or_eq_true, not_or] at h1
+          have hng : ¬ (s''.owed_up_len > 0#usize) := fun h => h1.2 (decide_eq_true h)
+          have : ¬ (0 < s''.owed_up_len.val) := fun h => hng h
+          omega
+        have hup_eq : s''.owed_up_len = s4.owed_up_len := by rw [hquiet_s'' hs''_up0]
+        have hup0 : s4.owed_up_len.val = 0 := by rw [← hup_eq]; exact hs''_up0
+        have hlt_due : s4.due.val < U64.max := hs4_due_lt.elim (fun h => by omega) id
+        have : s''.arp_due.val < s''.due.val := h2; rw [hdue_eq] at this; omega
+      · have hdue_eq : s''.due = s4.due := by rw [hs''_eq]
+        have hs''_up0 : s''.owed_up_len.val = 0 := by
+          simp only [Bool.or_eq_true, not_or] at h1
+          have hng : ¬ (s''.owed_up_len > 0#usize) := fun h => h1.2 (decide_eq_true h)
+          have : ¬ (0 < s''.owed_up_len.val) := fun h => hng h
+          omega
+        have hup_eq : s''.owed_up_len = s4.owed_up_len := by rw [hquiet_s'' hs''_up0]
+        have hup0 : s4.owed_up_len.val = 0 := by rw [← hup_eq]; exact hs''_up0
+        have hlt_due : s4.due.val < U64.max := hs4_due_lt.elim (fun h => by omega) id
+        rw [hdue_eq]; omega
+  obtain ⟨ask, -⟩ := run.rest_of settle hdef
+  cases ask with
+  | due _ _ _ next tail =>
+    obtain ⟨_, is, bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
+    cases Library.ok_inj (is.symm.trans next)
+    exact hfinish _ (inv3.with_due bound) (hhat_due _ hhat3) hdef tail
+  | idle _ tail => exact hfinish s3 inv3 hhat3 hdef tail
 
 /-- What `timers_preserves_inactive` gives about `nb1`. -/
 structure TimersPreservesInactivePost (s1 : lm.State) (k : Nat) (nb : nd.Neighbour6) (nb1 : fictionet_layer_link.nd.Neighbour6) : Prop where

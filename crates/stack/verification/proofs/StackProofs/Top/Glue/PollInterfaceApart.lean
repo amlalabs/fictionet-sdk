@@ -76,7 +76,7 @@ theorem tcp_step_beside {before after : ifaceOn! lm im}
     (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp before now dev sockets =
       ok (went, after, dev', written)) :
     ∃ stack local_turns, after = { before with stack, local_turns } ∧ (local_turns = before.local_turns ∨
-      TcpTurned isIp tcp udp before sockets .Sent after written ∧ local_turns.val = before.local_turns.val + 1) := by
+      went = .Sent ∧ TcpTurned isIp tcp udp before sockets .Sent after written ∧ local_turns.val = before.local_turns.val + 1) := by
   unfold iface.egress.InterfaceOf.tcp_step at run
   cases isIp <;>
     simp only [Bool.false_eq_true, ↓reduceIte] at run <;>
@@ -95,7 +95,7 @@ theorem tcp_step_beside {before after : ifaceOn! lm im}
       refine ⟨_, _, rfl, ?_⟩
       obtain ⟨-, same, -⟩ | ⟨⟨rfl, -, counted⟩, -⟩ := back.counts
       · exact .inl (congrArg (·.local_turns) same)
-      · exact .inr ⟨⟨planned, turned⟩, counted⟩
+      · exact .inr ⟨rfl, ⟨planned, turned⟩, counted⟩
 
 theorem tcp_step_keeps_apart {before after : ifaceOn! lm im}
     {sockets written : Sockets} {dev dev' : D} {isIp : Bool} {went : iface.Went}
@@ -110,7 +110,7 @@ theorem udp_step_beside {before after : ifaceOn! lm im}
     (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp before now dev sockets =
       ok (went, after, dev', written)) :
     ∃ stack local_turns, after = { before with stack, local_turns } ∧ (local_turns = before.local_turns ∨
-      UdpTurned isIp tcp udp before sockets .Sent after written ∧ local_turns.val = before.local_turns.val + 1) := by
+      went = .Sent ∧ UdpTurned isIp tcp udp before sockets .Sent after written ∧ local_turns.val = before.local_turns.val + 1) := by
   unfold iface.egress.InterfaceOf.udp_step at run
   cases isIp <;>
     simp only [Bool.false_eq_true, ↓reduceIte] at run <;>
@@ -129,7 +129,7 @@ theorem udp_step_beside {before after : ifaceOn! lm im}
       refine ⟨_, _, rfl, ?_⟩
       obtain ⟨-, same, -⟩ | ⟨⟨rfl, -, counted⟩, -⟩ := back.counts
       · exact .inl (congrArg (·.local_turns) same)
-      · exact .inr ⟨⟨planned, turned⟩, counted⟩
+      · exact .inr ⟨rfl, ⟨planned, turned⟩, counted⟩
 
 theorem udp_step_keeps_apart {before after : ifaceOn! lm im}
     {sockets written : Sockets} {dev dev' : D} {isIp : Bool} {went : iface.Went}
@@ -139,25 +139,40 @@ theorem udp_step_keeps_apart {before after : ifaceOn! lm im}
   rfl
 
 /-- Each step of egress keeps it. -/
-theorem egress_steps_keep_apart (kept : iface.context.Context × Bool × fictionet_core.Time) (isIp : Bool) :
-    EgressLoopKeep (fun (s : ifaceOn! lm im) (_ : D) => apart s = kept) isIp driver now tcp udp :=
-  ⟨⟨⟨fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩, fun _ => id⟩, fun _ => id,
-    fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
+theorem egress_steps_keep_apart (kept : iface.context.Context × Bool × fictionet_core.Time) :
+    EgressLoopKeep (fun (s : ifaceOn! lm im) (_ : D) => apart s = kept) driver now tcp udp where
+  tcp_step ran := (tcp_step_keeps_apart ran).trans
+  udp_step ran := (udp_step_keeps_apart ran).trans
+  lower_step _ := id
+  clocks clocked held := by cases clocked; exact held
+  between := id
+  settle _ := id
+  place _ := id
+  lookups := fun ⟨_, _, same, _⟩ kept => same ▸ kept
 
 /-- **The count of the packets that stayed inside the host never falls** in the egress loop. -/
-theorem turns_grow (least : Nat) (isIp : Bool) :
-    EgressLoopKeep (fun (s : ifaceOn! lm im) (_ : D) => least ≤ s.local_turns.val) isIp driver now tcp udp where
-  tcp_step ran held := by obtain ⟨_, _, rfl, more⟩ := tcp_step_beside ran; exact more.elim (fun same => same ▸ held) fun one => by have := one.2; simp only; omega
-  udp_step ran held := by obtain ⟨_, _, rfl, more⟩ := udp_step_beside ran; exact more.elim (fun same => same ▸ held) fun one => by have := one.2; simp only; omega
+theorem turns_grow (least : Nat) :
+    EgressLoopKeep (fun (s : ifaceOn! lm im) (_ : D) => least ≤ s.local_turns.val) driver now tcp udp where
+  tcp_step ran held := by
+    obtain ⟨_, _, rfl, same | ⟨-, -, one⟩⟩ := tcp_step_beside ran
+    · exact same ▸ held
+    · simp only; omega
+  udp_step ran held := by
+    obtain ⟨_, _, rfl, same | ⟨-, -, one⟩⟩ := udp_step_beside ran
+    · exact same ▸ held
+    · simp only; omega
   lower_step _ := id
+  clocks clocked held := by cases clocked; exact held
+  between := id
   settle _ := id
+  place _ := id
   lookups := fun ⟨_, _, same, _⟩ held => same ▸ held
 
 /-- The egress loop changes of `apart` nothing. -/
 theorem egress_loop_run_keeps_apart {before after : State} {isIp udpEmpty prior changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty before after prior changed) :
     apart after.ifaceState = apart before.ifaceState :=
-  (egress_steps_keep_apart _ isIp).loop (fun ran => (pull_phase_keeps_apart ran).trans) run rfl
+  (egress_steps_keep_apart _).loop (fun ran => (pull_phase_keeps_apart ran).trans) run rfl
 
 #print axioms turns_grow
 #print axioms egress_loop_run_keeps_apart

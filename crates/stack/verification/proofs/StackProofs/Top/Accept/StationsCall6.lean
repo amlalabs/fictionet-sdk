@@ -57,8 +57,7 @@ theorem CallRan.stationsRight6 (c : CallRan codeOffsets s n call m next seen ent
   have early : turn.iface.stack.last_now.val < U64.max := by omega
   have latest := c.ip_latest_in first follows
   rw [ipRules_code, c.stood.with_.holds.ip, ← follows.base] at latest
-  have calm := listed.calm c.stood.with_.reached _ (List.mem_map_of_mem inside) turn states (by rw [← follows.base]; exact medium)
-  rw [← follows.base] at calm
+  have rests := listed.calm c.stood.with_.reached _ (List.mem_map_of_mem inside) turn states
   exact frame.station6 at_ ((congrArg (·.2.1) starts.apart).trans starts.settled) (at_.lower.medium.trans medium) link
     (follows.base ▸ c.stood.routers.bound) (ticks ▸ latest) early is
     (fun some_ => (clock.1 some_).trans (callTime_eq_val_of_lt_max early))
@@ -68,7 +67,7 @@ theorem CallRan.stationsRight6 (c : CallRan codeOffsets s n call m next seen ent
     (fun _ silent => c.failed6 ethernet first follows silent _)
     (fun six _ last => by
       simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at link
-      exact c.listed6 first follows link.1 (calm six).any_limit early ticks last) ipv6 v6 to_
+      exact c.listed6 first follows link.1 rests.any_limit early ticks last) ipv6 v6 to_
 
 #print axioms CallRan.stationsRight6
 

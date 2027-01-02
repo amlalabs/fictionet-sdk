@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerStaged
 Lane 134 exposes each lower step's actual buffer lease, final send call,
 and accompanying Link and IP crossings. This module turns those same
 receipts into the public device trace. It preserves the reached Link
-history for each step and each finite drain.
+history for each step.
 -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -88,21 +88,6 @@ theorem ColdWildcardLowerCrossed.link_device_transmit
     · change [paddedWire.val] = [padded]
       rw [bytesEq]
 
-/-- The actual native lower-step sequence keeps the wire projections in the
-same order as the grants, sends, and chronological Link crossings. -/
-theorem ColdWildcardLowerSteps.link_device_transmit
-    {s out : stackOn! lm im} {dev dev' : D} {continues : Bool}
-    {lh : List PollLinkEv} {ih : List IpEv} {frames : List (List U8)}
-    (steps : ColdWildcardLowerSteps driver now s dev out dev' continues lh ih frames) :
-    ∃ ops, LinkDeviceTransmitTrace driver now dev dev' lh ops ∧
-      ops.map (fun op => op.operation.emitted.val) = frames := by
-  induction steps with
-  | nothing step | full step => exact step.link_device_transmit
-  | sent step _ ih | dropped step _ ih =>
-    obtain ⟨firstOps, first, firstFrames⟩ := step.link_device_transmit
-    obtain ⟨restOps, rest, restFrames⟩ := ih
-    exact ⟨firstOps ++ restOps, first.append rest, by rw [List.map_append, firstFrames, restFrames]⟩
-
 variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
@@ -136,47 +121,8 @@ theorem coldWildcardStaged_lower_step_device_transmit {laws : LinkStagedClockLaw
   obtain ⟨ops, trace, exactFrames⟩ := crossed.link_device_transmit
   exact ⟨le, lhe, ie, ihe, frames, ops, crossed, reached, trace, exactFrames⟩
 
-theorem coldWildcardMany_lower_drain_device_transmit {before after : stackOn! lm im} {dev dev' : D}
-    {changed continues marked : Bool}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor before ll lh il ih)
-    (ready : LowerStackReady before)
-    (run : LowerDrain driver now before dev changed after dev' continues marked) :
-    ∃ le lhe ie ihe frames ops,
-      ColdWildcardLowerSteps driver now before dev after dev' continues lhe ihe frames ∧
-      ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe ∧
-      marked = (changed || !frames.isEmpty) ∧
-      (continues = true → IpLast6FreshAtPollClock after) ∧
-      LinkDeviceTransmitTrace driver now dev dev' lhe ops ∧
-      ops.map (fun op => op.operation.emitted.val) = frames := by
-  obtain ⟨le, lhe, ie, ihe, frames, steps, reached, flag, fresh⟩ :=
-    coldWildcardMany_lower_drain_of_run lower ready run
-  obtain ⟨ops, trace, exactFrames⟩ := steps.link_device_transmit
-  exact ⟨le, lhe, ie, ihe, frames, ops, steps, reached, flag, fresh, trace, exactFrames⟩
-
-theorem coldWildcardStaged_lower_drain_device_transmit {laws : LinkStagedClockLaws lm im pack.Rel₁}
-    {before after : stackOn! lm im} {dev dev' : D} {changed continues marked : Bool} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (staged : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before target ll lh il ih)
-    (ready : LowerStackReady before)
-    (run : LowerDrain driver now before dev changed after dev' continues marked) :
-    ∃ le lhe ie ihe frames ops,
-      ColdWildcardLowerSteps driver now before dev after dev' continues lhe ihe frames ∧
-      ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe ∧
-      marked = (changed || !frames.isEmpty) ∧
-      (continues = true → IpLast6FreshAtPollClock after) ∧
-      LinkDeviceTransmitTrace driver now dev dev' lhe ops ∧
-      ops.map (fun op => op.operation.emitted.val) = frames := by
-  obtain ⟨le, lhe, ie, ihe, frames, steps, reached, flag, fresh⟩ :=
-    coldWildcardStaged_lower_drain_of_run staged ready run
-  obtain ⟨ops, trace, exactFrames⟩ := steps.link_device_transmit
-  exact ⟨le, lhe, ie, ihe, frames, ops, steps, reached, flag, fresh, trace, exactFrames⟩
-
 #print axioms ColdWildcardLowerCrossed.link_device_transmit
-#print axioms ColdWildcardLowerSteps.link_device_transmit
 #print axioms coldWildcardMany_lower_step_device_transmit
 #print axioms coldWildcardStaged_lower_step_device_transmit
-#print axioms coldWildcardMany_lower_drain_device_transmit
-#print axioms coldWildcardStaged_lower_drain_device_transmit
 
 end StackGlue.Poll

@@ -75,48 +75,9 @@ theorem request_header_upward_length_le {c : _root_.Link.Calls.Config}
     rw [scan.frame]
     exact (arp_failure_scan_finished trace).1
 
-/-- Rechecking an offered ARP frame at the same clock cannot queue a second
-failure scan or change the frame selection. -/
-theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : lm.State}
-    {q : _root_.Link.Calls.State}
-    {header : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (inv : StateInv c s q)
-    (run : fictionet_layer_link.Link.request_header lm.mem s = ok (some header, final)) :
-    fictionet_layer_link.Link.request_header lm.mem final = ok (some header, final) ∧
-    ∃ failed, ArpFailureScan s.now 0 s final failed := by
-  cases (request_header_effect lm.mem s (some header) final).mp run with
-  | @scanned s1 s2 o due fail scan =>
-  obtain ⟨scanned, failed, scannedRead, trace⟩ :=
-    fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
-  obtain ⟨_, q1, arp_failure_scan_runs_post⟩ := arp_failure_scan_runs trace inv rfl
-  have scannedInv := arp_failure_scan_runs_post.inv
-  have frame := arp_failure_scan_runs_post.frame
-  have now : scanned.now = s.now := congrArg (·.now) frame
-  have due' : scanned.arp_due = s.arp_due := congrArg (·.arp_due) frame
-  rw [scannedRead] at fail
-  have sameScan := Result.ok_injective fail
-  subst s1
-  obtain ⟨finalEq, headerEq, index, count, wanted, len, found⟩ := scan.ready_of_some
-  rw [finalEq, headerEq]
-  obtain ⟨-, -, exhausted⟩ := arp_failure_scan_finished trace
-  have stopped : scanned.owed_up_len.val = scanned.owed_up.val.length ∨ ∀ row ∈ scanned.neighbours.val, ¬ ArpFailureDue row scanned.now := by
-    by_cases full : scanned.owed_up_len.val = scanned.owed_up.val.length
-    · exact Or.inl full
-    · right
-      have cap := scannedInv.owed_up_len_le
-      intro row member
-      obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
-      rw [now]
-      exact exhausted (by omega) j (Nat.zero_le _) row (List.getElem?_eq_some_iff.mpr ⟨inside, found⟩)
-  have noMore := fail_due_arp_stalled scanned scanned.now
-    (stopped.imp_left fun full => Nat.le_of_eq full.symm)
-  have dueNow : ¬ scanned.now < scanned.arp_due := by rwa [now, due']
-  refine ⟨(request_header_effect lm.mem scanned _ scanned).mpr
-    (.scanned dueNow noMore (.ready (by rw [now]; exact wanted) len found)), failed, trace⟩
-
 /-- What `write_request_spec` gives about `s'`, `out'`, `es`, `q'`. -/
 structure WriteRequestSpecPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.write_request lm.mem s out = ok (s', out')
+  run : fictionet_layer_link.Link.write_request lm.mem s out = ok (true, s', out')
   out_len : out'.val.length = 60
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = []
@@ -180,7 +141,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _r
     let out1 ← fictionet_layer_link.Link.write_arp lm.mem { s with neighbours := t }
       { operation := 1#u16, target_link := a, target := n'.address, sender := i1 } out
     let s2 ← fictionet_layer_link.Link.rearm_arp lm.mem { s with neighbours := t }
-    ok (s2, out1)) = ok (s', out') := by
+    ok (true, s2, out1)) = ok (true, s', out') := by
     rw [hn0, Std.bind_ok]
     change (do
       let (n1', index_mut_back) ← s.neighbours.to_slice.index_mut_usize idx
@@ -191,7 +152,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _r
       let out1 ← fictionet_layer_link.Link.write_arp lm.mem { s with neighbours := t }
         { operation := 1#u16, target_link := a, target := n0.address, sender := i1 } out
       let s2 ← fictionet_layer_link.Link.rearm_arp lm.mem { s with neighbours := t }
-      ok (s2, out1)) = ok (s', out')
+      ok (true, s2, out1)) = ok (true, s', out')
     rw [hidx_mut, Std.bind_ok]
     change (do
       let counted ← n0.sent + 1#u8
@@ -201,7 +162,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _r
       let out1 ← fictionet_layer_link.Link.write_arp lm.mem { s with neighbours := t }
         { operation := 1#u16, target_link := a, target := n0.address, sender := i1 } out
       let s2 ← fictionet_layer_link.Link.rearm_arp lm.mem { s with neighbours := t }
-      ok (s2, out1)) = _
+      ok (true, s2, out1)) = _
     simp only [countRun, Bind.bind, Std.bind_ok]
     change (do
       let a := Std.Array.repeat 6#usize 0#u8
@@ -210,12 +171,12 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _r
       let out1 ← fictionet_layer_link.Link.write_arp lm.mem { s with neighbours := t }
         { operation := 1#u16, target_link := a, target := n0.address, sender := i1 } out
       let s2 ← fictionet_layer_link.Link.rearm_arp lm.mem { s with neighbours := t }
-      ok (s2, out1)) = ok (s', out')
+      ok (true, s2, out1)) = ok (true, s', out')
     rw [hsender, Std.bind_ok]
     change (do
       let out1 ← fictionet_layer_link.Link.write_arp lm.mem s1 arpOut out
       let s2 ← fictionet_layer_link.Link.rearm_arp lm.mem s1
-      ok (s2, out1)) = ok (s', out')
+      ok (true, s2, out1)) = ok (true, s', out')
     rw [hwa, Std.bind_ok, hdue1, Std.bind_ok]
   -- Flush expired ARP table entries first, then the target's pair the cache
   -- did not keep

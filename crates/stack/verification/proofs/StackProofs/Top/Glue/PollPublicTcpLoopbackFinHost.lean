@@ -240,6 +240,7 @@ theorem loopback_native_client_fin_host_of_choice (host : AppVecTcpHost) (server
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
+            reply_last := false
             prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf client.incarnation.ends.network)
@@ -326,6 +327,7 @@ theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (serve
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
+            reply_last := false
             prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf client.incarnation.ends.network)
@@ -370,6 +372,7 @@ theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
+            reply_last := false
             prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf client.incarnation.ends.network)
@@ -401,6 +404,7 @@ theorem loopback_native_client_fin_host_with_wake (host : AppVecTcpHost) (server
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
+            reply_last := false
             prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf client.incarnation.ends.network)
@@ -428,6 +432,7 @@ theorem loopback_native_client_fin_host (host : AppVecTcpHost) (server client : 
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
+            reply_last := false
             prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf client.incarnation.ends.network)

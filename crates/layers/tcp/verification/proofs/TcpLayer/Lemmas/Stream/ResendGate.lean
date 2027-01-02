@@ -393,18 +393,18 @@ private theorem offer_resend_gate
 private theorem choose_rows_cold_loop_resend_gate
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (reply : Bool) (count at_ seen : Usize)
       (ridx len : Usize),
       count.val - seen.val ≤ fuel →
-      Tcp.choose_rows_cold_loop mem s now count at_ seen = ok (some (ridx, len), s1) →
+      Tcp.choose_rows_cold_loop mem s now reply count at_ seen = ok (some (ridx, len), s1) →
       s1.prepared = Prepared.Row ridx ∧
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan ∧ c.owes = true := by
-  intro fuel s s1 now count at_ seen ridx len hfuel hloop
-  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) now count
+  intro fuel s s1 now reply count at_ seen ridx len hfuel hloop
+  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) now reply count
     (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at_ seen _ hfuel trivial hloop
-  obtain ⟨hp, s0, at0, -, -, hoff⟩ := hans ridx len rfl
+  obtain ⟨hp, s0, at0, -, -, hoff, -⟩ := hans ridx len rfl
   rcases offer_resend_gate mem hRows s0 s1 at0 now len hoff with hr | ⟨hrow_eq, c, hc, src⟩
   · rw [hp] at hr; cases hr
   · rw [hp] at hrow_eq; obtain rfl := Prepared.Row.inj hrow_eq
@@ -465,10 +465,10 @@ private theorem choose_len_resend_gate
     obtain ⟨s2, _, hcl⟩ := bind_ok_inv hcl
     by_cases howed : s2.owed_len > 0#usize
     · rw [ite_eq_left howed] at hcl
-      obtain ⟨_, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hsel
+      obtain ⟨_, _, _, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hsel
       obtain ⟨count, counted, -⟩ := bind_ok_inv hcold
       obtain ⟨at0, -, hcold⟩ := TcpLayerColdWalk.of_run counted hcold
-      exact (choose_rows_cold_loop_resend_gate mem hRows count.val _ s3 eff count at0 0#usize at_ _
+      exact (choose_rows_cold_loop_resend_gate mem hRows count.val _ s3 eff _ count at0 0#usize at_ _
         (Nat.sub_le _ _) hcold).2
     · simp only [howed, ite_false] at hcl
       obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl

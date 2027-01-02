@@ -68,10 +68,10 @@ def arriveRowStepsBound (R E F S V L : Nat) : Nat :=
   arriveRowBound R E F S V L + advanceUnaBound R F + 200
 
 /-- `arrive`: the segment decoded and checked (its `L` octets), its row found
-(scans of the `n` rows), at most four row-level steps (`arriveRowStepsBound`);
+(scans of the `n` rows, one of the owed ring's `O` places), at most four row-level steps (`arriveRowStepsBound`);
 an ICMP error: a scan, the flight's `F` groups. -/
-def arriveBound (n R E F S V L : Nat) : Nat :=
-  57 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 6160
+def arriveBound (n O R E F S V L : Nat) : Nat :=
+  57 * n + 8 * O + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 6162
 
 /-! ## Plan lane -/
 
@@ -114,7 +114,7 @@ the largest is an active open, which scans the `n` rows for a connection
 with the same ends and the owed ring's `O` places for a SYN,ACK owed to them,
 and the rows twice more for the resets that leave first,
 or a setting that hashes the ends again. -/
-def hostCallBound (n O : Nat) : Nat := 22 * n + 5 * O + 361
+def hostCallBound (n O : Nat) : Nat := 22 * n + 13 * O + 363
 
 /-- `set_cookie_key`: the cookie codecs set. -/
 def setCookieKeyBound : Nat := 3
@@ -196,12 +196,16 @@ def offerBound (R E F S : Nat) : Nat := 245 + 2 * planRowBound R E F S
 `O` places. -/
 def nextOwedBound (O : Nat) : Nat := 2 + 2 * O * (11 + 10 * O)
 
+/-- `Tcp.row_waits`: the row read and one scan of the owed ring's `O` places. -/
+def rowWaitsBound (O : Nat) : Nat := 3 + 12 * O
+
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a
-row offered once to move its owed reset, then again for its own segment), and the
+row offered once to move its owed reset, then again for its own segment, unless it
+waits for a reply), and the
 owed reset chosen before and after it. -/
 def chooseLenBound (n O R E F S : Nat) : Nat :=
-  12 + 28 * n + n * (1 + 2 * offerBound R E F S) + 2 * nextOwedBound O
+  12 + 28 * n + n * (1 + rowWaitsBound O + 2 * offerBound R E F S) + 2 * nextOwedBound O
 
 /-- `prepare`: one step, `Tcp.choose_len`, and the request of the reset or
 the row chosen. -/

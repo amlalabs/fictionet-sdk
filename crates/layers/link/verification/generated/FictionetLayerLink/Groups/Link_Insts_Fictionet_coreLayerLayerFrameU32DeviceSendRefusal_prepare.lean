@@ -5,14 +5,12 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.discovery_Link_timers_loop0
 public import FictionetLayerLink.Groups.discovery_Link_prune_owed
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_deferred_now
 public import FictionetLayerLink.Groups.Link_owed_len_of
-public import FictionetLayerLink.Groups.Link_request_header
+public import FictionetLayerLink.Groups.Link_prepare_ask
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,44 +55,23 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     if self2.owed_len > 0#usize
     then discovery.Link.prune_owed memoryMemoryInst self2 self1.now
     else ok self2
-  if self3.owed_len = 0#usize
-  then
-    if self1.now >= self3.due
-    then
-      let len ← discovery.Link.nd_ready_len memoryMemoryInst self3 self1.now
-      if len > 0#usize
-      then
-        let b ← Link.deferred_now memoryMemoryInst self3
-        if b
-        then ok (none, self3)
-        else ok (some { len, requested := (), least := 0#usize }, self3)
-      else
-        let i ← discovery.Link.next_due memoryMemoryInst self3
-        if self1.now < self3.arp_due
-        then ok (none, { self3 with due := i })
-        else
-          let b ← Link.deferred_now memoryMemoryInst { self3 with due := i }
-          if b
-          then ok (none, { self3 with due := i })
-          else Link.request_header memoryMemoryInst { self3 with due := i }
-    else
-      if self1.now < self3.arp_due
-      then ok (none, self3)
-      else
-        let b ← Link.deferred_now memoryMemoryInst self3
-        if b
-        then ok (none, self3)
-        else Link.request_header memoryMemoryInst self3
+  let (asks, self4) ← Link.prepare_ask memoryMemoryInst self3
+  let b := core.option.Option.is_some asks
+  if b
+  then ok (asks, self4)
   else
-    let b ← Link.deferred_now memoryMemoryInst self3
-    if b
-    then ok (none, self3)
+    if self4.owed_len = 0#usize
+    then ok (asks, self4)
     else
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-          self3.owed
-      let o ← Slice.index_usize s self3.owed_start
-      let i ← Link.owed_len_of memoryMemoryInst o
-      ok (some { len := i, requested := (), least := 0#usize }, self3)
+      let b1 ← Link.deferred_now memoryMemoryInst self4
+      if b1
+      then ok (asks, self4)
+      else
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+            self4.owed
+        let o ← Slice.index_usize s self4.owed_start
+        let i ← Link.owed_len_of memoryMemoryInst o
+        ok (some { len := i, requested := (), least := 0#usize }, self4)
 
 end fictionet_layer_link

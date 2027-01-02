@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import TcpLayer.Top.Wake.NeverTimers
 import TcpLayer.Top.Join.TimersRun
 import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollPullDue
@@ -70,10 +71,6 @@ private theorem EgressTcpPolled.trans_touched {a b c : ifaceOn! lm im} {x y z : 
     (first : EgressTcpPolled tcp a x b (touched y)) (second : EgressTcpPolled tcp b y c (touched z)) :
     EgressTcpPolled tcp a x c (touched z) :=
   first.trans ⟨second.clock, fun bound => (second.tcp bound).of_touched⟩
-
-private theorem lower_drain_polled {s out : stackOn! lm im} {dev outDev : D} {before continues marked : Bool}
-    (run : LowerDrain driver now s dev before out outDev continues marked) : out.last_now = s.last_now :=
-  lower_drain_keeps_last_now run
 
 variable (tcpRows : RowsLawful
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -197,119 +194,65 @@ theorem tcp_turn_polled {isIp udpMay changed changed' : Bool} {s s' : ifaceOn! l
     (run : iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s now dev set udpMay changed =
       ok (went, s', dev', set', changed')) : EgressTcpPolled tcp s set s' set' := by
   obtain ⟨setMid, _, tcpDone, turns, done, rfl, -⟩ := tcp_turn_to_run run
-  refine (tcp_turn_run_polled tcpRows turns).trans ?_
+  refine (tcp_turn_run_polled tcpRows turns).trans (.trans (b := s') (y := { setMid with tcp := tcpDone }) ?_ (.of_tcp rfl rfl))
   unfold sockets.tcp.TcpSockets.egress_done at done
   split at done
   · cases Library.ok_inj done; exact .marks rfl rfl rfl rfl id id
   · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
     cases Library.ok_inj done; exact .marks rfl rfl rfl rfl id id
 
-theorem turn_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
+theorem turn_polled {isIp one : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
-      ok (went, s', dev', set', marked)) : EgressTcpPolled tcp s set s' set' := by
-  unfold iface.egress.InterfaceOf.turn at run
-  obtain ⟨firstTcp, _, run⟩ := Library.bind_ok_inv run
-  have still : EgressTcpPolled tcp s set s set := .of_tcp rfl rfl
-  cases firstTcp with
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨⟨s1, dev1, set1, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    have h1 : EgressTcpPolled tcp s set s1 set1 := by
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -, rfl, -⟩ := first; exact still
-      | true =>
-        simp only [↓reduceIte] at first
-        obtain ⟨⟨_, _, _, _, _⟩, turn, first⟩ := Library.bind_ok_inv first
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -, rfl, -⟩ := first
-        exact tcp_turn_polled tcpRows turn
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -, rfl, -⟩ := run; exact h1
-    | Nothing =>
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
-        obtain ⟨-, rfl, -, rfl, -⟩ := run; exact h1
-      | true =>
-        simp only [↓reduceIte] at run
-        obtain ⟨_, turns, _⟩ := udp_turn_to_run run
-        exact h1.trans (udp_turn_run_polled tcpRows turns)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨⟨s1, dev1, set1, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    have h1 : EgressTcpPolled tcp s set s1 set1 := by
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -, rfl, -⟩ := first; exact still
-      | true =>
-        simp only [↓reduceIte] at first
-        obtain ⟨⟨_, _, _, _, _⟩, turn, first⟩ := Library.bind_ok_inv first
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -, rfl, -⟩ := first
-        obtain ⟨_, turns, _⟩ := udp_turn_to_run turn
-        exact udp_turn_run_polled tcpRows turns
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -, rfl, -⟩ := run; exact h1
-    | Nothing =>
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
-        obtain ⟨-, rfl, -, rfl, -⟩ := run; exact h1
-      | true =>
-        simp only [↓reduceIte] at run
-        exact h1.trans (tcp_turn_polled tcpRows run)
+    (run : iface.egress.InterfaceOf.turn isIp one lm.mem im.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
+      ok (went, s', dev', set', marked)) : EgressTcpPolled tcp s set s' set' :=
+  turn_keeps (Holds := fun a : State => EgressTcpPolled tcp s set a.ifaceState a.sockets) (s := ⟨s, dev, set⟩)
+    (out := ⟨s', dev', set'⟩) (fun kept ran => kept.trans (tcp_turn_polled tcpRows ran))
+    (fun kept ran => have ⟨_, turns, _⟩ := udp_turn_to_run ran
+      kept.trans (udp_turn_run_polled tcpRows turns)) (.of_tcp rfl rfl) run
+
+omit tcpRows in
+/-- The clock of the sockets is set to the stack's. -/
+theorem EgressTcpPolled.clocked (a : ifaceOn! lm im) (x : Socks) (table : sockets.udp.UdpSockets UM UE U P Rows Addr) :
+    EgressTcpPolled tcp a x a { x with tcp.now := a.stack.last_now, udp := table } :=
+  .marks rfl rfl rfl rfl (fun _ => rfl) id
+
+/-- So does the turn of the transports between two frames of the layers below, -/
+private theorem between_polled {isIp : Bool} {s out : State} {went : iface.Went}
+    (ran : betweenFrames isIp driver now tcp udp s = ok (went, out)) :
+    EgressTcpPolled tcp s.ifaceState s.sockets out.ifaceState out.sockets :=
+  between_keeps (Holds := fun a => EgressTcpPolled tcp s.ifaceState s.sockets a.ifaceState a.sockets)
+    (Turn := fun a => EgressTcpPolled tcp s.ifaceState s.sockets a.ifaceState a.sockets) ran (.of_tcp rfl rfl)
+    (fun clocked => by cases clocked; exact (EgressTcpPolled.clocked _ _ _).trans (.of_tcp rfl rfl))
+    (fun kept _ turned => kept.trans (turn_polled tcpRows turned)) (·.trans (.of_tcp rfl rfl)) id
+
+/-- and so do those frames. -/
+private theorem lower_drain_polled {isIp : Bool} {s out : State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp driver now tcp udp s before went out changed) :
+    EgressTcpPolled tcp s.ifaceState s.sockets out.ifaceState out.sockets :=
+  run.keeps (Rel := fun a b => EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets) .trans
+    (fun ran => by
+      obtain ⟨⟨_, _, _⟩, step, same⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj same
+      exact .of_tcp (lower_step_keeps_last_now step) rfl)
+    (between_polled tcpRows)
 
 theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {changed : Bool}
     {adv : EgressAdvance State}
     (round : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok adv) :
-    match adv with
-    | .next out _ | .stop out _ _ => EgressTcpPolled tcp s.ifaceState s.sockets out.ifaceState out.sockets := by
+    EgressTcpPolled tcp s.ifaceState s.sockets (EgressStepsKeep.reached adv).ifaceState (EgressStepsKeep.reached adv).sockets := by
   unfold egressRound egressRoundBody at round
   obtain ⟨_, read, round⟩ := Library.bind_ok_inv round
   obtain rfl := Library.ok_inj read
-  obtain ⟨due, _, round⟩ := Library.bind_ok_inv round
-  obtain ⟨⟨_, waits⟩, _, round⟩ := Library.bind_ok_inv round
+  obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
+  obtain ⟨⟨_, _⟩, _, round⟩ := Library.bind_ok_inv round
   simp only [uncurry_apply_pair] at round
-  by_cases active : (due || waits) = true
-  · rw [ite_eq_left active] at round
-    obtain ⟨⟨went, iface1, dev1, ss1, marked1⟩, turn, round⟩ := Library.bind_ok_inv round
+  split at round
+  · obtain ⟨⟨went, _, _, _, _⟩, turn, round⟩ := Library.bind_ok_inv round
     simp only [uncurry_apply_pair] at round
-    have h1 : EgressTcpPolled tcp s.ifaceState s.sockets iface1 ss1 := by
-      have := turn_polled tcpRows turn
-      refine ⟨this.clock, fun bound => TcpSocketsPolled.trans ?_ (this.tcp bound)⟩
-      exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
-    cases went with
-    | Sent | Full | Nothing => cases Library.ok_inj round; exact h1
-    | Retry =>
-      obtain ⟨⟨lower, st2, dev2⟩, lowerStep, round⟩ := Library.bind_ok_inv round
-      simp only [uncurry_apply_pair] at round
-      have h2 : EgressTcpPolled tcp s.ifaceState s.sockets { iface1 with stack := st2 } ss1 :=
-        h1.trans (.of_tcp (lower_step_keeps_last_now lowerStep) rfl)
-      cases lower with
-      | Retry | Nothing => cases Library.ok_inj round; exact h2
-      | Full =>
-        obtain ⟨_, pulled, round⟩ := Library.bind_ok_inv round
-        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-          (cases Library.ok_inj round; exact h2.trans (.of_tcp rfl rfl))
-      | Sent =>
-        obtain ⟨⟨continues, iface3, dev3, marked3⟩, drain, round⟩ := Library.bind_ok_inv round
-        simp only [uncurry_apply_pair] at round
-        have h3 : EgressTcpPolled tcp s.ifaceState s.sockets iface3 ss1 :=
-          h2.trans (.of_tcp (lower_drain_polled (lower_drain_to_run drain)) rfl)
-        obtain ⟨_, pulled, round⟩ := Library.bind_ok_inv round
-        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-          cases continues <;> (cases Library.ok_inj round; exact h3.trans (.of_tcp rfl rfl))
-  · rw [ite_eq_right active] at round
-    cases Library.ok_inj round
-    exact .marks rfl rfl rfl rfl (fun _ => rfl) id
+    have kept := (EgressTcpPolled.clocked _ _ _).trans (turn_polled tcpRows turn)
+    cases went <;> (cases Library.ok_inj round; exact kept)
+  · cases Library.ok_inj round
+    exact .clocked _ _ _
 
 /-- So does what settles first in a phase. -/
 theorem PhaseSettles.tcp_polled {start settled : State} (settles : PhaseSettles tcp udp start settled) :
@@ -317,6 +260,30 @@ theorem PhaseSettles.tcp_polled {start settled : State} (settles : PhaseSettles 
   obtain ⟨call⟩ := settles
   have settles := StackEffect.Tx.SettlesInside.of_due call
   exact ⟨congrArg (·.last_now) settles.beside, fun _ => socket_heard_tcp_polled tcpRows le_rfl settles.heard⟩
+
+/-- So does the turn of the lookups. -/
+theorem LookupsTurn.tcp_polled {start out : State} (turn : LookupsTurn tcp udp start out) :
+    EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets :=
+  match turn with
+  | .turn _ _ => .of_tcp rfl rfl
+  | .told _ _ _ above => ⟨rfl, fun _ => socket_unblocked_tcp_polled tcpRows above⟩
+
+/-- So does what the end of a phase does. -/
+theorem settle_polled {start out : State} {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
+    (run : ended.settle tcp udp start marked = ok (answer, out)) :
+    EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets :=
+  EgressEnd.settle_keeps (Holds := fun a => EgressTcpPolled tcp start.ifaceState start.sockets a.ifaceState a.sockets)
+      ⟨fun taken kept => kept.trans (by rw [taken.frame]; exact .of_tcp rfl rfl),
+    fun turn kept => kept.trans (turn.tcp_polled tcpRows),
+    fun called kept => kept.trans ⟨rfl, fun bound =>
+      .of_host rfl rfl rfl (.of_held_text_waits · called) (fun laws _ => .of_held_text_waits laws le_rfl called) id
+        (TcpTop.never_wakes_held_text_waits tcpRows · (stack_time_low bound) called)
+        fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩,
+    fun ran kept => kept.trans ⟨rfl, fun bound =>
+      .of_host rfl rfl rfl (fun laws => (TcpLayerTopJoin.RowsKept.of_run_timers laws ran).fronts)
+        (.of_run_timers · · le_rfl ran) id
+        (TcpTop.never_wakes_run_timers tcpRows · (stack_time_low bound) ran)
+        fun _ same => nomatch same⟩⟩ run (.of_tcp rfl rfl)
 
 theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
@@ -327,22 +294,10 @@ theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out : State} 
     induction run with
     | stop ran => exact egress_round_polled tcpRows ran
     | next ran _ ih => exact (egress_round_polled tcpRows ran).trans ih
-  refine run.keeps ⟨fun turn kept => kept.trans (match turn with
-      | .turn _ _ => .of_tcp rfl rfl
-      | .told _ _ above => ⟨rfl, fun _ => socket_unblocked_tcp_polled tcpRows above⟩),
-    fun called kept => kept.trans ⟨rfl, fun bound =>
-      .of_host rfl rfl rfl (.of_held_text_waits · called) (fun laws _ => .of_held_text_waits laws le_rfl called) id
-        (TcpTop.never_wakes_held_text_waits tcpRows · (stack_time_low bound) called)
-        fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩,
-    fun ran kept => kept.trans ⟨rfl, fun bound =>
-      .of_host rfl rfl rfl (fun laws => (TcpLayerTopJoin.RowsKept.of_run_timers laws ran).fronts)
-        (.of_run_timers · · le_rfl ran) id
-        (TcpTop.never_wakes_run_timers tcpRows · (stack_time_low bound) ran)
-        fun _ same => nomatch same⟩⟩ fun {settled _ _ _} settles run => (settles.tcp_polled tcpRows).trans ?_
-  cases run with
-  | full lower => exact .of_tcp (lower_drain_polled lower) rfl
-  | ready lower turns =>
-    exact .trans (.of_tcp (b := { settled.ifaceState with stack := _ }) (lower_drain_polled lower) rfl) (rounds turns)
+  obtain ⟨_, _, _, _, settles, run, ends⟩ := run
+  exact ((settles.tcp_polled tcpRows).trans
+    (run.keeps (Rel := fun a b => EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets) .trans
+      (lower_drain_polled tcpRows) rounds)).trans (settle_polled tcpRows ends)
 
 /-- The resumed rounds keep the TCP sockets as a poll does, at the same stack clock. -/
 theorem resume_egress_tcp_polled {isIp : Bool} {start out : State}

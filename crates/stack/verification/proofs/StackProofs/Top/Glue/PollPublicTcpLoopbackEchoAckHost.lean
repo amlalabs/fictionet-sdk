@@ -126,7 +126,7 @@ theorem loopback_echo_ack_host {window : U16} (host : AppVecTcpHost) (row : Loop
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some (loopbackPureAckSentRow row)))
         let turn := if next < rows.slice.len then next else 0#usize
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
+          ok ({ chosen with rows := rows, reply_last := false, turn := turn, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf row.incarnation.ends.network)
           (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment window) [] []) := by

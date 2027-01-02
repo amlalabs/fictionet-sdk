@@ -117,9 +117,9 @@ theorem loopback_echo_six_bytes_host_emit
     let rows := alloc.vec.Vec.mk (chosen.rows.slice.set_opt slot (some sent))
     let turn := if next < rows.slice.len then next else 0#usize
     chosen.built.plan.text = 0#u64 ∨ (∃ after, Tcp.grow_sent vecTcpMemory
-      { chosen with rows := rows, turn := turn, prepared := .Nothing } (.Row slot) = ok after) →
+      { chosen with rows := rows, reply_last := false, turn := turn, prepared := .Nothing } (.Row slot) = ok after) →
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
-      ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') := by
+      ok ({ chosen with rows := rows, reply_last := false, turn := turn, prepared := .Nothing }, out') := by
   intro rows turn grows
   have read : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut chosen.rows slot =
       ok (some row, fun nextRow => alloc.vec.Vec.mk (chosen.rows.slice.set_opt slot nextRow)) :=
@@ -149,8 +149,8 @@ theorem loopback_echo_six_bytes_host_emit
   change (do
     let advanced ← slot + 1#usize
     let count ← tcpRows.count rows
-    if advanced < count then ok ({ chosen with rows := rows, turn := advanced, prepared := .Nothing }, out')
-    else ok ({ chosen with rows := rows, turn := 0#usize, prepared := .Nothing }, out')) = _
+    if advanced < count then ok ({ chosen with rows := rows, reply_last := false, turn := advanced, prepared := .Nothing }, out')
+    else ok ({ chosen with rows := rows, reply_last := false, turn := 0#usize, prepared := .Nothing }, out')) = _
   have count : tcpRows.count rows = ok rows.slice.len := by
     change (do
       let view ← (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow).as_ref rows

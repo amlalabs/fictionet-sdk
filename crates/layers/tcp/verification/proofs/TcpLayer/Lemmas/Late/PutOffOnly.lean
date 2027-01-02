@@ -44,13 +44,13 @@ private theorem _root_.TcpTop.ResetsPutOff.of_next {lw : PoolProofs.Lawful mem.c
     (next : (TcpEffect.chosenOwed s').val = (TcpEffect.chosenOwed s).val + 1) (queue : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
     (before : s.deferred_mask &&& DEFERRED_OWED ≠ 0#u8 → ResetsPutOff mem Q s)
-    (holds : Q (some owed) owed.ends.network owed.tos) : ResetsPutOff mem Q s' := by
+    (holds : Q (some (TcpEffect.unmarked owed)) owed.ends.network owed.tos) : ResetsPutOff mem Q s' := by
   have places (nth other) : OwedNth mem s' nth other ↔ OwedNth mem s nth other := by unfold OwedNth; rw [queue, start]
   refine ⟨.of_ring (lw := lw) ⟨by rw [queue, start]; exact ring.start_lt, by rw [queue, len]; exact ring.len_le⟩
     (by rw [next, len]; exact chosen.below), fun other ⟨nth, lt, here, alone⟩ => ?_⟩
   simp only [places] at here alone
   rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ (lt.trans_eq next)) with rfl | lt
-  · obtain rfl := Option.some.inj (chosen.read.symm.trans ((owedNth_iff lw).mp here))
+  · obtain rfl := Option.some.inj ((congrArg (Option.map _) chosen.read).symm.trans ((owedNth_iff lw).mp here))
     exact holds
   · exact (before (TcpEffect.owed_bit_of_chosen (Nat.zero_lt_of_lt lt))).2 other ⟨nth, lt, here, alone⟩
 
@@ -86,7 +86,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       obtain rfl := Library.ok_inj run
       obtain ⟨owed, chosen, rfl, rfl, rfl⟩ := asks
       refine ⟨put.counted, fun now_ _ _ => still now_.2.1, fun _ now_ => ?_, ⟨put.plain.rows, put.plain.owed⟩⟩
-      obtain ⟨lw, ring, reply⟩ := chosen
+      obtain ⟨lw, ring, _, reply, rfl⟩ := chosen
       have below := reply.below
       refine ResetsPutOff.of_next (s := s) ring reply (TcpEffect.chosenOwed_deferred rfl rfl (by scalar_tac)) rfl rfl rfl
         (reset now_.2.1) (holds now_.2.1)

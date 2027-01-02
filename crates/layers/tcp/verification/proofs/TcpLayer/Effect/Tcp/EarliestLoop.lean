@@ -14,14 +14,14 @@ theorem Tcp.earliest_loop_eq
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (t1 : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize) (behind : Std.Usize)
+  (t1 : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize) (behind : Std.Usize) (last : Bool)
   (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec)
   (o1 : Option Std.U64) (i3 : Std.U64) (i4 : Std.Usize)
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (mtu : Std.U32) (micros : Std.U64) (i5 : Std.U8)
   (i6 : Std.U64) (untimed : Bool) (i7 : Std.U64) (a1 : Array (Array Std.U16 4#usize) 256#usize)
   (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
-    fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 i3 i4 p b b1 b2 o2 mtu
+    fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind last a o o1 i3 i4 p b b1 b2 o2 mtu
       micros i5 i6 untimed i7 a1 count wake «at» =
       ((do
       if «at» < count
@@ -32,7 +32,7 @@ theorem Tcp.earliest_loop_eq
         match o3 with
         | none =>
           let at1 ← «at» + 1#usize
-          Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 i3 i4 p b b1 b2 o2 mtu micros
+          Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind last a o o1 i3 i4 p b b1 b2 o2 mtu micros
             i5 i6 untimed i7 a1 count wake at1
         | some row =>
           if row.owes
@@ -61,7 +61,7 @@ theorem Tcp.earliest_loop_eq
                 then ok row.incarnation.timers.wake
                 else ok wake
               let at1 ← «at» + 1#usize
-              Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 i3 i4 p b b1
+              Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind last a o o1 i3 i4 p b b1
                 b2 o2 mtu micros i5 i6 untimed i7 a1 count wake1 at1
           else
             let wake1 ←
@@ -69,7 +69,7 @@ theorem Tcp.earliest_loop_eq
               then ok row.incarnation.timers.wake
               else ok wake
             let at1 ← «at» + 1#usize
-            Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 i3 i4 p b b1 b2
+            Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind last a o o1 i3 i4 p b b1 b2
               o2 mtu micros i5 i6 untimed i7 a1 count wake1 at1
       else
         let i8 ← seq.FAR / 2#u64
@@ -82,6 +82,7 @@ theorem Tcp.earliest_loop_eq
               owed_start := i,
               owed_len := i1,
               owed_behind := behind,
+              reply_last := last,
               key := a,
               cookies := o,
               cookie_sent_at := o1,
@@ -102,7 +103,7 @@ theorem Tcp.earliest_loop_eq
             }
         else ok wake
       ) : Result Std.U64) :=
-    fictionet_layer_tcp.Tcp.earliest_loop.eq_def memoryMemoryInst t t1 i i1 behind a o o1 i3 i4 p b b1 b2 o2
+    fictionet_layer_tcp.Tcp.earliest_loop.eq_def memoryMemoryInst t t1 i i1 behind last a o o1 i3 i4 p b b1 b2 o2
       mtu micros i5 i6 untimed i7 a1 count wake «at»
 
 end TcpEffect

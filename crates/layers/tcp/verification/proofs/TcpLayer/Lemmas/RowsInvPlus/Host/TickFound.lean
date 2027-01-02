@@ -9,7 +9,9 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.SlotUpdate
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Calm
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Due
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Ecn
+import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
 import TcpLayer.Lemmas.Timers.Quiet.ResetPrepared
+import TcpLayer.Lemmas.Timers.Quiet.TickQuietTimers
 import TcpLayer.Top.Join.WaitersHeld
 
 /-! # The due timers of the row that a segment is for, before the segment is answered
@@ -62,12 +64,28 @@ structure Ticked (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     Tcp.find_for mem s network source destination = ok found →
     TcpLayerTopHandshakeSpecs.ListenerTakes mem t row network source destination
   others : ∀ {i row}, SlotSome mem t i row → found = some i ∨ SlotSome mem s i row
-  /-- A second tick at the same time gives up no keep-alive. -/
-  once : ∀ {i row}, found = some i → SlotSome mem t i row → TcpEffect.KeepAliveEligible row.state →
-    ¬ TcpLayerTopTimersTickReset.GivesUp row s.clock
+  settled : ∀ {i row}, found = some i → SlotSome mem t i row → HasFourTuple row.state →
+    Lives row s.clock ∨ ¬ TcpLayerTopTimersTickEarly.TickDue row s.clock
   stays : ended = false → ∀ {i old}, found = some i → SlotSome mem s i old →
     ∃ row, SlotSome mem t i row ∧ (row.state = .Listen ∨ row.ends = old.ends ∧ row.state = old.state)
   retired : TcpLayerTopJoin.RetiresWaits mem s t es
+
+/-- A second tick at the same time gives up no keep-alive. -/
+theorem Ticked.once {ended : Bool} (ticked : Ticked mem laws config key cookieKey deviceMtu s t l es h found ended) {i : Usize}
+    {row : conn.Conn Bf Rn} (is : found = some i) (slot : SlotSome mem t i row)
+    (eligible : TcpEffect.KeepAliveEligible row.state) : ¬ TcpLayerTopTimersTickReset.GivesUp row s.clock := fun up => by
+  have open_ : IsOpenDataState row.state := by rcases eligible with is | is | is <;> rw [is] <;> trivial
+  obtain lives | early := ticked.settled is slot (IsLiveState.four (.inl open_))
+  · exact (lives.quiet open_).1 ⟨up.silent.1, up.silent.2.1⟩
+  · exact early ((TcpEffect.tickWakeDue_iff.mp up.wake).elim .inl fun far => .inr (.inr far))
+
+/-- A second tick at the same time changes no connection. -/
+theorem tickFixed_of_settled (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu t l h) {i : Usize}
+    {row : conn.Conn Bf Rn} (slot : SlotSome mem t i row) (four : HasFourTuple row.state)
+    (settled : Lives row now ∨ ¬ TcpLayerTopTimersTickEarly.TickDue row now) : TickFixed mem row now := by
+  obtain ⟨_, _, rows, notBefore, due⟩ := rel.witness
+  exact settled.elim (·.fixed (TcpLayerTopTimersTickCloseRow.tick_premises
+    (TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows.1 notBefore due slot) four)) .of_early
 
 private theorem ticked_quiet {ended : Bool} (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu t l h)
     (clock : t.clock = s.clock)
@@ -77,8 +95,8 @@ private theorem ticked_quiet {ended : Bool} (rel : TcpTopInvPlus mem laws config
       Tcp.find_for mem s network source destination = ok found →
       TcpLayerTopHandshakeSpecs.ListenerTakes mem t row network source destination)
     (others : ∀ {i row}, SlotSome mem t i row → found = some i ∨ SlotSome mem s i row)
-    (once : ∀ {i row}, found = some i → SlotSome mem t i row → TcpEffect.KeepAliveEligible row.state →
-      ¬ TcpLayerTopTimersTickReset.GivesUp row s.clock)
+    (settled : ∀ {i row}, found = some i → SlotSome mem t i row → HasFourTuple row.state →
+      Lives row s.clock ∨ ¬ TcpLayerTopTimersTickEarly.TickDue row s.clock)
     (stays : ended = false → ∀ {i old}, found = some i → SlotSome mem s i old →
       ∃ row, SlotSome mem t i row ∧ (row.state = .Listen ∨ row.ends = old.ends ∧ row.state = old.state))
     (retired : TcpLayerTopJoin.RetiresWaits mem s t []) :
@@ -93,7 +111,7 @@ private theorem ticked_quiet {ended : Bool} (rel : TcpTopInvPlus mem laws config
   record := .inr ⟨by rw [List.append_nil], .inl rfl⟩
   listens
   others
-  once
+  settled
   stays
   retired
 
@@ -203,21 +221,34 @@ private theorem step_tick_due (H : TcpTopInvPlus mem laws config key cookieKey d
       i row').mp slot' with ⟨-, rfl⟩ | ⟨other, -⟩
     · exact ⟨out.1, out.2.imp_right (.imp_right fun ⟨was, now, _⟩ => ⟨was, now⟩)⟩
     · exact absurd rfl other
-  have once (states : row1.state = row.state ∨ row1.state = .Closed ∨ row.state = .SynReceived ∧ row1.state = .Listen)
+  have settled (states : row1.state = row.state ∨ row1.state = .Closed ∨ row.state = .SynReceived ∧ row1.state = .Listen)
       {j : Usize} {next : conn.Conn Bf Rn} (is : some i = some j)
-      (slot' : SlotSome mem (raiseFlags row1 { s with rows := back (some row1) }) j next)
-      (eligible : TcpEffect.KeepAliveEligible next.state) : ¬ TcpLayerTopTimersTickReset.GivesUp next s.clock := by
+      (slot' : SlotSome mem (raiseFlags row1 { s with rows := back (some row1) }) j next) (four' : HasFourTuple next.state) :
+      Lives next s.clock ∨ ¬ TcpLayerTopTimersTickEarly.TickDue next s.clock := by
     cases is
     obtain rfl : next = row1 := ((at_ i next).mp slot').elim And.right fun other => absurd rfl other.1
     have same : next.state = row.state := states.resolve_right <| by
-      rintro (is | ⟨-, is⟩) <;> rw [is] at eligible <;> exact absurd eligible (by simp [TcpEffect.KeepAliveEligible])
-    have open_ : IsOpenDataState next.state := by rcases eligible with is | is | is <;> rw [is] <;> trivial
-    have wake := (reached.resolve_right <| by
+      rintro (is | ⟨-, is⟩) <;> rw [is] at four' <;> exact four'
+    have before := H.clock_inv.clock_lt_far
+    by_cases live : IsLiveState next.state
+    · refine .inl (lives_of_tick inv (same ▸ live) (reached.resolve_right ?_) tick same)
       rintro (⟨waits, -⟩ | ⟨far, -⟩)
-      · rw [same, waits] at open_
-        exact open_
-      · exact absurd (congrArg UScalar.val far) (Nat.ne_of_lt H.clock_inv.clock_lt_far))
-    exact fun up => ((lives_of_tick inv (.inl (same ▸ open_)) wake tick same).quiet open_).1 ⟨up.silent.1, up.silent.2.1⟩
+      · rw [same, waits] at live
+        exact live.elim id nofun
+      · exact absurd (congrArg UScalar.val far) (Nat.ne_of_lt before)
+    · obtain ⟨-, times, -, -, -, least, -⟩ := TcpLayerTopTimersQuiet.tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock s.clock row
+        next (TcpLayerTopTimersQuiet.quietRowWf_of_rel H.toRel slot) le_rfl tick
+      obtain ⟨retransmit, ack, timeWait, idle, persist⟩ := times before
+      have persist := persist.resolve_right fun ⟨_, _, is, _⟩ => by
+        change next.state = _ ∨ next.state = _ ∨ next.state = _ ∨ next.state = _ ∨ next.state = _ ∨ next.state = _ at is
+        rcases is with is | is | is | is | is | is <;> exact live (by rw [is]; simp [IsLiveState, IsOpenDataState])
+      refine .inr ?_
+      rintro (⟨due, -⟩ | ⟨-, due, -⟩ | ⟨far, -⟩)
+      · change next.incarnation.timers.wake.val ≤ _ at due
+        omega
+      · change next.incarnation.timers.time_wait.val ≤ _ at due
+        omega
+      · exact absurd (congrArg UScalar.val far) (Nat.ne_of_lt before)
   have stays (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i row s.clock
       closed (raiseFlags row1 { s with rows := back (some row1) })) (goes : closed = false) {j : Usize}
       {old : conn.Conn Bf Rn} (is : some i = some j) (before : SlotSome mem s j old) :=
@@ -242,7 +273,7 @@ private theorem step_tick_due (H : TcpTopInvPlus mem laws config key cookieKey d
     exact ⟨_, _, es, run, ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', rows', notBefore', due'⟩, rel.only_logged,
       rel.opened⟩, at_, fine, rfl, rfl, rfl, owes, .inl ⟨i, row, cs, rfl, slot, four, reads, rows.1, ends⟩,
       listens_written reads rows.1 mutable slot rows'.1 (TcpEffect.tick_leaves tick) (states out).2, others,
-          once (states out).2, stays out, retired returned⟩
+          settled (states out).2, stays out, retired returned⟩
   have goes : closed = false := Bool.eq_false_iff.mpr fun closes => ends <|
     rowMayEnd_of_closed H.toRel reads rows slot four (closes ▸ run)
   have open_ : row.state ≠ .TimeWait := fun waits => ends (rowMayEnd_of_timeWait four waits)
@@ -268,7 +299,7 @@ private theorem step_tick_due (H : TcpTopInvPlus mem laws config key cookieKey d
       exact ⟨_, _, [], run, ticked_quiet ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows', notBefore', due'⟩,
         rel.only_logged, rel.opened⟩ rfl rfl rfl owes (listens_written reads rows.1 mutable slot rows'.1
             (TcpEffect.tick_leaves tick) (states out).2)
-        others (once (states out).2) (stays out)
+        others (settled (states out).2) (stays out)
         (retired_written at_ slot fun live changed => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four
           ((TcpLayerTopTimersTickCalm.slotInv_plain_main inv four rfl
             (TcpLayerTopTimersTickCalm.tick_calm_main inv four rfl calm tick)).2.1.symm.trans (marker live changed))).elim)⟩
@@ -279,7 +310,7 @@ private theorem step_tick_due (H : TcpTopInvPlus mem laws config key cookieKey d
           (isLiveState_of_four four open_ opening) (TcpLayerTopTimersTickRelCalm.finite_wake_before_close inv reached
             plain.timeWait plain.orphan) (ends_of_plain_tick inv four plain tick)⟩⟩,
         listens_written reads rows.1 mutable slot rows'.1 (TcpEffect.tick_leaves tick) (states out).2, others,
-            once (states out).2, stays out, retired returned⟩
+            settled (states out).2, stays out, retired returned⟩
   · obtain ⟨out, es, returned, rel, at_, -, fine, -, cs', reads', rows', notBefore', due', -, owed⟩ :=
       tick_row_out_ecn_release_plus H.toRel reads rows notBefore due rfl slot mutable release first
         ((TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row s.clock).trans tick) run
@@ -290,7 +321,7 @@ private theorem step_tick_due (H : TcpTopInvPlus mem laws config key cookieKey d
       rel.opened⟩, at_, fine, rfl, rfl, rfl, owes, .inr ⟨owed goes, .inr ⟨goes, lives out
         (isLiveState_of_four four open_ opening) release.wake_due (ends_of_release inv release first tick)⟩⟩,
       listens_written reads rows.1 mutable slot rows'.1 (TcpEffect.tick_leaves tick) (states out).2, others,
-          once (states out).2, stays out, retired returned⟩
+          settled (states out).2, stays out, retired returned⟩
   · exact absurd may ends
 
 /-- The row that the segment is for runs its due timers. -/
@@ -341,11 +372,11 @@ theorem step_tick_found (H : TcpTopInvPlus mem laws config key cookieKey deviceM
     obtain ⟨_, _, rows', -⟩ := kept.witness
     refine ⟨_, _, [], run, ticked_quiet kept rfl rfl rfl (owes_written at_ slot (.inl rfl))
       (listens_written reads rows.1 mutable slot rows'.1 ⟨id, rfl⟩ (.inl rfl)) others
-      (fun is slot' _ up => ?_) (fun _ _ _ is before =>
+      (fun is slot' _ => .inr fun due => ?_) (fun _ _ _ is before =>
         stays_written (row1 := { row with now := s.clock }) at_ slot ⟨id, rfl⟩ (.inr rfl) is before)
       (retired_written at_ slot fun _ changed => absurd rfl changed)⟩
     cases is
     obtain rfl := ((at_ i _).mp slot').elim And.right fun other => absurd rfl other.1
-    exact reached ((TcpEffect.tickWakeDue_iff.mp up.wake).elim .inl fun far => .inr (.inr far))
+    exact reached due
 
 end TcpLayerTopRowsInvPlusHost

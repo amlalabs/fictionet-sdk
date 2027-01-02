@@ -29,11 +29,11 @@ theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicMo
   unfold fictionet_layer_tcp.Tcp.set_device_mtu at set_
   obtain rfl := Library.ok_inj set_
   rw [← mtu] at tcp ⊢
-  have pair := steps.unblocked .First .First
+  have pair := steps.unblocked .First .First .First
   change (do
     let t ← (tcpLayer p.tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked _
     let u ← (udpLayer p.udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
-    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .First, .First⟩ :
+    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .First, .First, .First⟩ :
       TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)) = _ at pair
   obtain ⟨t, ran, pair⟩ := Library.bind_ok_inv pair
   obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
@@ -76,7 +76,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
       .of_none rfl rfl ⟨⟨kept.arrived, id, id⟩, rfl, rfl⟩
     refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
       (fun _ here => nomatch here), rfl, quiet, .same rfl rfl rfl rfl,
-      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, _, alone₁.trans alone₂, shown, silent⟩
+      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.toPublicBookStill.trans same₂, _, _, alone₁.trans alone₂, shown, silent⟩
 
 #print axioms public_slow_sync_law
 

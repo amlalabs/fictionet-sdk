@@ -450,7 +450,7 @@ fn check(
         );
     } else if probe {
         assert!(
-            p.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::Owed
+            p.retrans.probe_owed != fictionet_layer_tcp::conn::Probe::No
                 && q.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::No,
             "{l}: probe owed"
         );

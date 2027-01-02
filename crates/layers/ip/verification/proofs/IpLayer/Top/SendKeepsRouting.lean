@@ -112,7 +112,8 @@ theorem path_mtu_clock_keeps_routing (ran : Host.path_mtu_clock mem host now = o
   · cases Library.ok_inj ran
     exact .refl _
 
-private theorem settle_owed_keeps (ran : Host.settle_owed mem host now = ok after) : KeepsRouting host after := by
+/-- Dropping the messages owed that do not fit their paths keeps the routing. -/
+theorem settle_owed_keeps_routing (ran : Host.settle_owed mem host now = ok after) : KeepsRouting host after := by
   walk ran after
   unfold Host.settle_owed
   answer_steps
@@ -237,7 +238,7 @@ theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (ficti
   have ticks : KeepsRouting ip.host settled := by
     refine (moves.trans (path_mtu_clock_keeps_routing clock)).trans ?_
     split at settle
-    · exact settle_owed_keeps settle
+    · exact settle_owed_keeps_routing settle
     · cases Library.ok_inj settle; exact .refl _
   have ends : KeepsRouting ip.host ended.host := by
     refine ticks.trans ?_

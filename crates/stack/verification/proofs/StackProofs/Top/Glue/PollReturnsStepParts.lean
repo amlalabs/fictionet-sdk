@@ -26,8 +26,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- The header the stack gets from IP: IP's answer, or a refusal. -/
-theorem IpCarries.stack_header {s : stackOn! p.link p.ip} {rq answer} (carries : IpCarries m s rq answer) (turn : layer.Turn) :
-    ∃ sending, tx.Stack.tx_ip_header p.link.mem p.ip.mem { s with turn } rq = ok sending ∧
+theorem IpCarries.stack_header {s : stackOn! p.link p.ip} {rq answer} (carries : IpCarries m s rq answer) :
+    ∃ sending, tx.Stack.tx_ip_header p.link.mem p.ip.mem s rq = ok sending ∧
       (sending = answer ∨ ∃ why, sending = .Never why) := by
   obtain ⟨carried, family⟩ : ∃ b, fictionet_layer_link.Link.supports_family p.link.mem s.link rq.destination = ok b :=
     ⟨_, LinkEffect.supports_family_eq p.link.mem s.link rq.destination⟩

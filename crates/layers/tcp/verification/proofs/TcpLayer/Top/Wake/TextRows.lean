@@ -32,7 +32,7 @@ theorem rest_steps (laws : TcpStorageLaws mem) {t : U64} : PrepareSteps mem t (R
       · exact .of_frame {} fun _ _ waits => waits.of_frame fun _ => .inl rfl
       · exact .refl row
     · exact .refl row
-  ticked := .of_tick
+  ticked _ _ := .of_tick
   planned _ := .of_plan_row
   reset row owes same := by
     by_cases closed : row.incarnation.state = .Closed

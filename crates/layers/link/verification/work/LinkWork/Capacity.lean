@@ -44,7 +44,7 @@ theorem Link.wanted.work
   Clause0_OwedUp) (now : Std.U64) {N : Nat}
     (hN : ∀ count, fictionet_layer_link.Link.neighbours_len memoryMemoryInst self =
       ok count → count.val ≤ N) :
-    Bounded (Link.wanted memoryMemoryInst self now) (1 + (Link.neighbours_len.cost + N * (2 + pending.cost + spaced.cost))) := by
+    Bounded (Link.wanted memoryMemoryInst self now) (1 + (Link.neighbours_len.cost + N * (2 + pending.cost + spaced.cost + 2 * Link.ready_at.cost))) := by
   unfold Link.wanted
   apply Bounded.bind_tick
   apply Bounded.bind_dep (Link.neighbours_len.bounded memoryMemoryInst self)

@@ -30,40 +30,36 @@ def output.Conn.plan_ask
     output.Conn.probing coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let (s, owed) ←
+  let (s, goes) ←
     if b
     then
       counted_do
-      let (p, b1) ←
+      let (probe, b1) ←
         match self.incarnation.retrans.probe_owed with
         | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, false)
-        | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, true)
+        | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, false)
+        | conn.Probe.Next => _root_.Counted.C.pure (conn.Probe.Next, true)
+      let b2 ←
+        match probe with
+        | conn.Probe.No => _root_.Counted.C.pure false
+        | conn.Probe.Owed => _root_.Counted.C.pure true
+        | conn.Probe.Next => _root_.Counted.C.pure false
       let i ←
         output.Conn.probe_at coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    retrans :=
-                      { self.incarnation.retrans with probe_owed := p }
-                }
-          }
-      let b2 ← seq.reached i self.now
-      _root_.Counted.C.pure (self.incarnation.send, b1 || b2)
+          coreconvertAsMutESliceRunInst self
+      let b3 ← seq.reached i self.now
+      _root_.Counted.C.pure (self.incarnation.send, b1 || ((b2 || b3) && (¬
+        self.incarnation.ack_owed)))
     else
       counted_do
       let b1 ←
         match self.incarnation.keep_alive_owed with
         | conn.KeepAlive.No => _root_.Counted.C.pure false
         | conn.KeepAlive.Owed => _root_.Counted.C.pure true
-      _root_.Counted.C.pure (self.incarnation.send, b1 && (self.incarnation.send.max =
-        self.incarnation.send.una))
-  if owed && (¬ self.incarnation.ack_owed)
+      _root_.Counted.C.pure (self.incarnation.send, (b1 && (self.incarnation.send.max =
+        self.incarnation.send.una)) && (¬ self.incarnation.ack_owed))
+  if goes
   then
     let i ← _root_.Counted.lift (s.next - 1#u64)
     _root_.Counted.C.pure (some { seq := i, text := 0#u64, flags := arrive.ACK })

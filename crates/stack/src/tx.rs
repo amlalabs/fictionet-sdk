@@ -9,10 +9,10 @@
 //!
 //! The steps go in the order core's `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>`
 //! prepares a frame: the link's own output, then IP's own, then the
-//! transports in turn ([`Stack::tcp_first`]). A transport's unit the layers
-//! below cannot send yet, or ever, passes the turn, and then only the link's
-//! and IP's own output goes before the egress ends, as `prepare_through`
-//! answers after `deferred` and `unsent`.
+//! transports in turn ([`Stack::tcp_first`]). The turn passes when a unit went
+//! or never can; one the layers below cannot send yet leaves it as it was.
+//! After either only the link's and IP's own output goes before the egress
+//! ends, as `prepare_through` answers after `deferred` and `unsent`.
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, Retry, Sending, Turn};
@@ -24,6 +24,11 @@ use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
 use crate::{LinkMemory, Lookups, Stack, Upper};
+
+/// How long after one lookup took a known IPv6 neighbour's place in a poll that
+/// the device ended the next one may. Each of six neighbours then keeps its
+/// place for a minute, as an ARP entry its link address.
+const TURN_MS: u64 = 10_000;
 
 /// Converts the link's packet capacity to the transport capacity of this packet.
 const fn transport_refusal(why: SendRefusal, ip_header_len: usize) -> SendRefusal {
@@ -125,7 +130,7 @@ pub enum TcpIpStep {
     /// No TCP segment ready to transmit now.
     None,
     /// The segment cannot go yet (TCP was told it waits) or never can (TCP
-    /// took the refusal): the turn passed to UDP, and only the link's and
+    /// took the refusal, and the turn passed to UDP): only the link's and
     /// IP's own output goes before this egress ends.
     Retry,
     /// Emit a TCP segment on a bare IP medium.
@@ -140,9 +145,9 @@ pub enum TcpEthStep {
     /// No TCP segment ready to transmit now.
     None,
     /// The segment cannot go yet (the link resolves its next hop, and TCP
-    /// was told it waits) or never can (TCP took the refusal): the turn
-    /// passed to UDP, and only the link's and IP's own output goes before
-    /// this egress ends.
+    /// was told it waits) or never can (TCP took the refusal, and the turn
+    /// passed to UDP): only the link's and IP's own output goes before this
+    /// egress ends.
     Retry,
     /// Emit a TCP segment on Ethernet with MAC resolved.
     Emit(EthPlan),
@@ -156,7 +161,7 @@ pub enum UdpIpStep {
     /// No UDP datagram ready to transmit now.
     None,
     /// The datagram cannot go yet (UDP was told it waits) or never can (UDP
-    /// keeps the refusal for its `pull`): the turn passed to TCP, and only
+    /// keeps the refusal for its `pull`, and the turn passed to TCP): only
     /// the link's and IP's own output goes before this egress ends.
     Retry,
     /// Emit a UDP datagram on a bare IP medium.
@@ -172,7 +177,7 @@ pub enum UdpEthStep {
     None,
     /// The datagram cannot go yet (the link resolves its next hop, and UDP
     /// was told it waits) or never can (UDP keeps the refusal for its
-    /// `pull`): the turn passed to TCP, and only the link's and IP's own
+    /// `pull`, and the turn passed to TCP): only the link's and IP's own
     /// output goes before this egress ends.
     Retry,
     /// Emit a UDP datagram on Ethernet with MAC resolved.
@@ -548,8 +553,16 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     /// every place for a reply is taken.
     #[cold]
     #[inline(never)]
-    pub(crate) fn ip_ready(&self) -> bool {
+    fn ip_ready(&self) -> bool {
         self.ip.ready(self.last_now)
+    }
+
+    /// Whether every place for a reply is taken and IP has a message to send
+    /// now. An error about a packet that stays inside the host has no place
+    /// until that message is gone.
+    #[inline]
+    pub(crate) fn pressed(&self) -> bool {
+        self.ip.host.icmp.is_full() && self.ip_ready()
     }
 
     /// Writes the output [`Self::prepare_lower`] chose into `out`.
@@ -641,24 +654,44 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         if matches!(self.lookups, Lookups::Now) || !self.link.takes_known(&request.next_hop) {
             return false;
         }
-        self.lookups = Lookups::PutOff;
+        if !matches!(self.lookups, Lookups::PutOff(Address::V6(_))) {
+            self.lookups = Lookups::PutOff(request.next_hop);
+        }
         true
     }
 
     /// Whether the egress goes on for the lookups put off, now that nothing else
     /// can go. Once they have had their turn, other output goes first again.
     pub(crate) const fn lookups_next(&mut self) -> bool {
-        let next = matches!(self.lookups, Lookups::PutOff);
+        let next = matches!(self.lookups, Lookups::PutOff(_));
         self.lookups = if next { Lookups::Now } else { Lookups::Last };
         next
     }
 
     /// The device took no frame, which ends the poll: other output goes first in
-    /// the next one. Whether lookups were put off.
-    pub(crate) const fn lookups_stop(&mut self) -> bool {
-        let put_off = matches!(self.lookups, Lookups::PutOff);
+    /// the next one. Whether lookups were put off, in their turn or not. Every
+    /// poll may end so, and then none of them would have its turn. An ARP entry
+    /// runs out after a minute, and its place is free (RFC 1122 section 2.3.2.1).
+    /// An IPv6 neighbour in use keeps its place, so the first IPv6 lookup takes
+    /// one here, once in [`TURN_MS`], unless the device takes nothing at all.
+    pub(crate) fn lookups_stop(&mut self) -> bool {
+        let lookups = self.lookups;
         self.lookups = Lookups::Last;
-        put_off
+        let now = self.last_now;
+        if let Lookups::PutOff(next_hop @ Address::V6(_)) = lookups
+            && self.sent
+            && now >= self.lookup_at
+        {
+            self.lookup_at = now.saturating_add(TURN_MS);
+            let request = Frame {
+                next_hop,
+                bytes: 0,
+                tos: 0,
+            };
+            self.link.want(now, &request);
+            self.sync_link_due();
+        }
+        !matches!(lookups, Lookups::Last)
     }
 
     /// Emits a prepared IP-layer packet and wraps it with the link header.
@@ -712,9 +745,11 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
                 self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
             }
-            Sending::Never(why) => tcp.unsent(now, why),
+            Sending::Never(why) => {
+                tcp.unsent(now, why);
+                self.turn = Turn::Second;
+            }
         }
-        self.turn = Turn::Second;
         None
     }
 
@@ -734,9 +769,11 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
             }
-            Sending::Never(why) => udp.unsent(now, why),
+            Sending::Never(why) => {
+                udp.unsent(now, why);
+                self.turn = Turn::First;
+            }
         }
-        self.turn = Turn::First;
         None
     }
 
@@ -751,7 +788,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         let Some(unit) = tcp.prepare(now) else {
             return TcpIpStep::None;
         };
-        self.turn = Turn::First;
         if self.turns_back(&unit.requested.destination) {
             return match self.prepare_inside_tcp(tcp, now, &unit) {
                 Some(plan) => TcpIpStep::Local(plan),
@@ -763,7 +799,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
-                self.turn = Turn::Second;
                 TcpIpStep::Retry
             }
             Sending::Never(why) => {
@@ -805,7 +840,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         let Some(unit) = tcp.prepare(now) else {
             return TcpEthStep::None;
         };
-        self.turn = Turn::First;
         if self.turns_back(&unit.requested.destination) {
             return match self.prepare_inside_tcp(tcp, now, &unit) {
                 Some(plan) => TcpEthStep::Local(plan),
@@ -817,7 +851,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
-                self.turn = Turn::Second;
                 return TcpEthStep::Retry;
             }
             Sending::Never(why) => {
@@ -857,7 +890,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
 
     /// Cold tail of [`Self::prepare_tcp_eth`] when the link answers `Later`:
     /// asks the link to resolve the next hop of `request` and tells TCP the
-    /// segment waits; the turn passes to UDP.
+    /// segment waits.
     #[cold]
     #[inline(never)]
     fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64, request: &Frame<u32>) {
@@ -869,7 +902,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         }
         self.sync_link_due();
         tcp.deferred(now);
-        self.turn = Turn::Second;
     }
 
     /// Emits a prepared TCP segment over Ethernet into `out`, zero-padding any
@@ -926,7 +958,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         let Some(unit) = udp.prepare(now) else {
             return UdpIpStep::None;
         };
-        self.turn = Turn::Second;
         if self.turns_back(&unit.requested.destination) {
             return match self.prepare_inside_udp(udp, now, &unit) {
                 Some(plan) => UdpIpStep::Local(plan),
@@ -938,7 +969,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
-                self.turn = Turn::First;
                 UdpIpStep::Retry
             }
             Sending::Never(why) => {
@@ -973,10 +1003,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     pub fn prepare_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>) -> UdpEthStep {
         let now = self.last_now;
         match udp.prepare(now) {
-            Some(unit) => {
-                self.turn = Turn::Second;
-                self.prepare_udp_eth_unit(udp, now, &unit)
-            }
+            Some(unit) => self.prepare_udp_eth_unit(udp, now, &unit),
             None => UdpEthStep::None,
         }
     }
@@ -1006,7 +1033,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
-                self.turn = Turn::First;
                 return UdpEthStep::Retry;
             }
             Sending::Never(why) => {
@@ -1045,8 +1071,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     }
 
     /// The link answered `Later` for the datagram to `request`'s next hop:
-    /// asks the link to resolve the hop and tells UDP the datagram waits;
-    /// the turn passes to TCP.
+    /// asks the link to resolve the hop and tells UDP the datagram waits.
     #[cold]
     #[inline(never)]
     fn prepare_udp_unresolved_eth<M: UdpMemory>(
@@ -1063,7 +1088,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         }
         self.sync_link_due();
         udp.deferred(now);
-        self.turn = Turn::First;
     }
 
     /// Emits a prepared UDP datagram over Ethernet into `out`, zero-padding

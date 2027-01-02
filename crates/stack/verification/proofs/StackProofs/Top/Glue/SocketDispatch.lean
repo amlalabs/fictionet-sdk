@@ -27,7 +27,7 @@ abbrev socketTransports (s : sockets.SocketSet TM UM TE B G C O UE U P D A) :
 /-- Reading a path lesson gives the pair's answer and writes back both layer
 states, with TCP asked first. -/
 theorem socket_too_big_taken_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
-    (turn holder : layer.Turn) :
+    (turn chosen holder : layer.Turn) :
     (do
       let (lesson, next) ← sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp s
       ok (lesson, socketTransports next)) =
@@ -35,10 +35,10 @@ theorem socket_too_big_taken_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D
       let (lesson, pair) ← (transportsLearns tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).learned
         ⟨s.tcp.host, fictionet_layer_tcp.PROTOCOL, s.udp.udp, fictionet_layer_udp.PROTOCOL,
-          turn, holder⟩
+          turn, chosen, holder⟩
       ok (lesson, { tcp := pair.first, udp := pair.second })) := by
   rw [← transport_too_big_taken_eq tcp.fictionet_layer_tcpmemoryMemoryInst
-    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder]
+    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn chosen holder]
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken
     hosts.too_big_taken
   simp only [Std.bind_tc_eq, Std.bind_assoc, socketTransports]
@@ -71,7 +71,7 @@ theorem socket_udp_unblock_eq (s : sockets.udp.UdpSockets UM UE U P D A) :
 /-- Unblocking the typed set retains the pair's complete TCP and UDP states.
 Marking TCP input only changes the socket set's scheduling fields. -/
 theorem socket_unblocked_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
-    (turn holder : layer.Turn) :
+    (turn chosen holder : layer.Turn) :
     (do
       let next ← sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp s
       ok (socketTransports next)) =
@@ -79,10 +79,10 @@ theorem socket_unblocked_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
       let pair ← (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.unblocked
         ⟨s.tcp.host, fictionet_layer_tcp.PROTOCOL, s.udp.udp, fictionet_layer_udp.PROTOCOL,
-          turn, holder⟩
+          turn, chosen, holder⟩
       ok { tcp := pair.first, udp := pair.second }) := by
   rw [← transport_unblocked_eq tcp.fictionet_layer_tcpmemoryMemoryInst
-    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder]
+    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn chosen holder]
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked
     sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
     hosts.unblocked
@@ -91,7 +91,7 @@ theorem socket_unblocked_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
 /-- A TCP record or a record neither transport handles gives the pair's
 refusal and both full layer writebacks. -/
 theorem socket_arrive_except_udp_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
-    (turn holder : layer.Turn) (now : U64) (record : _) (number : U8)
+    (turn chosen holder : layer.Turn) (now : U64) (record : _) (number : U8)
     (routed : fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol record =
       ok number) (notUdp : number ≠ fictionet_layer_udp.PROTOCOL) :
     (do
@@ -101,10 +101,10 @@ theorem socket_arrive_except_udp_eq (s : sockets.SocketSet TM UM TE B G C O UE U
       let (answer, pair) ← (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).arrive
         ⟨s.tcp.host, fictionet_layer_tcp.PROTOCOL, s.udp.udp, fictionet_layer_udp.PROTOCOL,
-          turn, holder⟩ now record
+          turn, chosen, holder⟩ now record
       ok (arrivalRefusal answer, { tcp := pair.first, udp := pair.second })) := by
   rw [← transport_arrive_eq tcp.fictionet_layer_tcpmemoryMemoryInst
-    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder now record]
+    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn chosen holder now record]
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive
     hosts.arrive
     sockets.tcp.TcpSockets.mark_input

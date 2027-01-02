@@ -1,13 +1,12 @@
-import StackProofs.Top.Glue.PollIpExpireStep
+import IpLayer.Top.LocalCall
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
+import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
-import StackProofs.Top.Glue.PollTcpTurn
-import StackProofs.Top.Glue.PollUdpTurn
 
 /-! # The lower layers stay ready across egress
 
-`LowerStackReady` (no link-up notice due, and neither Link nor IP ahead of the stack's clock) is kept by the turns,
-by a round, by the runs of rounds and by the whole egress loop, with no law asked of the device. -/
+`LowerStackReady` (no link-up notice due, and neither Link nor IP ahead of the stack's clock) is kept by every step of the
+egress loop, with no law asked of the device, and none of them moves the stack's clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -23,230 +22,65 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-/-! ## Section 1: TCP and UDP turns -/
+/-- The lower layers are ready, and both clocks are still those the loop began with. -/
+structure ReadySince (began s : ifaceOn! lm im) : Prop where
+  ready : LowerStackReady s.stack
+  now : s.now = began.now
+  last_now : s.stack.last_now = began.stack.last_now
 
-/-- Every `TcpTurnRun` preserves `LowerStackReady`, `now`, and `stack.last_now`
-unconditionally. -/
-theorem tcp_turn_run_keeps_ready {isIp udpMay : Bool}
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {sent finalSent : Bool} {went : iface.Went}
-    (run : TcpTurnRun isIp driver tcp udp ts udpMay s dev set sent s' dev' set' finalSent went)
-    (hr : LowerStackReady s.stack) :
-    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
-  induction run with
-  | stop _ step | sentIdle step _ _ | sentYield step _ _ _ =>
-    exact tcp_step_keeps_ready isIp driver tcp udp step hr
-  | sentMore step _ _ _ _ ih =>
-    obtain ⟨hr1, hn1, hl1⟩ := tcp_step_keeps_ready isIp driver tcp udp step hr
-    obtain ⟨hr2, hn2, hl2⟩ := ih hr1
-    exact ⟨hr2, hn2.trans hn1, hl2.trans hl1⟩
+theorem LowerStackReady.begun {s : State} (ready : LowerStackReady s.ifaceState.stack) :
+    ReadySince s.ifaceState s.begun.ifaceState := ⟨⟨ready.linkDue, ready.linkClock, ready.ipClock⟩, rfl, rfl⟩
 
-/-- Every returned `InterfaceOf.tcp_turn` preserves `LowerStackReady`, `now`,
-and `stack.last_now` unconditionally. -/
-theorem tcp_turn_keeps_ready {isIp : Bool}
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {udpMay changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s ts dev set udpMay changed =
-      ok (went, s', dev', set', marked))
-    (hr : LowerStackReady s.stack) :
-    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
-  obtain ⟨_, _, _, hRun, _⟩ := tcp_turn_to_run hTurn
-  exact tcp_turn_run_keeps_ready hRun hr
+theorem ReadySince.then_ {began s t : ifaceOn! lm im} (since : ReadySince began s)
+    (kept : LowerStackReady t.stack ∧ t.now = s.now ∧ t.stack.last_now = s.stack.last_now) : ReadySince began t :=
+  ⟨kept.1, kept.2.1.trans since.now, kept.2.2.trans since.last_now⟩
 
-/-- Every `UdpTurnRun` preserves `LowerStackReady`, `now`, and `stack.last_now`
-unconditionally. -/
-theorem udp_turn_run_keeps_ready {isIp tcpDue : Bool}
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {sent finalSent : Bool} {went : iface.Went}
-    (run : UdpTurnRun isIp driver tcp udp ts tcpDue s dev set sent s' dev' set' finalSent went)
-    (hr : LowerStackReady s.stack) :
-    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
-  induction run with
-  | stop _ step | sentYield step _ =>
-    exact udp_step_keeps_ready isIp driver tcp udp step hr
-  | sentMore step _ _ ih =>
-    obtain ⟨hr1, hn1, hl1⟩ := udp_step_keeps_ready isIp driver tcp udp step hr
-    obtain ⟨hr2, hn2, hl2⟩ := ih hr1
-    exact ⟨hr2, hn2.trans hn1, hl2.trans hl1⟩
+theorem ReadySince.pulled (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {began s t : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {quiet : Bool}
+    (since : ReadySince began s) (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s set = ok (quiet, t, set')) :
+    ReadySince began t :=
+  have ⟨ready, clock, same⟩ := pull_phase_keeps_ready tcp udp ran since.ready
+  since.then_ ⟨ready, same, clock⟩
 
-/-- Every returned `InterfaceOf.udp_turn` preserves `LowerStackReady`, `now`,
-and `stack.last_now` unconditionally. -/
-theorem udp_turn_keeps_ready {isIp : Bool}
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {tcpDue changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s ts dev set tcpDue changed =
-      ok (went, s', dev', set', marked))
-    (hr : LowerStackReady s.stack) :
-    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
-  obtain ⟨_, hRun, _⟩ := udp_turn_to_run hTurn
-  exact udp_turn_run_keeps_ready hRun hr
+/-- Setting the clocks before the transports' turn between two frames keeps the lower layers ready. -/
+theorem LowerStackReady.between {s start : State} (ready : LowerStackReady s.ifaceState.stack) (clocked : BetweenClocked s start) :
+    LowerStackReady start.ifaceState.stack := by
+  obtain ⟨linked, ticks, drops⟩ := clocked
+  have link := LinkLayerTop.ClockBound.advance ready.linkClock le_rfl linked
+  obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem _ _).symm.trans linked)
+  have ticked := (IpLayerTop.LocalCall.ticks ticks).kept.late.trans (max_le ready.ipClock le_rfl)
+  exact ⟨ready.linkDue, link, (IpLayerTop.LocalCall.drops drops).kept.late.trans (max_le ticked le_rfl)⟩
 
-/-! ## Section 2: `InterfaceOf.turn`, `egressRound`, and `EgressLoopRun` -/
+/-- **Every step of an egress loop keeps the lower layers ready, and both clocks.** -/
+theorem ready_since_kept (driver : device.Device D) (now : fictionet_core.Time) (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (began : ifaceOn! lm im) :
+    EgressLoopKeep (fun s _ => ReadySince began s) driver now tcp udp where
+  tcp_step step since := since.then_ (tcp_step_keeps_ready _ driver tcp udp step since.ready)
+  udp_step step since := since.then_ (udp_step_keeps_ready _ driver tcp udp step since.ready)
+  lower_step step since :=
+    have ⟨ready, clock⟩ := lower_step_keeps_ready step since.ready
+    since.then_ ⟨ready, rfl, clock⟩
+  clocks clocked since := since.then_ ⟨since.ready.between clocked, by cases clocked; exact ⟨rfl, rfl⟩⟩
+  between since := ⟨⟨since.ready.linkDue, since.ready.linkClock, since.ready.ipClock⟩, since.now, since.last_now⟩
+  settle settles since :=
+    have ⟨ready, clock⟩ := since.ready.settles settles
+    since.then_ ⟨ready, rfl, clock⟩
+  place taken since :=
+    have ⟨ready, clock⟩ := taken.keeps_ready since.ready
+    since.then_ ⟨ready, rfl, clock⟩
+  lookups told since := by
+    have host := told.host
+    obtain ⟨_, _, rfl, _⟩ := told
+    exact ⟨⟨since.ready.linkDue, since.ready.linkClock, (congrArg (·.now.val) host).trans_le since.ready.ipClock⟩, since.now,
+      since.last_now⟩
 
-/-- Every returned `InterfaceOf.turn` preserves `LowerStackReady`, `now`, and
-`stack.last_now` unconditionally. -/
-theorem turn_keeps_ready {isIp : Bool}
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
-      ok (went, s', dev', set', marked))
-    (hr : LowerStackReady s.stack) :
-    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
-  unfold iface.egress.InterfaceOf.turn at hTurn
-  obtain ⟨firstTcp, _, hTurn⟩ := Library.bind_ok_inv hTurn
-  cases firstTcp with
-  | true =>
-    simp only [↓reduceIte] at hTurn
-    obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
-    simp only [Std.uncurry_apply_pair] at hTurn
-    have h1 : LowerStackReady s1.stack ∧ s1.now = s.now ∧ s1.stack.last_now = s.stack.last_now := by
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨rfl, -⟩ := hFirst; exact ⟨hr, rfl, rfl⟩
-      | true =>
-        simp only [↓reduceIte] at hFirst
-        obtain ⟨⟨_, s2, _, _, _⟩, hTcp, hFirst⟩ := Library.bind_ok_inv hFirst
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨rfl, -⟩ := hFirst
-        exact tcp_turn_keeps_ready hTcp hr
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, rfl, -⟩ := hTurn; exact h1
-    | Nothing =>
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
-        obtain ⟨-, rfl, -⟩ := hTurn; exact h1
-      | true =>
-        simp only [↓reduceIte] at hTurn
-        obtain ⟨h2, hn2, hl2⟩ := udp_turn_keeps_ready hTurn h1.1
-        exact ⟨h2, hn2.trans h1.2.1, hl2.trans h1.2.2⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hTurn
-    obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
-    simp only [Std.uncurry_apply_pair] at hTurn
-    have h1 : LowerStackReady s1.stack ∧ s1.now = s.now ∧ s1.stack.last_now = s.stack.last_now := by
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨rfl, -⟩ := hFirst; exact ⟨hr, rfl, rfl⟩
-      | true =>
-        simp only [↓reduceIte] at hFirst
-        obtain ⟨⟨_, s2, _, _, _⟩, hUdp, hFirst⟩ := Library.bind_ok_inv hFirst
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨rfl, -⟩ := hFirst
-        exact udp_turn_keeps_ready hUdp hr
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, rfl, -⟩ := hTurn; exact h1
-    | Nothing =>
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
-        obtain ⟨-, rfl, -⟩ := hTurn; exact h1
-      | true =>
-        simp only [↓reduceIte] at hTurn
-        obtain ⟨h2, hn2, hl2⟩ := tcp_turn_keeps_ready hTurn h1.1
-        exact ⟨h2, hn2.trans h1.2.1, hl2.trans h1.2.2⟩
-
-/-- Every returned `egressRound` (including the `.Retry` branch into its lower
-step and `LowerDrain`) preserves `LowerStackReady`, `now`, and `stack.last_now`
-unconditionally. -/
-theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : State} {changed : Bool} {adv : EgressAdvance State}
-    (hRound : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok adv)
-    (hr : LowerStackReady s.ifaceState.stack) :
-    match adv with
-    | .next out _ =>
-      LowerStackReady out.ifaceState.stack ∧
-      out.ifaceState.now = s.ifaceState.now ∧
-      out.ifaceState.stack.last_now = s.ifaceState.stack.last_now
-    | .stop out _ _ =>
-      LowerStackReady out.ifaceState.stack ∧
-      out.ifaceState.now = s.ifaceState.now ∧
-      out.ifaceState.stack.last_now = s.ifaceState.stack.last_now := by
-  unfold egressRound egressRoundBody at hRound
-  obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
-  obtain ⟨due, _, hRound⟩ := Library.bind_ok_inv hRound
-  obtain ⟨⟨_, waits⟩, _, hRound⟩ := Library.bind_ok_inv hRound
-  simp only [Std.uncurry_apply_pair] at hRound
-  by_cases hAct : (due || waits) = true
-  · rw [ite_eq_left hAct] at hRound
-    obtain ⟨⟨went, iface1, dev1, ss1, marked1⟩, hTurn, hRound⟩ := Library.bind_ok_inv hRound
-    simp only [Std.uncurry_apply_pair] at hRound
-    obtain ⟨h1, hn1, hl1⟩ := turn_keeps_ready hTurn hr
-    cases went with
-    | Sent | Full | Nothing =>
-      cases Library.ok_inj hRound; exact ⟨h1, hn1, hl1⟩
-    | Retry =>
-      obtain ⟨⟨lower, st2, dev2⟩, hLow, hRound⟩ := Library.bind_ok_inv hRound
-      simp only [Std.uncurry_apply_pair] at hRound
-      obtain ⟨hr2, hl2⟩ := lower_step_keeps_ready hLow h1
-      have h2 : LowerStackReady ({ iface1 with stack := st2 } : ifaceOn! lm im).stack ∧
-          ({ iface1 with stack := st2 } : ifaceOn! lm im).now = s.ifaceState.now ∧
-          ({ iface1 with stack := st2 } : ifaceOn! lm im).stack.last_now = s.ifaceState.stack.last_now :=
-        ⟨hr2, hn1, hl2.trans hl1⟩
-      cases lower with
-      | Retry | Nothing =>
-        cases Library.ok_inj hRound; exact h2
-      | Full =>
-        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
-        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-          (cases Library.ok_inj hRound; exact h2)
-      | Sent =>
-        obtain ⟨⟨continues, iface3, dev3, marked3⟩, hDrain, hRound⟩ := Library.bind_ok_inv hRound
-        simp only [Std.uncurry_apply_pair] at hRound
-        have hDrainRun := lower_drain_to_run hDrain
-        have hFrame : { ({ iface1 with stack := st2 } : ifaceOn! lm im) with
-            stack := iface3.stack } = iface3 := by
-          have same := Library.ok_inj ((lower_drain_of_run hDrainRun).symm.trans hDrain)
-          exact congrArg (fun r => r.2.1) same
-        obtain ⟨hr3, hl3⟩ := lower_drain_keeps_ready hDrainRun h2.1
-        have h3 : LowerStackReady iface3.stack ∧ iface3.now = s.ifaceState.now ∧
-            iface3.stack.last_now = s.ifaceState.stack.last_now := by
-          rw [← hFrame]
-          exact ⟨hr3, h2.2.1, hl3.trans h2.2.2⟩
-        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
-        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-          cases continues <;> (cases Library.ok_inj hRound; exact h3)
-  · rw [ite_eq_right hAct] at hRound
-    cases Library.ok_inj hRound; exact ⟨hr, rfl, rfl⟩
-
-/-- Every `UntilRun` preserves `LowerStackReady`, `now`, and `stack.last_now`
-unconditionally. -/
-theorem until_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed : Bool} {ended : EgressEnd}
-    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
-    (hr : LowerStackReady start.ifaceState.stack) :
-    LowerStackReady out.ifaceState.stack ∧
-    out.ifaceState.now = start.ifaceState.now ∧
-    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  induction run with
-  | stop ran => exact egress_round_keeps_ready ran hr
-  | next ran _ ih =>
-    obtain ⟨h1, hn1, hl1⟩ := egress_round_keeps_ready ran hr
-    obtain ⟨h2, hn2, hl2⟩ := ih h1
-    exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
+/-- **The whole egress loop.** -/
+theorem egress_loop_keeps_ready {isIp udpEmpty : Bool} {driver : device.Device D} {now : fictionet_core.Time}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State}
+    {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
+    (ready : LowerStackReady start.ifaceState.stack) : ReadySince start.ifaceState out.ifaceState :=
+  (ready_since_kept driver now tcp udp start.ifaceState).loop
+    (fun pulled since => since.pulled tcp udp pulled) run ready.begun
 
 /-- IP's clock is not after the call time of a ready stack at a public instant. -/
 theorem LowerStackReady.ip_call_clock {s : stackOn! lm im} (ready : LowerStackReady s)
@@ -256,67 +90,6 @@ theorem LowerStackReady.ip_call_clock {s : stackOn! lm im} (ready : LowerStackRe
   have own : s.ip.host.now.val ≤ s.last_now.val := ready.ipClock
   unfold Machines.callTime
   omega
-
-/-- A phase up to its last call keeps the lower stack ready, and both clocks. -/
-theorem until_blocked_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start mid : State} {before marked : Bool} {ended : EgressEnd}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid marked ended)
-    (hr : LowerStackReady start.ifaceState.stack) :
-    LowerStackReady mid.ifaceState.stack ∧
-    mid.ifaceState.now = start.ifaceState.now ∧
-    mid.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  cases run with
-  | full lower =>
-    obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
-    exact ⟨hr1, rfl, hl1⟩
-  | ready lower turns =>
-    obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
-    obtain ⟨hr2, hn2, hl2⟩ := until_run_keeps_ready turns hr1
-    exact ⟨hr2, hn2, hl2.trans hl1⟩
-
-/-- Every `PhaseRun` preserves `LowerStackReady`, `now`, and
-`stack.last_now` unconditionally. -/
-theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed resume : Bool}
-    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
-    (hr : LowerStackReady start.ifaceState.stack) :
-    LowerStackReady out.ifaceState.stack ∧
-    out.ifaceState.now = start.ifaceState.now ∧
-    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  obtain ⟨_, mid, _, _, ⟨call⟩, run, settled⟩ := run
-  obtain ⟨hr, clock⟩ := hr.settles (.of_due call)
-  have told := EgressEnd.settle_iface settled
-  have host := told.host
-  obtain ⟨_, _, same, _⟩ := told
-  rw [same] at host ⊢
-  obtain ⟨ready, now_, last⟩ := until_blocked_run_keeps_ready run hr
-  exact ⟨⟨ready.linkDue, ready.linkClock, (congrArg (·.now.val) host).trans_le ready.ipClock⟩, now_, last.trans clock⟩
-
-/-- Every returned `EgressLoopRun` preserves `LowerStackReady`, `now`, and
-`stack.last_now` unconditionally. -/
-theorem egress_loop_keeps_ready {isIp udpEmpty : Bool}
-    {driver : device.Device D} {now : fictionet_core.Time}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed : Bool}
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
-    (hr : LowerStackReady start.ifaceState.stack) :
-    LowerStackReady out.ifaceState.stack ∧
-    out.ifaceState.now = start.ifaceState.now ∧
-    out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  refine run.keeps (Rel := fun a b => LowerStackReady a.ifaceState.stack → LowerStackReady b.ifaceState.stack ∧
-      b.ifaceState.now = a.ifaceState.now ∧ b.ifaceState.stack.last_now = a.ifaceState.stack.last_now)
-    (fun first rest ready => ?_) (fun pulled ready => ?_) until_blocked_keeps_ready hr
-  · obtain ⟨mid, now₁, last₁⟩ := first ready
-    obtain ⟨done, now₂, last₂⟩ := rest mid
-    exact ⟨done, now₂.trans now₁, last₂.trans last₁⟩
-  · obtain ⟨done, last, now_⟩ := pull_phase_keeps_ready tcp udp pulled ready
-    exact ⟨done, now_, last⟩
-
-/-! ## Section 3: Explicit initial readiness bridge and full public poll -/
 
 /-- `LowerStackReady` from `PollIfaceInvariants`, which has `linkDue`, and the two bounds on the clocks of Link and
 IP. -/

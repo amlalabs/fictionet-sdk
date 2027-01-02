@@ -38,7 +38,7 @@ theorem tcp_ip_inside {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s rea
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (.Local plan, ready, host')) :
     ∃ unit head, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      InsidePlan s plan unit head ∧ ready = { s with turn := .First } := by
+      InsidePlan s plan unit head ∧ ready = s := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
   | inside offered found size => exact ⟨_, _, offered, inside_plan found size, rfl⟩
 
@@ -46,7 +46,7 @@ theorem tcp_eth_inside {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s re
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_tcp_eth lm.mem im.mem mem s host = ok (.Local plan, ready, host')) :
     ∃ unit head, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      InsidePlan s plan unit head ∧ ready = { s with turn := .First } := by
+      InsidePlan s plan unit head ∧ ready = s := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
   | inside offered found size => exact ⟨_, _, offered, inside_plan found size, rfl⟩
 
@@ -54,7 +54,7 @@ theorem udp_ip_inside {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} 
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_udp_ip lm.mem im.mem mem s host = ok (.Local plan, ready, host')) :
     ∃ unit head, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      InsidePlan s plan unit head ∧ ready = { s with turn := .Second } := by
+      InsidePlan s plan unit head ∧ ready = s := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
   | inside offered found size => exact ⟨_, _, offered, inside_plan found size, rfl⟩
 
@@ -62,7 +62,7 @@ theorem udp_eth_inside {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_udp_eth lm.mem im.mem mem s host = ok (.Local plan, ready, host')) :
     ∃ unit head, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      InsidePlan s plan unit head ∧ ready = { s with turn := .Second } := by
+      InsidePlan s plan unit head ∧ ready = s := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with
   | inside offered found size => exact ⟨_, _, offered, inside_plan found size, rfl⟩
 
@@ -72,7 +72,9 @@ theorem CrossCalls.order {D : Type} {driver : device.Device D} {dev : D} {isIp :
     {cross : List (IpCallAt im)} (made : CrossCalls writer s plan went s' cross) :
     PublicStepOrder driver now isIp dev went [] [] dev := by
   cases made with
-  | later => exact .later
+  | later unsent =>
+    rcases unsent with rfl | rfl
+    exacts [.later, .idle (.inl rfl)]
   | crossed => exact .inside
 
 /-- The unit of a packet that crossed is what the transport wrote behind IP's header. -/
@@ -92,7 +94,7 @@ theorem CrossCalls.produced {D : Type} {isIp : Bool} {now : fictionet_core.Time}
     (keeps : ∀ {lent body : Slice U8} {host : Host}, writer lent = ok (host, body) → body.length = lent.length) :
     TurnProduced (D := D) isIp s s' now (ask ++ cross) prepared writer left went [] := by
   cases made with
-  | later => exact .unwritten nofun (by rw [List.append_nil, quiet])
+  | later unsent => exact .unwritten (unsent.elim (· ▸ nofun) (· ▸ nofun)) (by rw [List.append_nil, quiet])
   | @crossed _ _ room packet _ _ _ wrote stood _ =>
     obtain ⟨hdr_len, total, request⟩ := plan
     obtain ⟨header, rfl, sum, rfl⟩ := planned

@@ -43,18 +43,14 @@ private theorem asks_for {network len tos hop} {request : fictionet_interface_da
   · have ⟨source, destination⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans (six ▸ named))
     exact ⟨source.symm, destination.symm⟩
 
-/-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names. -/
-theorem prepare_offers {laws : TcpStorageLaws mem} {config config' : TcpHostConfig} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h l' h'}
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (after : TcpTopRel mem laws config' key cookieKey deviceMtu s' l' h') (plain : PlainHost mem s') {now : U64} {header}
-    (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
-    ∃ who network tos, Offers mem now who network tos s' ∧ AsksFor who network tos header.requested := by
+/-- What is put off after a choice was put off at the time of the choice, and the clock shows that time. -/
+theorem choose_len_fresh {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    {now : U64} {o} (run : Tcp.choose_len mem s now = ok (o, s')) (on : s'.deferred_mask ≠ 0#u8) :
+    s'.clock = TcpLayerStepClock.effNow s now ∧ s'.deferred_at = TcpLayerStepClock.effNow s now := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
   obtain ⟨count, counted, -⟩ := rows.count_ok
-  have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
-  obtain ⟨_, chosen⟩ := ran.chosen_len
-  have ⟨fresh, _⟩ := TcpLayerNoHangs.choose_len_keeps
+  refine (TcpLayerNoHangs.choose_len_keeps
     (P := fun x => x.deferred_mask ≠ 0#u8 →
       x.clock = TcpLayerStepClock.effNow s now ∧ x.deferred_at = TcpLayerStepClock.effNow s now)
     (fun _ below offer fresh on => by
@@ -72,7 +68,20 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config config' : TcpHostConf
       · next off =>
         obtain rfl := Library.ok_inj clear
         exact fun on => (off (bne_iff_ne.mpr on)).elim)
-    (fun none_ on => (on none_).elim) chosen
+    (fun none_ on => (on none_).elim) run).1 on
+
+/-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names. -/
+theorem prepare_offers {laws : TcpStorageLaws mem} {config config' : TcpHostConfig} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h l' h'}
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (after : TcpTopRel mem laws config' key cookieKey deviceMtu s' l' h') (plain : PlainHost mem s') {now : U64} {header}
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
+    ∃ who network tos, Offers mem now who network tos s' ∧ AsksFor who network tos header.requested := by
+  obtain ⟨_, -, rows, -⟩ := rel.witness
+  obtain ⟨count, counted, -⟩ := rows.count_ok
+  have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
+  obtain ⟨_, chosen⟩ := ran.chosen_len
+  have fresh := choose_len_fresh rel chosen
   have there {who network tos} (asks) : Offers mem now who network tos s' :=
     ⟨fun on => have ⟨clock, at_⟩ := fresh on
       ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, at_.trans clock.symm⟩, TcpLayerLetGo.marked_flagged after, asks⟩
@@ -82,8 +91,8 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config config' : TcpHostConf
     obtain ⟨-, -, _, chosen, rfl⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws counted
       rel.clock_inv.owed_ring (fun waits => (rel.host_queue.deferred_owed_imp waits).1) choice prepared
     obtain rfl := Library.ok_inj (read.symm.trans (TcpEffect.Tcp.owed_at_chosen ring chosen))
-    have chosen : ChosenOwed mem s' reply := ⟨_, ring, chosen⟩
-    exact ⟨some reply, reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, chosen, rfl, rfl, rfl⟩),
+    have chosen : ChosenOwed mem s' (TcpEffect.unmarked reply) := ⟨_, ring, _, chosen, rfl⟩
+    exact ⟨some (TcpEffect.unmarked reply), reply.ends.network, _, there (by rw [prepared]; exact ⟨_, chosen, rfl, rfl, rfl⟩),
       { asks_for request (plain.owed _ chosen.owes).2 with reset := fun _ is => Option.some.inj is ▸ request }⟩
   | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness

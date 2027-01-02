@@ -1,3 +1,4 @@
+import LinkLayer.Step.DisabledV6Eth.Owes
 import LinkLayer.Step.DisabledV6Eth.Request
 import LinkLayer.Inv.State.RecordDeferral
 import LinkLayer.Lemmas.Eth.ArriveDecode
@@ -480,26 +481,8 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now
                       rw [harr_client]; unfold Link.client
                       rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]
                       simp only [Bool.false_eq_true, hka, ↓reduceIte, LinkEffect.arp_frame_unread settle unread, Std.bind_ok]
-                    have howes : Machines.Calls.OwesPrepare lm.takes s now ∨
-                        Machines.Calls.HeldBack lm.takes s now := by
-                      have startBelowCapacity : s1.owed_start.val < 8 := inv1.shadow.owed_start_lt
-                      obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
-                        (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
-                          (by simpa [Slice.length, Array.val_to_slice, s1.owed.property] using startBelowCapacity))
-                      obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
-                      have hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1 :=
-                        { advance := hadv, timers := .early hnot_due, prune := .owed hpos_o hpr }
-                      have notEmpty : s1.owed_len ≠ 0#usize := by
-                        rw [queueFull]; decide
-                      by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
-                      · -- The owed queue is full and its front frame was deferred at the
-                        -- link's time: `prepare` answers none, and after `unblocked` it offers
-                        -- that frame.
-                        exact Or.inr (LinkLayerNdBridge.heldBack_of_settle hsettle (by omega) startBelowCapacity)
-                      have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
-                      refine Or.inl ⟨{ len := n_len, requested := (), least := 0#usize }, s1, ?_⟩
-                      exact (LinkEffect.prepare_effect lm.mem s now _ s1).mpr
-                        (.owed hsettle hdef notEmpty (mem_owed_ref s1.owed) hitem post_len.run)
+                    have howes : Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now :=
+                      inv.owes now hpos_o
                     have hctrl : (_root_.Link.Calls.rfc c).controlOnly l
                         (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) :=
                       Or.inl ⟨f, hf_rec, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag0, hf_pay_arp]⟩

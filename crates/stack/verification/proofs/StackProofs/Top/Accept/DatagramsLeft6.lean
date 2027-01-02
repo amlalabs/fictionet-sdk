@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.DatagramAtRest6
 import StackProofs.Top.Accept.NoAnycast
 import StackProofs.Top.Accept.RecordGoes
+import StackProofs.Top.Accept.SourceHeldNow
 import StackProofs.Top.Accept.StillAsked6
 import StackProofs.Top.Glue.PollAppliedHeld
 
@@ -21,30 +22,6 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {clock : Int} {slot : Usize} {x : Nat × Datagram} {others : List (Nat × Datagram)}
-
-private theorem configured_here (reached : PublicReached p state m) {view : IpHostView}
-    (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view)
-    {source : U128} {addr : fictionet_layer_ip.Cidr6} (here : addr ∈ view.addresses6.configured)
-    (named : addr.address = source) :
-    HoldsNow state.ifaceState.cx.asked (.V6 (core.num.U128.to_be_bytes source)) := by
-  obtain ⟨_, _, shape⟩ := reads.addresses6
-  rw [shape] at here
-  have held := reached.lower.held
-  have entry : IpLayerSend.cidr6Of addr ∈ ipConfiguredCidrs6 state.ifaceState.stack.ip :=
-    List.mem_map_of_mem here
-  rw [held.configured6] at entry
-  obtain ⟨cidr, inside, same⟩ := List.mem_map.mp entry
-  have address : cidr.address = source := by
-    have wire := congrArg Prod.fst same
-    exact (UScalar.eq_of_val_eq (natBytes16_inj _ _ cidr.address.hBounds addr.address.hBounds wire)).trans named
-  refine ⟨(cidr.address.val, cidr.prefix.val), ?_, ?_⟩
-  · have sameTable : requested6 state.ifaceState.cx.asked = requested6 m.applied := by
-      rw [held.addresses]
-      rfl
-    change (cidr.address.val, cidr.prefix.val) ∈ (requested6 state.ifaceState.cx.asked).map _
-    rw [sameTable]
-    exact List.mem_map_of_mem inside
-  · simp [valueOf, AddressOctets.u128_from_to, address]
 
 /-- The IPv6 head with a named source waits for the next hop or for its
 source's duplicate-address test. -/
@@ -69,11 +46,11 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
       ¬ StaysHere s r t.val (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) ∧
         (∃ addr, view.holds6 addr = true) ∧ ∃ hop, view.nextHop6 t destination = some hop ∧
           Unresolved6 state.ifaceState.stack.link hop ∧ (state.ifaceState.stack.link.medium = .Ethernet ∧
-            StillAsks6 state.ifaceState.stack.link hop state.ifaceState.stack.last_now ∨ state.ifaceState.stack.lookups = .PutOff) :=
+            StillAsks6 state.ifaceState.stack.link hop state.ifaceState.stack.last_now ∨ StackEffect.Tx.putOff state.ifaceState.stack.lookups) :=
     delay.elim .inl fun waits => (stood.datagram_leaves rested small head).symm.imp
       (fun test => test.2 source from_ named view reads) (⟨·, waits⟩)
   rcases either with ⟨unheld, addr, here, address⟩ | ⟨leaves, ⟨a, held⟩, hop, goes, -, wait⟩
-  · refine .inr ⟨by simp [from_, isV6], from_.symm ▸ configured_here reached reads here address, ?_⟩
+  · refine .inr ⟨by simp [from_, isV6], from_.symm ▸ configured_shown reached reads here address, ?_⟩
     have missing := (recorded source).1.trans unheld
     rw [← stood.with_.holds.ip] at missing
     rw [from_, ipAddrOf_v6]

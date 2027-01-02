@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.ResolutionFailure
+import TcpLayer.Lemmas.Queue.RowSent
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.SetPathFrame
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.AfterPrepare
@@ -154,7 +155,7 @@ theorem tcp_waiting_plus {priorConfig : TcpHostConfig}
       ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu deferred (readyLog ++ events)
         (history ++ [.deferred (callTime now)]) ∧
         r.At (r.clock readyLog now) events ∧
-        OnTime r readyLog events (r.clock readyLog now) (r.clock readyLog now) ∧
+        OnTime r readyLog events (r.clock readyLog now) (r.clock readyLog now) ∧ OwedAfter laws offered deferred readyLog events ∧
         match offered.prepared with
         | .Row index =>
           (∃ row, SlotSome mem deferred index row ∧ row.incarnation.wait_v6 = token ∧
@@ -170,9 +171,9 @@ theorem tcp_waiting_plus {priorConfig : TcpHostConfig}
     | reset _ marked => cases marked.symm.trans selected
     | row _ marked => cases marked.symm.trans selected
   | Reset =>
-    obtain ⟨_, _, _, deferred, calls, kept, atTime, onTime⟩ :=
+    obtain ⟨_, _, _, deferred, calls, kept, atTime, onTime, owed⟩ :=
       TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected ready
-    refine ⟨offered, deferred, ?_, calls, _, recordDeferred now kept, atTime, onTime, ?_⟩
+    refine ⟨offered, deferred, ?_, calls, _, recordDeferred now kept, atTime, onTime, owed, ?_⟩
     · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem offered token = _
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
       rw [selected]
@@ -182,6 +183,7 @@ theorem tcp_waiting_plus {priorConfig : TcpHostConfig}
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans prepared)
     obtain ⟨marked, deferred, written, wait, defer, witness, kept, atTime, onTime, other⟩ :=
       timerRowWaiting_plus token initial prepared selected planReady ready
-    refine ⟨marked, deferred, wait, defer, written, kept, atTime, onTime, witness, other⟩
+    refine ⟨marked, deferred, wait, defer, written, kept, atTime, onTime,
+      .stays (TcpLayerQueue.stays_of_waiting selected wait defer), witness, other⟩
 
 end TcpLayerTopJoin

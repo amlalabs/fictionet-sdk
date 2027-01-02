@@ -517,7 +517,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       have closed := TcpEffect.probing_iff.mp ((moved.asks four (state ▸ up)).probing probes)
       exact Nat.ne_of_lt branch.outstanding (congrArg UScalar.val closed.2.1).symm
     refine ⟨fun _ up => ⟨(absurd · (unprobed up)), fun counts => absurd (.inl counts) (unprobed up)⟩,
-      fun _ up probed => absurd (.inl probed) (unprobed up), fun _ up => moved.told four (state ▸ up), fun _ _ shut => ?_⟩
+      fun _ up probed => absurd (.inl probed) (unprobed up), fun _ up => moved.told four (state ▸ up), fun _ _ shut => ?_,
+      fun _ up next => absurd (.inr (by rw [next]; exact nofun)) (unprobed up)⟩
     rw [Option.isNone_iff_eq_none.mp shut.2] at busy
     cases busy
   case rto_sync =>

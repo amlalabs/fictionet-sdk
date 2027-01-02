@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.Tcp_find_filed
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_may_open_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,7 +89,9 @@ def Tcp.resets_before_answer
     if i4 > i6
     then ok (false, self2)
     else
-      let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+      let opens ← Tcp.may_open_from memoryMemoryInst self2 found1
+      let self3 ←
+        Tcp.flush_resets_first memoryMemoryInst self2 no_row ends opens
       ok (true, self3)
   else
     let b1 ←
@@ -108,7 +111,9 @@ def Tcp.resets_before_answer
       if i4 > i6
       then ok (false, self2)
       else
-        let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+        let opens ← Tcp.may_open_from memoryMemoryInst self2 found1
+        let self3 ←
+          Tcp.flush_resets_first memoryMemoryInst self2 no_row ends opens
         ok (true, self3)
     else ok (true, self2)
 

@@ -182,6 +182,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
   let hostAfter : AppVecTcpHost := { chosen with
     rows := loopbackTcpRowsOf sentServer sent extra
     turn := loopbackEchoClientTurn extra
+    reply_last := false
     prepared := .Nothing }
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment 8185#u16) [] [])
@@ -240,7 +241,8 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit deferred reports quiet
       fun due => ⟨_, finish due⟩
-  let ifcAfter : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm im :=
+    { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second, sent := true } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc
       (tableClocked ss 0#u64) =
       ok (true, ifc, tableClocked ss 0#u64) := by

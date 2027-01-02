@@ -50,7 +50,7 @@ theorem sockets_back (s : p.Iface) (control : Control) :
     intro u v record refusal run
     have pair := (socket_dispatch_of_entries p.tcp p.udp (s := s) (ss := u) (control := control) p.storage.udpEntries).arriveEq
         record
-    have hosts := (StackGlue.transport_arrive_eq _ _ (socketTransports u) s.stack.turn control.holder s.stack.last_now
+    have hosts := (StackGlue.transport_arrive_eq _ _ (socketTransports u) control.turn control.chosen control.holder s.stack.last_now
       record).symm.trans run
     obtain ⟨⟨refusal', u'⟩, own, rest⟩ := Library.bind_ok_inv (pair.trans hosts)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
@@ -58,14 +58,14 @@ theorem sockets_back (s : p.Iface) (control : Control) :
   unblocked := by
     intro u v run
     have pair := (socket_dispatch_of_entries p.tcp p.udp (s := s) (ss := u) (control := control) p.storage.udpEntries).unblockedEq
-    have hosts := (StackGlue.transport_unblocked_eq _ _ (socketTransports u) s.stack.turn control.holder).symm.trans run
+    have hosts := (StackGlue.transport_unblocked_eq _ _ (socketTransports u) control.turn control.chosen control.holder).symm.trans run
     obtain ⟨u', own, rest⟩ := Library.bind_ok_inv (pair.trans hosts)
     exact ⟨u', own, Library.ok_inj rest⟩
   taken := by
     intro u v lesson run
     have pair := (socket_dispatch_of_entries p.tcp p.udp (s := s) (ss := u) (control := control) p.storage.udpEntries).tooBigEq u
       control.holder
-    have hosts := (StackGlue.transport_too_big_taken_eq _ _ (socketTransports u) s.stack.turn control.holder).symm.trans run
+    have hosts := (StackGlue.transport_too_big_taken_eq _ _ (socketTransports u) control.turn control.chosen control.holder).symm.trans run
     obtain ⟨⟨lesson', u'⟩, own, rest⟩ := Library.bind_ok_inv (pair.trans hosts)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
     exact ⟨u', own, rfl⟩

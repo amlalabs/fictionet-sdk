@@ -20,7 +20,7 @@ theorem prepare_quiet {s : lm.State} {now : U64} (owed : s.owed_len = 0#usize)
     ⟨advance_eq lm.mem s now, .early (not_le.mpr due), .empty (by simp [advancedLink, owed])⟩
   apply (prepare_effect lm.mem s now none _).mpr
   cases held : deferredAt (advancedLink s now).deferred (advancedLink s now).now
-  · exact .idle settle held owed (not_le.mpr due) (.quiet arp)
-  · exact .held settle held (.idle owed (not_le.mpr due))
+  · exact .rest settle held (.idle (not_le.mpr due) (.quiet arp)) owed
+  · exact .held settle held (.idle (not_le.mpr due))
 
 end LinkLayerTop

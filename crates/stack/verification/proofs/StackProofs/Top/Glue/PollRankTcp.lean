@@ -278,8 +278,8 @@ theorem tcp_step_egressWork
     | unresolved hTcpPrep _ _ hDefer =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
       cases hDefer with
-      | @waits asked _ otok _ stackSync _ hAsk _ hWait hSync hDef =>
-        have hNow : stackSync.last_now = s.stack.last_now :=
+      | @waits _ _ otok _ _ _ hAsk _ hWait hSync hDef =>
+        have hNow :=
           (sync_link_due_last_now hSync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame hAsk))
         cases otok with
         | none =>

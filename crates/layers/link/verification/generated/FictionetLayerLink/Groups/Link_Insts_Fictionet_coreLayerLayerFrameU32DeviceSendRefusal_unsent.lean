@@ -44,7 +44,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
     Clause0_OwedUp)
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  if self1.owed_len = 0#usize
+  if self1.now >= self1.due
   then
     let dad ← discovery.Link.ready_dad memoryMemoryInst self1 self1.now
     if dad < self1.nd.own_len

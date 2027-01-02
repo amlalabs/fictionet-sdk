@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.RowsInvPlus.Host.FlushReset
 import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
+import TcpLayer.Lemmas.RowsInvPlus.WithMarks
 import TcpLayer.Lemmas.Tier1.RingAfterFlush
 import TcpLayer.Lemmas.Tier1.RowsAfterFlush
 import TcpLayer.Effect.Tcp.SameEnds
@@ -119,10 +120,14 @@ private theorem gone_of_loop (laws : TcpStorageLaws mem) {count : Usize} (left :
     · exact gone j (by have : i.val ≠ j.val := fun e => here (UScalar.eq_of_val_eq e); omega)
 
 /-- After `Tcp::flush_resets_first` no row owes one of those resets. -/
-theorem ResetsGone.of_flush (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
-    (run : Tcp.flush_resets_first mem s at_ ends = ok s') : ResetsGone mem s' at_ ends := by
+theorem ResetsGone.of_flush (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {opens : Bool}
+    (run : Tcp.flush_resets_first mem s at_ ends opens = ok s') : ResetsGone mem s' at_ ends := by
   obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
-  exact fun j => (gone_of_loop laws count.val (by simp) counted run).2 j (by simp)
+  obtain ⟨mid, loop, run⟩ := Library.bind_ok_inv run
+  have gone : ResetsGone mem mid at_ ends := fun j => (gone_of_loop laws count.val (by simp) counted loop).2 j (by simp)
+  cases opens with
+  | false => exact Library.ok_inj run ▸ gone
+  | true => obtain ⟨_, rfl⟩ := TcpEffect.owed_go_first_frame run; exact gone
 
 /-- The resets of the `left` places from `i` on that leave before the SYN. -/
 private def resetsFirstFrom (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
@@ -222,11 +227,12 @@ private theorem flush_loop_returns (laws : TcpStorageLaws mem) {s₀ : Tcp M Bf 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows j)
     (room : s.owed_len.val + (resetsFirstFrom mem s₀ at_ ends t left i.val).length ≤
       ((owedLaw laws).view s.owed).length) :
-    ∃ s', Tcp.flush_resets_first_loop mem s at_ ends count i = ok s' := by
+    ∃ s', Tcp.flush_resets_first_loop mem s at_ ends count i = ok s' ∧
+      s'.owed_start.val < ((owedLaw laws).view s'.owed).length ∧ s'.owed_len.val ≤ ((owedLaw laws).view s'.owed).length := by
   induction left generalizing s i with
   | zero =>
     rw [Tcp.flush_resets_first_loop, ite_eq_right (show ¬ i < count from fun below => by have : i.val < count.val := below; omega)]
-    exact ⟨s, rfl⟩
+    exact ⟨s, rfl, startLt, by simpa [resetsFirstFrom] using room⟩
   | succ left ih =>
     have below : i.val < count.val := by omega
     obtain ⟨b, first, -⟩ := reset_first_spec laws s₀.rows i at_ ends
@@ -257,13 +263,18 @@ theorem flush_resets_first_returns (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn 
     (capOk : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (resets : Tcp.resets_first mem s at_ ends = ok n)
-    (room : s.owed_len.val + n.val ≤ ((owedLaw laws).view s.owed).length) :
-    ∃ s', Tcp.flush_resets_first mem s at_ ends = ok s' := by
+    (room : s.owed_len.val + n.val ≤ ((owedLaw laws).view s.owed).length) (opens : Bool) :
+    ∃ s', Tcp.flush_resets_first mem s at_ ends opens = ok s' := by
   obtain ⟨_, run, many⟩ := resets_first_spec laws s counted at_ ends 0
   cases Library.ok_inj (run.symm.trans resets)
-  simp only [Tcp.flush_resets_first, counted, bind_ok]
-  refine flush_loop_returns laws (s₀ := s) (t := 0) count.val (by simp) startLt capOk (fun _ _ => rfl) ?_
-  simpa [many, resetsFirstSteps, resetsFirstFrom, counted, Result.match.ok, List.range_eq_range'] using room
+  obtain ⟨mid, loop, inside, fits⟩ := flush_loop_returns (at_ := at_) (ends := ends) (count := count)
+      (i := 0#usize) laws (s₀ := s) (t := 0)
+    count.val (by simp) startLt capOk (fun _ _ => rfl) (by
+      simpa [many, resetsFirstSteps, resetsFirstFrom, counted, Result.match.ok, List.range_eq_range'] using room)
+  simp only [Tcp.flush_resets_first, counted, loop, bind_ok]
+  cases opens with
+  | false => exact ⟨mid, rfl⟩
+  | true => exact TcpEffect.owed_go_first_total inside fits
 
 section Flush
 
@@ -347,11 +358,11 @@ private theorem flush_loop_plus (left : Nat) {s : Tcp M Bf Rn Rw Ow} {l : List (
 one of them then. -/
 theorem step_flush_resets_first_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (heff : eff.val = max s.clock.val (callTime now)) (at_ : Usize) (ends : conn.Ends) :
+    (heff : eff.val = max s.clock.val (callTime now)) (at_ : Usize) (ends : conn.Ends) (opens : Bool) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let steps := resetsFirstSteps mem s at_ ends (r.clock l now)
     s.owed_len.val + steps.length ≤ ((owedLaw laws).view s.owed).length →
-    ∃ s', Tcp.flush_resets_first mem { s with clock := eff } at_ ends = ok { s' with clock := eff } ∧
+    ∃ s', Tcp.flush_resets_first mem { s with clock := eff } at_ ends opens = ok { s' with clock := eff } ∧
       eff.val = max s'.clock.val (callTime now) ∧ ResetsTaken mem s s' ∧ ResetsGone mem s' at_ ends ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ steps) h ∧
       OnTime r l steps (r.clock l now) (r.clock l now) ∧ r.clock (l ++ steps) now = r.clock l now := by
@@ -361,13 +372,21 @@ theorem step_flush_resets_first_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   have named : steps = resetsFirstFrom mem s at_ ends (r.clock l now) count.val 0 := by
     simp only [steps, resetsFirstSteps, resetsFirstFrom, counted, Result.match.ok, List.range_eq_range']
   rw [named] at room ⊢
-  obtain ⟨s', run, late, taken, H', fine, last⟩ :=
+  obtain ⟨mid, loop, late, taken, H', fine, last⟩ :=
     flush_loop_plus (i := 0#usize) count.val (by simp) H heff rfl counted
     (fun _ _ => rfl) (by simpa using room)
-  have run : Tcp.flush_resets_first mem { s with clock := eff } at_ ends = ok { s' with clock := eff } := by
-    simp only [Tcp.flush_resets_first, counted, bind_ok, run]
-  exact ⟨s', run, late, taken, .of_flush (s' := { s' with clock := eff }) laws run,
-    by simpa using H', by simpa using fine, by simpa using last⟩
+  obtain ⟨owed, run, same⟩ : ∃ owed, Tcp.flush_resets_first mem { s with clock := eff } at_ ends opens =
+      ok { mid with owed, clock := eff } ∧ TcpEffect.SameButMarks ((owedLaw laws).view owed) ((owedLaw laws).view mid.owed) := by
+    simp only [Tcp.flush_resets_first, counted, bind_ok, loop]
+    cases opens with
+    | false => exact ⟨mid.owed, rfl, rfl⟩
+    | true =>
+      obtain ⟨_, marked⟩ := TcpEffect.owed_go_first_total (mem := mem) (s := { mid with clock := eff }) (ends := ends)
+        (lw := owedLaw laws) H'.clock_inv.owed_start_lt H'.clock_inv.owed_len_le
+      obtain ⟨owed, rfl, ⟨same, -⟩⟩ := TcpEffect.owed_go_first_marks (owedLaw laws) marked
+      exact ⟨owed, marked, same⟩
+  exact ⟨{ mid with owed }, run, late, { taken with }, .of_flush (s' := { mid with owed, clock := eff }) laws run,
+    by simpa using H'.with_marks same, by simpa using fine, by simpa using last⟩
 
 end Flush
 

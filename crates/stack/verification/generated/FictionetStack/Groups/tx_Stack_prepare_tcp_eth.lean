@@ -83,25 +83,20 @@ def tx.Stack.prepare_tcp_eth
   | some unit =>
     let b ←
       tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst
-        fictionet_layer_ipmemoryMemoryInst
-        { self with turn := fictionet_core.layer.Turn.First }
-        unit.requested.destination
+        fictionet_layer_ipmemoryMemoryInst self unit.requested.destination
     if b
     then
       let (o1, self1, tcp2) ←
         tx.Stack.prepare_inside_tcp fictionet_layer_linkmemoryMemoryInst
           fictionet_layer_ipmemoryMemoryInst
-          fictionet_layer_tcpmemoryMemoryInst
-          { self with turn := fictionet_core.layer.Turn.First } tcp1
-          self.last_now unit
+          fictionet_layer_tcpmemoryMemoryInst self tcp1 self.last_now unit
       match o1 with
       | none => ok (tx.TcpEthStep.Retry, self1, tcp2)
       | some plan => ok (tx.TcpEthStep.Local plan, self1, tcp2)
     else
       let s ←
         tx.Stack.tx_ip_header fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst
-          { self with turn := fictionet_core.layer.Turn.First } unit.requested
+          fictionet_layer_ipmemoryMemoryInst self unit.requested
       match s with
       | fictionet_core.layer.Sending.Now hdr =>
         let (st, l) ←
@@ -121,9 +116,7 @@ def tx.Stack.prepare_tcp_eth
                 mac,
                 ip_request := unit.requested,
                 link_request := hdr.requested
-              },
-              { self with link := l, turn := fictionet_core.layer.Turn.First },
-              tcp1)
+              }, { self with link := l }, tcp1)
           else
             ok (tx.TcpEthStep.Emit
               {
@@ -133,16 +126,13 @@ def tx.Stack.prepare_tcp_eth
                 mac,
                 ip_request := unit.requested,
                 link_request := hdr.requested
-              },
-              { self with link := l, turn := fictionet_core.layer.Turn.First },
-              tcp1)
+              }, { self with link := l }, tcp1)
         | fictionet_layer_link.SendTo.Later =>
           let (self1, tcp2) ←
             tx.Stack.defer_tcp_eth fictionet_layer_linkmemoryMemoryInst
               fictionet_layer_ipmemoryMemoryInst
-              fictionet_layer_tcpmemoryMemoryInst
-              { self with link := l, turn := fictionet_core.layer.Turn.First }
-              tcp1 self.last_now hdr.requested
+              fictionet_layer_tcpmemoryMemoryInst { self with link := l } tcp1
+              self.last_now hdr.requested
           ok (tx.TcpEthStep.Retry, self1, tcp2)
         | fictionet_layer_link.SendTo.Never why =>
           let sr ← tx.transport_refusal why hdr.len
@@ -160,9 +150,7 @@ def tx.Stack.prepare_tcp_eth
         let tcp2 ←
           fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
             fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now
-        ok (tx.TcpEthStep.Retry,
-          { self with ip := i, turn := fictionet_core.layer.Turn.Second },
-          tcp2)
+        ok (tx.TcpEthStep.Retry, { self with ip := i }, tcp2)
       | fictionet_core.layer.Sending.Never why =>
         let tcp2 ←
           fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent

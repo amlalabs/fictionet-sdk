@@ -40,7 +40,8 @@ def NO_RESET : Owed :=
     hop_limit := none,
     ts_present := false,
     ts_val := 0#u32,
-    ts_ecr := 0#u32
+    ts_ecr := 0#u32,
+    goes_first := false
   }
 
 end fictionet_layer_tcp

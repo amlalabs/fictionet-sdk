@@ -88,7 +88,7 @@ theorem PublicLowerState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.
     (∃ answer after, LinkPreparedAt answer after stack.last_now ∧
       LeftByPrepare answer after (unlimitedStack stack).link (went = .Nothing)) ∧ (unlimitedStack stack).link.deferred = .Never ∧
       (unlimitedStack stack).link.now.val ≤ stack.last_now.val ∧ stack.last_now.val < U64.max / 2 := by
-  obtain ⟨⟨m, at_, _⟩, settled⟩ := here
+  obtain ⟨⟨⟨m, at_, _⟩, _⟩, settled⟩ := here
   obtain ⟨_, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run settled m at_
   refine ⟨?_, (there.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq ..)).never_deferred,
     there.lower.ready.any_limit.linkClock, there.clock_early⟩

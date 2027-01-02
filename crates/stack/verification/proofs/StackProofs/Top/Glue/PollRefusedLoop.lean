@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollRefusedDrain
 import StackProofs.Top.Glue.PollRefusedRoundCalls
 import StackProofs.Top.Glue.PollRefusedLoopRun
 
@@ -39,24 +40,40 @@ theorem egress_rounds_answered {start out : State} {before changed : Bool} {ende
     obtain ⟨later, rounds, more⟩ := ih
     exact ⟨noFull && later, .next round rounds, calls.then more noFull_and fun _ _ _ => .next⟩
 
+/-- The middle of a phase, and with what comes before and after it the phase. -/
+theorem until_blocked_run_answered {begins mid : State} {before marked : Bool} {ended : EgressEnd}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle begins before mid marked ended) :
+    ∃ noFull, (∀ {start out changed resume}, PhaseSettles tcp udp start begins →
+        ended.settle tcp udp mid marked = ok ((changed, resume), out) →
+        EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull) ∧
+      PublicAnsweredRun driver now begins.dev mid.dev (noFull = true) fun a b =>
+        UntilBlockedRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (begins.recorded a) before
+          (mid.recorded b) marked ended := by
+  cases run with
+  | full lower =>
+    obtain ⟨noFull, -, place, calls⟩ := lower_drain_answered lower
+    refine ⟨noFull, fun begins settled => ?_, calls.imp Iff.rfl fun _ _ => .full⟩
+    obtain rfl := EgressEnd.full_stops settled
+    exact .full begins lower (place · rfl) settled
+  | again lower =>
+    exact ⟨true, (.again · lower), ((lower_drain_answered lower).unrefused nofun).imp ⟨fun _ => rfl, fun _ => trivial⟩
+      fun _ _ => .again⟩
+  | ready lower turns =>
+    obtain ⟨noFull, rounds, calls⟩ := egress_rounds_answered turns
+    exact ⟨noFull, (.ready · lower rounds), ((lower_drain_answered lower).unrefused nofun).then calls
+      ⟨And.right, fun h => ⟨trivial, h⟩⟩ fun _ _ _ => .ready⟩
+
 theorem until_blocked_answered {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     ∃ noFull, EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull ∧
       PublicAnsweredRun driver now start.dev out.dev (noFull = true) fun a b =>
         PhaseRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
           (out.recorded b) changed resume := by
-  obtain ⟨begins, _, _, _, ⟨call⟩, run, settled⟩ := run
-  rw [EgressEnd.settle_dev settled]
-  cases run with
-  | full lower =>
-    obtain rfl := EgressEnd.full_stops settled
-    exact ⟨false, .full ⟨call⟩ lower settled, (lower_drain_answered lower).imp Iff.rfl
-      fun a b again => ⟨_, _, _, _, .mk (start := start.recorded a) call, .full again, EgressEnd.settle_recorded settled b⟩⟩
-  | ready lower turns =>
-    obtain ⟨noFull, rounds, calls⟩ := egress_rounds_answered turns
-    exact ⟨noFull, .ready ⟨call⟩ lower rounds settled, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
-      fun a _ b again rest =>
-        ⟨_, _, _, _, .mk (start := start.recorded a) call, .ready again rest, EgressEnd.settle_recorded settled b⟩⟩
+  obtain ⟨_, _, _, _, ⟨call⟩, run, settled⟩ := run
+  obtain ⟨noFull, phase, calls⟩ := until_blocked_run_answered run
+  rw [(EgressEnd.settle_beside settled).1]
+  exact ⟨noFull, phase ⟨call⟩ settled, calls.imp Iff.rfl fun a b again =>
+    ⟨_, _, _, _, .mk (start := start.recorded a) call, again, EgressEnd.settle_recorded settled b⟩⟩
 
 theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
     ∃ noFull, EgressResumeAnswered driver now tcp udp isIp start out noFull ∧

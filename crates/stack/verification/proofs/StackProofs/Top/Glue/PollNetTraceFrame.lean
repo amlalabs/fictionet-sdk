@@ -66,14 +66,13 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
     (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) (held : AppliedHeld next model.applied) :
     PublicReached p (before.withIface next) model where
   lower := by
-    obtain ⟨lower, ready, sources, anyIpCopied, sizesCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed, called, -, arp⟩ := reached.lower
-    constructor
-    case held => exact held
-    case arp => intro eth tick latest; rw [stack]; exact arp eth tick latest
-    case called => exact StackStep.keeps_linkCalled (.untouched (by rw [stack])) called
-    all_goals first
-      | simpa only [stack, now, mtu]
-      | exact installed.of_same (by rw [stack]; exact .refl _)
+    cases next
+    dsimp only at stack now
+    subst stack now
+    exact { reached.lower with
+      deviceMtu := mtu.trans reached.lower.deviceMtu
+      installed := reached.lower.installed.of_same (.refl _)
+      held }
   tcp := reached.tcp
   udp := { reached.udp with }
   crossed := reached.crossed
@@ -94,6 +93,7 @@ theorem PublicReached.receiveLimit (reached : PublicReached p before model) {lim
     { reached.lower with
       medium := (LinkLayerTop.limited_medium ..).trans reached.lower.medium
       lower := same ▸ reached.lower.lower
+      bare := fun ip => reached.lower.bare ((LinkLayerTop.limited_medium ..).symm.trans ip)
       ready := reached.lower.ready.any_limit, sources := { reached.lower.sources with }, called
       held := reached.lower.held |> AppliedHeld.any_limit.mpr
       arp := fun eth time latest => same ▸ reached.lower.arp eth time latest }

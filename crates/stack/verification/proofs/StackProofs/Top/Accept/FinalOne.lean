@@ -13,6 +13,7 @@ import StackProofs.Top.Accept.KeepsJoined
 import StackProofs.Top.Accept.LateRefused
 import StackProofs.Top.Accept.LimitsKeptStep
 import StackProofs.Top.Accept.LostPlaced
+import StackProofs.Top.Accept.MessagesStandStep
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
 import StackProofs.Top.Accept.ServicesKeptStep
@@ -68,23 +69,26 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
       (r.and (recordsSeen seen items)) :=
   have with_ := c.stood.with_.step (keepsProgram call one) c.saw c.ordered c.low c.there c.ran c.items tells placed
-    (tcpClock g step)
+    (tcpClock g step) (c.tcp_clock.trans_eq (by
+      rw [c.ran.shown.clock_after, last_now_eq_msOf c.there.lower.timeRead]))
   have tcp := c.stood.tcp.step shows tells
   have ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.ordered.valid c.there c.saw
+  have link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
+  have paths := PathsWait.step c.saw c.stood.with_.reached c.stood.with_.table c.stood.tcp_clock c.stood.paths
   { with_
     settings := c.stood.settings.step c.ran.shown tells
     starts := c.starts
     tcp
     texts := c.stood.texts.step c.stood.with_.tcpDue c.stood.with_.reached c.there c.saw c.ordered.valid.follows c.ran.shown tells
-      with_.records (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
-    link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
-    paths := PathsWait.step c.saw c.stood.with_.reached c.stood.with_.table c.stood.tcp_clock c.stood.paths
+      with_.records with_.tcpDue.clock
+    link
+    paths
     datagramPaths := DatagramsWait.step call c.stood.with_.reached c.stood.datagramPaths
     datagramSources := c.stood.datagramSources.step c.saw c.items
     opensLocal := c.opensLocal tells
     commitsNonZero6 := c.commitsNonZero6
     synsApart := c.synsApart (c.opensLocal tells) c.commitsNonZero6
-    messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
+    messages := c.stood.messages.step c.stood.with_ c.stood.stations.named c.stood.settings one c.ordered c.ran tells with_ link paths.waits
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program
     stale := (c.stood.stale.step c.stood.with_ c.ordered.valid c.saw c.there c.ran.shown c.items tells :)
@@ -105,7 +109,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     limits := c.limitsKept c.stood.limits tells with_
     services := c.servicesKept c.stood.services
     answers := c.answersKept tells with_
-      (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
+      with_.tcpDue.clock
     installs := c.stood.installs.step fun a new => (shows.settings.link4 _ new).2 a rfl }
 
 /-- What new memory on record in the call is for. -/

@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesCredit
 import RouterProofs.Contained.Link.PlacesEthConfig
 import RouterProofs.Contained.Link.PlacesLinkSending6
@@ -464,12 +465,16 @@ theorem placesCreditBound_prepare {s s' : PLink} {now : U64} {o}
         have hfr := hscan.frame
         exact placesCreditBound_frame (placesCreditBound_fail_due_arp hcbt hfail)
           (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
+  have hask : ∀ {t : PLink} {hd}, PlacesCreditBound t →
+      LinkEffect.PrepareAsk Effect.Places.placesMem t hd s' → PlacesCreditBound s' := by
+    intro t hd hcbt ask
+    cases ask with
+    | nd _ _ _ => exact hcbt
+    | @due _ _ due _ _ _ _ _ ha =>
+      exact harp (placesCreditBound_frame (s' := { t with due := due }) hcbt rfl rfl (le_refl _)) ha
+    | idle _ ha => exact harp hcbt ha
   cases (LinkEffect.prepare_effect Effect.Places.placesMem s now o s').mp hrun with
-  | owed hs _ _ _ _ _ => exact hsettle hs
-  | nd hs _ _ _ _ _ => exact hsettle hs
-  | @due _ _ s3 _ _ due _ hs _ _ _ _ _ _ ha =>
-    exact harp (placesCreditBound_frame (s' := { s3 with due := due }) (hsettle hs) rfl rfl (le_refl _)) ha
-  | idle hs _ _ _ ha => exact harp (hsettle hs) ha
+  | asks hs _ ask | owed hs _ ask _ _ _ _ | rest hs _ ask _ => exact hask (hsettle hs) ask
   | held hs _ hh =>
     have hc3 := hsettle hs
     cases hh <;> exact hc3
@@ -479,81 +484,55 @@ theorem placesCreditBound_emit {s s' : PLink} {now : U64} {out out' : Slice U8}
     (hrun : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
       Effect.Places.placesMem s now out = ok (s', out')) :
     PlacesCreditBound s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hrun
-  obtain ⟨s1, hadv, hrun⟩ := Library.bind_ok_inv hrun
-  have hcb1 := placesCreditBound_advance hcb hadv
-  by_cases h0 : s1.owed_len = 0#usize
-  · rw [ite_eq_left h0] at hrun
-    obtain ⟨⟨sent, s2, out1⟩, hwnd, hrun⟩ := Library.bind_ok_inv hrun; simp only [Std.uncurry_apply_pair] at hrun
-    have hcb2 : PlacesCreditBound s2 := by
-      unfold discovery.Link.write_nd_ready at hwnd
-      obtain ⟨dad, _, hwnd⟩ := Library.bind_ok_inv hwnd
+  have hsteps := LinkEffect.emit_steps Effect.Places.placesMem hrun
+  have hcb1 := placesCreditBound_advance hcb (LinkEffect.advance_eq Effect.Places.placesMem s now)
+  generalize LinkEffect.advancedLink s now = s1 at hsteps hcb1
+  cases hsteps with
+  | nd _ hwnd =>
+    unfold discovery.Link.write_nd_ready at hwnd
+    obtain ⟨dad, _, hwnd⟩ := Library.bind_ok_inv hwnd
+    split at hwnd
+    · obtain ⟨⟨_, _⟩, hed, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+      obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
+      obtain ⟨_, _, _, _, e3, e4, _, _, _, _, _, e10, _, _⟩ := places_emit_dad_frame hed
+      exact placesCreditBound_frame hcb1 e4 e10 (by rw [e3])
+    · obtain ⟨ns, _, hwnd⟩ := Library.bind_ok_inv hwnd
+      obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
       split at hwnd
-      · obtain ⟨⟨s2', _⟩, hed, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+      · obtain ⟨⟨_, _⟩, hens, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
         obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-        obtain ⟨_, _, _, _, e3, e4, _, _, _, _, _, e10, _, _⟩ := places_emit_dad_frame hed
-        exact placesCreditBound_frame hcb1 e4 e10 (by rw [e3])
-      · obtain ⟨ns, _, hwnd⟩ := Library.bind_ok_inv hwnd
-        obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
+        obtain ⟨_, _, _, _, e3, e4, _, _, _, _, _, _, _, _, en, dl, hget, hback, _⟩ := places_emit_ns_frame hens
+        let en' : nd.Neighbour6 := { en with since := s1.now, deadline := dl, sent := core.num.U8.saturating_add en.sent 1#u8, want_ns := .Nothing, ns_spaced_from := .At s1.now }
+        unfold PlacesCreditBound pending4Count pending6Count at hcb1 ⊢
+        have hle := countP_set_of_imp s1.nd.cache.val ns.val en' en isPending6 hget id
+        dsimp only [en'] at hle; rw [e3, e4, hback]; omega
+      · obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
         split at hwnd
-        · obtain ⟨⟨s2', _⟩, hens, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+        · obtain ⟨⟨_, _⟩, hers, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
           obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-          obtain ⟨_, _, _, _, e3, e4, _, _, _, _, _, _, _, _, en, dl, hget, hback, _⟩ := places_emit_ns_frame hens
-          let en' : nd.Neighbour6 := { en with since := s1.now, deadline := dl, sent := core.num.U8.saturating_add en.sent 1#u8, want_ns := .Nothing, ns_spaced_from := .At s1.now }
-          unfold PlacesCreditBound pending4Count pending6Count at hcb1 ⊢
-          have hle := countP_set_of_imp s1.nd.cache.val ns.val en' en isPending6 hget id
-          dsimp only [en'] at hle; rw [e3, e4, hback]; omega
-        · obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
-          split at hwnd
-          · obtain ⟨⟨s2', _⟩, hers, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
-            obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-            obtain ⟨_, _, _, _, e3, e4, _, _, _, _, _, _, e10, _⟩ := places_emit_rs_frame hers
-            exact placesCreditBound_frame hcb1 e4 e10 (by rw [e3])
-          · obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd; exact hcb1
-    cases sent with
-    | true => simp only [↓reduceIte] at hrun; obtain ⟨rfl, _⟩ := Library.ok_pair_inj hrun; exact hcb2
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hrun
-      obtain ⟨at', count, hwant, hlen, hsame, hoth⟩ := LinkEffect.write_request_effect Effect.Places.placesMem hrun
-      by_cases heq : at' = count
-      · rw [hsame heq]; exact hcb2
-      · have hw := hoth heq
-        obtain ⟨_, back, hasMut, n1, put, sent1, him, hrows⟩ := hw.rows
-        change Array.Insts.CoreConvertAsMutSlice.as_mut s2.neighbours = ok (_, back) at hasMut
-        rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
-        let n1' : Neighbour := { n1 with kept := .Unresolved, sent := sent1, asked := .At s2.now }
-        obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set s2.neighbours him n1'
-        have hpend : LinkEffect.isPending n1.kept = true := by
-          cases (LinkEffect.wanted_effect Effect.Places.placesMem s2 s2.now at').mp hwant with
-          | unaddressed hlen2 _ => rw [hlen] at hlen2; exact absurd (Library.ok_inj hlen2).symm heq
-          | scan hlen2 _ hfirst =>
-            rw [hlen] at hlen2; obtain rfl := Library.ok_inj hlen2
-            cases hfirst with
-            | none _ => exact absurd rfl heq
-            | hit _ _ _ hhit =>
-              cases hhit with
-              | hit asRef read asks =>
-                change Array.Insts.CoreConvertAsRefSlice.as_ref s2.neighbours = ok _ at asRef
-                rw [LinkLayerState.array_as_ref_eq] at asRef; obtain rfl := Library.ok_inj asRef
-                obtain ⟨_, hget2⟩ := places_slice_get_eq s2.neighbours read
-                rw [hget] at hget2; obtain rfl := Option.some.inj hget2
-                exact (LinkEffect.asksNow_eq_true n1 s2.now).mp asks |>.1
-        unfold PlacesCreditBound pending4Count pending6Count at hcb2 ⊢
-        have hle := countP_set_of_imp s2.neighbours.val at'.val n1' n1 (fun r => LinkEffect.isPending r.kept) hget
-          (fun _ => hpend)
-        rw [hw.keeps.owed_up_len, hw.keeps.nd, hrows, hback]; omega
-  · rw [ite_eq_right h0] at hrun
-    obtain ⟨⟨ow, s2⟩, hpop, hrun⟩ := Library.bind_ok_inv hrun; simp only [Std.uncurry_apply_pair] at hrun
+          obtain ⟨_, _, _, _, e3, e4, _, _, _, _, _, _, e10, _⟩ := places_emit_rs_frame hers
+          exact placesCreditBound_frame hcb1 e4 e10 (by rw [e3])
+        · obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd; exact hcb1
+  | arp _ _ hwr =>
+    obtain ⟨at', count, hwant, hlen, hsame, hoth⟩ := LinkEffect.write_request_effect Effect.Places.placesMem hwr
+    by_cases heq : at' = count
+    · rw [hsame heq]; exact hcb1
+    · have hw := hoth heq
+      obtain ⟨_, back, hasMut, n1, put, sent1, him, hrows⟩ := hw.rows
+      change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok (_, back) at hasMut
+      rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
+      let n1' : Neighbour := { n1 with kept := .Unresolved, sent := sent1, asked := .At s1.now }
+      obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set s1.neighbours him n1'
+      have hpend : LinkEffect.isPending n1.kept = true :=
+        ((LinkEffect.asksNow_eq_true n1 _).mp (Effect.Interface.places_wanted_row hwant hlen heq hget).2).1
+      unfold PlacesCreditBound pending4Count pending6Count at hcb1 ⊢
+      have hle := countP_set_of_imp s1.neighbours.val at'.val n1' n1 (fun r => LinkEffect.isPending r.kept) hget
+        (fun _ => hpend)
+      rw [hw.keeps.owed_up_len, hw.keeps.nd, hrows, hback]; omega
+  | owed _ _ _ hpop _ =>
     have hk := LinkEffect.pop_owed_keeps_parts Effect.Places.placesMem hpop
-    have hcb2 := placesCreditBound_frame hcb1 hk.neighbours (congrArg nd.Nd.cache hk.nd) (by rw [hk.owed_up_len])
-    cases ow with
-    | Arp _ => dsimp only at hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨rfl, _⟩ := Library.ok_pair_inj hrun; exact hcb2
-    | Nd _ =>
-      dsimp only at hrun
-      obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨⟨_, _⟩, _, hrun⟩ := Library.bind_ok_inv hrun; simp only [Std.uncurry_apply_pair] at hrun
-      obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨rfl, _⟩ := Library.ok_pair_inj hrun; exact hcb2
+    exact placesCreditBound_frame hcb1 hk.neighbours (congrArg nd.Nd.cache hk.nd) (by rw [hk.owed_up_len])
+  | nothing _ _ _ => exact hcb1
 
 theorem placesCreditBound_pull {s s' : PLink} {now : U64} {out}
     (hinv : PlacesLinkInv s) (hextra : Top.ExtraSettleInv s) (hmed : s.medium ≠ .Ip)

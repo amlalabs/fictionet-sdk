@@ -78,7 +78,7 @@ theorem Walked.tcp (medium : isIp = isIpMediumBool s.stack.link.medium)
     Walked isIp [⟨.tcp ⟨s, set, s', set'⟩, calls⟩] s s' := by
   refine .one (by rw [tcp_step_keeps_medium ran]; exact medium) ?_
   obtain ⟨_, _, rfl, counts⟩ := tcp_step_beside ran
-  exact counts.imp_right (.imp_left fun turned => ⟨nofun, (turned.sent made).listed tcp_emit_length⟩)
+  exact counts.imp_right fun ⟨_, turned, one⟩ => ⟨⟨nofun, (turned.sent made).listed tcp_emit_length⟩, one⟩
 
 theorem Walked.udp (medium : isIp = isIpMediumBool s.stack.link.medium)
     (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set = ok
@@ -87,7 +87,7 @@ theorem Walked.udp (medium : isIp = isIpMediumBool s.stack.link.medium)
     Walked isIp [⟨.udp ⟨s, set, s', set'⟩, calls⟩] s s' := by
   refine .one (by rw [udp_step_keeps_medium ran]; exact medium) ?_
   obtain ⟨_, _, rfl, counts⟩ := udp_step_beside ran
-  exact counts.imp_right (.imp_left fun turned =>
-      ⟨nofun, (turned.sent made).listed (UdpLayerTop.udp_emit_length (now := s.stack.last_now))⟩)
+  exact counts.imp_right fun ⟨_, turned, one⟩ =>
+    ⟨⟨nofun, (turned.sent made).listed (UdpLayerTop.udp_emit_length (now := s.stack.last_now))⟩, one⟩
 
 end StackGlue.Poll

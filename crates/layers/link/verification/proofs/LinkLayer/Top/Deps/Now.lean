@@ -298,25 +298,17 @@ theorem emit_rs_drop {s s' : lm.State} (out out' : Slice U8)
   · unfold LinkLayerWakeProgress.tightCore
     rw [hrest_eq.1, hrest_eq.2.2, hrest2.1]; omega
 
-theorem emit_rs_burst_lt {s s' : lm.State} (out out' : Slice U8)
-    (hready : LinkLayerNdWire.rsReadyPred s s.now)
-    (hemit : discovery.Link.emit_rs lm.mem s s.now out = ok (s', out')) :
-    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s :=
-  (emit_rs_drop out out' hready hemit).burst_lt
-
-theorem write_request_drop {s s' : lm.State} (idx : Usize) (out out' : Slice U8)
-    (hwanted : fictionet_layer_link.Link.wanted lm.mem s s.now = ok idx) (hidx_lt : idx.val < s.neighbours.val.length)
-    (hwr : fictionet_layer_link.Link.write_request lm.mem s out = ok (s', out')) :
+theorem write_request_drop {s s' : lm.State} (out out' : Slice U8)
+    (hwr : fictionet_layer_link.Link.write_request lm.mem s out = ok (true, s', out')) :
     LinkLayerWakeProgress.EmitDrop s s' := by
-  obtain ⟨idx', wanted_post⟩ := wanted_spec s s.now
-  have hidx' := wanted_post.run
-  have hok := wanted_post.found
-  rw [hwanted, ok.injEq] at hidx'; subst hidx'
-  obtain ⟨-, n, hn_get, hku, hwy, htries, -⟩ := hok hidx_lt
+  obtain ⟨idx, wanted⟩ := wanted_spec s s.now
   unfold fictionet_layer_link.Link.write_request at hwr
-  rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hwr
-  have hne8 : idx ≠ s.neighbours.to_slice.len := fun e => by rw [e] at hidx_lt; simp at hidx_lt
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)] at hwr
+  rw [wanted.run, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hwr
+  split at hwr
+  · cases Library.ok_inj hwr
+  have hidx_lt : idx.val < s.neighbours.val.length :=
+    lt_of_le_of_ne wanted.idx_le fun same => ‹¬ idx = _› (UScalar.eq_of_val_eq (by simpa using same))
+  obtain ⟨-, n, hn_get, hku, hwy, htries, -⟩ := wanted.found hidx_lt
   simp only [link_places, Std.bind_ok, uncurry_apply_pair] at hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨⟨n1, back1⟩, hmut, hn1v, hbv⟩ := LinkStationSend.ok_of_spec
@@ -337,8 +329,8 @@ theorem write_request_drop {s s' : lm.State} (idx : Usize) (out out' : Slice U8)
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, rearmed, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, rfl⟩ := LinkLayerArp.rearm_arp_frame lm.mem rearmed
-  rw [ok.injEq, Prod.mk.injEq] at hwr
-  obtain ⟨hs'_eq, -⟩ := hwr
+  rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at hwr
+  obtain ⟨-, hs'_eq, -⟩ := hwr
   let n_new : Neighbour := { n1 with kept := .Unresolved, sent, asked := .At s.now }
   have hnb'_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     rw [← hs'_eq]; dsimp only
@@ -384,13 +376,6 @@ theorem write_request_drop {s s' : lm.State} (idx : Usize) (out out' : Slice U8)
     rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
   · unfold LinkLayerWakeProgress.tightCore
     rw [hrest_eq.2.1, hrest_eq.2.2.2, hrest2.1]; omega
-
-theorem write_request_burst_lt {s s' : lm.State} (idx : Usize) (out out' : Slice U8)
-    (hwanted : fictionet_layer_link.Link.wanted lm.mem s s.now = ok idx) (hidx_lt : idx.val < s.neighbours.val.length)
-    (hwr : fictionet_layer_link.Link.write_request lm.mem s out = ok (s', out')) :
-    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s :=
-  (write_request_drop idx out out' hwanted hidx_lt hwr).burst_lt
-
 
 /-- Postcondition for a device-refused send in `header` `.Now`. -/
 structure HeaderNowDeviceRefusedPost (c : _root_.Link.Calls.Config) (s : lm.State)

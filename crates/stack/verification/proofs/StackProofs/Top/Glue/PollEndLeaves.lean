@@ -1,10 +1,9 @@
-import StackProofs.Top.Glue.PollEndRest
+import StackProofs.Top.Glue.PollEndWakeRound
 
 /-! # What the egress loop leaves, the device full or not
 
-`EgressLoopAnswered.leaves`: a loop ends by a turn of the transports after a drain that went on, or by a step below the
-transports. The first leaves what `RestKept` says. So a fact holds of the stack where any loop ends when it follows
-from that and a step below the transports that the device refused leaves it. -/
+`EgressLoopAnswered.leaves`: a loop ends by a turn of the transports, or by a frame of the layers below that the device did not
+take. So a fact holds of the stack where any loop ends when it holds where a transport may send and such a frame leaves it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -12,65 +11,86 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : fictionet_core.Time} {isIp : Bool} {Rest Leaves : stackOn! p.link p.ip → Prop}
-  (laws : PublicPollStepLaws p) (kept : RestKept p isIp now Rest) (rests : ∀ {stack}, Rest stack → Leaves stack)
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp : Bool} {Leaves : stackOn! p.link p.ip → Prop}
+  (laws : PublicPollStepLaws p) (turned : ∀ {s : p.State} {finds : Prop}, PublicTurnState p isIp s finds → Leaves s.ifaceState.stack)
   (refused : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip},
     PublicLowerState p isIp ⟨s, dev, set⟩ →
     iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (.Full, stack, dev') → Leaves stack)
 
-include laws refused in
-/-- A drain that the device stopped. -/
-private theorem blocked_leaves {s : p.Iface} {stack stack' : stackOn! p.link p.ip} {dev dev' : p.D} {set : p.Sockets}
-    {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
-    (blocked : continues = false) (here : PublicLowerState p isIp ⟨{ s with stack }, dev, set⟩) : Leaves stack' := by
+include laws turned refused
+
+/-- The step that stopped a drain. -/
+private theorem step_leaves {s out : p.State} {went : iface.Went}
+    (step : drainStep isIp p.driver now p.tcp p.udp s = ok (went, out)) (none_ : went ≠ .Sent) (some_ : went ≠ .Nothing)
+    (here : PublicLowerState p isIp s) : Leaves out.ifaceState.stack := by
+  have frame {s : p.State} (here : PublicLowerState p isIp s) (step : lowerFrame p.driver now s = ok (went, out)) :
+      Leaves out.ifaceState.stack := by
+    obtain ⟨⟨_, _, _⟩, ran, same⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj same
+    cases went with
+    | Sent => exact absurd rfl none_
+    | Nothing => exact absurd rfl some_
+    | Full => exact refused here ran
+    | Retry => exact (lower_step_not_retry _ _ _ _ _ _ ran).elim
+  obtain ⟨⟨first, mid⟩, begins, step⟩ := Library.bind_ok_inv step
+  unfold transportsFirst at begins
+  split at begins
+  · cases between_ran.mp begins with
+    | still => exact frame here step
+    | @turn _ _ _ gave sent _ _ _ clocked run =>
+      have there := (here.clocks laws clocked).turn laws run
+      cases sent with
+      | true => cases Library.ok_inj step; exact absurd rfl none_
+      | false =>
+        cases gave with
+        | Nothing => exact frame there.below step
+        | _ => cases Library.ok_inj step; exact turned there
+  · cases Library.ok_inj begins
+    exact frame here step
+
+/-- A drain that did not end with nothing to send. -/
+private theorem drain_leaves {s out : p.State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp p.driver now p.tcp p.udp s before went out changed) (some_ : went ≠ .Nothing)
+    (here : PublicLowerState p isIp s) : Leaves out.ifaceState.stack := by
   induction run with
-  | idle | retry => cases blocked
-  | blocked step => exact refused (s := { s with stack := _ }) here step
-  | sent step _ ih | dropped step _ _ ih => exact ih blocked (here.lower_step laws (s := { s with stack := _ }) step)
+  | idle => exact absurd rfl some_
+  | stop step none_ => exact step_leaves laws turned refused step none_ some_ here
+  | dropped step _ _ ih | sent step _ ih =>
+    exact ih some_ ((LoopCarries.nothing.phase false false).step laws step here trivial).1
 
-include laws kept rests refused
-
+omit refused in
 private theorem rounds_leave {s out : p.State} {udpEmpty tcpIdle before changed noFull : Bool} {ended : EgressEnd}
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before out changed ended noFull)
-    (here : PublicTurnState p isIp s) (carried : Rest s.ifaceState.stack) : Leaves out.ifaceState.stack := by
+    (here : PublicTurnState p isIp s) : Leaves out.ifaceState.stack := by
   induction run with
-  | next advanced _ ih =>
-    refine ih (here.next laws advanced) ?_
-    cases advanced with
-    | sent _ _ turn => exact turn_rests kept carried turn nofun
-    | @retryDrained _ set' _ _ _ _ _ _ st dev _ _ _ _ reads _ turn step drain _ =>
-      exact drained_rests kept laws (s := st) drain rfl
-        (((here.reads reads).turn laws (after := ⟨st, dev, set'⟩) turn).below.lower_step laws step)
+  | next advanced _ ih => exact ih (round_next laws (LoopCarries.nothing.phase udpEmpty tcpIdle) here trivial advanced).1
   | stop done =>
     cases done with
-    | quiet => exact rests carried
-    | nothing _ _ turn | full _ _ turn _ => exact rests (turn_rests kept carried turn nofun)
-    | @retryIdle _ set' _ _ _ _ st dev _ _ _ reads _ turn step idle =>
-      obtain rfl | rfl := idle
-      · exact rests (kept.lower ((here.reads reads).turn laws (after := ⟨st, dev, set'⟩) turn).below step)
-      · exact (lower_step_not_retry _ _ _ _ _ _ step).elim
-    | @retryFull _ set' _ _ _ _ _ st dev _ _ reads _ turn step _ =>
-      exact refused ((here.reads reads).turn laws (after := ⟨st, dev, set'⟩) turn).below step
-    | @retryBlocked _ set' _ _ _ _ _ _ st dev _ _ _ _ reads _ turn step drain _ =>
-      exact blocked_leaves laws refused (s := st) drain rfl
-        (((here.reads reads).turn laws (after := ⟨st, dev, set'⟩) turn).below.lower_step laws step)
+    | quiet reads => exact turned (here.reads reads)
+    | nothing reads _ turn | full reads _ turn _ | retry reads _ turn =>
+      exact turned ((here.reads reads).turn laws (after := ⟨_, _, _⟩) turn)
 
 theorem EgressLoopAnswered.leaves {start out : p.State} {udpEmpty before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (here : PublicLoopState p isIp start)
+    (place : ∀ {s stack : stackOn! p.link p.ip}, StackEffect.Tx.PlaceTaken s stack → Leaves s → Leaves stack)
     (above : ∀ {stack : stackOn! p.link p.ip} {ip lookups}, Leaves stack → Leaves { stack with ip, lookups }) :
     PublicLoopState p isIp out ∧ Leaves out.ifaceState.stack :=
-  run.of_phases (Ends := fun out => Leaves out.ifaceState.stack) laws here fun {start} _ _ _ _ _ _ _ here phase => by
+  run.of_phases (Ends := fun out => Leaves out.ifaceState.stack) laws here fun here phase => by
+    have ends {s out : p.State} {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
+        (leaves : Leaves s.ifaceState.stack) (settled : ended.settle p.tcp p.udp s marked = ok (answer, out)) :
+        Leaves out.ifaceState.stack := by
+      obtain ⟨_, taken, -, _, _, told, -⟩ := EgressEnd.settle_iface settled
+      rw [told]
+      exact above (place taken leaves)
     cases phase with
-    | @full begins _ _ _ _ _ _ inside lower settled =>
-      obtain ⟨_, _, told, -⟩ := EgressEnd.settle_iface settled
-      rw [told]
-      exact above (above (blocked_leaves laws refused (s := begins.ifaceState) lower rfl (here.inside laws inside)))
-    | @ready begins _ _ _ _ _ _ _ _ _ _ _ inside lower turns settled =>
-      obtain ⟨_, _, told, -⟩ := EgressEnd.settle_iface settled
-      rw [told]
+    | full inside lower _ settled | again inside lower settled =>
       have here := here.inside laws inside
-      exact above (rounds_leave laws kept rests refused turns (here.drained laws lower)
-        (drained_rests kept laws (s := begins.ifaceState) lower rfl here))
+      exact ends (drain_leaves laws turned refused lower nofun here) settled
+    | ready inside lower turns settled =>
+      have here := (here.inside laws inside).drained laws lower
+      exact ends (rounds_leave laws turned turns here) settled
+
+#print axioms EgressLoopAnswered.leaves
 
 end StackGlue.Poll

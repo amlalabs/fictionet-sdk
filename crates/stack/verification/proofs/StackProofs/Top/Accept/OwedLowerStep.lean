@@ -36,6 +36,15 @@ theorem isIcmp4_wire (frame : List U8) :
     cases frame[n]? <;> rfl
   simp only [isIcmp4, same]
 
+/-- A message of the host's own is no frame of TCP or UDP. -/
+private theorem own_not_transport {frame : List U8} (own : byteAt (wire frame) 0 / 16 = 6 ∨ byteAt (wire frame) 9 = 1) :
+    isTransport4 frame = false := by
+  have same (n : Nat) : octet frame n = byteAt (wire frame) n := by
+    simp only [octet, byteAt, wire, List.getElem?_map]
+    cases frame[n]? <;> rfl
+  simp only [isTransport4, same, decide_eq_false_iff_not]
+  omega
+
 theorem SendsOwed.none (rest : List StackBoundary.Frame) {calls : List (PublicDeviceCall D)} (silent : wroteIn calls = []) :
     SendsOwed rest calls rest := ⟨[], rfl, by rw [silent]; rfl⟩
 
@@ -59,8 +68,8 @@ theorem owed_lower_step {driver : device.Device D} {now : fictionet_core.Time} {
     (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     ∃ entries calls left, PublicDeviceOrder driver dev entries calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       match went with
-      | .Sent => True
-      | .Full => RefusedNext calls left
+      | .Sent => ∃ frame, wroteIn calls = [frame] ∧ isTransport4 frame = false
+      | .Full => RefusedNext calls left ∧ wroteIn calls = []
       | .Nothing | .Retry => left = [] := by
   have step := ran
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -89,9 +98,9 @@ theorem owed_lower_step {driver : device.Device D} {now : fictionet_core.Time} {
       · exact .inr ⟨f, rfl, by simp [refusedIn, long, asked.len]⟩
       · exact .inl rfl
     cases lack with
-    | denied asked => exact ⟨_, _, rest, .noRoom asked (.inl rfl) (.done _), .none _ rfl, owes', refused⟩
+    | denied asked => exact ⟨_, _, rest, .noRoom asked (.inl rfl) (.done _), .none _ rfl, owes', refused, rfl⟩
     | short asked less =>
-      exact ⟨_, _, rest, .noRoom asked (.inr ⟨_, rfl, less⟩) (.done _), .none _ rfl, owes', refused⟩
+      exact ⟨_, _, rest, .noRoom asked (.inr ⟨_, rfl, less⟩) (.done _), .none _ rfl, owes', refused, rfl⟩
   | Sent =>
     obtain ⟨_, made, -⟩ := lowerStepCalls_ran ran
     obtain ⟨entries, _, order, -, produced⟩ := lower_step_produced ran made
@@ -106,7 +115,12 @@ theorem owed_lower_step {driver : device.Device D} {now : fictionet_core.Time} {
       obtain ⟨sameLink, rfl⟩ := owes'.link.wrap wrapped
       have octets : write.emitted.val = written.val := by
         rw [frame, behind, link, total, long]; simp
-      exact ⟨entries, _, left, order.order.1, .first owes'.fits first (octets ▸ bytes),
-        ⟨sameLink ▸ owes'.link, sameLink ▸ owes'.silent, ip, fun g here => sameLink ▸ owes'.fits g (left_mem first here)⟩, trivial⟩
+      refine ⟨entries, _, left, order.order.1, .first owes'.fits first (octets ▸ bytes),
+        ⟨sameLink ▸ owes'.link, sameLink ▸ owes'.silent, ip, fun g here => sameLink ▸ owes'.fits g (left_mem first here)⟩, _, rfl, own_not_transport ?_⟩
+      change byteAt (wire write.emitted.val) 0 / 16 = 6 ∨ byteAt (wire write.emitted.val) 9 = 1
+      rw [octets, bytes]
+      rcases first with rfl | ⟨-, -, six⟩
+      · exact .inr (owes'.fits f (List.mem_cons_self ..)).icmp
+      · exact .inl six
 
 end StackAccept

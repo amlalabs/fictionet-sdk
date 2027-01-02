@@ -137,6 +137,12 @@ pub trait Device {
     /// Answer `None` when the device can't take a packet now: the network tries
     /// again at a later poll. After `Some`, the device has to be able to send
     /// the packet. If [`send`](Self::send) does not follow, nothing is sent.
+    ///
+    /// Every packet of at most
+    /// [`max_transmission_unit`](DeviceCapabilities::max_transmission_unit)
+    /// bytes must get `Some` at some time. While a device refuses a packet, the
+    /// packets behind it wait too, short ones included, so a device that refuses
+    /// long packets for ever stops the network.
     fn transmit(&mut self, timestamp: Time, len: usize) -> Option<&mut [u8]>;
 
     /// Sends the packet written into the buffer that the last

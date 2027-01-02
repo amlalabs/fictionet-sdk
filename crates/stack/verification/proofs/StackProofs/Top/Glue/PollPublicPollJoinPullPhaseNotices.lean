@@ -141,6 +141,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
         rw [addresses, routes.anyIp]; exact at_.lower.anyIpCopied
       sizesCopied := by change PayloadsAt _ drained.sizes; rw [sizes]; exact at_.lower.sizesCopied
       medium := drain_link_up_keeps_medium native
+      bare := by rw [drain_link_up_keeps_medium native, writes]; exact at_.lower.bare
       marked := by change StackConfigGenMarked drained.config_gen; rw [writes]; exact at_.lower.marked
       link := (drain_link_up_keeps_link ·.pull native)
       maxTime := by change drained.last_now.val ≤ _; rw [clock]; exact at_.lower.maxTime

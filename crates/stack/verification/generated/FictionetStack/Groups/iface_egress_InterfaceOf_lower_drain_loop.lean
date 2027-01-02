@@ -3,15 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_is_full
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.device_Device
-public import FictionetStack.Groups.iface_context_Context
-public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
+public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.tx_Stack_ip_ready
+public import FictionetStack.Groups.tx_Stack_pressed
+public import FictionetStack.Groups.iface_egress_InterfaceOf_between
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,109 +34,182 @@ namespace fictionet_stack
     Source: 'crates/stack/src/iface/egress.rs' -/
 @[rust_loop]
 def iface.egress.InterfaceOf.lower_drain_loop
-  {LM : Type _} {IM : Type _} {D : Type _} {Clause0_Addresses : Type _}
-  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
-  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
-  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
-  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
-  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
-  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
-  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory IM
-  Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
-  Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
-  Clause1_PathMtu4 Clause1_PathMtu6) (deviceDeviceInst : device.Device D)
-  (device : D)
+  {LM : Type _} {IM : Type _} {D : Type _} {TM : Type _} {UM : Type _}
+  {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _} {Clause0_Own :
+  Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}
+  {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _} {Clause0_OwedUp :
+  Type _} {Clause1_Addresses4 : Type _} {Clause1_Addresses6 : Type _}
+  {Clause1_Routes4 : Type _} {Clause1_Routes6 : Type _} {Clause1_Slots :
+  Type _} {Clause1_Reassembly : Type _} {Clause1_Messages : Type _}
+  {Clause1_MessageBytes : Type _} {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6
+  : Type _} {Clause3_Entries : Type _} {Clause3_Clause0_Buffer : Type _}
+  {Clause3_Clause0_Runs : Type _} {Clause3_Clause0_Rows : Type _}
+  {Clause3_Clause0_Owed : Type _} {Clause4_Entries : Type _}
+  {Clause4_Clause0_Meta : Type _} {Clause4_Clause0_Payload : Type _}
+  {Clause4_Clause0_Rows : Type _} {Clause4_Clause0_Addresses : Type _} (IS_IP :
+  Bool) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
+  sockets.TcpMemory TM Clause3_Entries Clause3_Clause0_Buffer
+  Clause3_Clause0_Runs Clause3_Clause0_Rows Clause3_Clause0_Owed)
+  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause4_Entries
+  Clause4_Clause0_Meta Clause4_Clause0_Payload Clause4_Clause0_Rows
+  Clause4_Clause0_Addresses)
   (self : iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
   Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
-  (timestamp : fictionet_core.Time) (changed : Bool) :
-  Result (Bool × fictionet_core.Time × iface.context.Context × Bool ×
-    Std.U8 × (Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
-    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
-    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) × D × Bool)
+  (timestamp : fictionet_core.Time) (device : D)
+  (socket_set : sockets.SocketSet TM UM Clause3_Entries Clause3_Clause0_Buffer
+  Clause3_Clause0_Runs Clause3_Clause0_Rows Clause3_Clause0_Owed
+  Clause4_Entries Clause4_Clause0_Meta Clause4_Clause0_Payload
+  Clause4_Clause0_Rows Clause4_Clause0_Addresses) (changed : Bool) :
+  Result (iface.Went × (iface.InterfaceOf LM IM Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp Clause1_Addresses4
+    Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6 Clause1_Slots
+    Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
+    Clause1_PathMtu6) × D × (sockets.SocketSet TM UM Clause3_Entries
+    Clause3_Clause0_Buffer Clause3_Clause0_Runs Clause3_Clause0_Rows
+    Clause3_Clause0_Owed Clause4_Entries Clause4_Clause0_Meta
+    Clause4_Clause0_Payload Clause4_Clause0_Rows Clause4_Clause0_Addresses) ×
+    Bool)
   := do
-  let (w, s, device1) ←
-    iface.egress.InterfaceOf.lower_step fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst deviceDeviceInst self.stack timestamp
-      device
-  match w with
-  | iface.Went.Sent =>
-    iface.egress.InterfaceOf.lower_drain_loop
-      fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
-      deviceDeviceInst device1 { self with stack := s } timestamp true
-  | iface.Went.Retry =>
-    ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
-      changed)
-  | iface.Went.Nothing =>
-    let b ←
-      fictionet_layer_ip.icmp.Icmp.is_full fictionet_layer_ipmemoryMemoryInst
-        s.ip.host.icmp
-    if b
-    then
-      let b1 ←
-        tx.Stack.ip_ready fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst s
-      if b1
+  if self.stack.own_last
+  then
+    let (other, self1, device1, socket_set1) ←
+      iface.egress.InterfaceOf.between IS_IP
+        fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
+        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self
+        timestamp device socket_set
+    let (self2, device2, went) ←
+      match other with
+      | iface.Went.Sent => ok (self1, device1, iface.Went.Sent)
+      | iface.Went.Retry => ok (self1, device1, iface.Went.Retry)
+      | iface.Went.Nothing =>
+        do
+        let (went1, s, device3) ←
+          iface.egress.InterfaceOf.lower_step
+            fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst deviceDeviceInst self1.stack
+            timestamp device1
+        ok ({ self1 with stack := s }, device3, went1)
+      | iface.Went.Full => ok (self1, device1, iface.Went.Full)
+    match went with
+    | iface.Went.Sent =>
+      iface.egress.InterfaceOf.lower_drain_loop IS_IP
+        fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
+        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self2
+        timestamp device2 socket_set1 true
+    | iface.Went.Retry =>
+      ok (iface.Went.Retry, self2, device2, socket_set1, changed)
+    | iface.Went.Nothing =>
+      let b ←
+        tx.Stack.pressed fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst self2.stack
+      if b
       then
-        iface.egress.InterfaceOf.lower_drain_loop
+        iface.egress.InterfaceOf.lower_drain_loop IS_IP
           fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst deviceDeviceInst device1
-          { self with stack := s } timestamp changed
-      else
-        ok (true, self.now, self.cx, self.changed, self.local_turns, s,
-          device1, changed)
-    else
-      ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
+          fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
+          socketsTcpMemoryInst socketsUdpMemoryInst self2 timestamp device2
+          socket_set1 changed
+      else ok (iface.Went.Nothing, self2, device2, socket_set1, changed)
+    | iface.Went.Full =>
+      ok (iface.Went.Full, self2, device2, socket_set1, changed)
+  else
+    let (went, s, device1) ←
+      iface.egress.InterfaceOf.lower_step fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst deviceDeviceInst self.stack
+        timestamp device
+    match went with
+    | iface.Went.Sent =>
+      iface.egress.InterfaceOf.lower_drain_loop IS_IP
+        fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
+        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst
+        { self with stack := s } timestamp device1 socket_set true
+    | iface.Went.Retry =>
+      ok (iface.Went.Retry, { self with stack := s }, device1, socket_set,
         changed)
-  | iface.Went.Full =>
-    ok (false, self.now, self.cx, self.changed, self.local_turns, s, device1,
-      changed)
+    | iface.Went.Nothing =>
+      let b ←
+        tx.Stack.pressed fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst s
+      if b
+      then
+        iface.egress.InterfaceOf.lower_drain_loop IS_IP
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
+          socketsTcpMemoryInst socketsUdpMemoryInst { self with stack := s }
+          timestamp device1 socket_set changed
+      else
+        ok (iface.Went.Nothing, { self with stack := s }, device1, socket_set,
+          changed)
+    | iface.Went.Full =>
+      ok (iface.Went.Full, { self with stack := s }, device1, socket_set,
+        changed)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::lower_drain]:
     Source: 'crates/stack/src/iface/egress.rs' -/
+@[expose, reducible]
 def iface.egress.InterfaceOf.lower_drain
-  {LM : Type _} {IM : Type _} {D : Type _} {Clause0_Addresses : Type _}
-  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
-  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
-  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Addresses4 :
-  Type _} {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _}
-  {Clause1_Routes6 : Type _} {Clause1_Slots : Type _} {Clause1_Reassembly :
-  Type _} {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _}
-  {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6 : Type _}
-  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory IM
-  Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
-  Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
-  Clause1_PathMtu4 Clause1_PathMtu6) (deviceDeviceInst : device.Device D)
+  {LM : Type _} {IM : Type _} {D : Type _} {TM : Type _} {UM : Type _}
+  {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _} {Clause0_Own :
+  Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}
+  {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _} {Clause0_OwedUp :
+  Type _} {Clause1_Addresses4 : Type _} {Clause1_Addresses6 : Type _}
+  {Clause1_Routes4 : Type _} {Clause1_Routes6 : Type _} {Clause1_Slots :
+  Type _} {Clause1_Reassembly : Type _} {Clause1_Messages : Type _}
+  {Clause1_MessageBytes : Type _} {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6
+  : Type _} {Clause3_Entries : Type _} {Clause3_Clause0_Buffer : Type _}
+  {Clause3_Clause0_Runs : Type _} {Clause3_Clause0_Rows : Type _}
+  {Clause3_Clause0_Owed : Type _} {Clause4_Entries : Type _}
+  {Clause4_Clause0_Meta : Type _} {Clause4_Clause0_Payload : Type _}
+  {Clause4_Clause0_Rows : Type _} {Clause4_Clause0_Addresses : Type _} (IS_IP :
+  Bool) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  (deviceDeviceInst : device.Device D) (socketsTcpMemoryInst :
+  sockets.TcpMemory TM Clause3_Entries Clause3_Clause0_Buffer
+  Clause3_Clause0_Runs Clause3_Clause0_Rows Clause3_Clause0_Owed)
+  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause4_Entries
+  Clause4_Clause0_Meta Clause4_Clause0_Payload Clause4_Clause0_Rows
+  Clause4_Clause0_Addresses)
   (self : iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
   Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
-  (timestamp : fictionet_core.Time) (device : D) (changed : Bool) :
-  Result (Bool × (iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
-    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
-    Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
-    Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
-    D × Bool)
+  (timestamp : fictionet_core.Time) (device : D)
+  (socket_set : sockets.SocketSet TM UM Clause3_Entries Clause3_Clause0_Buffer
+  Clause3_Clause0_Runs Clause3_Clause0_Rows Clause3_Clause0_Owed
+  Clause4_Entries Clause4_Clause0_Meta Clause4_Clause0_Payload
+  Clause4_Clause0_Rows Clause4_Clause0_Addresses) (changed : Bool) :
+  Result (iface.Went × (iface.InterfaceOf LM IM Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp Clause1_Addresses4
+    Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6 Clause1_Slots
+    Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
+    Clause1_PathMtu6) × D × (sockets.SocketSet TM UM Clause3_Entries
+    Clause3_Clause0_Buffer Clause3_Clause0_Runs Clause3_Clause0_Rows
+    Clause3_Clause0_Owed Clause4_Entries Clause4_Clause0_Meta
+    Clause4_Clause0_Payload Clause4_Clause0_Rows Clause4_Clause0_Addresses) ×
+    Bool)
   := do
-  let (b, t, c, b1, i, s, device1, changed1) ←
-    iface.egress.InterfaceOf.lower_drain_loop
-      fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
-      deviceDeviceInst device self timestamp changed
-  ok (b, { now := t, cx := c, changed := b1, local_turns := i, stack := s },
-    device1, changed1)
+  iface.egress.InterfaceOf.lower_drain_loop IS_IP
+    fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
+    deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self timestamp
+    device socket_set changed
 
 end fictionet_stack

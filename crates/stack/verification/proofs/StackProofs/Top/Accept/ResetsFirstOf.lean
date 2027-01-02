@@ -1,7 +1,6 @@
 import RfcFormTcpCalls.OldestTo
 import StackProofs.Top.Accept.SynsApart
 import StackProofs.Top.Glue.PollNetTraceReached
-import TcpLayer.Top.Calls.LastOpening
 import TcpLayer.Top.Calls.OrderOnRecord
 
 /-! # `RecordsHold.resetsFirst`: the resets of a pair and its SYN leave in order -/
@@ -55,12 +54,12 @@ private theorem queuedBy_same (st : OwedState) (log : List (CallsEv Msg)) : queu
 /-- What was owed when a connection opened, read off the whole log. -/
 private theorem owedAtOpening_of_calls {done : List TcpSettleEv} {nm : Nat} {pair : Lookup.Pair HostForm.Address} {old : List QueuedReply}
     {owed : OwedState} (opened : TcpLayerTopInv.OwedAtOpening (project done) nm pair old) (owes : owedState (project done) = some owed) :
-    OwedAtOpening done nm pair owed.replies old ∧ ∃ later, owed.replies = old ++ later := by
+    OwedAtOpening done nm pair owed.replies old := by
   obtain ⟨before, opening, since, was, now, later, cut, is, others, start, none_, state, queue, new⟩ := opened
   cases owes.symm.trans state
   obtain ⟨y, rfl⟩ := TcpTop.conn_of_opens is
   obtain ⟨before, since, rfl, rfl, rfl⟩ := split_project cut
-  refine ⟨⟨before, _, since, was, later, rfl, opens_base.trans is, fun e there => ?_, start, none_, queue, queuedBy_same .. ▸ new⟩, later, queue⟩
+  refine ⟨before, _, since, was, later, rfl, opens_base.trans is, fun e there => ?_, start, none_, queue, queuedBy_same .. ▸ new⟩
   cases e with
   | base e => exact opens_base.trans (others e (List.mem_flatMap.mpr ⟨_, there, List.mem_singleton_self e⟩))
   | _ => rfl
@@ -75,10 +74,9 @@ theorem SynsApart.resets_first (apart : SynsApart o s r) (reached : PublicReache
   split
   · intro syn
     obtain ⟨pair, owed, rfl, owes, aborts⟩ := leads syn
-    obtain ⟨_, old, ⟨⟩, opened⟩ := TcpTop.TcpRel.owed_at_opening reached.tcp.1 (logs.symm.trans split) rfl syn
-    obtain ⟨opened, later, queue⟩ := owedAtOpening_of_calls opened owes
-    exact ⟨pair, owed, rfl, owes, aborts, old, opened, fun reset inside _ its =>
-      passes syn pair owed rfl owes reset (queue ▸ List.mem_append_left later inside) its _ (List.mem_singleton.mpr rfl) (way_of_pair its)⟩
+    obtain ⟨_, old, ⟨⟩, opened, passes⟩ := passes syn
+    exact ⟨pair, owed, rfl, owes, aborts, old, owedAtOpening_of_calls opened owes, fun reset inside _ its =>
+      passes reset inside its _ (List.mem_singleton.mpr rfl) (way_of_pair its)⟩
   · intro _
     simp only [HostCalls.owedStep] at step
     split at step

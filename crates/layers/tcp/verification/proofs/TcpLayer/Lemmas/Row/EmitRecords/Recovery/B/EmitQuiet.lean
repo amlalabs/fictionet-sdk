@@ -98,7 +98,7 @@ theorem emit_quiet_retrans (C : EmitRecCtx mem laws config key cookieKey deviceM
     refine .inr ⟨Bool.eq_false_iff.mpr fun went => ?_, ?_, timer⟩
     · obtain ⟨⟨below, -⟩, shut, -⟩ := probe.mp went
       exact other ⟨shut, below⟩
-    · rw [show row'.retrans = row.retrans from retrans]
+    · rw [show row'.retrans = (TcpEffect.probeNext row).retrans from retrans]
   | over rests _ retrans timer =>
     refine .inr ⟨Bool.eq_false_iff.mpr fun went => rests ⟨(probe.mp went).2.2, idle.symm⟩, ?_, timer⟩
     rw [show row'.retrans = (TcpEffect.probesEnded row).retrans from retrans]

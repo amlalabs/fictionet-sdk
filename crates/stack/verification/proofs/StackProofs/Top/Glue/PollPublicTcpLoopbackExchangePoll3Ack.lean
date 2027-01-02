@@ -99,6 +99,7 @@ structure BareIpLoopbackAckTxOutcome
     { p2.synAckTx.hostAfter with
       rows := loopbackTwoTcpRows p2.synAckTx.serverAfter clientQuiet
       advice_owed := adv
+      reply_last := false
       turn := 0#usize
       prepared := .Nothing
       built := ackBuilt }
@@ -202,6 +203,7 @@ theorem bare_ip_loopback_tcp_ack_tx
   let hostAfter : AppVecTcpHost :=
     { host0 with
       rows := loopbackTwoTcpRows p2.synAckTx.serverAfter clientQuiet
+      reply_last := false
       turn := 0#usize
       prepared := .Nothing
       built := ackBuilt }
@@ -311,8 +313,6 @@ structure BareIpLoopbackPoll3AckOutcome
   quiet3 : BareIpLoopbackStackQuiet iface3.stack
   iface3Now : iface3.now = loopbackZeroInstant
   iface3Changed : iface3.changed = false
-  /-- Nothing went inside the host in this poll. -/
-  iface3Turns : iface3.local_turns = 0#u8
   iface3ConfigGen : iface3.stack.config_gen = p2.iface2.stack.config_gen
   ss3ConfigGen : ss3.config_gen = iface3.stack.config_gen
   ss3TcpHost : ss3.tcp.host = ackTx.hostAfter
@@ -433,7 +433,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
   obtain ⟨due, ip3, ackFrame, d3, hFin, hQuiet3, hFLen, hEnc3, hIhl3, hTot3, hTos3, hId3, hDf3,
       hMf3, hOff3, hTtl3, hPr3, hSrc3, hDst3, hOpts3, hPay3⟩ := hEgress
   let iface3 : ifaceOn! lm im :=
-    { p2.iface2 with local_turns := 0#u8, stack := { p2.iface2.stack with ip := ip3, turn := .Second } }
+    { p2.iface2 with local_turns := 0#u8, stack := { p2.iface2.stack with ip := ip3, turn := .Second, sent := true } }
   let ss3 : AppVecSockets :=
     { ssRx with
       udp_quiet := true
@@ -466,7 +466,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     clientEstab, clientAckMask, srvEdge64, adv, srvEdgeVal := hSrvEdgeVal,
     ackTx, iface3, ackFrame, ss3, ipDatagram := d3,
     poll3 := hPoll3, quiet3 := hQuiet3,
-    iface3Now := p2.iface2Now, iface3Changed := p2.iface2Changed, iface3Turns := rfl,
+    iface3Now := p2.iface2Now, iface3Changed := p2.iface2Changed,
     iface3ConfigGen := rfl, ss3ConfigGen := p2.ss2ConfigGen,
     ss3TcpHost := rfl,
     ss3TcpInput := rfl, ss3TcpTouched := rfl, ss3TcpCalled := rfl, ss3TcpReported := rfl,

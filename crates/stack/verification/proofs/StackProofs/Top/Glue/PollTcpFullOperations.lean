@@ -67,18 +67,17 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
       (total : Usize) (prepared : fictionet_layer_tcp.Tcp TM B G C O)
       (lentBack : Option (Slice U8) → D)
       (raw : Option (Slice U8)) (rawBack : Option (Slice U8) → D),
-      let staged : stackOn! lm im := { s.stack with turn := layer.Turn.First }
       let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
       (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested = ok (.Now header) ∧
       Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true ∧
       (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
       header.least = 0#usize ∧
       ¬ LinkEffect.v6DisabledHop s.stack.link header.requested.next_hop ∧
       header.len + unit.len = ok total ∧
       tx.Stack.prepare_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s.stack set.tcp.host =
-        ok (.Emit plan, staged, prepared) ∧
+        ok (.Emit plan, s.stack, prepared) ∧
       iface.egress.lent driver dev ts total = ok (none, lentBack) ∧
       TransmitReceipt driver dev ts total none lentBack ∧
       driver.transmit dev ts total = ok (raw, rawBack) ∧
@@ -87,7 +86,7 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
       dev' = rawBack raw ∧
       LowerDeviceOutcome driver ts dev .Full none dev' ∧
       TxDeviceTrace driver ts dev [] dev' ∧
-      s' = { s with stack := staged } ∧
+      s' = { s with stack := s.stack } ∧
       set' = { set with tcp := { set.tcp with host := prepared } } := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   simp only [↓reduceIte] at step
@@ -147,11 +146,11 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
       (lentBack : Option (Slice U8) → D)
       (raw : Option (Slice U8)) (rawBack : Option (Slice U8) → D),
       let frameLen : Usize := if total < MIN_FRAME then MIN_FRAME else total
-      let staged : stackOn! lm im := { s.stack with link := linkNext, turn := layer.Turn.First }
+      let staged : stackOn! lm im := { s.stack with link := linkNext }
       let plan : tx.EthPlan := ⟨hdrLen, total, frameLen, mac, unit.requested, header.requested⟩
       (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := layer.Turn.First } unit.requested =
+      tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested =
         ok (.Now header) ∧
       Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true ∧
       (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
@@ -242,7 +241,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (rawBack : Option (Slice U8) → D)
       (hPrepare : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared))
-      (hTxIpHeader : tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := layer.Turn.First }
+      (hTxIpHeader : tx.Stack.tx_ip_header lm.mem im.mem s.stack
         unit.requested = ok (.Now header))
       (hFamily : Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true)
       (hIpHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
@@ -252,7 +251,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (hPrepareStep : tx.Stack.prepare_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst
         s.stack set.tcp.host =
         ok (.Emit ⟨header.len, total, unit.requested⟩,
-          { s.stack with turn := layer.Turn.First }, prepared))
+          s.stack, prepared))
       (hLent : iface.egress.lent driver dev ts total = ok (none, lentBack))
       (hReceipt : TransmitReceipt driver dev ts total none lentBack)
       (hTransmit : driver.transmit dev ts total = ok (raw, rawBack))
@@ -261,7 +260,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (hDev : dev' = rawBack raw)
       (hOutcome : LowerDeviceOutcome driver ts dev .Full none dev')
       (hTxTrace : TxDeviceTrace driver ts dev [] dev')
-      (hState : s' = { s with stack := { s.stack with turn := layer.Turn.First } })
+      (hState : s' = { s with stack := s.stack })
       (hSockets : set' = { set with tcp := { set.tcp with host := prepared } }) :
       TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
   | ethernet
@@ -277,7 +276,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (rawBack : Option (Slice U8) → D)
       (hPrepare : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared))
-      (hTxIpHeader : tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := layer.Turn.First }
+      (hTxIpHeader : tx.Stack.tx_ip_header lm.mem im.mem s.stack
         unit.requested = ok (.Now header))
       (hFamily : Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true)
       (hIpHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
@@ -297,7 +296,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
         s.stack set.tcp.host =
         ok (.Emit ⟨hdrLen, total, if total < MIN_FRAME then MIN_FRAME else total,
           mac, unit.requested, header.requested⟩,
-          { s.stack with link := linkNext, turn := layer.Turn.First }, prepared))
+          { s.stack with link := linkNext }, prepared))
       (hLent : iface.egress.lent driver dev ts
         (if total < MIN_FRAME then MIN_FRAME else total) = ok (none, lentBack))
       (hReceipt : TransmitReceipt driver dev ts
@@ -310,7 +309,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (hDev : dev' = rawBack raw)
       (hOutcome : LowerDeviceOutcome driver ts dev .Full none dev')
       (hTxTrace : TxDeviceTrace driver ts dev [] dev')
-      (hState : s' = { s with stack := { s.stack with link := linkNext, turn := layer.Turn.First } })
+      (hState : s' = { s with stack := { s.stack with link := linkNext } })
       (hSockets : set' = { set with tcp := { set.tcp with host := prepared } }) :
       TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
 

@@ -6,8 +6,9 @@ import TcpLayer.Top.Join.ResolutionHost.Frame
 `CallRows mem before after call answer`: the call keeps the rows, moves the start of a receive ring up by no
 more than it took (`takenAt`) and names no connection, and if it gives a record up and was taken it is an ABORT of
 the name a row had, which left the row CLOSED with nothing unread; or it is an OPEN that took a place and gave its
-row the host's next generation, with the name it answers, and no reset of its pair is owed by a row; or it is a RELEASE that was
-taken and left its row released, with its send side over. Every other place keeps its row in each case. -/
+row the host's next generation, with the name it answers, no reset of its pair is owed by a row, and what the host owes for its
+pair is marked; or it is a RELEASE that was taken and left its row released, with its send side over. Every other place keeps its
+row in each case. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -112,6 +113,8 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
       (owes : TcpEffect.resetEnds row.reset = none)
       (alone : HasFourTuple row.state → ∀ {i owing}, SlotSome mem after i owing →
         TcpEffect.resetEnds owing.reset ≠ some row.ends)
+      (marked : HasFourTuple row.state → ∃ mid marked, Tcp.owed_go_first mem mid row.ends = ok marked ∧
+        (after.owed, after.owed_start, after.owed_len) = (marked.owed, marked.owed_start, marked.owed_len))
   | released {who : fictionet_interface_streams.tcp.TcpName} {old row : conn.Conn Bf Rn}
       (asked : call = .Release who) (answered : answer = .Taken)
       (others : RowsKeptBut mem who.row before after)
@@ -138,8 +141,8 @@ theorem CallRows.after_rowsKept {before mid after : Tcp M Bf Rn Rw Ow} {call ans
   cases step with
   | kept rows unnamed over =>
     exact .kept (first.then_taken rows) unnamed (by simpa only [SlotSome, same] using over)
-  | opened answered later others slot holder listening front owes alone =>
-    exact .opened answered (generation ▸ later) ((first.but _).trans others) slot holder listening front owes alone
+  | opened answered later others slot holder listening front owes alone marked =>
+    exact .opened answered (generation ▸ later) ((first.but _).trans others) slot holder listening front owes alone marked
   | released asked answered others prior named slot holder shut =>
     exact .released asked answered ((first.but _).trans others)
       (by simpa only [SlotSome, same] using prior) named slot holder shut

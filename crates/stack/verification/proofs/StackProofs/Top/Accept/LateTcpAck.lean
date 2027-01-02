@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Top.Accept.LastMoved
 import StackProofs.Top.Accept.TcpAtRest
 import TcpLayer.Top.Wake.ByClock
@@ -39,7 +40,7 @@ theorem late_ack_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtR
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
       (tcpNameId nm) := by
   refine not_due_at_rest stood rest late fun run named reads now_ _ ⟨live, i, x, more, came, owes, over, none_⟩ => ?_
-  refine (TcpTop.wake_by_late_ack stood.with_.reached.tcp.1 run reads named now_ live came owes none_).imp_left
+  refine (TcpTop.wake_by_late_ack stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) reads named now_ live came owes none_).imp_left
     fun by_ => ?_
   have came : x.t ≤ state.sockets.tcp.host.clock.val :=
     (TcpTop.log_by_clock stood.with_.reached.tcp.1 reads named now_).2.1 x more (List.mem_of_getElem? came)

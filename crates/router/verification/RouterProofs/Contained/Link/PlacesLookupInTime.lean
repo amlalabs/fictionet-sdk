@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesState
 import RouterProofs.Contained.Link.PlacesCreditOps
 import RouterProofs.Contained.Link.PlacesTimersPost
@@ -7,7 +8,6 @@ import LinkLayer.Effect.Wanted
 import LinkLayer.Effect.ReadyAt
 import LinkLayer.Effect.Spaced
 import LinkLayer.Effect.WhenElapsed
-import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 import FictionetLayerLink.Groups.HEADER
 
 /-! # Pending IPv4 and non-tentative IPv6 lookup timeliness on `Places`
@@ -220,6 +220,24 @@ private theorem places_prepare_arp_keeps {now : U64} {t l : PLink}
       have hfr := hscan.frame
       rw [hfr]; exact hk
 
+/-- A `Link::prepare` that answers nothing and has nothing deferred found nothing to ask for,
+at the time of the call. -/
+private theorem places_prepare_none_ask {l0 l : PLink} {ms : U64} (hdef : l.deferred = .Never)
+    (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare placesMem l0 ms = ok (none, l))
+    (hle : l.now.val ≤ ms.val) (hlt : ms.val < U64.max) :
+    l.now.val = ms.val ∧ ∃ s1 s2 s3, LinkEffect.PrepareSettle placesMem l0 ms s1 s2 s3 ∧
+      s3.now = s1.now ∧ s1.now = l.now ∧ LinkEffect.PrepareAsk placesMem s3 none l := by
+  cases (LinkEffect.prepare_effect placesMem l0 ms none l).mp hprep with
+  | @held _ _ s3 _ _ hheld hh =>
+    have hdef3 : s3.deferred = .Never := (congrArg (·.deferred) hh.with_due).symm.trans hdef
+    rw [hdef3] at hheld; simp [LinkEffect.deferredAt] at hheld
+  | rest hs _ ask _ =>
+    obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
+    have hnow : l.now = _ := congrArg (·.now) ask.frame
+    have hadv := LinkEffect.advancedNow_val l0.now ms
+    rw [← hs1n, ← hs3n, ← hnow] at hadv
+    exact ⟨by omega, _, _, _, hs, hs3n, (hnow.trans hs3n).symm, ask⟩
+
 /-! ## 3. Pending IPv4 lookup timeliness -/
 
 /-- After `Link::prepare` returns `none` with `deferred = .Never` at time `ms`
@@ -261,34 +279,13 @@ theorem places_lookup_v4_pending_in_time {R : Type} {p : Nat} {set : PortSet} {v
         | V6 a =>
           rw [ha] at hc_eq; change a.val = own at hc_eq
           rw [← hc_eq, a.property] at hown_len; cases hown_len
-  have hnow_and_arp : l.now.val = v.ms ∧
-      ∃ t, t.now = l.now ∧ LinkEffect.PrepareArp placesMem l.now t none l := by
-    cases (LinkEffect.prepare_effect placesMem l0 ms none l).mp hprep with
-    | @due s1 s2 s3 _ _ due _ hs _ _ _ _ _ _ ha =>
-      obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
-      have hk := places_prepare_arp_keeps ha
-      have hnow_eq : l.now.val = v.ms := by
-        have h1 : l.now = LinkEffect.advancedNow l0.now ms := by rw [hk.1]; exact hs3n.trans hs1n
-        have h2 : min ms.val (U64.max - 1) ≤ l.now.val := by rw [h1, LinkEffect.advancedNow_val]; omega
-        have h3 := (h.asked_inv heth).now_le_ms
-        omega
-      have hl_s1 : s1.now = l.now := hs3n.symm.trans hk.1.symm
-      exact ⟨hnow_eq, { s3 with due := due }, hk.1.symm, hl_s1 ▸ ha⟩
-    | @idle s1 s2 s3 _ _ hs _ _ _ ha =>
-      obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
-      have hk := places_prepare_arp_keeps ha
-      have hnow_eq : l.now.val = v.ms := by
-        have h1 : l.now = LinkEffect.advancedNow l0.now ms := by rw [hk.1]; exact hs3n.trans hs1n
-        have h2 : min ms.val (U64.max - 1) ≤ l.now.val := by rw [h1, LinkEffect.advancedNow_val]; omega
-        have h3 := (h.asked_inv heth).now_le_ms
-        omega
-      have hl_s1 : s1.now = l.now := hs3n.symm.trans hk.1.symm
-      exact ⟨hnow_eq, s3, hk.1.symm, hl_s1 ▸ ha⟩
-    | @held s1 s2 s3 _ _ hheld hh =>
-      have hdef3 : l.deferred = s3.deferred := by cases hh <;> rfl
-      rw [hdef] at hdef3
-      rw [← hdef3] at hheld; simp [LinkEffect.deferredAt] at hheld
-  obtain ⟨hnow_eq, t, htnow, ha⟩ := hnow_and_arp
+  obtain ⟨hnow_ms, _, _, s3, _, _, _, ask⟩ :=
+    places_prepare_none_ask hdef hprep (hms ▸ (h.asked_inv heth).now_le_ms) hms_lt
+  have hnow_eq : l.now.val = v.ms := hnow_ms.trans hms
+  obtain ⟨t, htnow, ha⟩ : ∃ t, t.now = l.now ∧ LinkEffect.PrepareArp placesMem t.now t none l := by
+    cases ask with
+    | @due _ _ due _ _ _ _ _ ha => exact ⟨{ s3 with due := due }, (places_prepare_arp_keeps ha).1.symm, ha⟩
+    | idle _ ha => exact ⟨_, (places_prepare_arp_keeps ha).1.symm, ha⟩
   have hquiet : l.now < l.arp_due → v.ms < lk1.last + 1000 := by
     intro hlt_due
     have hle := h.extra.arp_due_le_pending haddr_ne0 j hj n hn hpend hwant
@@ -319,33 +316,17 @@ theorem places_lookup_v4_pending_in_time {R : Type} {p : Nat} {set : PortSet} {v
         have hsA_now : sA.now = t.now := (places_fail_due_arp_keeps hfail).1
         dsimp only at hnow_eq
         by_cases hlt3 : n.sent.val < 3
-        · have hj_le : j ≤ UScalar.cMax .Usize := Nat.le_trans (Nat.le_of_lt hj) (by decide)
-          let jU : Usize := UScalar.ofNat j hj_le
-          have hskip : LinkEffect.WantedSkip placesMem sA sA.now jU := by
-            cases (LinkEffect.wanted_effect placesMem sA sA.now 8#usize).mp (hsA_now ▸ hwanted) with
-            | unaddressed _ h0 => exact absurd h0 haddr_ne0
-            | scan hlen2 _ hfirst =>
-              have h8 : _ = 8#usize := Library.ok_inj (hlen2.symm.trans (Effect.Interface.places_neighbours_len_eq sA))
-              subst h8
-              cases hfirst with
-              | none hall => exact hall jU (Nat.zero_le _) (by change j < (8#usize : Usize).val; exact hj)
-              | hit _ hlt _ hhit => cases hhit; omega
-          cases hskip with
-          | @skip _ n' asRef read waits =>
-            change Array.Insts.CoreConvertAsRefSlice.as_ref sA.neighbours = ok _ at asRef
-            rw [LinkLayerState.array_as_ref_eq] at asRef; obtain rfl := Library.ok_inj asRef
-            obtain ⟨_, hget2⟩ := places_slice_get_eq sA.neighbours read
-            have hget2' : sA.neighbours.val[j]? = some n' := by simpa [jU] using hget2
-            rw [hn] at hget2'; obtain rfl := Option.some.inj hget2'
-            have hnot_sp : ¬ LinkEffect.spacedNow n.asked sA.now = true := by
-              intro hsp
-              have ht := (LinkEffect.asksNow_eq_true n sA.now).mpr ⟨hpend, hwant, hlt3, hsp⟩
-              rw [ht] at waits; cases waits
-            cases ha_n : n.asked with
-            | Never => exact absurd (by simp [LinkEffect.spacedNow]) (ha_n ▸ hnot_sp)
-            | At t0 =>
-              have ht0_le : t0.val ≤ lk1.last := (hasked_le t0 ha_n).1
-              rw [ha_n, LinkEffect.spacedNow_iff] at hnot_sp; omega
+        · have waits := ((Effect.Interface.places_wanted (s := sA) (now := sA.now) (hsA_now ▸ hwanted)).resolve_right
+            fun some_ => Nat.lt_irrefl _ some_.1).2.resolve_left haddr_ne0
+          have hnot_sp : ¬ LinkEffect.spacedNow n.asked sA.now = true := by
+            intro hsp
+            have ht := (LinkEffect.asksNow_eq_true n sA.now).mpr ⟨hpend, hwant, hlt3, hsp⟩
+            rw [waits n (List.mem_of_getElem? hn)] at ht; cases ht
+          cases ha_n : n.asked with
+          | Never => exact absurd (by simp [LinkEffect.spacedNow]) (ha_n ▸ hnot_sp)
+          | At t0 =>
+            have ht0_le : t0.val ≤ lk1.last := (hasked_le t0 ha_n).1
+            rw [ha_n, LinkEffect.spacedNow_iff] at hnot_sp; omega
         · have hsent3 : n.sent = ARP_ATTEMPTS := by
             apply UScalar.eq_of_val_eq
             have ha3 : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
@@ -371,55 +352,10 @@ theorem places_lookup_v4_pending_in_time {R : Type} {p : Nat} {set : PortSet} {v
 
 /-! ## 4. `ready_ns` and `discovery::Link::timers` postconditions for IPv6 -/
 
-private theorem places_ready_ns_loop_skip (s : PLink) (now : U64) :
-    ∀ (k : Nat) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
-      discovery.Link.ready_ns_loop placesMem s.medium s.receive_limit s.device_mtu s.address
-        s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len
-        s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms
-        s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms
-        s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations
-        s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next
-        s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld
-        s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len
-        s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
-        now 8#usize s.nd.cache.to_slice place = ok 8#usize →
-      ∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n →
-        n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
-        when_elapsed n.ns_spaced_from now s.nd.retrans_ms = ok false := by
-  intro k; induction k with
-  | zero => intro place _ _ _ j h1 h2; omega
-  | succ k ih =>
-    intro place hk hle hrun j hj1 hj2 n hgn hne0 hwant
-    have hlt8 : place < 8#usize := by scalar_tac
-    rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left hlt8] at hrun
-    obtain ⟨row, hrow, hrun⟩ := Library.bind_ok_inv hrun
-    obtain ⟨_, hget⟩ := places_slice_get_eq s.nd.cache hrow
-    obtain ⟨b, hb, hrun⟩ := Library.bind_ok_inv hrun
-    have hb_iff : b = true ↔ row.want_ns = .Nothing := by
-      cases hw : row.want_ns <;> rw [hw] at hb <;> obtain rfl := Library.ok_inj hb <;> simp
-    obtain ⟨b1, hb1, hrun⟩ := Library.bind_ok_inv hrun
-    unfold discovery.Link.ns_ready at hb1
-    split at hrun
-    · have h8 := congrArg UScalar.val (Library.ok_inj hrun)
-      have h8v : (8#usize : Usize).val = 8 := rfl; omega
-    · rename_i hcond
-      obtain ⟨pl1, hpl1, hrun⟩ := Library.bind_ok_inv hrun
-      have hpl1v : pl1.val = place.val + 1 := by rw [Library.add_val hpl1]; rfl
-      by_cases hjeq : j = place.val
-      · subst hjeq
-        rw [hget] at hgn; obtain rfl := Option.some.inj hgn
-        cases hb1_val : b1 with
-        | false => rw [hb1_val] at hb1; exact hb1
-        | true =>
-          exfalso; apply hcond
-          have hbf : b = false := by cases hbv : b with | false => rfl | true => exact absurd (hb_iff.mp hbv) hwant
-          simp [hne0, hbf, hb1_val]
-      · exact ih pl1 (by omega) (by omega) hrun j (by omega) hj2 n hgn hne0 hwant
-
 private theorem places_nd_ready_len_zero_ns_false {s : PLink} {now : U64} {len : Usize}
     (hnd : discovery.Link.nd_ready_len placesMem s now = ok len) (hnot : ¬ (len > 0#usize))
     {src : U128} (hsrc : nd.Nd.assigned_source placesMem s.nd = ok src) (hsrc_ne : src ≠ 0#u128)
-    {j : Nat} (hj : j < 8) {n : nd.Neighbour6} (hgn : s.nd.cache.val[j]? = some n)
+    {n : nd.Neighbour6} (mem : n ∈ s.nd.cache.val)
     (hne0 : n.address ≠ 0#u128) (hwant : n.want_ns ≠ .Nothing) :
     when_elapsed n.ns_spaced_from now s.nd.retrans_ms = ok false := by
   unfold discovery.Link.nd_ready_len at hnd
@@ -443,53 +379,7 @@ private theorem places_nd_ready_len_zero_ns_false {s : PLink} {now : U64} {len :
       have hv1 := Library.add_val hi2; have hv2 := Library.add_val hi3; have hv3 := Library.add_val hnd
       have h24 : (24#usize : Usize).val = 24 := rfl
       exfalso; apply hnot; change 0 < len.val; omega
-    · have hns8 : ns = 8#usize := by
-        unfold discovery.Link.ready_ns at hns
-        rw [Effect.Interface.places_cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok,
-          ite_eq_right hsrc_ne] at hns
-        obtain ⟨sl, hsl, hns⟩ := Library.bind_ok_inv hns
-        change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok sl at hsl
-        rw [LinkLayerState.array_as_ref_eq] at hsl; obtain rfl := Library.ok_inj hsl
-        have hle8 : ∀ (k : Nat) (pl : Usize), 8 - pl.val = k → pl.val ≤ 8 →
-            discovery.Link.ready_ns_loop placesMem s.medium s.receive_limit s.device_mtu s.address
-              s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len
-              s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms
-              s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms
-              s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations
-              s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next
-              s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld
-              s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len
-              s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
-              now 8#usize s.nd.cache.to_slice pl = ok ns → ns.val ≤ 8 := by
-          intro k; induction k with
-          | zero =>
-            intro pl _ _ hr
-            rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-            obtain rfl := Library.ok_inj hr; decide
-          | succ k ih =>
-            intro pl _ _ hr
-            rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-            obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-            obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-            obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-            split at hr
-            · obtain rfl := Library.ok_inj hr; omega
-            · obtain ⟨pl1, hpl1, hr⟩ := Library.bind_ok_inv hr
-              have hpl1v : pl1.val = pl.val + 1 := by rw [Library.add_val hpl1]; rfl
-              exact ih pl1 (by omega) (by omega) hr
-        have hle := hle8 8 0#usize rfl (by decide) hns
-        apply UScalar.eq_of_val_eq
-        have hge : 8 ≤ ns.val := by scalar_tac
-        have h8v : (8#usize : Usize).val = 8 := rfl
-        omega
-      subst hns8
-      unfold discovery.Link.ready_ns at hns
-      rw [Effect.Interface.places_cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok,
-        ite_eq_right hsrc_ne] at hns
-      obtain ⟨sl, hsl, hns⟩ := Library.bind_ok_inv hns
-      change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok sl at hsl
-      rw [LinkLayerState.array_as_ref_eq] at hsl; obtain rfl := Library.ok_inj hsl
-      exact places_ready_ns_loop_skip s now 8 0#usize rfl (by decide) hns j (Nat.zero_le _) hj n hgn hne0 hwant
+    · exact Effect.Interface.places_ready_ns_none hns hnslt hsrc hsrc_ne mem hne0 hwant
 
 /-! ## 5. Pending non-tentative IPv6 lookup timeliness -/
 
@@ -528,19 +418,14 @@ theorem places_lookup_v6_pending_non_tentative_in_time {R : Type} {p : Nat} {set
   have hlt32 : l.owed_up_len.val < 32 := by
     have hpos : 0 < pending6Count l := List.countP_pos_iff.mpr ⟨n, List.mem_of_getElem? hn, hpend⟩
     have hcbv := hcb; unfold PlacesCreditBound at hcbv; omega
-  cases (LinkEffect.prepare_effect placesMem l0 ms none l).mp hprep with
-  | @held s1 s2 s3 _ _ hheld hh =>
-    have hdef3 : l.deferred = s3.deferred := by cases hh <;> rfl
-    rw [hdef] at hdef3; rw [← hdef3] at hheld; simp [LinkEffect.deferredAt] at hheld
-  | idle hs _ _ hnotdue ha =>
-    obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
+  obtain ⟨hnow_ms, s1, s2, s3, hs, hs3n, hs1_now, ask⟩ :=
+    places_prepare_none_ask hdef hprep (hms ▸ (h.asked_inv heth).now_le_ms) (by omega)
+  have hnow_eq : l.now.val = v.ms := hnow_ms.trans hms
+  cases ask with
+  | idle hnotdue ha =>
     have hk := places_prepare_arp_keeps ha
-    have hnow_eq : l.now.val = v.ms := by
-      have h1 : l.now = LinkEffect.advancedNow l0.now ms := by rw [hk.1]; exact hs3n.trans hs1n
-      have h2 : min ms.val (U64.max - 1) ≤ l.now.val := by rw [h1, LinkEffect.advancedNow_val]; omega
-      have h3 := (h.asked_inv heth).now_le_ms; omega
     have hlt_due : l.now.val < l.due.val := by
-      rw [hk.1, hk.2.2.1, hs3n]; exact Nat.lt_of_not_ge hnotdue
+      rw [hk.1, hk.2.2.1]; exact Nat.lt_of_not_ge hnotdue
     by_cases hwn : n.want_ns = .Nothing
     · have hdl := h.extra.due_le_cache j hj n hn hne0
       obtain ⟨hsince_le, hdl_le⟩ := hwn_bounds hwn
@@ -555,15 +440,10 @@ theorem places_lookup_v6_pending_non_tentative_in_time {R : Type} {p : Nat} {set
         have hle := hat_le t0 hsp
         have hrv : l.nd.retrans_ms.val = 1000 := by rw [hret1000]; rfl
         omega
-  | @due s1 s2 s3 _ _ _ _ hs _ _ hdue hndlen hnotpos _ ha =>
-    obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
+  | due hdue hndlen hnotpos _ ha =>
+    rw [hs3n] at hdue hndlen
     have hk := places_prepare_arp_keeps ha
-    have hnow_eq : l.now.val = v.ms := by
-      have h1 : l.now = LinkEffect.advancedNow l0.now ms := by rw [hk.1]; exact hs3n.trans hs1n
-      have h2 : min ms.val (U64.max - 1) ≤ l.now.val := by rw [h1, LinkEffect.advancedNow_val]; omega
-      have h3 := (h.asked_inv heth).now_le_ms; omega
     have hs3_nd : s3.nd = l.nd := hk.2.1.symm
-    have hs1_now : s1.now = l.now := hs3n.symm.trans hk.1.symm
     have hs3_ow : s3.owed_up_len.val < 32 := by have := hk.2.2.2.2.2; dsimp only at this; omega
     -- Extract a `discovery.Link.timers` run producing `t1` with `t1.nd = l.nd` and `t1.owed_up_len < 32`
     have htimers_run : ∃ t0 t1, discovery.Link.timers placesMem t0 l.now = ok t1 ∧
@@ -607,7 +487,7 @@ theorem places_lookup_v6_pending_non_tentative_in_time {R : Type} {p : Nat} {set
         rcases hcase with hsrc_ne | ⟨hsrc0, htentf⟩
         · have hsrc3 : nd.Nd.assigned_source placesMem s3.nd = ok src := by rw [hs3_nd]; exact hsrc
           have hwe3 := places_nd_ready_len_zero_ns_false (hs1_now ▸ hndlen) hnotpos hsrc3 hsrc_ne
-            hj (hs3_nd.symm ▸ hn) hne0 hwn
+            (List.mem_of_getElem? (hs3_nd.symm ▸ hn)) hne0 hwn
           rw [hs3_nd] at hwe3; exact hwe3
         · subst hsrc0
           have hsrc_t1 : nd.Nd.assigned_source placesMem t1.nd = ok 0#u128 := by rw [ht1_nd]; exact hsrc
@@ -739,19 +619,14 @@ theorem places_lookup_v6_pending_tentative_in_time {R : Type} {p : Nat} {set : P
   have hlt32 : l.owed_up_len.val < 32 := by
     have hpos : 0 < pending6Count l := List.countP_pos_iff.mpr ⟨n, List.mem_of_getElem? hn, hpend⟩
     have hcbv := hcb; unfold PlacesCreditBound at hcbv; omega
-  cases (LinkEffect.prepare_effect placesMem l0 ms none l).mp hprep with
-  | @held s1 s2 s3 _ _ hheld hh =>
-    have hdef3 : l.deferred = s3.deferred := by cases hh <;> rfl
-    rw [hdef] at hdef3; rw [← hdef3] at hheld; simp [LinkEffect.deferredAt] at hheld
-  | idle hs _ _ hnotdue ha =>
-    obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
+  obtain ⟨hnow_ms, s1, s2, s3, hs, hs3n, hs1_now, ask⟩ :=
+    places_prepare_none_ask hdef hprep (hms ▸ (h.asked_inv heth).now_le_ms) (by omega)
+  have hnow_eq : l.now.val = v.ms := hnow_ms.trans hms
+  cases ask with
+  | idle hnotdue ha =>
     have hk := places_prepare_arp_keeps ha
-    have hnow_eq : l.now.val = v.ms := by
-      have h1 : l.now = LinkEffect.advancedNow l0.now ms := by rw [hk.1]; exact hs3n.trans hs1n
-      have h2 : min ms.val (U64.max - 1) ≤ l.now.val := by rw [h1, LinkEffect.advancedNow_val]; omega
-      have h3 := (h.asked_inv heth).now_le_ms; omega
     have hlt_due : l.now.val < l.due.val := by
-      rw [hk.1, hk.2.2.1, hs3n]; exact Nat.lt_of_not_ge hnotdue
+      rw [hk.1, hk.2.2.1]; exact Nat.lt_of_not_ge hnotdue
     refine ⟨noSourceNow6_of_fresh_dad h heth hsrc0 htent
       (fun k hk_lt o hgo hst h0 => by
         have hdl_ge := h.extra.due_le_dad k hk_lt o hgo hst
@@ -776,15 +651,10 @@ theorem places_lookup_v6_pending_tentative_in_time {R : Type} {p : Nat} {set : P
         | At t0 =>
           have ht0 := hsp_le t0 hsp
           rw [hsp] at hdue_le; dsimp only [LinkLayerState.whenReady] at hdue_le; omega
-  | @due s1 s2 s3 _ _ _ _ hs _ _ hdue hndlen hnotpos _ ha =>
-    obtain ⟨hs1n, hs3n, _, _⟩ := places_prepare_settle_now hs
+  | due hdue hndlen hnotpos _ ha =>
+    rw [hs3n] at hdue hndlen
     have hk := places_prepare_arp_keeps ha
-    have hnow_eq : l.now.val = v.ms := by
-      have h1 : l.now = LinkEffect.advancedNow l0.now ms := by rw [hk.1]; exact hs3n.trans hs1n
-      have h2 : min ms.val (U64.max - 1) ≤ l.now.val := by rw [h1, LinkEffect.advancedNow_val]; omega
-      have h3 := (h.asked_inv heth).now_le_ms; omega
     have hs3_nd : s3.nd = l.nd := hk.2.1.symm
-    have hs1_now : s1.now = l.now := hs3n.symm.trans hk.1.symm
     have hs3_ow : s3.owed_up_len.val < 32 := by have := hk.2.2.2.2.2; dsimp only at this; omega
     have htimers_run : ∃ t0 t1, discovery.Link.timers placesMem t0 l.now = ok t1 ∧
         t1.nd = l.nd ∧ t1.owed_up_len.val < 32 := by

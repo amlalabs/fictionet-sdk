@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpRetryOperations
 import StackProofs.Top.Glue.PollUdpFullOperations
-import StackProofs.Top.Glue.PollTcpFallbackPrep
+import StackProofs.Top.Glue.PollRankUdp
 import StackProofs.Top.Glue.PollUdpRetainedSourceHead
 import IpLayer.Top.Pads
 import LinkLayer.Effect.Discovery.Resolving

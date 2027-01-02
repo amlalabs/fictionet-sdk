@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Top.GlueSettleInv
 
 /-! # ND6 `next_due` bounds and `due` soundness for `RouterLink` links
@@ -372,115 +373,13 @@ theorem places_due_sound_of_le_now {s : PLink} {t : U64}
           exact ih at1 (by scalar_tac) (by scalar_tac)
     rw [hloop owned.length 0#usize (by scalar_tac) (by scalar_tac)]
     exact congrArg ok (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hown_len))
-  · have hasrc : ∃ src, nd.Nd.assigned_source Effect.Places.placesMem s.nd = ok src := by
-      have howned : ∃ owned, nd.Nd.owned Effect.Places.placesMem s.nd = ok owned := by
-        unfold nd.Nd.owned
-        change ∃ sl, (do
-          let a ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.own
-          core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice nd.Own) a
-            { «end» := s.nd.own_len }) = ok sl
-        rw [LinkLayerState.array_as_ref_eq, Std.bind_ok]
-        simp only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeToUsizeSlice.index]
-        have hb : s.nd.own_len.val ≤ s.nd.own.to_slice.length := by
-          simp [Slice.length, Array.val_to_slice, s.nd.own.property]; exact hinv.own_len_le
-        rw [ite_eq_left hb]; exact ⟨_, rfl⟩
-      obtain ⟨owned, howned⟩ := howned
-      obtain ⟨hown_len, _⟩ := places_nd_owned_spec hinv.own_len_le howned
-      unfold nd.Nd.assigned_source; rw [howned, Std.bind_ok]
-      have hlp : ∀ (k : Nat) (at_ : Usize), owned.length - at_.val = k → at_.val ≤ owned.length →
-          ∃ src, nd.Nd.assigned_source_loop owned at_ = ok src := by
-        intro k; induction k with
-        | zero =>
-          intro at_ _ _
-          rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_right (by scalar_tac)]; exact ⟨0#u128, rfl⟩
-        | succ k ih =>
-          intro at_ _ _
-          obtain ⟨o, ho, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec owned at_ (by omega))
-          obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
-            (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-          rw [nd.Nd.assigned_source_loop.eq_1, ite_eq_left (by scalar_tac), ho, Std.bind_ok]
-          cases o.state with
-          | Assigned =>
-            cases o.anycast with
-            | false => exact ⟨o.address, by simp only [Std.bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]⟩
-            | true =>
-              simp only [Std.bind_ok, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hat1]
-              exact ih at1 (by scalar_tac) (by scalar_tac)
-          | Tentative | Duplicate =>
-            simp only [Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1]
-            exact ih at1 (by scalar_tac) (by scalar_tac)
-      exact hlp owned.length 0#usize (by scalar_tac) (by scalar_tac)
-    obtain ⟨src, hsrc⟩ := hasrc
-    unfold discovery.Link.ready_ns
-    rw [Effect.Interface.places_cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
-    by_cases h0 : src = 0#u128
-    · rw [ite_eq_left h0]
-    · rw [ite_eq_right h0]
-      change (do
-        let cache ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache
-        discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit s.device_mtu
-          s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity
-          s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms
-          s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms
-          s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
-          s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation
-          s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
-          s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up
-          s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
-          s.last_deferral s.prior_deferral t 8#usize cache 0#usize) = ok 8#usize
-      rw [LinkLayerState.array_as_ref_eq, Std.bind_ok]
-      have hloop : ∀ (k : Nat) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
-          discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit s.device_mtu
-            s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity
-            s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms
-            s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms
-            s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
-            s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation
-            s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
-            s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up
-            s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
-            s.last_deferral s.prior_deferral t 8#usize s.nd.cache.to_slice place = ok 8#usize := by
-        intro k; induction k with
-        | zero =>
-          intro place _ _
-          rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)]
-        | succ k ih =>
-          intro place _ _
-          have hlen8 : place.val < s.nd.cache.to_slice.length := by
-            simp [Slice.length, Array.val_to_slice, s.nd.cache.property]; omega
-          obtain ⟨row, hrow, hrowv⟩ := LinkStationSend.ok_of_spec
-            (Slice.index_usize_spec s.nd.cache.to_slice place hlen8)
-          have hget : s.nd.cache.val[place.val]? = some row := by
-            rw [List.getElem?_eq_getElem (by rw [s.nd.cache.property]; scalar_tac)]
-            simpa [Array.val_to_slice] using congrArg some hrowv.symm
-          obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
-            (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
-          rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left (by scalar_tac), hrow, Std.bind_ok]
-          unfold discovery.Link.ns_ready
-          rw [LinkLayerState.when_elapsed_spec]
-          by_cases hne : row.address ≠ 0#u128
-          · cases hw : row.want_ns with
-            | Nothing =>
-              simp only [not_true_eq_false, decide_false, Bool.and_false, Bool.false_and,
-                Bool.false_eq_true, ↓reduceIte, hpl1, Std.bind_ok]
-              exact ih pl1 (by scalar_tac) (by scalar_tac)
-            | Multicast | Unicast =>
-              obtain ⟨hnev, hat⟩ := hextra.due_le_ns ⟨src, hsrc, Or.inl h0⟩ place.val (by omega) row hget hne
-                (by rw [hw]; simp)
-              cases hsp : row.ns_spaced_from with
-              | Never =>
-                have hz := hnev hsp; omega
-              | At f =>
-                have hle_f := hat f hsp
-                have hnot_el : ¬ (f.val + s.nd.retrans_ms.val ≤ t.val) := by omega
-                simp only [Std.bind_ok, hnot_el, decide_false, Bool.and_false,
-                  Bool.false_eq_true, ↓reduceIte, hpl1]
-                exact ih pl1 (by scalar_tac) (by scalar_tac)
-          · have hz : row.address = 0#u128 := Classical.not_not.mp hne
-            cases row.want_ns <;>
-              simp only [hz, bne_self_eq_false, Std.bind_ok, Bool.false_and,
-                Bool.false_eq_true, ↓reduceIte, hpl1] <;>
-              exact ih pl1 (by scalar_tac) (by scalar_tac)
-      exact hloop 8 0#usize rfl (by decide)
+  · obtain ⟨_, source⟩ := places_nd_assigned_source_ok s.nd hinv.own_len_le
+    obtain ⟨ns, run⟩ := Effect.Interface.places_ready_ns_of_source (now := t) source
+    rcases Effect.Interface.places_ready_ns run with ⟨rfl, _⟩ | ⟨below, ⟨src, source, some_⟩, n, row, used, wants, spaced⟩
+    · exact run
+    · obtain ⟨never, later⟩ := hextra.due_le_ns ⟨src, source, Or.inl some_⟩ ns.val below n row used wants
+      cases from_ : n.ns_spaced_from with
+      | Never => have := never from_; omega
+      | At f => have := later f from_; rw [from_] at spaced; dsimp only at spaced; omega
 
 end RouterProofs.Top

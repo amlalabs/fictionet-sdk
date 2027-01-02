@@ -84,10 +84,11 @@ def EgressQueueChoice
   else ∃ tick, Stack.impl.last_now lm.mem im.mem start.ifaceState.stack = ok tick ∧
     sockets.tcp.TcpSockets.egress_due tcp start.sockets.tcp tick = ok (!tcpIdle)
 
-/-- The state the loop's first phase starts in: no packet has stayed inside the host in this egress yet. -/
+/-- The state the loop's first phase starts in: in this egress no packet has stayed inside
+the host yet, and the device took no frame. -/
 abbrev EgressState.begun (start : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) :
     EgressState lm im D TM UM TE UE B G C O U P Rows Addr :=
-  { start with ifaceState := { start.ifaceState with local_turns := 0#u8 } }
+  { start with ifaceState := { start.ifaceState with local_turns := 0#u8, stack.sent := false } }
 
 /-- The initial lower drain, scheduler and optional resume at the selected queues. -/
 def EgressLoopRun
@@ -145,7 +146,8 @@ theorem egress_loop_iff
         obtain ⟨mid, resume, phase, finish⟩ := (egress_for_queues_iff (start := start.begun)).mp rest
         exact ⟨false, mid, resume, ⟨tick, clock, read⟩, phase, finish⟩
     · rintro ⟨idle, mid, resume, ⟨tick, clock, read⟩, phase, finish⟩
-      rw [clock, Std.bind_ok, read, Std.bind_ok]
+      obtain rfl := Library.ok_inj ((StackEffect.last_now_eq _).symm.trans clock)
+      rw [StackEffect.last_now_eq, Std.bind_ok, read, Std.bind_ok]
       cases idle <;> exact (egress_for_queues_iff (start := start.begun)).mpr ⟨mid, resume, phase, finish⟩
 
 theorem finish_frame_cycle_iff

@@ -90,7 +90,7 @@ def iface.egress.InterfaceOf.send_tcp_eth
         socket_set.tcp.host plan buf
     let device1 := lent_back (some buf1)
     let device2 ← deviceDeviceInst.send device1
-    ok (true, stack1,
+    ok (true, { stack1 with sent := true },
       { socket_set with tcp := { socket_set.tcp with host := t } }, device2)
 
 end fictionet_stack

@@ -53,11 +53,13 @@ private structure TurnStart (m : PublicModel p) (s : stackOn! p.link p.ip) : Pro
   linked : LinkedRecords m.linkEvents m.ipEvents
   link : ∃ l, m.base.link.Rel₁ s.link l m.linkEvents
   since : PublicIpTimed m s.last_now s.ip []
+  owes : ∃ owed, IpLayerQueue.Owes (ipMem p.ip) s.ip.host.icmp owed
 
 private theorem PublicReached.turn (reached : PublicReached p before m) (ready : PublicTurnReady p before m) :
     TurnStart m (unlimitedStack before.ifaceState.stack) :=
   have ⟨_, within, _⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
-  ⟨within, ready.ip, reached.crossed.lower.linked, ⟨_, ready.lower.link⟩, .start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩⟩
+  have ⟨_, _, _, _, _, _, at_⟩ := PublicPollAt.ip_at reached
+  ⟨within, ready.turn, reached.crossed.lower.linked, ⟨_, ready.lower.link⟩, .start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩, _, at_.inv.owed⟩
 
 private theorem turn_counts {turns : U8} (room : ¬ turns ≥ iface.egress.LOCAL_TURN_LIMIT) : ∃ next, turns + 1#u8 = ok next := by
   have most : iface.egress.LOCAL_TURN_LIMIT.val = 64 := by simp [iface.egress.LOCAL_TURN_LIMIT]
@@ -123,10 +125,16 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
   obtain ⟨place, stop, room⟩ := inside_room (turn := turn) rfl start.within start.ready header home not4 not6 bare payload sum
       start.since
   obtain ⟨wrote, after, emit⟩ := emit_local_udp_returns room (sends _ rfl).emit
+  obtain ⟨_, owes⟩ := start.owes
+  obtain ⟨pressed, asked⟩ := pressed_runs (lm := p.link) (s := { i.stack with turn }) owes
   unfold iface.egress.InterfaceOf.turn_back_udp
   split
   · exact ⟨_, rfl⟩
   rename_i few
+  rw [asked, Std.bind_ok]
+  cases pressed with
+  | true => exact ⟨_, rfl⟩
+  | false =>
   obtain ⟨turns, count⟩ := turn_counts few
   obtain ⟨no, -⟩ | ⟨_, _, _, is, reach, stands, wrote⟩ := StackEffect.Tx.EmitLocalUdp.of_run emit
   · cases no
@@ -144,7 +152,7 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
           start.within
       start.ready header home not4 not6 bare payload sum long stood wraps written gave ⟨rfl, rfl⟩ start.since reach stands
     exact ⟨_, by
-      rw [emit, bind_ok]
+      rw [ite_eq_right Bool.false_ne_true, emit, bind_ok]
       simp only [uncurry_apply_pair]
       rw [count, bind_ok, back, bind_ok, uncurry_apply_pair]⟩
 

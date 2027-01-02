@@ -24,6 +24,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Lemmas.Progress.StateAgree
 import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Unsent
 
 /-! # Top-level RFC refinement proof for a host's link
 
@@ -194,95 +195,6 @@ theorem send6_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
         (q1 := { q.at t with nd := { q.nd with dest := q.nd.dest.sent (_root_.Link.Nd.ip6At f.bytes 24) hop, missedDeadline := m } })
         hc hne_inc hm_f hnod hnd_own hmatch
 
-/-- Under `StateInv c s q` and `SolicitAtInv s`, if `s.now < s.due` then `nd_ready_len s s.now = 0`. -/
-theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : lm.State}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hsol : SolicitAtInv s)
-    (hlt : s.now.val < s.due.val) :
-    ∀ len, discovery.Link.nd_ready_len lm.mem s s.now = ok len → len.val = 0 := by
-  intro len hlen
-  obtain ⟨len', dad, ns, src, rs, nd_ready_len_post⟩ :=
-    LinkLayerNdWire.nd_ready_len_spec s s.now inv.own_len_le
-  have hdad := nd_ready_len_post.dad_run
-  have hns := nd_ready_len_post.ns_run
-  have hsrc := nd_ready_len_post.assigned
-  have hrs := nd_ready_len_post.rs_run
-  have hrl := nd_ready_len_post.len_run
-  have hiff0 := nd_ready_len_post.len_zero_iff
-  rw [hlen, ok.injEq] at hrl; subst hrl
-  apply hiff0.mpr
-  refine ⟨?_, ?_, ?_⟩
-  · -- `dad.val = s.nd.own_len.val`
-    obtain ⟨dad', ready_dad_post⟩ :=
-      LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
-    have hdad' := ready_dad_post.run
-    have hdad_le := ready_dad_post.le
-    have hdad_found := ready_dad_post.found
-    rw [hdad, ok.injEq] at hdad'; subst hdad'
-    by_contra hne
-    have hlt_d : dad.val < s.nd.own_len.val := by omega
-    obtain ⟨o, ho, htent, hlt_tr, -, hpass⟩ := hdad_found hlt_d
-    have hdb := inv.due_bound.2.1 dad.val hlt_d o ho htent
-    have hdad1 : s.nd.dad_transmits.val = 1 := by rw [inv.dad_one]; rfl
-    have hs0 : o.dad.sent.val = 0 := by omega
-    have h_dad := inv.own_dad_inv dad.val hlt_d o ho htent
-    have hst_le := h_dad.started_le
-    have hsent0 := h_dad.unsent
-    obtain ⟨-, hdl⟩ := hsent0 hs0
-    have hra : ownRetryAt o s.nd.retrans_ms ≤ s.now.val := by
-      unfold ownRetryAt
-      cases hr : o.refused with
-      | Never => exact Nat.zero_le _
-      | At t => exact hpass t hr
-    have hact : activeAt (max (q.nd.started (ip6Of o.address)) (ownRetryAt o s.nd.retrans_ms)) ≤
-        max (q.nd.started (ip6Of o.address)) (ownRetryAt o s.nd.retrans_ms) := Nat.min_le_left _ _
-    omega
-  · -- `ns.val = s.nd.cache.val.length`
-    obtain ⟨ns', src', ready_ns_post⟩ :=
-      LinkLayerNdWire.ready_ns_spec s s.now inv.own_len_le
-    have hns' := ready_ns_post.run
-    have hns_le := ready_ns_post.idx_le
-    have hns_found := ready_ns_post.found
-    rw [hns, ok.injEq] at hns'; subst hns'
-    by_contra hne
-    have hlt_n : ns.val < s.nd.cache.val.length := by omega
-    obtain ⟨source, n, hn, hnz, hwn, hsp⟩ := hns_found hlt_n
-    have sends : ¬ awaitsTest s.nd := fun waits =>
-      source ((Library.ok_inj (ready_ns_post.assigned.symm.trans
-        (LinkLayerNdCore.assigned_source_eq s.nd inv.own_len_le))).trans waits.1)
-    have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
-    have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
-    have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤ s.now.val := by
-      cases hwm : n.ns_spaced_from with
-      | Never => simp [whenReady]
-      | At t0 =>
-        rw [hwm] at hsp
-        simp only [whenReady]; omega
-    have hact : nsDueAt s.nd n ≤
-        whenReady n.ns_spaced_from s.nd.retrans_ms.val := by
-      rw [nsDueAt_sends sends]; exact Nat.min_le_left _ _
-    omega
-  · -- `rs = false`
-    obtain ⟨rs', hrs', hrs_iff⟩ := LinkLayerNdWire.ready_rs_spec s s.now
-    rw [hrs, ok.injEq] at hrs'; subst hrs'
-    cases hrsv : rs with
-    | false => rfl
-    | true =>
-      exfalso
-      obtain ⟨hsa_ne, -, hcas⟩ := hrs_iff.mp hrsv
-      have hdb := inv.due_bound.1
-      rcases hsol hsa_ne with ⟨hs0, hsa_eq⟩ | ⟨hpos, -, l, hl_eq, hsa_eq⟩
-      · rcases hcas with ⟨-, hle_d⟩ | ⟨hne0, -⟩
-        · have hact : activeAt (s.nd.enabled_at.val + s.nd.rs_delay.val) ≤
-              s.nd.enabled_at.val + s.nd.rs_delay.val := Nat.min_le_left _ _
-          omega
-        · exact hne0 hs0
-      · rcases hcas with ⟨hs0, -⟩ | ⟨-, hlr⟩
-        · have : s.nd.solicitations.val = 0 := by rw [hs0]; rfl
-          omega
-        · rw [hl_eq] at hlr
-          have hact : activeAt (l.val + 4000) ≤ l.val + 4000 := Nat.min_le_left _ _
-          omega
-
 /-- What `flush_expired_clean` gives about `es`, `q'`. -/
 structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
@@ -328,7 +240,7 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : lm.State}
 
 /-- What `write_request_preserves_nd` gives about `s'`, `out'`, `es`, `q'`. -/
 structure WriteRequestPreservesNdPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : lm.State) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : fictionet_layer_link.Link.write_request lm.mem s out = ok (s', out')
+  run : fictionet_layer_link.Link.write_request lm.mem s out = ok (true, s', out')
   out_len : out'.val.length = 60
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   below_out : (es.flatMap (_root_.Link.Calls.rfc c).below) = []
@@ -403,23 +315,6 @@ theorem refused_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.L
     RefusedSpecPost c s q now why := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
   exact LinkStep.station_iff.mpr ⟨q.arp, q.nd.missedDeadline, { station := rfl, missed := rfl, next := (by cases q; rfl), ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inl rfl }⟩
-
-theorem scratch_slice_ok (n : Usize) (hle : n.val ≤ 96) :
-    ∃ (s1 : Slice U8) (back : Slice U8 → Std.Array U8 96#usize),
-      core.array.Array.index_mut
-        (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
-        (Array.repeat 96#usize 0#u8) { «end» := n } = ok (s1, back) ∧
-      s1.length = n.val := by
-  unfold core.array.Array.index_mut
-  have hlen : n.val ≤ (Array.repeat 96#usize 0#u8).to_slice.length := by
-    simp [Slice.length, Array.val_to_slice, Array.repeat_val]; exact hle
-  obtain ⟨⟨s1, b⟩, hs1, -, hs1_len, -⟩ := LinkStationSend.ok_of_spec (show
-      core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
-        (Array.repeat 96#usize 0#u8).to_slice { «end» := n } ⦃ p =>
-        p.1.val = (Array.repeat 96#usize 0#u8).to_slice.val.slice 0 n.val ∧ p.1.length = n.val ∧
-        ∀ s', (p.2 s').val = (Array.repeat 96#usize 0#u8).to_slice.val.setSlice! 0 s'.val ⦄ by
-    step as ⟨p, h1, h2, h3⟩; exact ⟨h1, h2, h3⟩)
-  exact ⟨s1, fun o => (Array.repeat 96#usize 0#u8).from_slice (b o), by simp [core.ops.index.IndexMutSlice, hs1], hs1_len⟩
 
 theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {w : _root_.Link.Bytes}
@@ -553,14 +448,10 @@ below refused: the reading's refused `dadNs`, which counts nothing. -/
 theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hsol : SolicitAtInv s)
     (now : U64) (hnow : min now.val (U64.max - 1) ≤ s.now.val)
-    (hready : s.owed_len = 0#usize)
+    (due : s.now ≥ s.due)
     (dad : Usize) (hdad : discovery.Link.ready_dad lm.mem s s.now = ok dad)
     (hlt : dad.val < s.nd.own_len.val) (f : fictionet_interface_datagrams.SendRefusal) :
     ∃ s_u es_u q_u, DadUnsentSpecPost c s q now f s_u es_u q_u := by
-  have hadv : fictionet_layer_link.Link.advance lm.mem s now = ok s := by
-    rw [advance_spec]
-    have hnot : ¬ (callNow now > s.now) := by intro h; have : s.now.val < (callNow now).val := h; rw [callNow_val] at this; omega
-    simp only [hnot, ↓reduceIte]
   obtain ⟨dad', ready_dad_post⟩ := LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
   have hdad' := ready_dad_post.run
   have hfound := ready_dad_post.found
@@ -573,13 +464,8 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : lm.State}
   have hstep_own := dad_refused_post.step_own
   have inv' := dad_refused_post.inv
   have hs' := dad_refused_post.frame
-  have hun : lm.layer.unsent s now f = ok s' := by
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now f = _
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
-    have hlt' : dad < s.nd.own_len := hlt
-    rw [hadv, Std.bind_ok, ite_eq_left hready, hdad, Std.bind_ok,
-      ite_eq_left_of_eq_true _ _ (eq_true hlt')]
-    exact hrun
+  have hun : lm.layer.unsent s now f = ok s' :=
+    LinkEffect.unsent_effect.mpr (by rw [LinkEffect.advancedLink_at hnow]; exact .tested due hdad hlt hrun)
   let ev : _root_.Link.Calls.Ev :=
     .deviceRefusedOwn (readSendRefusal f) (.dadNs s.now.val (ip6Of o.address))
   let q_u : _root_.Link.Calls.State :=

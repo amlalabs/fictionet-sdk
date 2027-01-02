@@ -66,6 +66,17 @@ private theorem LookupOwed.failDueArp (held : LookupOwed a address) (ran : Link.
   | nil => rw [scan.nil_eq]; exact held.owed
   | cons _ _ => exact .inl (by simp only [List.length_cons] at queued; omega)
 
+/-- The row a lookup takes, and the ARP timer, are all that the last part of it writes. -/
+theorem _root_.LinkEffect.Resolve4Tail.keeps {s : lm.State} {at_ count p : Usize}
+    (tail : Resolve4Tail lm.mem s address at_ count p b) :
+    LinkRecord.Keeps [.neighbours, .neighboursUsed, .neighbourHint, .arpDue] s b := by
+  cases tail with
+  | noCredit _ _ _ _ => exact .refl _ _
+  | write _ _ _ _ forget _ _ _ ask =>
+    rw [forget_neighbour_hint_eq, ok.injEq] at forget
+    subst forget
+    frame_same using ask_at_keeps_parts lm.mem ask
+
 /-- A lookup first runs any due ARP failures, then writes the ARP table and its timer alone. -/
 theorem resolve4_due_split {other : U32} (ran : Link.resolve4 lm.mem a now other = ok b) :
     b = a ∨ ∃ s1, Resolve4Due lm.mem a now s1 ∧
@@ -74,13 +85,17 @@ theorem resolve4_due_split {other : U32} (ran : Link.resolve4 lm.mem a now other
   | group _ => exact .inl rfl
   | failed _ _ due | unaddressed _ _ _ due | held _ _ _ _ _ _ _ due => exact .inr ⟨_, due, .refl _ _⟩
   | full _ _ _ _ _ _ _ _ _ ask due => exact .inr ⟨_, due, by frame_same using ask_at_keeps_parts lm.mem ask⟩
-  | taken _ _ _ _ _ _ tail due =>
-    cases tail with
-    | noCredit _ _ _ _ => exact .inr ⟨_, due, .refl _ _⟩
-    | write _ _ _ _ forget _ _ _ ask =>
-      rw [forget_neighbour_hint_eq, ok.injEq] at forget
-      subst forget
-      exact .inr ⟨_, due, by frame_same using ask_at_keeps_parts lm.mem ask⟩
+  | taken _ _ _ _ _ _ tail due => exact .inr ⟨_, due, tail.keeps⟩
+
+/-- A lookup that leaves no notice owed ended none first. -/
+theorem _root_.LinkEffect.Resolve4Due.same {s : lm.State} (due : Resolve4Due lm.mem a now s) (ready : LinkReady a)
+    (none_ : s.owed_up_len.val = 0) : s = a := by
+  cases due with
+  | skip => rfl
+  | fail _ ran =>
+    obtain ⟨_, _, run, scan⟩ := fail_due_arp_read a now ready.owed_up_start ready.owed_up_len
+    obtain rfl := Library.ok_inj (run.symm.trans ran)
+    exact (LinkLayerNdCore.arp_scan_keeps_upper_queue scan).2.2 none_
 
 /-- A lookup writes the ARP table, its timer, and notices owed up alone. -/
 theorem resolve4_keeps_parts {other : U32} (ran : Link.resolve4 lm.mem a now other = ok b) :
@@ -109,7 +124,7 @@ theorem resolve4_owed_up_len_le {other : U32} (ran : Link.resolve4 lm.mem a now 
     exact h1
 
 private theorem LookupOwed.writeRequest {out out' : Slice U8} (held : LookupOwed a address)
-    (ran : Link.write_request lm.mem a out = ok (b, out')) : 0 < b.owed_up_len.val ∨ RowOpen b address := by
+    (ran : Link.write_request lm.mem a out = ok (true, b, out')) : 0 < b.owed_up_len.val ∨ RowOpen b address := by
   obtain ⟨at_, count, -, -, same, other⟩ := write_request_effect lm.mem ran
   by_cases last : at_ = count
   · rw [same last]; exact held.owed

@@ -27,17 +27,17 @@ def FirstOwed (rest : List StackBoundary.Frame) (f : StackBoundary.Frame) (left 
   rest = f :: left ∨ rest = [] ∧ left = [] ∧ byteAt f.bytes 0 / 16 = 6
 
 private theorem first_of {more left : List StackBoundary.Frame} {f : StackBoundary.Frame}
-    (six : ∀ f ∈ more, byteAt f.bytes 0 / 16 = 6) (whole : rest ++ more = f :: left) :
-    ∃ left' more', FirstOwed rest f left' ∧ left = left' ++ more' ∧ ∀ f ∈ more', byteAt f.bytes 0 / 16 = 6 := by
+    (six : ∀ f ∈ more, SixToOne f) (whole : rest ++ more = f :: left) :
+    ∃ left' more', FirstOwed rest f left' ∧ left = left' ++ more' ∧ ∀ f ∈ more', SixToOne f := by
   rcases List.append_eq_cons_iff.mp whole with ⟨rfl, rfl⟩ | ⟨left', rfl, same⟩
-  · exact ⟨[], _, .inr ⟨rfl, rfl, six f (List.mem_cons_self ..)⟩, rfl, fun f here => six f (List.mem_cons_of_mem _ here)⟩
+  · exact ⟨[], _, .inr ⟨rfl, rfl, (six f (List.mem_cons_self ..)).version⟩, rfl, fun f here => six f (List.mem_cons_of_mem _ here)⟩
   · exact ⟨left', more, .inl rfl, same, six⟩
 
 /-- What `prepare` offers is the first message owed. -/
 private theorem IpOwesFirst.first {head : layer.Header (fictionet_interface_packets.Frame U32)}
     (first : IpOwesFirst rest before) (offered : Offered (ipMem im) before.host head) :
     ∃ f left more, FirstOwed rest f left ∧ HeaderOf head f ∧ Owes (ipMem im) before.host.icmp (f :: (left ++ more)) ∧
-      ∀ f ∈ more, byteAt f.bytes 0 / 16 = 6 := by
+      ∀ f ∈ more, SixToOne f := by
   obtain ⟨_, owes, more, rfl, six⟩ := first.owes
   obtain ⟨f, _, whole, asked⟩ := offered.message StackDriven.ipMem_laws first.quiet owes
   obtain ⟨left, more', f_, rfl, six'⟩ := first_of six whole

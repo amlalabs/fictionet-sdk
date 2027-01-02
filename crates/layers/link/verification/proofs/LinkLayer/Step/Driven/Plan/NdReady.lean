@@ -160,6 +160,11 @@ theorem nd_ready_len_told {s s' : lm.State}
   · unfold nsReadyPred
     rw [frame]
 
+/-- The address tests ready read neither the Neighbor Cache nor its count of solicitations. -/
+theorem ready_dad_quiet {s z : lm.State} (frame : z.nd = { s.nd with cache := z.nd.cache, ns_unheld := z.nd.ns_unheld })
+    (now : U64) : discovery.Link.ready_dad lm.mem z now = discovery.Link.ready_dad lm.mem s now := by
+  unfold discovery.Link.ready_dad nd.Nd.owned; rw [frame]
+
 /-- **A quiet pass of the timers leaves `nd_ready_len` as it was**: it only
 empties failed rows, and a failed row holds no solicitation. -/
 theorem nd_ready_len_quiet {c : _root_.Link.Calls.Config} {s z : lm.State}
@@ -171,13 +176,11 @@ theorem nd_ready_len_quiet {c : _root_.Link.Calls.Config} {s z : lm.State}
   have own := inv.own_len_le
   have pred : ∀ n, nsReadyPred z now n ↔ nsReadyPred s now n := by
     intro n; unfold nsReadyPred; rw [frame]
-  have dad : discovery.Link.ready_dad lm.mem z now = discovery.Link.ready_dad lm.mem s now := by
-    unfold discovery.Link.ready_dad nd.Nd.owned; rw [frame]
   have rs : discovery.Link.ready_rs lm.mem z now = discovery.Link.ready_rs lm.mem s now := by
     unfold discovery.Link.ready_rs; rw [frame]
   have src : nd.Nd.assigned_source lm.mem z.nd = nd.Nd.assigned_source lm.mem s.nd := by
     unfold nd.Nd.assigned_source nd.Nd.owned; rw [frame]
-  refine nd_ready_len_congr' own (by rw [frame]; exact own) dad rs src (by rw [frame])
+  refine nd_ready_len_congr' own (by rw [frame]; exact own) (ready_dad_quiet frame now) rs src (by rw [frame])
     (by rw [frame]) ?_ h
   rw [size]
   constructor

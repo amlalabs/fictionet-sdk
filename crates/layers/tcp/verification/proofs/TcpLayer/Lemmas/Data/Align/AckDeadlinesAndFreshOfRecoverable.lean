@@ -172,7 +172,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
       (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2)
       (TcpLayerCookie.no_rebuilt_of_quiet_suffix
         (by have opens := hreads_fin.2.cookieOpensOk; rwa [toHostLog_append] at opens)
-        (fun x hx => (htag_ext x hx).1)) with
+        (fun x hx _ _ is => nomatch (congrArg Ev.below is).symm.trans (htag_ext x hx).1)) with
     hnil | ⟨c₂, rest₂, suf, ⟨pfx₂, hpfx₂⟩, hns, hpeq, hc₂_sp, hsuf⟩
   · rw [hnil]
     exact ⟨fun i _ _ _ hi => by simp at hi, fun i _ hi => by simp at hi⟩

@@ -211,11 +211,11 @@ private theorem close_prepared_keeps {row out : conn.Conn B E}
     split at run
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
-      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received, SynAnswered])
         (fun _ => by rw [state]; exact ⟨nofun, nofun⟩)
         (dial := by first | exact .of_same state.symm rfl | keeps_dial), fun _ => rfl⟩
     · obtain rfl := Library.ok_inj run
-      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received, SynAnswered])
         (fun _ => by rw [state]; exact ⟨nofun, nofun⟩)
         (dial := by first | exact .of_same state.symm rfl | keeps_dial), fun _ => rfl⟩
   | _ =>

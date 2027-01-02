@@ -1,82 +1,65 @@
+import StackProofs.Top.Accept.AnswersSince
 import StackProofs.Top.Accept.ChangedHeld
-import StackProofs.Top.Accept.MessagesBegin
 import StackProofs.Top.Accept.MessagesCounted
-import StackProofs.Top.Accept.NamedHeld
-import StackProofs.Top.Accept.NothingWaits
-import StackProofs.Top.Accept.ProgramOf
-import StackProofs.Top.Accept.ProgramTrace
-import StackProofs.Top.Accept.SettingsKept
-import StackProofs.Top.Accept.UdpPortsFree
+import StackProofs.Top.Accept.NoSockets
 
-/-! # What the answers of a poll need to stand between two calls
+/-! # What the answers of the polls need to stand between two calls
 
-`MessagesStand` holds of a made network, every public call keeps it, and it does not read the device. With what the program knows (`ProgramOf`), an
-idle program that saw no fragment is at rest (`MessagesStand.rested`).
+`MessagesStand` holds of a made network, every public call keeps it (`MessagesStand.step`), and it does not read the device. Its field
+`since` says which answers IP owes after the polls since it owed nothing.
 
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerQueue (Owes)
 open StackGlue.Poll
-open StackAcceptJoin (HoldsSettings)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
-variable {p : PublicProfile} {g : Program} {m : PublicModel p}
+variable {p : PublicProfile} {s : Settings} {g : Program} {m : PublicModel p}
 
-structure MessagesStand (state : p.State) (m : PublicModel p) (g : Program) : Prop where
+/-- IP owes the messages `left`, and it and Link have no report. -/
+structure OwesOnly {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory} (left : List StackBoundary.Frame)
+    (stack : stackOn! lm im) : Prop where
+  silent : stack.link.owed_up_len = 0#usize
+  quiet : stack.ip.host.reports.len = 0#usize
+  owes : Owes (StackEffect.Tx.ipMem im) stack.ip.host.icmp left
+
+structure MessagesStand (s : Settings) (state : p.State) (m : PublicModel p) (g : Program) : Prop where
   /-- IP started with places for four owed messages at least. -/
   ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
   changed : ChangedHeld state.ifaceState g
   frames : FramesHeld state g
+  places : PlacesGiven g
+  /-- While only plain packets came, IP owes the answers that did not go, and TCP no reset if the program never had a socket. -/
+  since : ∀ polls, g.since = some polls → PlainPolls s g (g.addrs false) (g.got.map (·.2)) polls →
+    ∃ asked gone left, AnsweredSince g (g.addrs false) g.now polls asked gone left state.ifaceState.stack.own_last ∧
+      OwesOnly left state.ifaceState.stack ∧
+      (g.tcpRows = [] → g.udpRows = [] → state.sockets.tcp.host.owed_len = 0#usize)
 
 theorem MessagesStand.start {state : p.State} (start : PublicNetStart p state) (made : p.InitialModel start m)
-    (settled : g.settledAt = none) (idle : g.idle = false) (got : g.got = []) : MessagesStand state m g :=
-  ⟨fun q is => by have := made.ring q is; have := start.waiting; omega, .start start settled idle, .start start got⟩
-
-theorem MessagesStand.step {before after : p.State} {next : PublicModel p} {call : PublicCall p before after}
-    {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
-    {o : Offsets} {s : Settings} {r r' more : Records} {told : Program} {step : Step} {tcpNow : Nat}
-    (stand : MessagesStand before m g) (reached : PublicReached p before m)
-    (ordered : call.Ordered m next seen entries calls) (there : PublicReached p after next) (ran : RunStepOf call step)
-    (tells : TellsOne o s r more g told step) : MessagesStand after next (told.after o s step r' more tcpNow) where
-  ring := by rw [ordered.valid.follows.base]; exact stand.ring
-  changed := stand.changed.step ran.shown tells
-  frames := stand.frames.step reached ordered there ran tells
+    (since : g.since = none) (got : g.got = []) (places : PlacesGiven g) : MessagesStand s state m g where
+  ring q is := by have := made.ring q is; have := start.waiting; omega
+  changed := .start start since
+  frames := .start start got
+  places
+  since _ some_ := by cases since.symm.trans some_
 
 /-- It does not read the device: it moves to any device of any type. -/
-theorem MessagesStand.on {state : p.State} (stand : MessagesStand state m g) {D : Type} (driver : device.Device D)
-    (device : D) : MessagesStand (p := p.on driver) ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g :=
+theorem MessagesStand.on {state : p.State} (stand : MessagesStand s state m g) {D : Type} (driver : device.Device D)
+    (device : D) : MessagesStand (p := p.on driver) s ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g :=
   { stand with changed := { stand.changed with } }
 
 /-- And back to the device type of the profile. -/
 theorem MessagesStand.back {D : Type} {driver : device.Device D} {state : (p.on driver).State}
-    {m : PublicModel (p.on driver)} (stand : MessagesStand state m g) (device : p.D) :
-    MessagesStand (p := p) ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g :=
+    {m : PublicModel (p.on driver)} (stand : MessagesStand s state m g) (device : p.D) :
+    MessagesStand (p := p) s ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g :=
   { stand with changed := { stand.changed with } }
 
-/-- **An idle program that saw no fragment is at rest.** -/
-theorem MessagesStand.rested {o : Offsets} {s : Settings} {state : p.State} {r : Records} (stand : MessagesStand state m g)
-    (reached : PublicReached p state m) (program : ProgramOf o s state g r) (model : HoldsSettings s m)
-    (table : TcpTableReady p.tcp state.sockets.tcp) (given : GivenHeld state.ifaceState.cx g)
-    (names : UdpNamesHeld state g) (named : NamedHeld m g)
-    (bare : s.medium = .Ip) (idle : g.idle = true) (whole : ∀ f ∈ g.got, word f.2 6 % 16384 = 0) :
-    Rested g (min g.limit.val s.mtu.val) state m := by
-  have medium := model.medium.symm.trans bare
-  have link := reached.lower.medium.trans medium
-  have frames := stand.frames link
-  have settledAt := stand.changed.idle idle
-  obtain ⟨polled, settled⟩ := Option.ne_none_iff_exists'.mp settledAt
-  obtain ⟨silent, quiet, owes⟩ := nothing_waits reached link table (program.settled polled settled).2
-    (frames (List.forall_mem_map.mpr whole)).2
-  exact ⟨reached, medium, stand.ring, stand.changed.settled settledAt, given, named.came, frames, whole,
-    by rw [← program.limit]; exact Nat.min_le_left _ _, fun _ => names.port_free, silent, owes, quiet⟩
-
 #print axioms MessagesStand.start
-#print axioms MessagesStand.step
 #print axioms MessagesStand.on
 #print axioms MessagesStand.back
-#print axioms MessagesStand.rested
 
 end StackAccept

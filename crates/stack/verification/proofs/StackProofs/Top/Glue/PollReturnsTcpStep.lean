@@ -60,8 +60,7 @@ private theorem prepare_tcp_ip_returns {s : stackOn! p.link p.ip} (at_ : LowerAt
   | some unit =>
     have sends := some_ unit rfl
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
-    obtain ⟨sending, header, which⟩ := carries.stack_header .First
-    rw [StackEffect.Tx.tx_ip_header_turn] at header
+    obtain ⟨sending, header, which⟩ := carries.stack_header
     obtain ⟨home, answer, found⟩ := at_.header_found unit.requested (outside := sending)
     rw [← header] at found
     cases answer with
@@ -155,8 +154,7 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
   | some unit =>
     have sends := some_ unit rfl
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
-    obtain ⟨sending, header, which⟩ := carries.stack_header .First
-    replace header := (StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans header
+    obtain ⟨sending, header, which⟩ := carries.stack_header
     obtain ⟨home, answer, found⟩ := at_.header_found unit.requested (outside := sending)
     rw [← header] at found
     cases answer with
@@ -188,7 +186,7 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
         obtain ⟨u', refuses⟩ := sends.unsent said
         exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.refused run header sendTo answers refuses away).run, nofun⟩
       | later sendTo wants =>
-        obtain ⟨_, asks⟩ := StackEffect.Tx.ask_returns (s := { s with link := link, turn := .First })
+        obtain ⟨_, asks⟩ := StackEffect.Tx.ask_returns (s := { s with link := link })
           ((called.send_to sendTo).takes_known_returns hd.requested.next_hop) wants
         obtain ⟨after, u', defers⟩ := unresolved_returns sends asks fun _ six => by
           cases family : unit.requested.destination with

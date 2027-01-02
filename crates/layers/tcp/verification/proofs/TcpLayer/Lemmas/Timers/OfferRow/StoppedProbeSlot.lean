@@ -65,6 +65,46 @@ theorem flight_or_probe {config : RowPlaces} (slot : SlotInv laws config key coo
         (cold_of_closed slot.cold_mask_sound (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four)
           (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four) notSyn window) run below⟩
 
+/-- A plan below SND.MAX on a row that probes passes by what waits. -/
+theorem passed_of_probe {config : RowPlaces} (h : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (run : TcpLayerTopTimersWake.planOf mem row = ok (.Segment plan)) (below : plan.seq.val < row.send.max.val)
+    (probing : TcpEffect.probing row = true) : PassedBy row (.Segment plan) := by
+  have idle := congrArg UScalar.val (TcpEffect.probing_iff_waits.mp probing).2.1
+  have wf := h.slot_wf.connected (plan_segment_four_tuple _ _ _ _ row plan run)
+  exact .ask (below.trans_eq idle) wf.una_le_next idle.ge
+
+/-- The persist timer that a denied probe leaves runs on, or stops before the first probe. -/
+theorem persist_of_denied (past : ProbePast row.now row) (four : HasFourTuple row.state) (open_ : row.state ≠ .TimeWait)
+    (probing : TcpEffect.probing row = true) :
+    (if row.timers.persist.val ≤ row.now.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+        else row.timers.persist) = row.timers.persist ∨
+      ((if row.timers.persist.val ≤ row.now.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+        else row.timers.persist) = seq.FAR ∧ row.retrans.probe_ms = 0#u64) := by
+  split
+  · next reached =>
+    have ⟨_, first⟩ := (past four open_ probing).resolve_left (Nat.not_lt.mpr reached.1)
+    exact .inr ⟨rfl, first.resolve_right fun far => reached.2.ne (congrArg UScalar.val far)⟩
+  · exact .inl rfl
+
+/-- **A pull that finds the window probe stopped by R2 keeps the clause on what waits for the window.** -/
+theorem windowWaits_stopped_probe {config : RowPlaces} {owes : Bool} {inc : Inc Msg}
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row) (atTime : row.now = clock)
+    (past : ProbePast clock row) (run : TcpLayerTopTimersWake.planOf mem row = ok (.Segment plan))
+    (below : plan.seq.val < row.send.max.val) (probing : TcpEffect.probing row = true) (due : TcpEffect.askDue row = true)
+    (blocked : TcpLayerTopStreamResendGate.R2Blocked row clock) (active : ActiveAt deviceMtu laws cs l i row inc) :
+    WindowWaits { row with
+      owes := owes
+      incarnation.timers := { row.timers with
+        persist := if row.timers.persist.val ≤ clock.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
+          else row.timers.persist
+        wake := wake } } inc.agreed (entries inc.log) := by
+  subst atTime
+  obtain ⟨four, notSyn, -, open_⟩ := (passed_of_probe h run below probing).states run
+  have shut := TcpLayerTopStreamProbe.shut_of_probing active.2.2 four open_ probing
+  exact (h.window_waits inc active).stopped shut (TcpLayerTopStreamProbe.probeStopped_of_due
+    (active.2.2.window_probe_sync.stall four open_ shut) four open_ probing due past le_rfl blocked)
+    (persist_of_denied past four open_ probing) notSyn
+
 /-- **A pull that finds the window probe stopped by R2 keeps the slot.** -/
 theorem slotInv_stopped_probe
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
@@ -77,6 +117,7 @@ theorem slotInv_stopped_probe
       TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last)
     (run : TcpLayerTopTimersWake.planOf mem row = ok (.Segment plan)) (below : plan.seq.val < row.send.max.val)
     (probing : TcpEffect.probing row = true) (due : TcpEffect.askDue row = true)
+    (unowed : row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .SynSent → row.ack_owed = false)
     (blocked : TcpLayerTopStreamResendGate.R2Blocked row clock)
     (whenReached : row.timers.persist.val ≤ clock.val ∧ row.timers.persist.val < seq.FAR.val →
       wake.val = min row.timers.retransmit.val
@@ -100,24 +141,14 @@ theorem slotInv_stopped_probe
           wake := wake } } := by
   subst atTime
   obtain ⟨-, idle, acked, waits⟩ := TcpEffect.probing_iff_waits.mp probing
-  have noAck := TcpEffect.ack_not_owed_of_askDue due
-  have asked : PassedBy row (.Segment plan) := by
-    by_cases four : HasFourTuple row.state
-    · exact .ask (below.trans_eq (congrArg UScalar.val idle)) (h.slot_wf.connected four).una_le_next noAck
-    · exact absurd (plan_segment_four_tuple _ _ _ _ row plan run) four
+  have asked := passed_of_probe h run below probing
   obtain ⟨four, notSyn, notReceived, notTimeWait⟩ := asked.states run
+  have noAck := unowed (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four)
+    (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four) notSyn
   have wf := h.slot_wf.connected four
   obtain ⟨_, -, kept⟩ := records four
   have settled := settled_of_denied h.timers_wake_eq whenReached whenNotReached
-  have timer : (if row.timers.persist.val ≤ row.now.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
-        else row.timers.persist) = row.timers.persist ∨
-      ((if row.timers.persist.val ≤ row.now.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
-        else row.timers.persist) = seq.FAR ∧ row.retrans.probe_ms = 0#u64) := by
-    split
-    · next reached =>
-      have ⟨_, first⟩ := (past four notTimeWait probing).resolve_left (Nat.not_lt.mpr reached.1)
-      exact .inr ⟨rfl, first.resolve_right fun far => reached.2.ne (congrArg UScalar.val far)⟩
-    · exact .inl rfl
+  have timer := persist_of_denied past four notTimeWait probing
   generalize (if row.timers.persist.val ≤ row.now.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
     else row.timers.persist) = persist at rmiKeep settled timer ⊢
   let after : conn.Conn Bf Rn :=

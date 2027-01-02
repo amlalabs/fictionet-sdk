@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesUpClean
 
 /-! # `Link::prepare`, `Link::emit`, and `Link::arrive` upward-clean preservation on `Places`
@@ -34,8 +35,7 @@ theorem places_upCleanPoll_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
       hnu', hndf', noDueFailV4_of_fields hv4 hnb' had' hdue'⟩
   have hsettle : ∀ {s1 s2 s3 : PLink}, LinkEffect.PrepareSettle placesMem s now s1 s2 s3 →
       PlacesLinkInv s3 ∧ Top.ExtraSettleInv s3 ∧
-      (OwedUpNoUnreach placesMem s3 ∧ NoDueFailV6 placesMem ms s3 ∧ NoDueFailV4 ms s3) ∧
-      s3.now = s1.now ∧ s3.now.val ≤ ms := by
+      (OwedUpNoUnreach placesMem s3 ∧ NoDueFailV6 placesMem ms s3 ∧ NoDueFailV4 ms s3) ∧ s3.now.val ≤ ms := by
     intro s1 s2 s3 ps
     have hs1_eq : s1 = LinkEffect.advancedLink s now := Library.ok_inj (ps.advance.symm.trans (LinkEffect.advance_eq placesMem s now))
     subst hs1_eq
@@ -45,26 +45,22 @@ theorem places_upCleanPoll_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
       have hv := LinkEffect.advancedNow_val s.now now
       change (LinkEffect.advancedNow s.now now).val ≤ ms; omega
     have h2 : PlacesLinkInv s2 ∧ Top.ExtraSettleInv s2 ∧
-        (OwedUpNoUnreach placesMem s2 ∧ NoDueFailV6 placesMem ms s2 ∧ NoDueFailV4 ms s2) ∧
-        s2.now = (LinkEffect.advancedLink s now).now ∧ s2.now.val ≤ ms := by
+        (OwedUpNoUnreach placesMem s2 ∧ NoDueFailV6 placesMem ms s2 ∧ NoDueFailV4 ms s2) ∧ s2.now.val ≤ ms := by
       cases ps.timers with
-      | early _ => exact ⟨hi1, hx1, ⟨hc.1, hc.2.1, hc.2.2.1⟩, rfl, hs1_now⟩
+      | early _ => exact ⟨hi1, hx1, ⟨hc.1, hc.2.1, hc.2.2.1⟩, hs1_now⟩
       | due _ htim =>
         obtain ⟨hi2, hx2, hnu2, hndf2, hv42⟩ := htim_any hi1 hx1 hc.1 hc.2.1 hc.2.2.1 hs1_now htim
-        have hns2 := (Top.places_timers_inv hi1 htim).2
-        exact ⟨hi2, hx2, ⟨hnu2, hndf2, hv42⟩, hns2, by rw [hns2]; exact hs1_now⟩
+        exact ⟨hi2, hx2, ⟨hnu2, hndf2, hv42⟩, by rw [(Top.places_timers_inv hi1 htim).2]; exact hs1_now⟩
     cases ps.prune with
     | empty _ => exact h2
     | owed _ hpr =>
       rw [LinkEffect.prune_owed_eq] at hpr
       obtain ⟨st, hst, hexp⟩ := Library.bind_ok_inv hpr
       have hst' : PlacesLinkInv st ∧ Top.ExtraSettleInv st ∧
-          (OwedUpNoUnreach placesMem st ∧ NoDueFailV6 placesMem ms st ∧ NoDueFailV4 ms st) ∧
-          st.now = (LinkEffect.advancedLink s now).now ∧ st.now.val ≤ ms := by
+          (OwedUpNoUnreach placesMem st ∧ NoDueFailV6 placesMem ms st ∧ NoDueFailV4 ms st) ∧ st.now.val ≤ ms := by
         split at hst
         · obtain ⟨hi', hx', hnu', hndf', hv4'⟩ := htim_any h2.1 h2.2.1 h2.2.2.1.1 h2.2.2.1.2.1 h2.2.2.1.2.2 hs1_now hst
-          have hnst := (Top.places_timers_inv h2.1 hst).2
-          exact ⟨hi', hx', ⟨hnu', hndf', hv4'⟩, hnst.trans h2.2.2.2.1, by rw [hnst]; exact h2.2.2.2.2⟩
+          exact ⟨hi', hx', ⟨hnu', hndf', hv4'⟩, by rw [(Top.places_timers_inv h2.1 hst).2]; exact h2.2.2.2⟩
         · obtain rfl := Library.ok_inj hst; exact h2
       have hke := LinkEffect.expire_anycast_owed_keeps_parts placesMem hexp
       exact ⟨(Top.places_expire_anycast_owed_inv hst'.1 hexp).1,
@@ -72,7 +68,7 @@ theorem places_upCleanPoll_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
         ⟨owedUpNoUnreach_iff.mpr (by rw [hke.owed_up, hke.owed_up_start, hke.owed_up_len]; exact owedUpNoUnreach_iff.mp hst'.2.2.1.1),
          noDueFailV6_iff.mpr (by rw [congrArg nd.Nd.cache hke.nd]; exact noDueFailV6_iff.mp hst'.2.2.1.2.1),
          noDueFailV4_of_fields hst'.2.2.1.2.2 hke.neighbours hke.addresses_len hke.arp_due⟩,
-        hke.now.trans hst'.2.2.2.1, by rw [hke.now]; exact hst'.2.2.2.2⟩
+        by rw [hke.now]; exact hst'.2.2.2⟩
   have harp : ∀ {t u : PLink} {hd}, (OwedUpNoUnreach placesMem t ∧ NoDueFailV6 placesMem ms t ∧ NoDueFailV4 ms t) →
       t.now.val ≤ ms → LinkEffect.PrepareArp placesMem t.now t hd u →
       OwedUpNoUnreach placesMem u ∧ NoDueFailV6 placesMem ms u ∧ NoDueFailV4 ms u := by
@@ -95,16 +91,18 @@ theorem places_upCleanPoll_prepare {s s' : PLink} {now : U64} {ms : Nat} {o}
         exact ⟨owedUpNoUnreach_iff.mpr (by rw [show u.owed_up = t.owed_up by rw [hfr], show u.owed_up_start = t.owed_up_start by rw [hfr], show u.owed_up_len = t.owed_up_len by rw [hfr]]; exact owedUpNoUnreach_iff.mp hct.1),
           noDueFailV6_iff.mpr (by rw [show u.nd.cache = t.nd.cache by rw [hfr]]; exact noDueFailV6_iff.mp hct.2.1),
           Or.inr (by rw [show u.neighbours = t.neighbours by rw [hfr]]; exact hfn)⟩
+  have hask : ∀ {t : PLink} {hd}, (OwedUpNoUnreach placesMem t ∧ NoDueFailV6 placesMem ms t ∧ NoDueFailV4 ms t) →
+      t.now.val ≤ ms → LinkEffect.PrepareAsk placesMem t hd s' →
+      OwedUpNoUnreach placesMem s' ∧ NoDueFailV6 placesMem ms s' ∧ NoDueFailV4 ms s' := by
+    intro t hd hct htnow ask
+    cases ask with
+    | nd _ _ _ => exact hct
+    | @due _ _ due _ _ _ _ _ ha => exact harp (t := { t with due := due }) hct htnow ha
+    | idle _ ha => exact harp hct htnow ha
   have h3 : OwedUpNoUnreach placesMem s' ∧ NoDueFailV6 placesMem ms s' ∧ NoDueFailV4 ms s' := by
     cases (LinkEffect.prepare_effect placesMem s now o s').mp h with
-    | owed ps _ _ _ _ _ | nd ps _ _ _ _ _ => exact (hsettle ps).2.2.1
+    | asks ps _ ask | owed ps _ ask _ _ _ _ | rest ps _ ask _ => exact hask (hsettle ps).2.2.1 (hsettle ps).2.2.2 ask
     | held ps _ hh => have hc3 := (hsettle ps).2.2.1; cases hh <;> exact hc3
-    | @due _ _ s3 _ _ due _ ps _ _ _ _ _ _ ha =>
-      obtain ⟨_, _, hc3, hns3, hn3⟩ := hsettle ps
-      rw [← hns3] at ha; exact harp (t := { s3 with due := due }) hc3 hn3 ha
-    | idle ps _ _ _ ha =>
-      obtain ⟨_, _, hc3, hns3, hn3⟩ := hsettle ps
-      rw [← hns3] at ha; exact harp hc3 hn3 ha
   exact ⟨h3.1, h3.2.1, h3.2.2, hndns', huns'⟩
 
 theorem places_upCleanPoll_emit {s s' : PLink} {now : U64} {ms : Nat} {out out' : Slice U8}
@@ -148,14 +146,11 @@ theorem places_upCleanPoll_emit {s s' : PLink} {now : U64} {ms : Nat} {out out' 
           change Array.Insts.CoreConvertAsMutSlice.as_mut _ = ok (_, back) at hasMut
           rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
           let n1' : Neighbour := { n1 with kept := .Unresolved, sent := sent1, asked := .At s2.now }
-          obtain ⟨_, _, hback⟩ := places_slice_index_mut_set _ him n1'
+          obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set _ him n1'
           refine ⟨owedUpNoUnreach_iff.mpr (by rw [hw.keeps.owed_up, hw.keeps.owed_up_start, hw.keeps.owed_up_len]; exact owedUpNoUnreach_iff.mp h2.1),
             noDueFailV6_iff.mpr (by rw [congrArg nd.Nd.cache hw.keeps.nd]; exact noDueFailV6_iff.mp h2.2.1), ?_⟩
           rcases h2.2.2 with ⟨h0, _⟩ | hfn
-          · exfalso
-            cases (LinkEffect.wanted_effect placesMem _ _ at').mp hwant with
-            | unaddressed hlen2 _ => exact heq (Library.ok_inj (hlen2.symm.trans hlen))
-            | scan _ hne0 _ => exact hne0 h0
+          · exact absurd h0 (Effect.Interface.places_wanted_row hwant hlen heq hget).1
           · refine Or.inr fun n hn hp h3 => ?_
             rw [hrows, hback] at hn
             rcases List.mem_or_eq_of_mem_set hn with hm | rfl

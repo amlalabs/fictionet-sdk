@@ -174,7 +174,7 @@ theorem retransmit_timeout_burst {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte] at finish
       obtain rfl := ok_inj finish
       exact .inr ⟨rfl, hb2, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, le_refl _, retry, floor,
-        probeWork_le id id rfl rfl (.inr rfl) later fun _ => le_max_right _ _,
+        probeWork_le id id rfl .rfl (.inr rfl) later fun _ => le_max_right _ _,
         fun flat => ordered.trans_eq (congrArg UScalar.val flat)⟩
     | true =>
       simp only [↓reduceIte] at finish
@@ -200,7 +200,7 @@ theorem retransmit_timeout_burst {B E : Type}
           exact Nat.zero_le _
         · rw [show ackAt = row.incarnation.timers.ack from same]
       exact .inr ⟨rfl, hb2, rfl, ⟨rfl, rfl⟩, rfl, idle, ack, retry, floor,
-        probeWork_le id id rfl rfl hda.timer_cases later fun _ => le_max_right _ _, fun _ => back⟩
+        probeWork_le id id rfl .rfl hda.timer_cases later fun _ => le_max_right _ _, fun _ => back⟩
   | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ t clear _ _ outstanding _ _ _ refresh expire _ rtoMs rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ x refresh

@@ -27,6 +27,13 @@ def NameGone (pre : List (CallsEv Message)) (nm : Nat) : Prop :=
   NameGiven pre nm → RecordGivenUp (subLog nm (toHostLog pre)) ∨
     ∃ nm', NameGiven pre nm' ∧ nameRow nm' = nameRow nm ∧ nm < nm'
 
+/-- What an event of the log puts on the host's record is there. -/
+theorem _root_.TcpTop.toHostLog_mem {log : List (CallsEv Message)} {e : CallsEv Message} {x : HostEv Message}
+    (there : e ∈ log) (gives : x ∈ toHostLog [e]) : x ∈ toHostLog log := by
+  obtain ⟨before, after, rfl⟩ := List.append_of_mem there
+  rw [← List.singleton_append, toHostLog_append, toHostLog_append]
+  exact List.mem_append_right _ (List.mem_append_left _ gives)
+
 variable {l es : List (CallsEv Message)} {nm : Nat}
 
 theorem subLog_hostLog_append (nm : Nat) (l es : List (CallsEv Message)) :

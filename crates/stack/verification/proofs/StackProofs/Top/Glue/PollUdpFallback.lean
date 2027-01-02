@@ -41,14 +41,14 @@ variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
 /-- The ready UDP offer selects UDP and retains TCP's idle writeback when TCP went first. -/
 theorem pair_prepare_udp_ready (t tIdle : fictionet_layer_tcp.Tcp T B G C O)
-    (u next : fictionet_layer_udp.Udp X U P D A) (turn holder : layer.Turn) (now : U64)
+    (u next : fictionet_layer_udp.Udp X U P D A) (turn chosen holder : layer.Turn) (now : U64)
     (offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
     (udpReady : (udpLayer udp).prepare u now = ok (some offer, next))
     (tcpIdle : turn = .First → (tcpLayer tcp).prepare t now = ok (none, tIdle)) :
     (transportsTakes tcp udp).LayerInst.prepare
-      ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now =
+      ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ now =
       ok (some offer, ⟨tcp_after_preference turn t tIdle, fictionet_layer_tcp.PROTOCOL,
-        next, fictionet_layer_udp.PROTOCOL, .Second, holder⟩) := by
+        next, fictionet_layer_udp.PROTOCOL, turn, .Second, holder⟩) := by
   unfold transportsTakes
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]

@@ -24,7 +24,7 @@ def DatagramDelay6 {im : IpMemory} (a : stackOn! lm im) (t : U64) (source destin
   ∀ view, IpReads (ipMem im) a.ip view →
     (view.holds6 source = false ∧ ∃ addr ∈ view.addresses6.configured, addr.address = source) ∨
       (∃ addr, view.holds6 addr = true) ∧ ∃ hop, view.nextHop6 t destination = some hop ∧ Unresolved6 a.link hop ∧
-        (a.link.medium = .Ethernet ∧ StillAsks6 a.link hop a.last_now ∨ a.lookups = .PutOff)
+        (a.link.medium = .Ethernet ∧ StillAsks6 a.link hop a.last_now ∨ StackEffect.Tx.putOff a.lookups)
 
 variable {im : IpMemory} {a b : stackOn! lm im} {t : U64}
 
@@ -76,14 +76,14 @@ private theorem header_now (at_ : LowerAt m (unlimitedStack i.stack)) (routes : 
 /-- When IP has a header and Link starts or keeps a lookup, or the stack puts it off, it is for the
 datagram's next hop. -/
 theorem DatagramDelay6.of_link_later (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
-    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
+    (settled : LinkSettled i.stack.last_now i.stack.link i.stack.link) (routes : IpRoutesNow i.stack)
     (from_ : request.source = .V6 (core.num.U128.to_be_bytes source))
     (to_ : request.destination = .V6 (core.num.U128.to_be_bytes destination))
     (named : source ≠ 0#u128) {header ip} (ready : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip))
     {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked ∨
-      asked = headed ∧ next.lookups = .PutOff)
+      asked = headed ∧ StackEffect.Tx.putOff next.lookups)
     (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : next.link = link ∧ next.ip = ip ∧ next.last_now = i.stack.last_now) :
     DatagramDelay6 next i.stack.last_now source destination := by
@@ -97,13 +97,12 @@ theorem DatagramDelay6.of_link_later (there : PublicLowerReached p i m) (at_ : L
   have ethernet : i.stack.link.medium = .Ethernet := later_ethernet hop
   have eth : EthernetAt headed := .of_limited <| (related.header_unlimited hop).ethernet
     (related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ethernet))
-  have now_ : i.stack.link.now = i.stack.last_now :=
-    UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
+  have now_ := there.settled_clock settled
   have lacks := later_unresolved eth goes (there.called.later_again hop)
   rw [AddressOctets.u128_from_to] at lacks
   rw [same.1, same.2.2]
   rcases want with want | ⟨rfl, off⟩
-  · have asks := there.called.still_asks6 eth none_.idle le_rfl (fun told => (none_.idle.timers told).2) goes hop (now_ ▸ want)
+  · have asks := there.called.still_asks6 eth (now_ ▸ settled) goes hop (now_ ▸ want)
     rw [AddressOctets.u128_from_to, now_] at asks
     exact .inr ⟨assigned, address, route, (LookupsKept.want want).learns.unresolved lacks,
       .inl ⟨((LookupsKept.header hop).trans (.want want)).medium.trans ethernet, asks⟩⟩

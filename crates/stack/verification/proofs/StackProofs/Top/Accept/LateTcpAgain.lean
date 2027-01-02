@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Acceptance.Late
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.TcpAtRest
@@ -33,7 +34,7 @@ theorem late_again_put_off (stood : Stood codeOffsets s n state m g r) (rest : A
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
       (tcpNameId nm) := by
   refine not_due_at_rest stood rest late fun {w _ _ _} run named reads now_ took ⟨live, y, waits, over⟩ => ?_
-  refine (TcpTop.wake_by_resend stood.with_.reached.tcp.1 run reads named now_ live waits (option := codeOffsets.option)
+  refine (TcpTop.wake_by_resend stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) reads named now_ live waits (option := codeOffsets.option)
     (fun _ _ => rfl) fun syn others came => (took syn others came).2).imp_left fun ⟨k, e, at_, starts, _, by_⟩ => ?_
   have due := over k e at_ <| by
     cases e with

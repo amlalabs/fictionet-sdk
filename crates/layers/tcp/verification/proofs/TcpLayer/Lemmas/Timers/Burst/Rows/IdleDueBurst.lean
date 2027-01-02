@@ -56,7 +56,7 @@ theorem IdleKept.ack_le (kept : IdleKept row row') :
 theorem IdleKept.probeWork_le (kept : IdleKept row row') : probeWork now row' ≤ probeWork now row := by
   have ack := kept.ack
   rw [kept.frame]
-  exact TcpLayerTopTimersBurst.probeWork_le id id rfl rfl ack le_rfl fun _ => le_max_right _ _
+  exact TcpLayerTopTimersBurst.probeWork_le id id rfl .rfl ack le_rfl fun _ => le_max_right _ _
 
 /-- A keep-alive that leaves the row open stops its own deadline and brings the user timeout no nearer. -/
 private theorem keep_alive_open {kept : conn.Conn B E} (from_ : row.incarnation.keep_alive_from.val ≤ now.val)

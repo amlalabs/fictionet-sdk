@@ -442,10 +442,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.probe_answered = Answered::No;
             // What waited as long as a probe does goes at once. Else the timer
             // no longer runs for the next probe, backed off.
-            if matches!(
-                self.incarnation.retrans.probe_owed,
-                crate::conn::Probe::Owed
-            ) {
+            if !matches!(self.incarnation.retrans.probe_owed, crate::conn::Probe::No) {
                 self.incarnation.timers.persist = self.now;
             } else if self.incarnation.retrans.probe_ms != 0 {
                 self.incarnation.timers.persist = FAR;

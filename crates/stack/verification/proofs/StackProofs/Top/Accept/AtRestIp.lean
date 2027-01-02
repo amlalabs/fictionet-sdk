@@ -1,7 +1,7 @@
 import IpLayer.Top.Inside.SelfRest
 import StackProofs.Acceptance.Inside
 import StackProofs.Effect.Stack.IsIpMedium
-import StackProofs.Top.Accept.AtRestLower
+import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Control.PublicRecord
 import StackProofs.Top.Glue.PutOffWaits
 import StackProofs.Top.Glue.InsideSettled

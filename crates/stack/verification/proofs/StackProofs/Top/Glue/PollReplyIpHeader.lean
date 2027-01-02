@@ -20,8 +20,9 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m n : PublicModel p} {a b : stackOn! p.link p.ip}
 
 /-- Reoffering a short reply at the same route clock leaves IP's answer and its entire header the same. -/
-theorem LowerAt.reoffer_short_reply
-    (before : LowerAt m a) (after : LowerAt n b)
+theorem reoffer_short_reply
+    (before : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart a.ip m.ipLog m.ipEvents)
+    (after : IpNativeUnifiedRel n.base.ipCfg [] [] [] publicInitialSix n.base.ipStart b.ip n.ipLog n.ipEvents)
     (oldTime : IpRoutesNow a) (newTime : IpRoutesNow b) (clock : b.last_now = a.last_now)
     (hops : HopsKept a.ip b.ip) (tests : b.ip.host.six = a.ip.host.six)
     {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (short : rq.payload.val ≤ 32)
@@ -29,8 +30,8 @@ theorem LowerAt.reoffer_short_reply
     {answer} (first : (ipTakes p.ip).LayerInst.header a.ip rq = ok (answer, a.ip))
     (usable : ∀ why, answer ≠ .Never why) :
     (ipTakes p.ip).LayerInst.header b.ip rq = ok (answer, b.ip) := by
-  obtain ⟨_, _, _, _, _, _, oldAt⟩ := before.ip
-  obtain ⟨cNew, _, _, _, _, _, newAt⟩ := after.ip
+  obtain ⟨_, _, _, _, _, _, oldAt⟩ := before
+  obtain ⟨cNew, _, _, _, _, _, newAt⟩ := id after
   obtain ⟨v, old⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
   obtain ⟨w, new, kept⟩ := hops v old
   have oldInv := oldAt.inv.routed
@@ -44,7 +45,7 @@ theorem LowerAt.reoffer_short_reply
   | Later =>
     exact newInv.reoffer_later old new oldTime.2 newClock kept tests (oldInv.admission_reads old) first
   | Now hd =>
-    obtain ⟨answer, read⟩ := ipNativeUnifiedRel_header_totality rq after.ip
+    obtain ⟨answer, read⟩ := ipNativeUnifiedRel_header_totality rq after
     suffices answer = .Now hd by rwa [this] at read
     have source := header_now_named plain first
     cases dest : rq.destination with
@@ -79,6 +80,6 @@ theorem LowerAt.reoffer_short_reply
       exact oldInv.reoffer_ready6 newInv old new oldTime.2 newClock kept newAt.aged floor (by omega)
         src dest first read
 
-#print axioms LowerAt.reoffer_short_reply
+#print axioms reoffer_short_reply
 
 end StackGlue.Poll

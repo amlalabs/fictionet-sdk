@@ -66,15 +66,14 @@ theorem PublicCall.changed_after {before after : p.State} (call : PublicCall p b
 structure ChangedHeld (i : p.Iface) (g : Program) : Prop where
   /-- Routes wait only when the program gave them since the last poll. -/
   waits : i.changed = true → g.routesSet = true
-  settled : g.settledAt ≠ none → i.changed = false
-  /-- A poll that found nothing to do settled. -/
-  idle : g.idle = true → g.settledAt ≠ none
+  /-- None wait while the program can say what IP owes. -/
+  applied : g.since ≠ none → i.changed = false
 
-theorem ChangedHeld.start {state : p.State} (start : PublicNetStart p state) {g : Program} (settled : g.settledAt = none)
-    (idle : g.idle = false) : ChangedHeld state.ifaceState g := by
+theorem ChangedHeld.start {state : p.State} (start : PublicNetStart p state) {g : Program} (since : g.since = none) :
+    ChangedHeld state.ifaceState g := by
   have none_ : state.ifaceState.changed = false := by
     rw [start.iface]; exact (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).changedFalse
-  exact ⟨by simp [none_], by simp [settled], by simp [idle]⟩
+  exact ⟨by simp [none_], by simp [since]⟩
 
 /-- **Every public call keeps it.** -/
 theorem ChangedHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets}
@@ -84,14 +83,11 @@ theorem ChangedHeld.step {before after : p.State} {call : PublicCall p before af
   have mark := PublicCall.changed_after call
   rw [← shown.said] at mark
   have routes : told.routesSet = g.routesSet := congrArg (·.2.2.2.2.2.2.1) tells.settings
-  have settled : told.settledAt = g.settledAt := congrArg (·.2.2.2.2.2.2.2.1) tells.settings
-  have idle : told.idle = g.idle := congrArg (·.2.2.2.2.2.2.2.2.1) tells.settings
-  obtain ⟨waits, applied, rests⟩ := held
+  obtain ⟨waits, applied⟩ := held
   rw [← routes] at waits
-  rw [← settled] at applied rests
-  rw [← idle] at rests
+  rw [← tells.since] at applied
   cases said : step.call <;> rw [said] at mark <;>
-    constructor <;> simp only [Program.after, said] <;> grind
+    constructor <;> simp only [Program.after, LeavesIp, said] <;> grind
 
 #print axioms PublicCall.changed_after
 #print axioms ChangedHeld.step

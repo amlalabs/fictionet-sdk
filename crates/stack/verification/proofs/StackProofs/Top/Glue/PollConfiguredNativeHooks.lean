@@ -185,7 +185,7 @@ private theorem receive_frames_keeps_medium {im : IpMemory}
           exact ⟨hIp, hEth⟩)]
         exact delivered
       have hSt1 : st1.link.medium = s1.stack.link.medium :=
-        (deliver_frame_keeps_fields (socketUpper tcp udp) hDel).2.2
+        (deliver_frame_keeps_fields (socketUpper tcp udp) hDel).2.2.2
       exact (ih (fun hAcq => by rw [hSt1]; exact hM hAcq)).trans hSt1
   exact hInd hLoop hMatch
 

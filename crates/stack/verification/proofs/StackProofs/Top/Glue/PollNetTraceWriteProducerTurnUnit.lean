@@ -123,7 +123,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core
     rw [← theirs, ← frame]; rfl
   cases turn with
   | First =>
-    obtain ⟨entries', device, order', all, host, wrote⟩ := tcp_step_produced medium step listed
+    obtain ⟨entries', device, order', all, host, wrote⟩ := tcp_step_produced (fun _ => medium) step listed
     have same := Library.ok_inj ((all []).symm.trans recorded)
     have list : entries' = entries := congrArg (fun r => r.2.2.1.2) same
     subst list
@@ -132,7 +132,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core
         cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header extent size
       (fun _ _ _ => by simp [bare]) rest (order'.order.1.writes.trans written)
   | Second =>
-    obtain ⟨entries', device, order', all, host, wrote⟩ := udp_step_produced medium step listed
+    obtain ⟨entries', device, order', all, host, wrote⟩ := udp_step_produced (fun _ => medium) step listed
     have same := Library.ok_inj ((all []).symm.trans recorded)
     have list : entries' = entries := congrArg (fun r => r.2.2.1.2) same
     subst list
@@ -150,10 +150,10 @@ theorem turn_unsent_writes {turn : layer.Turn} {isIp : Bool} {now : fictionet_co
     (listed : turnStepCalls p turn isIp now before = ok made) (unsent : went ≠ .Sent) : ipCallsWriting made = [] := by
   cases turn with
   | First =>
-    obtain ⟨_, _, _, _, _, wrote⟩ := tcp_step_produced medium step listed
+    obtain ⟨_, _, _, _, _, wrote⟩ := tcp_step_produced (fun _ => medium) step listed
     cases wrote with | unwritten _ none_ => exact none_ | wrap | crossed => exact (unsent rfl).elim
   | Second =>
-    obtain ⟨_, _, _, _, _, wrote⟩ := udp_step_produced medium step listed
+    obtain ⟨_, _, _, _, _, wrote⟩ := udp_step_produced (fun _ => medium) step listed
     cases wrote with | unwritten _ none_ => exact none_ | wrap | crossed => exact (unsent rfl).elim
 
 #print axioms turn_unit_native

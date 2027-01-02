@@ -154,7 +154,7 @@ private theorem publicJoined_taught
     PublicJoinedAs links ips m host T heard (joinedView { s with stack := { s.stack with ip } } after control) H := by
   obtain ⟨h₁, h₂, net, transport, frame⟩ := at_
   obtain ⟨_, _, taught, net, transport, -⟩ := lessons.teach_read rfl net transport
-  have native := StackGlue.teach_eq PTcp PUdp s.stack (socketPair before s.stack.turn control.holder) control.networkPending T
+  have native := StackGlue.teach_eq PTcp PUdp s.stack (socketPair before control.turn control.chosen control.holder) control.networkPending T
   rw [show error_taken Hosts p.ip.mem s.stack.ip _ T = _ from run, bind_ok] at native
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (taught.symm.trans native)
   exact ⟨h₁, h₂, net, transport, frame⟩
@@ -198,15 +198,17 @@ theorem publicJoined_packet (udpLaws : PublicUdpLawfulSince p)
     obtain ⟨⟨refusal, mid⟩, gave, delivered⟩ := Library.bind_ok_inv delivered
     obtain ⟨told, answered, ended⟩ := Library.bind_ok_inv delivered
     obtain ⟨⟨reply, pair⟩, took, same⟩ := Library.bind_ok_inv
-      ((StackGlue.transport_arrive_eq PTcp PUdp (socketTransports before) s.stack.turn control.holder _ x).symm.trans
+      ((StackGlue.transport_arrive_eq PTcp PUdp (socketTransports before) control.turn control.chosen control.holder _ x).symm.trans
           (hosts.arrive gave))
     obtain ⟨rfl, table⟩ := Library.ok_pair_inj same
-    have view : pair = socketPair mid s.stack.turn pair.holder := by
-      obtain ⟨first, second, turn⟩ := pair_arrive_keeps_control PTcp PUdp took
+    have view : pair = socketPair mid control.turn control.chosen pair.holder := by
+      have kept := pair_arrive_keeps_control PTcp PUdp took
+      simp only [pairControl, Prod.mk.injEq] at kept
+      obtain ⟨first, second, turn, chosen⟩ := kept
       obtain ⟨tcp, udp⟩ := StackDriven.Transports.mk.inj table
       cases pair
-      simp only at first second turn tcp udp
-      simp only [first, second, turn, tcp, udp]
+      simp only at first second turn chosen tcp udp
+      simp only [first, second, turn, chosen, tcp, udp]
     obtain ⟨-, ofTcp, ofUp⟩ := socket_arrive_marks gave
     -- After the answer, a path report at most goes to IP.
     have rest : SocketsKept mid after ∧

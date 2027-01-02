@@ -98,7 +98,7 @@ theorem rewound_of_ack {lwE : PoolProofs.Lawful eR eM} {now : U64} (back : Rewou
     have kept : row'.retrans.retransmissions = row.retrans.retransmissions := by
       cases (TcpLayerTopTimersWaits.sent_empty run text (not_not.mp none_.2) ready.plan_facts.seq_le_max).1 with
       | probe waits => exact absurd (congrArg UScalar.val waits.2).symm back.out.ne
-      | kept _ _ retrans => exact congrArg conn.RetransLimits.retransmissions retrans
+      | kept _ _ retrans => exact (congrArg conn.RetransLimits.retransmissions retrans).trans rfl
       | over _ _ retrans => exact (congrArg conn.RetransLimits.retransmissions retrans).trans rfl
     replace closed : row.send.window = 0#u64 ∨ row.retrans.retransmissions = 0#u8 :=
       closed.imp cursor.window.symm.trans kept.symm.trans

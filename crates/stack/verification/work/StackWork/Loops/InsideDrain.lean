@@ -48,11 +48,11 @@ end
 variable {UpperInst : Upper U} (refuses : RefusesNoMore UpperInst) {n : Nat}
 include refuses
 
-theorem tx.Stack.drain_local_icmp_loop_work (now : U64) (i i1 i2 : U64) (p a p1 l) (ip : StackEffect.StackIp im) (t l1) (upper : U)
+theorem tx.Stack.drain_local_icmp_loop_work (now : U64) (i i1 i2 : U64) (p a p1 l) (ip : StackEffect.StackIp im) (t b l1 looked sent) (upper : U)
     (now1 : U64) (places steps : Usize) (waits : icmp.Icmp.Waits (StackEffect.stackMem im) ip.host.icmp) {octets : Slice U8}
     (held : im.reassemblyRef.as_ref ip.reasm.memory = ok octets) (long : octets.length = n) :
     Bounded (tx.Stack.drain_local_icmp_loop lm.mem im.mem UpperInst now i i1 i2 p a p1 l ip.host ip.reasm ip.deferred_at ip.retry
-        ip.failed_v6 t l1 upper now1 places steps)
+        ip.failed_v6 t b l1 looked sent upper now1 places steps)
       ((places.val - steps.val) * tx.drainInsideRound ip.host n) := by
   generalize hk : places.val - steps.val = k
   induction k using Nat.strong_induction_on generalizing ip upper steps octets with
@@ -105,7 +105,7 @@ theorem tx.Stack.drain_local_icmp_loop_work (now : U64) (i i1 i2 : U64) (p a p1 
           (opened : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) whole r = ok (out, put))
           (delivered : (tx.deliver_local_packet UpperInst im.mem next upper now1 part).run = ok ((last, heard), c')) :
           Bounded (tx.Stack.drain_local_icmp_loop lm.mem im.mem UpperInst now i i1 i2 p a p1 l last
-            { ip.reasm with memory := back (put packet) } ip.deferred_at ip.retry ip.failed_v6 t l1 heard now1 places nxt)
+            { ip.reasm with memory := back (put packet) } ip.deferred_at ip.retry ip.failed_v6 t b l1 looked sent heard now1 places nxt)
             ((places.val - nxt.val) * tx.drainInsideRound ip.host n) := by
         have kept := (Host.emit_icmp_at_kept left).trans (tx.deliver_local_packet_kept next upper now1 part delivered)
         rw [← kept.drainInsideRound]
@@ -134,8 +134,8 @@ theorem tx.Stack.drain_local_icmp_work (self : stackOn! lm im) (upper : U)
     (held : im.reassemblyRef.as_ref self.ip.reasm.memory = ok octets) (long : octets.length = n) :
     Bounded (tx.Stack.drain_local_icmp lm.mem im.mem UpperInst self upper) (tx.drainInsideBound self.ip.host n) := by
   have loop := tx.Stack.drain_local_icmp_loop_work refuses self.last_now self.link_due self.config_gen self.generation
-    self.sources self.addresses self.sizes self.link self.ip self.turn self.lookups upper self.last_now self.ip.host.icmp.count
-    0#usize waits held long
+    self.sources self.addresses self.sizes self.link self.ip self.turn self.own_last self.lookups self.lookup_at self.sent upper
+    self.last_now self.ip.host.icmp.count 0#usize waits held long
   rw [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at loop
   unfold tx.Stack.drain_local_icmp tx.drainInsideBound
   bound_done

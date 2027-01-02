@@ -124,7 +124,7 @@ theorem udp_step_turns
       obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       cases StackEffect.Iface.TurnBackUdp.of_run turned with
-      | full => exact .inl ⟨_, rfl⟩
+      | full | waits => exact .inl ⟨_, rfl⟩
       | sent => exact .inr ⟨rfl, planned, turned⟩
     | Emit _ =>
       obtain ⟨⟨sent, _, _, _⟩, send, run⟩ := Library.bind_ok_inv run

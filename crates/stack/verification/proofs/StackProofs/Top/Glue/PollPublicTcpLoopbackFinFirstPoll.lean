@@ -144,6 +144,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
   let hostAfter : AppVecTcpHost := { chosen with
     rows := loopbackTcpRowsOf server sent extra
     turn := loopbackEchoClientTurn extra
+    reply_last := false
     prepared := .Nothing }
   have serverAt : hostAfter.rows.slice.val[(0#usize).val]? = some server := by
     cases extra <;> rfl
@@ -185,7 +186,8 @@ theorem bare_ip_loopback_tcp_client_close_poll
       (by decide) (by decide) (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl)
       (by decide) prepare emit deferred reports quietAfter
       fun due => ⟨_, finish due⟩
-  let after : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second } }
+  let after : ifaceOn! lm im :=
+    { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second, sent := true } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     closed pulled pulled pulled (socketsAfter due) false true .SocketStateChanged stackQuiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
@@ -233,11 +235,10 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : last.socketsAfter.config_gen = ifc.stack.config_gen)
     (udpErr : last.socketsAfter.udp.udp.send_error = none) (noUdp : NoUdpSocket last.socketsAfter.udp) :
-    Nonempty (LoopbackTcpFirstClosePoll ifc last.socketsAfter handle server client extra) :=
-  bare_ip_loopback_tcp_client_close_poll last.socketsAfter last.quiet last.rows last.readback.room handle entry entryAt
-    lookup established owned noFin noReports ready clock fine tcpNow (Or.inl turn) owed deferred reports retrans
-        timeWait
-    idleTimer rto serverWake serverQuiet spareQuiet pending now unchanged synced udpErr noUdp
+    Nonempty (LoopbackTcpFirstClosePoll (loopBegun ifc) last.socketsAfter handle server client extra) :=
+  bare_ip_loopback_tcp_client_close_poll (ifc := loopBegun ifc) last.socketsAfter { last.quiet with } last.rows last.readback.room
+    handle entry entryAt lookup established owned noFin noReports ready clock fine tcpNow (Or.inl turn) owed deferred
+    reports retrans timeWait idleTimer rto serverWake serverQuiet spareQuiet pending now unchanged synced udpErr noUdp
 
 #print axioms bare_ip_loopback_tcp_client_close_poll
 #print axioms bare_ip_loopback_tcp_first_close_poll_operative

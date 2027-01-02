@@ -71,6 +71,24 @@ theorem Paced.of_tick (paced : row.incarnation.state = .SynReceived → Paced ro
     have was := paced taken
     exact ⟨was.una, was.config, was.rtt, was.minimum, was.rto⟩
 
+/-- **A row that was ticked at `now` goes back to LISTEN for no other tick of that time**. -/
+theorem listens_of_ticked (paced : row.incarnation.state = .SynReceived → Paced row)
+    (ticked : row.incarnation.state = .SynReceived → ∃ old, TickRun iR iM eR eM old now row)
+    (may : TcpEffect.MayListen now row) : row.incarnation.state = .Listen := by
+  obtain listens | ⟨taken, due, reached, -⟩ := may
+  · exact listens
+  obtain ⟨old, first⟩ := ticked taken
+  unfold TickRun at first
+  dsimp only at first
+  split at first
+  · next was =>
+    have ran := TcpEffect.tick_syn_received first (TcpEffect.tickWakeDue_iff.mpr was) taken
+    exact Bool.noConfusion (Library.ok_inj (reached.symm.trans
+      (ran.later (Nat.lt_of_lt_of_le (by decide) (paced taken).rto))))
+  · next early =>
+    subst first
+    exact (early (TcpEffect.tickWakeDue_iff.mp due)).elim
+
 /-- **The second tick of a take finds no listener that the first did not**. -/
 theorem listens_first (paced : row.incarnation.state = .SynReceived → Paced row)
     (ticked : row.incarnation.state = .SynReceived → ∃ old, TickRun iR iM eR eM old now row)
@@ -79,21 +97,8 @@ theorem listens_first (paced : row.incarnation.state = .SynReceived → Paced ro
   unfold rowTick at run
   dsimp only at run
   split at run
-  · next due =>
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at due
-    rcases TcpEffect.tick_to_listen run listens fun taken => (paced taken).una with listens | ⟨taken, reached, -⟩
-    · exact listens
-    obtain ⟨old, first⟩ := ticked taken
-    unfold TickRun at first
-    dsimp only at first
-    split at first
-    · next was =>
-      have ran := TcpEffect.tick_syn_received first (TcpEffect.tickWakeDue_iff.mpr was) taken
-      exact Bool.noConfusion (Library.ok_inj (reached.symm.trans
-        (ran.later (Nat.lt_of_lt_of_le (by decide) (paced taken).rto))))
-    · next early =>
-      subst first
-      exact (early (.inl due)).elim
+  · have may := TcpEffect.tick_to_listen run listens fun taken => (paced taken).una
+    exact listens_of_ticked paced ticked may
   · obtain rfl := Library.ok_inj run
     exact listens
 
@@ -159,15 +164,16 @@ private theorem settled_of_kept {key : Array U8 32#usize} {micros : U64} {first 
 private theorem settled_of_arrive (lw : PoolProofs.Lawful iR iM) {key : Array U8 32#usize} {micros : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {bytes : Slice U8}
     {network : fictionet_proto_tcp.segment.Network} {source target : U16} {ce offers : Bool} {mtu : U32} {reply : arrive.Reply}
-    (settled : Settled row) (paced : row.incarnation.state = .SynReceived → Paced row)
-    (ticked : row.incarnation.state = .SynReceived → ∃ old, TickRun iR iM eR eM old now row)
+    (settled : Settled row)
     (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network source target ce offers now mtu =
       ok (reply, next)) :
-    Settled next ∧ Stays default next row ∨ row.incarnation.state = .Listen ∧ next.incarnation.state = .SynReceived ∧
+    Settled next ∧ Stays default next row ∨ TcpEffect.AsksToOpen seg.flags ∧
+      (∃ mid, rowTick iR iM eR eM row now = ok mid ∧ mid.incarnation.state = .Listen) ∧ next.incarnation.state = .SynReceived ∧
       TcpEffect.synUnsent next = true ∧ next.incarnation.retrans.first_handoff = .None := by
   rw [TcpEffect.arrive_row_with_mtu_eq] at run
   obtain ⟨out, handled, rfl⟩ := TcpEffect.thenWaits_inv run
-  suffices taken : Settled out ∧ Stays default out row ∨ row.incarnation.state = .Listen ∧ out.incarnation.state = .SynReceived ∧
+  suffices taken : Settled out ∧ Stays default out row ∨ TcpEffect.AsksToOpen seg.flags ∧
+      (∃ mid, rowTick iR iM eR eM row now = ok mid ∧ mid.incarnation.state = .Listen) ∧ out.incarnation.state = .SynReceived ∧
       TcpEffect.synUnsent out = true ∧ out.incarnation.retrans.first_handoff = .None from taken.imp_left (.imp_right .frame)
   obtain ⟨time, clock, run⟩ := Library.bind_ok_inv handled
   obtain ⟨due, reached, run⟩ := Library.bind_ok_inv run
@@ -203,8 +209,10 @@ private theorem settled_of_arrive (lw : PoolProofs.Lawful iR iM) {key : Array U8
       split at listened
       · next none => exact none ▸ same ▸ listened
       · exact listened
-    exact (listen_fresh lw accepted state).imp
-      (fun past => ⟨.of_rest fun _ => past, .of_rest fun _ => past⟩) fun fresh => ⟨listens_first paced ticked ran state, fresh⟩
+    refine (listen_fresh lw accepted state).imp (fun past => ⟨.of_rest fun _ => past, .of_rest fun _ => past⟩) fun fresh => ?_
+    have live : TcpEffect.Paired out.incarnation.state := by rw [fresh.1]; exact ⟨nofun, nofun⟩
+    exact ⟨(((TcpEffect.listen_with_mtu_waiter accepted state).pair.live live).resolve_left fun was => was.1.2 state).2.1,
+      ⟨_, ran, state⟩, fresh⟩
   case SynSent =>
     obtain ⟨unsent, asked, run⟩ := Library.bind_ok_inv run
     rw [TcpEffect.syn_unsent_eq] at asked
@@ -235,19 +243,40 @@ private theorem settled_of_arrive (lw : PoolProofs.Lawful iR iM) {key : Array U8
   all_goals exact .inl (opened run)
 
 /-- **A segment that a row takes leaves it `Settled`**, once the number of a SYN that it took is chosen, and only a SYN that
-a listener takes gives a connection its number. -/
+a listener takes gives a connection its number. A row in SYN-RECEIVED was ticked before a SYN came to it. -/
 theorem settled_of_segment (lw : PoolProofs.Lawful iR iM) {key : Array U8 32#usize} {micros : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {bytes : Slice U8}
     {network : fictionet_proto_tcp.segment.Network} {source target : U16} {ce offers : Bool} {mtu : U32} {reply : arrive.Reply}
-    {floor : Option U64} {last : conn.Conn B E} (settled : Settled row) (paced : row.incarnation.state = .SynReceived → Paced row)
-    (ticked : row.incarnation.state = .SynReceived → ∃ old, TickRun iR iM eR eM old now row)
+    {floor : Option U64} {last : conn.Conn B E} (settled : Settled row)
+    (ticked : TcpEffect.AsksToOpen seg.flags → row.incarnation.state = .SynReceived →
+      Paced row ∧ ∃ old, TickRun iR iM eR eM old now row)
     (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network source target ce offers now mtu =
       ok (reply, next))
     (settle : settle_taken_syn iR iM eR eM next row.incarnation.state floor key micros now = ok last) :
     Settled last ∧ (Stays default last row ∨ row.incarnation.state = .Listen ∧ TcpEffect.TookSyn key micros now last) := by
-  rcases settled_of_arrive lw settled paced ticked run with settled | ⟨listens, taken, unsent, first⟩
+  rcases settled_of_arrive lw settled run with settled | ⟨asks, ⟨_, ran, listens⟩, taken, unsent, first⟩
   · exact (settled_of_kept settled (TcpRowKept.«fictionet_layer_tcp.settle_taken_syn» settle .refl)).imp_right .inl
-  · have took := TcpEffect.settle_taken_syn_took unsent taken first (listens ▸ settle)
+  · have listens := listens_first (fun taken => (ticked asks taken).1) (fun taken => (ticked asks taken).2) ran listens
+    have took := TcpEffect.settle_taken_syn_took unsent taken first (listens ▸ settle)
     exact ⟨fun _ => ⟨fun dials => (nomatch took.state.symm.trans dials), fun _ => took.isn⟩, .inr ⟨listens, took⟩⟩
+
+/-- Without the first tick: the segment leaves the row as it was numbered, or its connection may be back in LISTEN by now. -/
+theorem stays_of_segment (lw : PoolProofs.Lawful iR iM) {key : Array U8 32#usize} {micros : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {bytes : Slice U8}
+    {network : fictionet_proto_tcp.segment.Network} {source target : U16} {ce offers : Bool} {mtu : U32} {reply : arrive.Reply}
+    {floor : Option U64} {last : conn.Conn B E} (settled : Settled row) (paced : row.incarnation.state = .SynReceived → Paced row)
+    (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network source target ce offers now mtu =
+      ok (reply, next))
+    (settle : settle_taken_syn iR iM eR eM next row.incarnation.state floor key micros now = ok last) :
+    Settled last ∧ Stays default last row ∨ TcpEffect.MayListen now row := by
+  refine (settled_of_arrive lw settled run).imp
+    (settled_of_kept · (TcpRowKept.«fictionet_layer_tcp.settle_taken_syn» settle .refl)) fun ⟨_, ⟨_, ran, listens⟩, _⟩ => ?_
+  unfold rowTick at ran
+  dsimp only at ran
+  split at ran
+  · have may := TcpEffect.tick_to_listen ran listens fun taken => (paced taken).una
+    exact may
+  · obtain rfl := Library.ok_inj ran
+    exact .inl listens
 
 end TcpLayerListener

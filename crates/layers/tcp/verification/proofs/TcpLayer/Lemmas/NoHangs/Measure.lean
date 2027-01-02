@@ -267,7 +267,7 @@ theorem ackBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : ackBit row ≤ 1 := b
 nothing in flight, a keep-alive is owed. -/
 def askBit {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) : Nat :=
   if TcpEffect.probing row then
-    match row.incarnation.retrans.probe_owed with | .Owed => 1 | .No => reachedAt (TcpEffect.probeAt row) e
+    match row.incarnation.retrans.probe_owed with | .Owed | .Next => 1 | .No => reachedAt (TcpEffect.probeAt row) e
   else if row.incarnation.send.max = row.incarnation.send.una then
     match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0
   else 0

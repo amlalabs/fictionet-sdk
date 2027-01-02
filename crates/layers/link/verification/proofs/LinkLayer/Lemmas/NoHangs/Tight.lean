@@ -9,7 +9,7 @@ left, the Neighbor Solicitations left (`tightCore`), and the tentative
 addresses whose solicitation was not refused at `t`. It is at most `tightBound`
 of the places for neighbours (`tightAt_le`), 63 with 8 places for each family.
 Every `unsent` at one time lowers it
-(`LinkLayerTop.prepare_some_unsent_tight_lt`): checked natively on every
+(`LinkLayerTop.unsent_tight_lt`): checked natively on every
 move, part by part (`crates/layers/link/src/tests/no_hangs.rs`,
 `the_tight_silent_measure_falls`). -/
 

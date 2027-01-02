@@ -37,6 +37,58 @@ private theorem PublicIpWent.quiet {T : U64} {l es : List IpNativeRoutedEv} {h m
         more :=
   ⟨es, there, stamped, by rw [ipOwed_quiet here.1 there.1 none_, none_]; rfl, gets⟩
 
+/-- IP asked nothing of a layer and handed nothing down. -/
+private theorem LinkGets.silent {ip after : StackDriven.IpState p.ip} {es : List IpNativeRoutedEv}
+    (rel : PublicIpRel m ip m.ipLog m.ipEvents) (kept : PublicIpRel m after (m.ipLog ++ es) m.ipEvents) :
+    LinkGets m.base.ipCfg frames es :=
+  .of_silent (more := []) rel.1.kept (by rw [List.append_nil]; exact kept.1.kept) (fun e here => (kept.2.extract e here).1)
+    (fun _ => nofun) .nil ⟨rfl, rfl⟩
+
+/-- IP was not called. -/
+theorem PublicIpWent.same {T : U64} {ip : StackDriven.IpState p.ip} (rel : PublicIpRel m ip m.ipLog m.ipEvents) :
+    PublicIpWent m T frames m.ipLog m.ipEvents ip [] :=
+  .quiet (es := []) rel (by rwa [List.append_nil, List.append_nil]) (by rw [List.append_nil]; exact .refl _ _) rfl
+    ⟨List.forall_mem_nil _, fun _ no => nomatch no⟩
+
+/-- IP looked for a message of its own to send, and can hand on or give up the one it offers. -/
+private theorem PublicIpRel.prepares {T : U64} {ip after : StackDriven.IpState p.ip} {offered}
+    (rel : PublicIpRel m ip m.ipLog m.ipEvents) (ran : (ipTakes p.ip).LayerInst.prepare ip T = ok (offered, after)) :
+    ∃ es, PublicIpRel m after (m.ipLog ++ es) m.ipEvents ∧ Stamped m.ipClockRules m.ipLog T (m.ipLog ++ es) ∧
+      ∀ header, offered = some header →
+        IpNativeOffers m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart after (m.ipLog ++ es) m.ipEvents header := by
+  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, tail⟩ := rel
+  obtain ⟨_, _, es, _, native, atEnd, quiet, -, at_, some_, none_⟩ := atSt.prepares (apart := m.Apart) T
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans ran)
+  exact ⟨es, ⟨⟨_, _, _, _, _, _, atEnd⟩, tail.append quiet⟩,
+    (Stamped.refl m.ipLog _).prepared at_ (fun header is => (some_ header is).1) fun is => (none_ is).1,
+    fun header is => (some_ header is).2⟩
+
+/-- IP looked for a message of its own to send. -/
+theorem PublicIpWent.prepare {T : U64} {ip after : StackDriven.IpState p.ip} {offered}
+    (rel : PublicIpRel m ip m.ipLog m.ipEvents) (ran : (ipTakes p.ip).LayerInst.prepare ip T = ok (offered, after)) :
+    PublicIpWent m T frames m.ipLog m.ipEvents after [] := by
+  obtain ⟨_, kept, stamped, -⟩ := rel.prepares ran
+  exact .quiet rel (by rwa [List.append_nil]) stamped rfl (.silent rel kept)
+
+/-- IP gave up the message that it had found. -/
+theorem PublicIpWent.unsent {T : U64} {ip mid after : StackDriven.IpState p.ip} {unit why}
+    (rel : PublicIpRel m ip m.ipLog m.ipEvents) (owes : OwesAt T frames ip)
+    (ready : (ipTakes p.ip).LayerInst.prepare ip T = ok (some unit, mid))
+    (dropped : (ipTakes p.ip).LayerInst.unsent mid T why = ok after) :
+    PublicIpWent m T frames m.ipLog m.ipEvents after [.down (.request unit.requested), .unsent why] := by
+  obtain ⟨es, kept, stamped, offers⟩ := rel.prepares ready
+  obtain ⟨_, es', native, left_, quiet, at_, onTime, first⟩ := (offers unit rfl).gives_up (apart := m.Apart) T why
+  have left_ : PublicIpRel m _ _ _ := ⟨left_, kept.2.append quiet⟩
+  cases Library.ok_inj (native.symm.trans dropped)
+  refine .quiet (es := es ++ es') rel (by rw [← List.append_assoc]; exact left_)
+    (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl ?_
+  obtain ⟨_, fewer, now_⟩ := owes.prepare ready
+  obtain ⟨f, ev, rfl, given⟩ := first now_.owes
+  rcases given with ⟨_, rfl, among⟩ | ⟨call, _, rfl, report⟩ <;>
+    refine (LinkGets.silent rel kept).append ⟨by simp [movesHost], fun ev here address named => ?_⟩ <;>
+    cases List.mem_singleton.mp here
+  exacts [.inl ⟨f, fewer.subset among, named⟩, .inr ⟨call, f, report, named⟩]
+
 /-- A preparation, and then the packet IP writes if the plan is one of IP's. -/
 theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stackOn! p.link p.ip}
     {plan : Option tx.LowerStep} {lhe : List PollLinkEv} {ihe : List IpEv}
@@ -47,38 +99,24 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
         body.length = plan'.total.val - plan'.link_len.val →
         (ipTakes p.ip).LayerInst.emit mid.ip s.last_now body = ok (ip, packet) →
         PublicIpWent m s.last_now frames m.ipLog m.ipEvents ip [.down (.unit plan'.request packet.val)] := by
-  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, tail⟩ := id rel
-  obtain ⟨_, _, es, _, ran, atEnd, quiet, -, at_, some_, none_⟩ := atSt.prepares (apart := m.Apart) s.last_now
-  have tail := tail.append quiet
-  have kept : PublicIpRel m _ (m.ipLog ++ es) m.ipEvents := ⟨⟨_, _, _, _, _, _, atEnd⟩, tail⟩
-  have stamped : Stamped m.ipClockRules m.ipLog s.last_now (m.ipLog ++ es) :=
-    (Stamped.refl m.ipLog _).prepared at_ (fun header is => (some_ header is).1) fun is => (none_ is).1
-  have silent {ip es} (kept : PublicIpRel m ip (m.ipLog ++ es) m.ipEvents) : LinkGets m.base.ipCfg frames es :=
-    .of_silent (more := []) rel.1.kept (by rw [List.append_nil]; exact kept.1.kept) (fun e here => (kept.2.extract e here).1)
-      (fun _ => nofun) .nil ⟨rfl, rfl⟩
-  have gets := silent kept
   have link : ∀ (next : Option (layer.Header fictionet_interface_frames.Device)) (plan' : tx.IpOnlyPlan),
       (next.map fun hd => tx.LowerStep.Link { len := hd.len, frame_len := hd.len }) ≠ some (.Ip plan') := by
     intro next _ same; cases next <;> cases same
   cases prepared with
-  | idle _ idle =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans idle)
-    exact ⟨.quiet (es := es) rel (by rwa [List.append_nil]) stamped rfl gets, rfl, fun _ none_ => by cases none_⟩
-  | link _ same =>
-    exact ⟨.quiet (es := []) rel (by rwa [List.append_nil, List.append_nil, same])
-      (by rw [List.append_nil]; exact .refl _ _) rfl ⟨List.forall_mem_nil _, fun _ no => nomatch no⟩, rfl, fun _ none_ => by cases none_⟩
+  | idle _ idle => exact ⟨.prepare rel idle, rfl, fun _ none_ => by cases none_⟩
+  | link _ same => exact ⟨same.symm ▸ .same rel, rfl, fun _ none_ => by cases none_⟩
   | @ip _ unit hd total _ ready _ size =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
-    refine ⟨.quiet (es := es) rel (by rwa [List.append_nil]) stamped rfl gets, rfl, ?_⟩
+    obtain ⟨es, kept, stamped, offers⟩ := rel.prepares ready
+    refine ⟨.prepare rel ready, rfl, ?_⟩
     rintro _ ⟨⟩ body packet ip length emitted
     obtain ⟨_, _, es', native, wrote, quiet, at_, onTime, first⟩ :=
-      (some_ unit rfl).2.emits (apart := m.Apart) s.last_now (out := body) (by dsimp only at length; omega)
-    have wrote : PublicIpRel m _ _ _ := ⟨wrote, tail.append quiet⟩
+      (offers unit rfl).emits (apart := m.Apart) s.last_now (out := body) (by dsimp only at length; omega)
+    have wrote : PublicIpRel m _ _ _ := ⟨wrote, kept.2.append quiet⟩
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans emitted)
     obtain ⟨_, fewer, now_⟩ := owes.prepare ready
     obtain ⟨f, ev, _, _, _, rfl, sent⟩ := first now_.owes
     refine ⟨es ++ _, by rw [← List.append_assoc]; exact wrote, by rw [← List.append_assoc]; exact stamped.grow at_ onTime, ?_,
-      gets.append ⟨by rcases sent with ⟨rfl, _⟩ | ⟨_, rfl, _⟩ <;> simp [movesHost], fun ev here address named => ?_⟩⟩
+      (LinkGets.silent rel kept).append ⟨by rcases sent with ⟨rfl, _⟩ | ⟨_, rfl, _⟩ <;> simp [movesHost], fun ev here address named => ?_⟩⟩
     · rw [ipOwedOutputs_append, ipOwed_quiet (more := []) rel.1 (by rw [List.append_nil]; exact kept.1) rfl, List.nil_append,
         (IpLogShows.of_kept kept.1.kept wrote.1.kept).no_send at_ (by simp), ip_emit_clock kept.1 native]
     · rcases List.mem_cons.mp here with is | here
@@ -86,19 +124,7 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
         rcases sent with ⟨rfl, among⟩ | ⟨call, rfl, report⟩
         exacts [.inl ⟨f, fewer.subset among, named⟩, .inr ⟨call, f, report, named⟩]
       · cases List.mem_singleton.mp here; cases named
-  | @refused _ _ _ unit why _ _ ready _ dropped _ =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
-    obtain ⟨_, es', native, left_, quiet, at_, onTime, first⟩ := (some_ unit rfl).2.gives_up (apart := m.Apart) s.last_now why
-    have left_ : PublicIpRel m _ _ _ := ⟨left_, tail.append quiet⟩
-    cases Library.ok_inj (native.symm.trans dropped)
-    refine ⟨.quiet (es := es ++ es') rel (by rw [← List.append_assoc]; exact left_)
-      (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl ?_, rfl, fun _ none_ => (link _ _ none_).elim⟩
-    obtain ⟨_, fewer, now_⟩ := owes.prepare ready
-    obtain ⟨f, ev, rfl, given⟩ := first now_.owes
-    rcases given with ⟨_, rfl, among⟩ | ⟨call, _, rfl, report⟩ <;>
-      refine gets.append ⟨by simp [movesHost], fun ev here address named => ?_⟩ <;>
-      cases List.mem_singleton.mp here
-    exacts [.inl ⟨f, fewer.subset among, named⟩, .inr ⟨call, f, report, named⟩]
+  | refused _ ready _ dropped _ => exact ⟨.unsent rel owes ready dropped, rfl, fun _ none_ => (link _ _ none_).elim⟩
   | @deferred _ _ _ _ unit _ retry _ _ ready _ _ _ kept' _ _ =>
     obtain ⟨_, _, es, ran, kept, at_, some_, -⟩ := (spec m).prepareAt s.last_now rel clock
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)

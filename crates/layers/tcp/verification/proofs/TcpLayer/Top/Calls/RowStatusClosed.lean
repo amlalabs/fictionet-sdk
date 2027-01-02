@@ -34,7 +34,7 @@ theorem closed_row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [named]
   have inNames := names.named slot (named ▸ numbered)
-  have over := ended_of_closed rows slot closed inNames
+  have over := TcpLayerReceiveGives.ended_of_closed rows slot closed inNames
   rw [is] at inNames over
   have record := own.1 _ inNames
   obtain ⟨c, last⟩ : ∃ c, (cs (tcpNameId nm)).getLast? = some c := by

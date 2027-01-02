@@ -32,6 +32,17 @@ variable {B E : Type}
 def probeAgainAt (row : conn.Conn B E) (now : U64) : U64 :=
   core.num.U64.saturating_add now (rtoMs row)
 
+/-- A probe is owed. One that goes next already stays next. -/
+def probeAsked : conn.Probe → conn.Probe
+  | .No => .Owed
+  | owed => owed
+
+theorem probeAsked_ne_no (owed : conn.Probe) : probeAsked owed ≠ .No := by
+  cases owed <;> exact nofun
+
+theorem probeAsked_next {owed : conn.Probe} : probeAsked owed = .Next ↔ owed = .Next := by
+  cases owed <;> simp [probeAsked]
+
 /-- The row with a probe owed at `now`. -/
 def probeOwed (row : conn.Conn B E) (now : U64) : conn.Conn B E :=
   { row with
@@ -39,7 +50,7 @@ def probeOwed (row : conn.Conn B E) (now : U64) : conn.Conn B E :=
       ack_owed := row.incarnation.timers.ack != seq.FAR || row.incarnation.ack_owed
       timers := { row.incarnation.timers with
         ack := seq.FAR, persist := probeAgainAt row now }
-      retrans := { row.incarnation.retrans with probe_owed := conn.Probe.Owed } } }
+      retrans := { row.incarnation.retrans with probe_owed := probeAsked row.incarnation.retrans.probe_owed } } }
 
 /-- The effect lemma of `probe_timeout`, the only proof that unfolds it. -/
 theorem probe_timeout_eq (row : conn.Conn B E) (now : U64) :
@@ -56,13 +67,14 @@ theorem probe_timeout_eq (row : conn.Conn B E) (now : U64) :
     simp only [probeCounts, handoff, bind_ok, uncurry_apply_pair, ↓reduceIte, same handoff]
     refine congrArg (Aeneas.Std.bind _) (funext fun ⟨ended, counted⟩ => ?_)
     cases ended
-    · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, rto_ms_eq, lift]
-      split <;> simp_all [rtoMs, UScalar.eq_equiv]
+    · cases owed : counted.incarnation.retrans.probe_owed <;>
+        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, rto_ms_eq, lift] <;>
+        split <;> simp_all [probeAsked, rtoMs, UScalar.eq_equiv]
     · rfl
   | Deferred =>
-    simp only [probeCounts, handoff, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      rto_ms_eq, lift]
-    split <;> simp_all [rtoMs, UScalar.eq_equiv]
+    cases owed : row.incarnation.retrans.probe_owed <;>
+      simp only [probeCounts, handoff, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, rto_ms_eq, lift] <;>
+      split <;> simp_all [probeAsked, rtoMs, UScalar.eq_equiv]
 
 /-- What the count of `probe_timeout` leaves on a row that probes: nothing while the link has put something off, and
 else the run of `timeout_counted` on a row whose SYN is acknowledged. -/

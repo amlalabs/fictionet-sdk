@@ -33,14 +33,14 @@ def firstUntimed (row : conn.Conn B E) : Bool :=
     match row.incarnation.retrans.first_handoff with
     | .None => decide (row.incarnation.timers.retransmit = seq.FAR) &&
       (decide (row.incarnation.retrans.probe_ms = 0#u64) ||
-        decide (row.incarnation.retrans.probe_owed = .Owed) && decide (row.incarnation.retrans.probe_since = seq.FAR))
+        decide (row.incarnation.retrans.probe_owed ≠ .No) && decide (row.incarnation.retrans.probe_since = seq.FAR))
     | .Deferred => zeroWindow row && decide (row.incarnation.retrans.probe_since = seq.FAR)
 
 theorem firstUntimed_iff {row : conn.Conn B E} : firstUntimed row = true ↔
     row.incarnation.send.max = row.incarnation.send.una ∧ liveState row.incarnation.state = true ∧
       (row.incarnation.retrans.first_handoff = .None → row.incarnation.timers.retransmit = seq.FAR ∧
         (row.incarnation.retrans.probe_ms = 0#u64 ∨
-          row.incarnation.retrans.probe_owed = .Owed ∧ row.incarnation.retrans.probe_since = seq.FAR)) ∧
+          row.incarnation.retrans.probe_owed ≠ .No ∧ row.incarnation.retrans.probe_since = seq.FAR)) ∧
       (row.incarnation.retrans.first_handoff = .Deferred →
         zeroWindow row = true ∧ row.incarnation.retrans.probe_since = seq.FAR) := by
   unfold firstUntimed

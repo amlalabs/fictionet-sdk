@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Output.PlanAsk
+import TcpLayer.Effect.Output.Sent.Persist
 import TcpLayer.Effect.Output.SentProbe
 import TcpLayer.Inv.TopInv.HoldLater
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsQuiet
@@ -69,16 +70,9 @@ theorem ProbesTimed.probed {grown : List (Entry M)} {now : U64} (timed : ProbesT
     simp only [conn.Conn.timers]
     rw [persist, core.num.U64.saturating_add_val_eq]
     scalar_tac
-  have due : before.retrans.probe_owed = .Owed ∨
-      (TcpEffect.probeAt before).val ≤ now.val ∧ (TcpEffect.probeAt before).val < seq.FAR.val := by
-    unfold TcpEffect.askDue at asked
-    rw [ite_eq_left probing, clock] at asked
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at asked
-    refine asked.1.imp_left fun owes => ?_
-    simp only [conn.Conn.retrans]
-    split at owes
-    · cases owes
-    · assumption
+  have due : before.retrans.probe_owed ≠ .No ∨
+      (TcpEffect.probeAt before).val ≤ now.val ∧ (TcpEffect.probeAt before).val < seq.FAR.val :=
+    clock ▸ TcpEffect.probe_due_of_askDue asked probing
   have capped : (TcpEffect.sentProbeMs before).val ≤ 60000 := by rw [value]; split <;> omega
   have least : (TcpEffect.rtoMs before).val ≤ 2 * (TcpEffect.sentProbeMs before).val := by
     rw [value]
@@ -112,7 +106,7 @@ theorem ProbesTimed.probed {grown : List (Entry M)} {now : U64} (timed : ProbesT
       have : before.retrans.probe_ms.val ≠ 0 := fun zero => some_ (UScalar.eq_of_val_eq zero)
       simp at *
       omega
-  refine ⟨(absurd · probed), fun _ => ?_, fun _ owes => (nomatch owed.symm.trans owes),
+  refine ⟨(absurd · probed), fun _ => ?_, fun _ => absurd owed,
     fun counts => nomatch (handoff probed).symm.trans counts.1⟩
   · refine ⟨now.val, probesSince a log, went, ?_⟩
     by_cases first : before.retrans.probe_ms = 0#u64
@@ -122,7 +116,7 @@ theorem ProbesTimed.probed {grown : List (Entry M)} {now : U64} (timed : ProbesT
       · have half : (TcpEffect.rtoMs before).val ≤ 2 * (now.val - before.retrans.una_since.val) := by
           rcases first.over with over | unowed | ⟨some_, -⟩
           · exact clock ▸ over
-          · have over := due.resolve_left fun owed => nomatch unowed.symm.trans owed
+          · have over := due.resolve_left (not_not.mpr unowed)
             rw [TcpEffect.probeAt_of_unprobed ‹_›, core.num.U64.saturating_add_val_eq] at over
             simp only [conn.Conn.retrans]
             scalar_tac
@@ -134,12 +128,12 @@ theorem ProbesTimed.probed {grown : List (Entry M)} {now : U64} (timed : ProbesT
         · dsimp only
           rw [value, ← clock]
           exact over
-        · cases unowed.symm.trans owed
+        · exact absurd unowed owed
         · rw [clock] at ends; omega
     · rw [ite_eq_right first] at value
       obtain ⟨last, earlier, all, kept⟩ := timed.next first
       rw [all] at past ⊢
-      have due : before.retrans.probe_owed = .Owed ∨
+      have due : before.retrans.probe_owed ≠ .No ∨
           before.timers.persist.val ≤ now.val ∧ before.timers.persist.val < seq.FAR.val :=
         TcpEffect.probeAt_of_probed ‹_› ▸ due
       refine waits (clock ▸ kept.later) fun ends => ?_
@@ -149,33 +143,36 @@ theorem ProbesTimed.probed {grown : List (Entry M)} {now : U64} (timed : ProbesT
       · rw [clock] at over
         dsimp only
         omega
-      · exact due.elim (fun owed => nomatch unowed.symm.trans owed) (by dsimp only; omega)
+      · exact due.elim (absurd unowed) (by dsimp only; omega)
 
 /-- No probe went. A persist timer that stood still may start: one RTO after `una_since` or later. -/
 theorem ProbesTimed.rearmed {grown : List (Entry M)} (timed : ProbesTimed before a log)
     (went : probesSince a grown = probesSince a log) (ready : RowReadyOrDeferred after)
-    (retrans : after.incarnation.retrans = before.incarnation.retrans)
+    (retrans : after.incarnation.retrans = (TcpEffect.probeNext before).incarnation.retrans)
     (persist : after.timers.persist = before.timers.persist ∨
       before.timers.persist = seq.FAR ∧ after.timers.persist.val ≤ after.now.val + (TcpEffect.rtoMs after).val)
     (now : after.now = before.now) (rto : TcpEffect.rtoMs after = TcpEffect.rtoMs before)
     (hold : after.ecn.timer_hold = before.ecn.timer_hold)
     (retransmit : after.timers.retransmit = before.timers.retransmit)
     (again : ∀ {at_}, AgainBy a log at_ → AgainBy a grown at_) : ProbesTimed after a grown := by
-  have counts : PutOffKept before after := .of_same retrans hold (congrArg UScalar.val retransmit).le
+  have owed : after.retrans.probe_owed = .No ↔ before.retrans.probe_owed = .No :=
+    (iff_of_eq (congrArg (·.probe_owed = .No) retrans)).trans TcpEffect.probeNext_no
+  have counts : PutOffKept before after := .of_same (before := TcpEffect.probeNext before) retrans hold
+      (congrArg UScalar.val retransmit).le
   have same (persist : after.timers.persist = before.timers.persist ∨ (before.retrans.probe_ms = 0#u64 ∧
       (after.timers.persist = seq.FAR ∨ after.timers.persist.val ≤ after.now.val + (TcpEffect.rtoMs after).val) ∧ _)) :
       ProbeClockKept before after :=
     ⟨fun _ => ready, (congrArg UScalar.val now).ge, congrArg (·.una_since) retrans, rto,
       .inl ⟨fun on => ⟨hold.trans on, (congrArg UScalar.val retransmit).ge⟩, .inl (congrArg UScalar.val retransmit).ge⟩,
-      persist, congrArg (·.probe_ms) retrans, congrArg (·.probe_owed) retrans, fun _ => .inr ready, counts⟩
+      persist, congrArg (·.probe_ms) retrans, owed, fun _ => .inr ready, counts⟩
   rcases persist with still | ⟨off, starts⟩
   · exact timed.frame went (same (.inl still)) again
   by_cases unprobed : before.retrans.probe_ms = 0#u64
   · exact timed.frame went (same (.inr ⟨unprobed, .inr starts, .inl (off ▸ le_far _)⟩)) again
   have ms : after.retrans.probe_ms = before.retrans.probe_ms := congrArg (·.probe_ms) retrans
   have sooner : after.timers.persist.val ≤ before.timers.persist.val := off ▸ le_far _
-  refine ⟨fun none_ => absurd (ms.symm.trans none_) unprobed, fun _ => ?_, fun _ owed =>
-    (again (timed.again unprobed ((congrArg (·.probe_owed) retrans).symm.trans owed))).sooner sooner,
+  refine ⟨fun none_ => absurd (ms.symm.trans none_) unprobed, fun _ => ?_, fun _ unpaid =>
+    (again (timed.again unprobed (owed.not.mp unpaid))).sooner sooner,
     fun on => have ⟨was, kept⟩ := counts on
       have ⟨off, soon⟩ := timed.put_off was
       ⟨(kept off).1, again (soon.sooner (kept off).2)⟩⟩
@@ -188,7 +185,7 @@ theorem ProbesTimed.rearmed {grown : List (Entry M)} (timed : ProbesTimed before
   · rw [ms, rto, show after.retrans.una_since = before.retrans.una_since from congrArg (·.una_since) retrans]
     exact kept.spaced
   · rw [ms, now]
-    exact (kept.timer ((congrArg (·.probe_owed) retrans).symm.trans unowed)).imp
+    exact (kept.timer (owed.mp unowed)).imp
       (·.of_frame (fun on => ⟨hold.trans on, (congrArg UScalar.val retransmit).ge⟩) sooner) sooner.trans
   · rw [now, show after.retrans.una_since = before.retrans.una_since from congrArg (·.una_since) retrans]
     exact kept.later

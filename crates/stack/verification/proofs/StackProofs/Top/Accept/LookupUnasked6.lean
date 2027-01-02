@@ -1,7 +1,6 @@
 import LinkLayer.Top.Forgotten6
 import LinkLayer.Top.OpenLookup
 import LinkLayer.Top.SolicitsPlain
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.LinkWakeLate

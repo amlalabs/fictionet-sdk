@@ -189,7 +189,7 @@ private theorem prepare_udp_unresolved_eth_work_le
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run hunres with
   | @waits _ _ o _ st1 _ asks _ hwait hsync hdef =>
-    have hstNow : st1.last_now = st.last_now :=
+    have hstNow : st'.last_now = st.last_now :=
       (sync_link_due_last_now hsync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame asks))
     cases o with
     | none =>
@@ -265,9 +265,9 @@ theorem udp_step_work_le
     | inside hprep =>
       obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl, rfl, rfl⟩ | ⟨inside, clock⟩
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨unsent, rfl, rfl⟩ | ⟨inside, clock⟩
       · obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
-        exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, nofun⟩⟩
+        rcases unsent with rfl | rfl <;> exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, nofun⟩⟩
       · exact ⟨clock, .inl ⟨inside.sent, inside.room, inside.counted⟩⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
@@ -311,7 +311,7 @@ theorem udp_step_work_le
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
         obtain ⟨live₃, workLt, hstNow⟩ :=
           emit_udp_eth_work_lt mem storage
-            (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hprep
+            (st := { s.stack with link := link1, ip := ip1 }) live hprep
             hlink hord (StackEffect.Tx.le_padded ..) hlen (lent_some_ge hlent) hemit
         exact ⟨hstNow, .inr ⟨rfl, rfl, live₃, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
     | @unresolved _ _ _ _ ip1 link1 _ hprep _ _ hunres =>
@@ -319,7 +319,7 @@ theorem udp_step_work_le
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt, hstNow⟩ :=
         prepare_udp_unresolved_eth_work_le mem storage
-          (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep hunres.run
+          (st := { s.stack with link := link1, ip := ip1 }) live hnow hprep hunres.run
       exact ⟨hstNow, .inr ⟨rfl, rfl, live₂, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
     | refused hprep _ _ _ huns | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
@@ -329,9 +329,9 @@ theorem udp_step_work_le
     | inside hprep =>
       obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl, rfl, rfl⟩ | ⟨inside, clock⟩
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨unsent, rfl, rfl⟩ | ⟨inside, clock⟩
       · obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
-        exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, nofun⟩⟩
+        rcases unsent with rfl | rfl <;> exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, nofun⟩⟩
       · exact ⟨clock, .inl ⟨inside.sent, inside.room, inside.counted⟩⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest

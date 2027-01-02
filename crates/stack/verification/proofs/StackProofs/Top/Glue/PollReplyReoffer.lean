@@ -39,7 +39,7 @@ theorem LowerAt.reoffer_waiting_reply {p : PublicProfile} {m n : PublicModel p} 
     (waits : ReplyWaitsBelow a rq) : ReplyWaitsBelow b rq := by
   have reoffer {answer} (first : (ipTakes p.ip).LayerInst.header a.ip rq = ok (answer, a.ip))
       (usable : ∀ why, answer ≠ .Never why) :=
-    before.reoffer_short_reply after oldTime newTime clock hops tests short plain first usable
+    reoffer_short_reply before.ip after.ip oldTime newTime clock hops tests short plain first usable
   rcases waits with wait | ⟨hd, link, ready, ethernet, supported, wait, away⟩
   · exact .inl (reoffer wait nofun)
   · obtain ⟨next, stays⟩ := later wait
@@ -55,15 +55,14 @@ theorem ReplyWaitsBelow.found {im : IpMemory} {s : stackOn! lm im} {rq : fiction
   rcases waits with wait | ⟨hd, link, now_, ethernet, supported, wait, away⟩
   · cases found with
     | leaves header =>
-      exact .inl (Library.ok_inj (header.symm.trans ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans
-        (StackGlue.tx_ip_header_nonready_eq _ _ _ _ wait nofun))))
+      exact .inl (Library.ok_inj (header.symm.trans
+        (StackGlue.tx_ip_header_nonready_eq _ _ _ _ wait nofun)))
     | stays header =>
       exact .inl (IpLayerTop.header_inside_later (IpLayerTop.header_ready.mp wait).1 header)
   · cases found with
     | leaves header =>
       exact .inr ⟨rfl, ethernet, hd, link, Library.ok_inj
-          (header.symm.trans ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans
-        (StackGlue.tx_ip_header_now _ _ _ supported now_))), wait⟩
+          (header.symm.trans (StackGlue.tx_ip_header_now _ _ _ supported now_)), wait⟩
     | stays _ home => cases Library.ok_inj (home.symm.trans away)
 
 end StackGlue.Poll

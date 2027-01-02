@@ -121,7 +121,7 @@ where
 pub(crate) enum Went {
     /// It sent a frame.
     Sent,
-    /// The unit it chose cannot go yet or ever: the turn passed.
+    /// The unit it chose cannot go yet, or ever.
     Retry,
     /// It had nothing to send.
     Nothing,

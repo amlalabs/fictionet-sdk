@@ -59,24 +59,26 @@ theorem sent_ask_le (probes : ProbesAfter now row plan after) (steps : SentStepC
     cases on : TcpEffect.probing row with
     | false => exact quietLe _ rfl rfl on ((steps.probing empty).symm.trans on)
     | true =>
-      have still : TcpEffect.probing (TcpEffect.withPersist row time) = true := on
+      have still : TcpEffect.probing (TcpEffect.withPersist (TcpEffect.probeNext row) time) = true := on
       have was := (steps.probing empty).symm.trans on
       unfold askBit
       rw [ite_eq_left still, ite_eq_left was, ← steps.owed]
-      change (match row.incarnation.retrans.probe_owed with | .Owed => 1 | .No => _) ≤ _
+      change (match (match row.incarnation.retrans.probe_owed with | .Owed => conn.Probe.Next | owed => owed) with
+        | .Owed | .Next => 1 | .No => _) ≤ _
       cases row.incarnation.retrans.probe_owed with
-      | Owed => exact le_rfl
+      | Owed | Next => exact le_rfl
       | No =>
         by_cases unprobed : before.incarnation.retrans.probe_ms = 0#u64
         · rw [TcpEffect.probeAt_of_unprobed unprobed,
-            TcpEffect.probeAt_of_unprobed (row := TcpEffect.withPersist row time) (steps.wait.trans unprobed)]
+            TcpEffect.probeAt_of_unprobed (row := TcpEffect.withPersist (TcpEffect.probeNext row) time) (steps.wait.trans unprobed)]
           refine le_of_eq (congrArg (reachedAt · now.val) ?_)
           change core.num.U64.saturating_add row.incarnation.retrans.una_since (TcpEffect.rtoMs row) = _
           rw [steps.first empty]
           unfold TcpEffect.rtoMs
           rw [steps.rtt]
         · rw [TcpEffect.probeAt_of_probed unprobed,
-            TcpEffect.probeAt_of_probed (row := TcpEffect.withPersist row time) (steps.wait ▸ unprobed), ← steps.persist]
+            TcpEffect.probeAt_of_probed (row := TcpEffect.withPersist (TcpEffect.probeNext row) time) (steps.wait ▸ unprobed),
+              ← steps.persist]
           exact later
 
 /-- The segment that asks leaves nothing to ask. -/

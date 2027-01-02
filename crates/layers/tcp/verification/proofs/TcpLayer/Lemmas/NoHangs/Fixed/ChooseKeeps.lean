@@ -28,13 +28,13 @@ abbrev ChoiceKeeps (mem : memory.Memory M Bf Rn Rw Ow) (P : Tcp M Bf Rn Rw Ow �
   ∀ {t behind prepared}, TcpEffect.PassesOver mem t behind → P t → P { t with owed_behind := behind, prepared }
 
 theorem choose_rows_cold_keeps {first last : U64} (offered : OfferKeeps mem first last P) (chosen : ChoiceKeeps mem P)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option (Usize × Usize)} (above : first.val ≤ now.val)
+    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {reply : Bool} {o : Option (Usize × Usize)} (above : first.val ≤ now.val)
     (below : now.val ≤ last.val)
-    (h : Tcp.choose_rows_cold mem s now = ok (o, s')) (hq : P s) : P s' := by
+    (h : Tcp.choose_rows_cold mem s now reply = ok (o, s')) (hq : P s) : P s' := by
   simp only [TcpEffect.Tcp.choose_rows_cold_eq] at h
   obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨a, _, h⟩ := Library.bind_ok_inv h
-  exact (TcpLayerColdWalk.keeps mem P now count
+  exact (TcpLayerColdWalk.keeps mem P now reply count
     (fun _ _ _ _ hq h => offered above below h hq)
     (fun _ hq => chosen (.refl _) hq) _ s s' a 0#usize o (le_refl _) hq h).1
 
@@ -91,7 +91,7 @@ theorem choose_len_keeps {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option Usiz
     split at h
     · have run := TcpEffect.Tcp.chooseOwing_run h
       exact ⟨run.keeps (fun _ _ _ passed kept => chosen passed kept)
-        (fun _ _ _ kept _ _ walk => choose_rows_cold_keeps offered chosen below (Nat.le_refl _) walk kept) q1,
+        (fun _ _ _ _ kept _ _ walk => choose_rows_cold_keeps offered chosen below (Nat.le_refl _) walk kept) q1,
         run.of_none⟩
     · obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
       split at h

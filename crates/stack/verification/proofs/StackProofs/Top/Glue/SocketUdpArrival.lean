@@ -129,7 +129,7 @@ theorem socket_arrive_udp_pair_eq
     (law : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
-    (turn holder : layer.Turn) (now : U64) (record : Above)
+    (turn chosen holder : layer.Turn) (now : U64) (record : Above)
     (routed : Up.Insts.Fictionet_coreLayerRouted.protocol record = ok fictionet_layer_udp.PROTOCOL) :
     (do
       let (refusal, next) ← sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp s now record
@@ -137,11 +137,11 @@ theorem socket_arrive_udp_pair_eq
     (do
       let (answer, pair) ← (StackDriven.Prepare.transportsTakes
         tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst).arrive
-        ⟨s.tcp.host, fictionet_layer_tcp.PROTOCOL, s.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+        ⟨s.tcp.host, fictionet_layer_tcp.PROTOCOL, s.udp.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩
         now record
       ok (arrivalRefusal answer, { tcp := pair.first, udp := pair.second })) := by
   rw [← transport_arrive_eq tcp.fictionet_layer_tcpmemoryMemoryInst
-    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder now record]
+    udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn chosen holder now record]
   have different : fictionet_layer_udp.PROTOCOL ≠ fictionet_layer_tcp.PROTOCOL := by
     simp only [fictionet_layer_udp.PROTOCOL, fictionet_layer_tcp.PROTOCOL]
     decide

@@ -364,7 +364,7 @@ theorem slotInv_denied_ack_selected
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (ready : row.owes = true) (four : HasFourTuple row.state) (unaLtMax : row.send.una.val < row.send.max.val)
+    (ready : row.owes = true) (four : HasFourTuple row.state)
     (eff wake : U64) (clock : clk.val ≤ eff.val)
     (whenReached : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val →
       wake.val = min row.timers.retransmit.val
@@ -377,6 +377,7 @@ theorem slotInv_denied_ack_selected
       incarnation.timers := { row.timers with
         persist := if reached then seq.FAR else row.timers.persist
         wake := wake } }
+    (∀ inc, ActiveAt deviceMtu laws cs l i row inc → WindowWaits after inc.agreed (entries inc.log)) →
     SlotInv laws config key cookieKey deviceMtu cs l eff ro ao i after := by
   have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
   have clockEq : (if eff > row.now then eff else row.now) = eff := by
@@ -387,6 +388,7 @@ theorem slotInv_denied_ack_selected
       omega
   dsimp only
   rw [clockEq]
+  intro waits
   let after : conn.Conn Bf Rn := { row with
     now := eff
     incarnation.timers := { row.timers with
@@ -439,9 +441,7 @@ theorem slotInv_denied_ack_selected
       unacked_retransmit_armed := fun inc active hlt =>
         (h.unacked_retransmit_armed inc (hback inc active) hlt).imp id
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
-      window_waits := fun inc active =>
-        .of_flight (hback inc active).2.2 four (h.slot_wf.connected four) unaLtMax
-          fun opens => ite_eq_left_iff.mpr fun _ => (h.window_waits inc (hback inc active)).opening opens
+      window_waits := fun inc active => waits inc (hback inc active)
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd

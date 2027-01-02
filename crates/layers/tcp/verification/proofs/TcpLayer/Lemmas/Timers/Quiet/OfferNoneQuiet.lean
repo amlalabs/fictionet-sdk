@@ -121,7 +121,7 @@ theorem offer_after_tick_none_quiet
   set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
   have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hruns htk).1
   have hq1 : TickedQuiet mem eff row1 :=
-    tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hruns hto
+    tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hto
   obtain ⟨_, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
   have hat_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = ok (some row1) := by
     rw [hread_t at_]; simp

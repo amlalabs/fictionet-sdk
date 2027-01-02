@@ -43,6 +43,7 @@ private structure FreshBareIpStack (s : stackOn! lm im) : Prop where
   linkClock : Machines.callNow s.last_now ≤ s.link.now
   turn : s.turn = .First
   lookups : s.lookups = .Last
+  own : s.own_last = false
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
   noPmtu4 : s.ip.host.has_pmtu4 = false
@@ -151,7 +152,8 @@ private theorem bare_ip_loopback_fresh (s : ifaceOn! lm im)
       · exact le_rfl
       · exact le_of_not_gt ‹_›
     turn := made.turnFirst
-    lookups := StackEffect.iface_new_lookups make
+    lookups := (StackEffect.iface_new_turns make).1
+    own := (StackEffect.iface_new_turns make).2
     reassembly := reassembly
     resolution := resolution
     noPmtu4 := noPmtu4
@@ -396,7 +398,9 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
     split <;> exact first
   · have lowers (deadline : U64) (later : out.last_now < deadline) :
         BareIpLoopbackLowerIdle { out with link_due := deadline } := by
-      refine ⟨?_, ?_, later, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (StackEffect.copied_keeps_lookups copied).trans fresh.lookups⟩
+      have kept := StackEffect.copied_keeps_turns copied
+      refine ⟨?_, ?_, later, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, kept.1.trans fresh.lookups,
+        kept.2.trans fresh.own⟩
       · rw [copyLink]; exact fresh.noNotices
       · rw [copyLink]; exact fresh.linkOwed
       · rw [copyLink, copyNow]; exact fresh.linkClock

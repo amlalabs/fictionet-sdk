@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Queue.RowSent
 import TcpLayer.Lemmas.SegmentKept
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Top.Join.NamesSteps
@@ -78,7 +79,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
     ∃ next es', RefusedStep mem laws config key cookieKey deviceMtu settled prepared (log ++ es) h
         now hd why next es' ∧
       (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧ LossesDue es' ∧
-      SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' := by
+      SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' ∧ OwedAfter laws prepared next (log ++ es) es' := by
   obtain ⟨next, es', ⟨run, after, atTime, onTime⟩, told⟩ :
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∃ next es', ((tcpTakes mem).LayerInst.unsent prepared now why = ok next ∧
@@ -87,7 +88,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
           r.At (r.clock (log ++ es) now) es' ∧
           OnTime r (log ++ es) es' (r.clock (log ++ es) now) (r.clock (log ++ es) now)) ∧
         (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧ LossesDue es' ∧
-      SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' := by
+      SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' ∧ OwedAfter laws prepared next (log ++ es) es' := by
     obtain ⟨_, chosen | ⟨at_, _, chosen, -⟩⟩ :=
       TcpLayerTopTimersBurstHost.prepare_some_spec now hd before.toRel read
     · obtain ⟨-, -, unsent, -⟩ :=
@@ -97,7 +98,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
     · obtain ⟨next, es', run, after, atTime, onTime, told, due, skips⟩ :=
         TcpLayerTopAssemblyDischarges.timer_row_unsent_told now hd at_ before read chosen kept.1 why
       exact ⟨next, es', ⟨run, after, atTime, onTime⟩,
-        fun _ row => by cases chosen.symm.trans row; exact told, due, skips⟩
+        fun _ row => by cases chosen.symm.trans row; exact told, due, skips, .stays (TcpLayerQueue.stays_of_unsent chosen run)⟩
   have names := kept.of_done lasting after (by simp [tookAbove]) (.of_unsent before.toRel read kept.1.toRel run) atTime
   refine ⟨next, es', ⟨run, names, ?_, ?_⟩, told⟩ <;> simp only [strict_clock]
   · exact atTime
@@ -118,7 +119,7 @@ theorem emitted_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
       form.At (form.clock (log ++ es) now) es' ∧
       OnTime form (log ++ es) es' (form.clock (log ++ es) now) (form.clock (log ++ es) now) ∧
       (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧
-      SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' := by
+      SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' ∧ OwedAfter laws prepared next (log ++ es) es' := by
   obtain ⟨next, out', es', run, sameLen, after, atTime, onTime, told⟩ :
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∃ next out' es', (tcpTakes mem).LayerInst.emit prepared now out = ok (next, out') ∧
@@ -128,7 +129,7 @@ theorem emitted_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
         r.At (r.clock (log ++ es) now) es' ∧
         OnTime r (log ++ es) es' (r.clock (log ++ es) now) (r.clock (log ++ es) now) ∧
         (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧
-        SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' := by
+        SegmentKept mem prepared config key cookieKey deviceMtu (log ++ es) es' ∧ OwedAfter laws prepared next (log ++ es) es' := by
     obtain ⟨_, chosen | ⟨at_, _, chosen, -⟩⟩ :=
       TcpLayerTopTimersBurstHost.prepare_some_spec now hd before.toRel read
     · obtain ⟨-, emit, -, -⟩ :=
@@ -138,7 +139,8 @@ theorem emitted_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
     · obtain ⟨next, out', es', run, sameLen, after, atTime, onTime, told, skips⟩ :=
         TcpLayerTopRowsInvPlusPrepare.timer_row_emit_told TcpLayerTopAssemblyDischarges.rowEmitPlusResidual_of_minimal
           now hd at_ before read chosen kept.1 out len
-      exact ⟨next, out', es', run, sameLen, after, atTime, onTime, fun _ row => by cases chosen.symm.trans row; exact told, skips⟩
+      exact ⟨next, out', es', run, sameLen, after, atTime, onTime, fun _ row => by cases chosen.symm.trans row; exact told, skips,
+        .stays (TcpLayerQueue.stays_of_emit chosen run)⟩
   have names := kept.of_done lasting after (by simp [tookAbove]) (.of_emit before.toRel read len run) atTime
   refine ⟨next, out', es', run, sameLen, names, ?_, ?_, told⟩ <;> simp only [strict_clock]
   · exact atTime

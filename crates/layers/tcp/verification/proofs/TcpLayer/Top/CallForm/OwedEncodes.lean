@@ -26,6 +26,7 @@ import TcpLayer.Effect.Tcp.MatchesPeerEarly
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.RowWaits
 import TcpLayer.Effect.Tcp.ConnectionLoop
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
@@ -46,6 +47,7 @@ namespace TcpLayerTop
 
 open TcpLayerArrive (bind_ok_inv ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerTopInv (OwedRing)
 
 set_option quotPrecheck false in
 scoped notation:max "erroredN " e:max =>
@@ -255,48 +257,63 @@ theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
       · rfl
 
 theorem choose_rows_cold_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (n : Usize) (now : U64) :
+    (n : Usize) (now : U64) (reply : Bool) :
     ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize),
       n.val - seen.val ≤ k →
       (seen.val < n.val → at'.val < n.val) →
-      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows →
-      ∃ t', Tcp.choose_rows_cold_loop mem s now n at' seen =
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows → OwedRing lw s →
+      ∃ t', Tcp.choose_rows_cold_loop mem s now reply n at' seen =
           ok (none, { s with rows := t' }) ∧
         ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
         (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-  | 0, s, at', seen, hk, _, hcl => by
+  | 0, s, at', seen, hk, _, hcl, _ => by
     rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]
     have hge : ¬ seen < n := fun h => by have : seen.val < n.val := h; omega
     simp only [hge, ↓reduceIte]
     exact ⟨s.rows, rfl, hcl, fun _ => rfl⟩
-  | k + 1, s, at', seen, hk, hat, hcl => by
+  | k + 1, s, at', seen, hk, hat, hcl, ring => by
     rw [TcpEffect.Tcp.choose_rows_cold_loop_eq]
     by_cases hlt : seen < n
-    · simp only [hlt, ↓reduceIte]
-      have hs_lt : seen.val < n.val := hlt
+    · have hs_lt : seen.val < n.val := hlt
       have ha_lt : at'.val < n.val := hat hs_lt
-      obtain ⟨t1, hoff, hcl1, read1⟩ := offer_closed hRows s n at' now hcl ha_lt
-      rw [hoff, bind_ok]
-      simp only [uncurry]
       obtain ⟨seen1, hseen1, hseen1v⟩ := ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize)
         (by have := n.hBounds; simp; scalar_tac))
       obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize)
         (by have := n.hBounds; simp; scalar_tac))
-      rw [hseen1, bind_ok, hat1, bind_ok]
-      by_cases heq : at1 = n
-      · simp only [heq, ↓reduceIte]
-        obtain ⟨t2, hloop, hcl2, read2⟩ := choose_rows_cold_loop_closed hRows n now k { s with rows := t1 }
-          0#usize seen1 (by simp at hseen1v; omega) (fun _ => by simp; omega) hcl1
-        exact ⟨t2, hloop, hcl2, fun j => (read2 j).trans (read1 j)⟩
-      · simp only [heq, ↓reduceIte]
-        have hat1_lt : at1.val < n.val := by
+      have next {table} (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n table)
+          (same : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table j =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
+          ∃ t', TcpEffect.Tcp.coldNext mem { s with rows := table } now reply n at' seen =
+              ok (none, { s with rows := t' }) ∧
+            ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' ∧
+            (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
+        rw [TcpEffect.Tcp.coldNext, hseen1, bind_ok, hat1, bind_ok]
+        have go (at2 : Usize) (inside : at2.val < n.val) :=
+          choose_rows_cold_loop_closed (lw := lw) hRows n now reply k { s with rows := table } at2 seen1
+            (by simp at hseen1v; omega) (fun _ => inside) closed ⟨ring.start_lt, ring.len_le⟩
+        split
+        · obtain ⟨t2, hloop, hcl2, read2⟩ := go 0#usize (by simp; omega)
+          exact ⟨t2, hloop, hcl2, fun j => (read2 j).trans (same j)⟩
+        · rename_i heq
           have : at1.val ≠ n.val := fun e => heq (UScalar.eq_of_val_eq e)
-          simp at hat1v; omega
-        obtain ⟨t2, hloop, hcl2, read2⟩ := choose_rows_cold_loop_closed hRows n now k { s with rows := t1 }
-          at1 seen1 (by simp at hseen1v; omega) (fun _ => hat1_lt) hcl1
-        exact ⟨t2, hloop, hcl2, fun j => (read2 j).trans (read1 j)⟩
+          obtain ⟨t2, hloop, hcl2, read2⟩ := go at1 (by simp at hat1v; omega)
+          exact ⟨t2, hloop, hcl2, fun j => (read2 j).trans (same j)⟩
+      obtain ⟨waits, asked⟩ : ∃ waits, (if reply then Tcp.row_waits mem s at' else ok false) = ok waits := by
+        cases reply with
+        | false => exact ⟨false, rfl⟩
+        | true => exact TcpEffect.Tcp.row_waits_total hRows ring at'
+      rw [ite_eq_left hlt, asked, bind_ok]
+      cases waits with
+      | true => exact next hcl fun _ => rfl
+      | false =>
+        obtain ⟨t1, hoff, hcl1, read1⟩ := offer_closed hRows s n at' now hcl ha_lt
+        rw [ite_eq_right Bool.false_ne_true, TcpEffect.Tcp.coldOffer, hoff, bind_ok]
+        exact next hcl1 read1
     · simp only [hlt, ↓reduceIte]
       exact ⟨s.rows, rfl, hcl, fun _ => rfl⟩
 

@@ -260,7 +260,7 @@ theorem timer_step_kept {now : U64} {s s' : lm.State} (step : LinkLayerArp.Timer
   cases step with
   | dad inside read tentative run => exact dad_timer_kept inside read tentative run
   | @neighbour place row timed _ read held timer run =>
-    rcases timer with rfl | timer
+    rcases timer with rfl | ⟨-, timer⟩
     · exact unsendable6_kept (fun r read' zero => absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)) run
     · refine .of fun counted => ?_
       have first := neighbour_timer_kept read held timer

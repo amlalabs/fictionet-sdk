@@ -197,6 +197,7 @@ private theorem PublicPollAt.settles_facts {before : p.State} {m : PublicModel p
     anyIpCopied := at_.lower.anyIpCopied.trans routes.anyIp.symm
     sizesCopied := at_.lower.sizesCopied
     medium := rfl
+    bare := at_.lower.bare
     marked := at_.lower.marked
     link := fun _ stands => stands
     maxTime := at_.lower.maxTime

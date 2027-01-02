@@ -30,7 +30,7 @@ import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
-import StackProofs.Top.Accept.MessagesAnswered
+import StackProofs.Top.Accept.MessagesTold
 import StackProofs.Top.Accept.SourcesShown
 import StackProofs.Top.Accept.StationsCall6
 import StackProofs.Top.Accept.StationsOwes
@@ -140,9 +140,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     exact sources_shown c.stood.with_.reached c.ordered.valid c.there c.low c.stood.ipHeld c.stood.with_.records.udpLog
       c.records.udpLog
   stale := c.stood.stale.not_sent c.stood.with_.reached c.ordered.valid c.saw
-  messages := messages_answered c.ordered c.ran fun ip idle whole =>
-    c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
-      c.stood.with_.settings.given c.stood.with_.names c.stood.stations.named ip idle whole
+  messages := c.stood.messages.answered c.stood.with_ c.stood.stations.named c.stood.settings c.ordered c.there c.ran
   stations := c.stationsRight
   stations6 := c.stationsRight6
   refusedOwn := fun _ => run_refusedOwn c.stood.with_.reached c.ordered.valid c.there items

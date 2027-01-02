@@ -170,7 +170,7 @@ private theorem timers_frames (run : discovery.Link.timers lm.mem s now = ok s')
     | dad _ _ _ run => exact dad_timer_frames run
     | neighbour _ _ timer run =>
       refine .trans ?_ (unsendable6_frames run)
-      rcases timer with rfl | timer
+      rcases timer with rfl | ⟨-, timer⟩
       · exact .refl t _
       · exact neighbour_timer_frames timer
     | router _ _ _ _ drop run =>
@@ -310,7 +310,7 @@ theorem quiet_frames (step : QuietStep s s') (writes : ∀ {out out' : Slice U8}
 /-- Every step of the sending side, given that a frame written takes one away. -/
 theorem send_frames (step : SendStep s s') (writes : ∀ {out out' : Slice U8} {sent : Bool},
       discovery.Link.write_nd_ready lm.mem s s.now out = ok (sent, s', out') → FramesLe s.now s s')
-    (asks : ∀ {out out' : Slice U8}, Link.write_request lm.mem s out = ok (s', out') → FramesLe s.now s s') :
+    (asks : ∀ {out out' : Slice U8}, Link.write_request lm.mem s out = ok (true, s', out') → FramesLe s.now s s') :
     FramesLe s.now s s' := by
   cases step with
   | quiet step => exact quiet_frames step writes

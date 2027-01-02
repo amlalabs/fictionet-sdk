@@ -46,7 +46,7 @@ def iface.egress.InterfaceOf.turn
   {Clause3_Clause0_Owed : Type _} {Clause4_Entries : Type _}
   {Clause4_Clause0_Meta : Type _} {Clause4_Clause0_Payload : Type _}
   {Clause4_Clause0_Rows : Type _} {Clause4_Clause0_Addresses : Type _} (IS_IP :
-  Bool) (fictionet_layer_linkmemoryMemoryInst :
+  Bool) (ONE : Bool) (fictionet_layer_linkmemoryMemoryInst :
   fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
   Clause0_Owed Clause0_OwedUp) (fictionet_layer_ipmemoryMemoryInst :
@@ -96,7 +96,7 @@ def iface.egress.InterfaceOf.turn
             fictionet_layer_linkmemoryMemoryInst
             fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
             socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
-            socket_set udp_may changed
+            socket_set (udp_may || ONE) changed
         ok (self2, device2, socket_set2, changed2, first1)
       else ok (self, device, socket_set, changed, iface.Went.Nothing)
     match first with
@@ -107,11 +107,22 @@ def iface.egress.InterfaceOf.turn
     | iface.Went.Nothing =>
       if udp_may
       then
-        iface.egress.InterfaceOf.udp_turn IS_IP
-          fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
-          socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device1
-          socket_set1 false changed1
+        if ONE
+        then
+          if changed1
+          then ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
+          else
+            iface.egress.InterfaceOf.udp_turn IS_IP
+              fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
+              socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device1
+              socket_set1 ONE changed1
+        else
+          iface.egress.InterfaceOf.udp_turn IS_IP
+            fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
+            socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device1
+            socket_set1 ONE changed1
       else ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
     | iface.Went.Full =>
       ok (iface.Went.Full, self1, device1, socket_set1, changed1)
@@ -125,7 +136,7 @@ def iface.egress.InterfaceOf.turn
             fictionet_layer_linkmemoryMemoryInst
             fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
             socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
-            socket_set tcp_due changed
+            socket_set (tcp_due || ONE) changed
         ok (self2, device2, socket_set2, changed2, first1)
       else ok (self, device, socket_set, changed, iface.Went.Nothing)
     match first with
@@ -140,7 +151,7 @@ def iface.egress.InterfaceOf.turn
           fictionet_layer_linkmemoryMemoryInst
           fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
           socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device1
-          socket_set1 false changed1
+          socket_set1 ONE changed1
       else ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
     | iface.Went.Full =>
       ok (iface.Went.Full, self1, device1, socket_set1, changed1)

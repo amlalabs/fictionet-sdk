@@ -143,6 +143,30 @@ theorem choose_len_loop0_idle (laws : TcpLayerTopInv.TcpStorageLaws mem) (now : 
       have ⟨_, hds⟩ := cycDist_step count.val at_.val nextAt.val j.val ha hj hne_v hnv
       exact idle j row hj (by omega) hrow0
 
-#print axioms choose_len_loop0_idle
+/-- A host that owes nothing, puts nothing off and has only idle rows offers nothing, and still puts nothing off. -/
+theorem choose_len_idle (laws : TcpLayerTopInv.TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {now : U64} {count : Usize}
+    {o : Option Usize} (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (owed : s.owed_len = 0#usize) (free : s.deferred_mask = 0#u8)
+    (idle : ∀ j row, j.val < count.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
+      IdleRow mem (max s.clock.val (callTime now)) row)
+    (chosen : Tcp.choose_len mem s now = ok (o, s1)) : o = none ∧ s1.deferred_mask = 0#u8 := by
+  rw [TcpEffect.Tcp.choose_len_eq, clock_at_eq, Std.bind_ok] at chosen
+  have quiet : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false := by simp [owed, free]
+  simp only [quiet, Bool.false_eq_true, ↓reduceIte, counted, Std.bind_ok] at chosen
+  split at chosen
+  · rename_i some_
+    obtain ⟨start, starts, chosen⟩ := Library.bind_ok_inv chosen
+    have inside := TcpEffect.Tcp.chooseLenStart_lt some_ starts
+    rw [choose_len_loop1_eq_loop0 mem s now count start start inside inside] at chosen
+    obtain rfl := choose_len_loop0_idle mem laws now count start _ inside _ s _ start _ inside (Nat.le_refl _)
+      (Nat.le_refl _) (fun j row below _ read => idle j row below read) chosen
+    obtain ⟨-, -, -, none_⟩ := choose_len_loop0_facts mem laws.rows _ s _ now count start start none inside inside
+      (Nat.le_refl _) chosen
+    exact ⟨rfl, (none_ rfl).2.2.1.trans free⟩
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj chosen
+    exact ⟨rfl, free⟩
+
+#print axioms choose_len_idle
 
 end TcpLayerNoHangs

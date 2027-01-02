@@ -476,7 +476,7 @@ theorem places_pull_step {s s' : PLink} {now : U64}
     split at hrun
     · obtain ⟨heq, hc9⟩ := _root_.Counted.run_pure_value_ok hrun
       obtain ⟨hp, hs'⟩ := Prod.mk.inj heq; subst p; subst s'
-      exact ⟨by rw [hs3now]; exact places_advancedNow_idem s.now now,
+      exact ⟨by rw [hs3now]; exact LinkEffect.advancedNow_twice s.now now,
         by omega, hs3inv, hs3ex, by omega⟩
     · obtain ⟨_, d0, d1, hd0, hrun, hde0⟩ := _root_.Counted.run_bind_inv_explicit hrun
       have hd0' : d0 ≤ 1 := (Bounded.storage _).run_le hd0
@@ -561,7 +561,7 @@ theorem places_pull_step {s s' : PLink} {now : U64}
         unfold owedSupply tentativeOwnCount unfailedCacheCount pendingArpCount; dsimp only; omega
       have htp4 : timerPot { s3 with owed_up_start := i1, owed_up_len := i2 } (LinkEffect.advancedNow s.now now) =
           timerPot s3 (LinkEffect.advancedNow s.now now) := rfl
-      exact ⟨by dsimp only; rw [hs3now]; exact places_advancedNow_idem s.now now,
+      exact ⟨by dsimp only; rw [hs3now]; exact LinkEffect.advancedNow_twice s.now now,
         by rw [htp4]; omega, hs4inv, hs4ex, by omega⟩
 
 end RouterProofs.Top

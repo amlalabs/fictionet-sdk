@@ -100,7 +100,7 @@ theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) release
     (listens : ∀ handle, listener = some handle → handle.row = 2#u32 ∧
       ∃ row, spare = some (row, loopbackRearmedListenerEntry handle.tag port) ∧ row.incarnation.state = .Listen ∧
         RingWf (bufLaw vecTcpStorageLaws) row.send_buffer) :
-    ∃ e : ReleasedEnd server client hello out echo.fourth.ifcAfter echo.fifth.socketsAfter,
+    ∃ e : ReleasedEnd server client hello out (loopBegun echo.fourth.ifcAfter) echo.fifth.socketsAfter,
       e.Facts ∧ StillListens listener e.reuse.reused := by
   obtain ⟨start, ⟨fifth⟩⟩ := run.terminal
   have sameRow : start.clientRow = loopbackPureAckSentRow run.receiver := by
@@ -122,10 +122,10 @@ theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) release
   have received := run.lastAck.receive
   rw [show tableClocked run.fourth.socketsAfter 0#u64 = run.fourth.socketsAfter by
     rw [tableClocked, ← fourth_poll_table_clock run]] at received
-  let e : ReleasedEnd server client hello out echo.fourth.ifcAfter echo.fifth.socketsAfter := {
+  let e : ReleasedEnd server client hello out (loopBegun echo.fourth.ifcAfter) echo.fifth.socketsAfter := {
     mintedServer, mintedClient
     iface1 := two.first.ifcAfter, iface2 := two.second.ifcAfter, iface3 := run.third.ifcAfter
-    iface4 := run.fourth.ifcAfter, iface5 := { run.fourth.ifcAfter with local_turns := 0#u8 }
+    iface4 := run.fourth.ifcAfter, iface5 := loopBegun run.fourth.ifcAfter
     s₁ := two.first.socketsAfter, s₂ := two.second.socketsAfter, s₃ := run.third.socketsAfter
     s₄ := run.fourth.socketsAfter, s₅ := fifth.reuse.swept, released := released.release.released
     clientClosed := two.first.closed.tcp

@@ -149,7 +149,7 @@ theorem call_open_active_plus
   by_cases full : resets > room
   · rw [ite_eq_left full] at run; exact refuse run (err := .insufficientResources) trivial
   have lenLe : s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length := H.clock_inv.owed_len_le
-  obtain ⟨s', moved, late', flushed, gone, H', fine, clock'⟩ := step_flush_resets_first_plus H late row ends (by
+  obtain ⟨s', moved, late', flushed, gone, H', fine, clock'⟩ := step_flush_resets_first_plus H late row ends true (by
     have : ¬ room.val < resets.val := full
     dsimp only [s1, r] at *
     omega)
@@ -177,8 +177,8 @@ theorem call_open_active_plus
       (flushed.no_conflict laws counted (no_conflict_of_free (s := s1) taken)) refused'
       (Nat.pos_of_ne_zero fun zero => small (UScalar.eq_of_val_eq zero))
   rw [clock'] at event fine'
-  simp only [full, ↓reduceIte, show Tcp.flush_resets_first mem s1 row { network := net, local_port := lp, remote_port := rp } =
-    _ from moved, next, slot, bind_ok, uncurry_apply_pair, TcpEffect.open_active_on_device_eq, opened] at run
+  simp only [full, ↓reduceIte, show Tcp.flush_resets_first mem s1 row { network := net, local_port := lp, remote_port := rp }
+    true = _ from moved, next, slot, bind_ok, uncurry_apply_pair, TcpEffect.open_active_on_device_eq, opened] at run
   refine .intro (call run) (es := resetsFirstSteps mem s row ends (r.clock l now) ++ [ev]) ?_ ?_ ?_ ?_
   · simp only [openActiveSteps, network, Result.match.ok, event]; rfl
   · simpa [List.append_assoc] using H''

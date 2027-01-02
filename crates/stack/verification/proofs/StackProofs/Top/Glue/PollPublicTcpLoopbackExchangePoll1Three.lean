@@ -176,7 +176,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       hTtl, hPr, hSrc, hDst, hOpts, hPay⟩ := hEgress
   let ss1 := ss1At due
   let iface1 : ifaceOn! lm im :=
-    { f.iface1 with local_turns := 0#u8, stack := { f.iface1.stack with ip := ip1, turn := .Second } }
+    { f.iface1 with local_turns := 0#u8, stack := { f.iface1.stack with ip := ip1, turn := .Second, sent := true } }
   have hPoll1 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 loopbackZeroInstant ⟨[], none⟩ opened.ssConnect =
       ok (.SocketStateChanged, iface1, ⟨[synFrame], none⟩, ss1) := by

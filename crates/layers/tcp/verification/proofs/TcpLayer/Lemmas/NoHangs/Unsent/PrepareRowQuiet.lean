@@ -86,10 +86,10 @@ theorem choose_len_row_quiet
     obtain ⟨hcnt2, hwf2, hfar2, _⟩ := hs2_props
     split at h
     · intro ridx hsel
-      obtain ⟨behind, _, s3, -, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run h).of_row hsel
+      obtain ⟨_, _, reply, _, s3, -, rfl, hc3⟩ := (TcpEffect.Tcp.chooseOwing_run h).of_row hsel
       obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run (by exact hcnt2) hc3
       rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
-      refine choose_rows_cold_loop_quiet mem laws n.val _ s3 eff n at_ 0#usize _ (by omega) ?_
+      refine choose_rows_cold_loop_quiet mem laws n.val _ s3 eff reply n at_ 0#usize _ (by omega) ?_
         hat_lt ?_ (huv_of_all _ at_ ?_) hc3 ridx _ rfl
       exacts [hcnt2, hfar2, hwf2]
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h

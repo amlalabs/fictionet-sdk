@@ -204,22 +204,6 @@ theorem DisabledV6EthInv.not_overdue_real {c : _root_.Link.Calls.Config} {s : lm
   rw [inv.q_ipv6_disabled] at h
   cases h
 
-theorem DisabledV6EthInv.not_overdue_shadow {c : _root_.Link.Calls.Config} {s : lm.State}
-    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (t : Nat) :
-    ¬ (shadowState q).nd.Overdue (shadowCfg c) t := by
-  intro hod
-  rcases hod.2 with ⟨a, d, ht, -⟩ | ⟨a, en, hc, -⟩ | ⟨a, act, hns, -⟩ |
-      ⟨sol, hna, -⟩ | ⟨r, dl, hr, -⟩
-  · simp [_root_.Link.Calls.NdState.test, shadowState, inv.nd_empty.q_own_nil] at ht
-  · rw [show (shadowState q).nd.cache a = none from inv.nd_empty.q_cache_none a] at hc
-    cases hc
-  · rw [show (shadowState q).nd.owedNs = [] from inv.nd_empty.q_owedNs_nil] at hns
-    cases hns
-  · rw [show (shadowState q).nd.owedNa = [] from inv.nd_empty.q_owedNa_nil] at hna
-    cases hna
-  · rw [show (shadowState q).nd.routers r = none from inv.nd_empty.q_routers_none r] at hr
-    cases hr
-
 theorem missedAt_false_of_not_overdue {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat}
     (hnm : n.missedDeadline = false) (hnod : ¬ n.Overdue c t) :

@@ -70,7 +70,7 @@ theorem tcp_ip_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      BarePlan s plan unit head ∧ ready = { s with turn := .First } := by
+      BarePlan s plan unit head ∧ ready = s := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
   | emit offered now size away =>
     exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl, away⟩, rfl⟩
@@ -79,7 +79,7 @@ theorem udp_ip_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_udp_ip lm.mem im.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      BarePlan s plan unit head ∧ ready = { s with turn := .Second } := by
+      BarePlan s plan unit head ∧ ready = s := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
   | emit offered now size away =>
     exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl, away⟩, rfl⟩
@@ -88,7 +88,7 @@ theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s read
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.EthPlan}
     (run : tx.Stack.prepare_tcp_eth lm.mem im.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head link, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .First } := by
+      EthernetPlan s plan unit head link ∧ ready = { s with link } := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
   | @emit _ unit head _ link _ _ prepared header sentTo first second away =>
     exact ⟨unit, head, link, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, sentTo, added first,
@@ -98,7 +98,7 @@ theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.EthPlan}
     (run : tx.Stack.prepare_udp_eth lm.mem im.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head link, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
-      EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .Second } := by
+      EthernetPlan s plan unit head link ∧ ready = { s with link } := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with
   | @emit _ unit head _ _ link _ _ prepared header sentTo first second away =>
     obtain rfl := ip_header_keeps_ip header

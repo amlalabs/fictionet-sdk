@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.InsideSockets
 import StackProofs.Top.Glue.PollTcpTurn
+import StackProofs.Top.Glue.StepsLeave
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
@@ -24,46 +25,46 @@ variable {D TM UM TE UE B G C O Meta Payload UdpRows Addresses : Type}
 
 section TcpFrame
 
-private theorem sync_link_due_last_now_frame {st st' : stackOn! lm im}
+private theorem sync_link_due_leaves {st st' : stackOn! lm im}
     (h : Stack.sync_link_due lm.mem im.mem st = ok st') :
-    st'.last_now = st.last_now := by
+    stepsLeave st' = stepsLeave st := by
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> obtain rfl := Library.ok_inj h <;> rfl
 
-theorem prepare_tcp_ip_last_now
+theorem prepare_tcp_ip_leaves
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {step : tx.TcpIpStep}
     (h : tx.Stack.prepare_tcp_ip lm.mem im.mem tcpMem st t = ok (step, st', t')) :
-    st'.last_now = st.last_now := by
+    stepsLeave st' = stepsLeave st := by
   cases StackEffect.Tx.PrepareTcpIp.of_run h <;> rfl
 
-private theorem defer_tcp_eth_last_now
+private theorem defer_tcp_eth_leaves
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {now : U64} {req : fictionet_interface_packets.Frame U32}
     (h : tx.Stack.defer_tcp_eth lm.mem im.mem tcpMem st t now req = ok (st', t')) :
-    st'.last_now = st.last_now := by
+    stepsLeave st' = stepsLeave st := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
   | waits hask _ _ hsync _ =>
-    exact (sync_link_due_last_now_frame hsync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame hask))
+    exact (sync_link_due_leaves hsync).trans (congrArg stepsLeave (StackEffect.Tx.ask_frame hask) :)
 
-theorem prepare_tcp_eth_last_now
+theorem prepare_tcp_eth_leaves
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {step : tx.TcpEthStep}
     (h : tx.Stack.prepare_tcp_eth lm.mem im.mem tcpMem st t = ok (step, st', t')) :
-    st'.last_now = st.last_now := by
+    stepsLeave st' = stepsLeave st := by
   cases StackEffect.Tx.PrepareTcpEth.of_run h with
   | idle _ | emit _ _ _ _ _ | inside _ _ _ | refused _ _ _ _ _ | later _ _ _ _ | never _ _ _ => rfl
-  | unresolved _ _ _ hdef => exact (defer_tcp_eth_last_now tcpMem hdef.run :)
+  | unresolved _ _ _ hdef => exact (defer_tcp_eth_leaves tcpMem hdef.run :)
 
-private theorem emit_tcp_ip_last_now
+private theorem emit_tcp_ip_leaves
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_ip lm.mem im.mem tcpMem st t plan buf = ok (st', t', out')) :
-    st'.last_now = st.last_now := by
+    stepsLeave st' = stepsLeave st := by
   unfold tx.Stack.emit_tcp_ip at h
   dsimp only [] at h
   split at h
@@ -87,12 +88,12 @@ private theorem emit_tcp_ip_last_now
     obtain ⟨rfl, -⟩ := h
     rfl
 
-private theorem emit_tcp_eth_last_now
+private theorem emit_tcp_eth_leaves
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_eth lm.mem im.mem tcpMem st t plan buf = ok (st', t', out')) :
-    st'.last_now = st.last_now := by
+    stepsLeave st' = stepsLeave st := by
   unfold tx.Stack.emit_tcp_eth at h
   dsimp only [] at h
   split at h
@@ -108,7 +109,7 @@ private theorem emit_tcp_eth_last_now
     simp only [Std.uncurry_apply_pair] at rest5
     obtain ⟨⟨st1, out3⟩, haddr, rest6⟩ := Library.bind_ok_inv rest5
     simp only [Std.uncurry_apply_pair] at rest6
-    have hst1Now : st1.last_now = st.last_now := by
+    have kept : stepsLeave st1 = stepsLeave st := by
       cases hnh : plan.link_request.next_hop with
       | V4 _ =>
         rw [hnh] at haddr
@@ -136,18 +137,18 @@ private theorem emit_tcp_eth_last_now
         obtain ⟨st2, hsync, r3⟩ := Library.bind_ok_inv r2
         simp only [Result.ok.injEq, Prod.mk.injEq] at r3
         obtain ⟨rfl, -⟩ := r3
-        have hnow := sync_link_due_last_now_frame hsync
-        exact hnow
+        have synced := sync_link_due_leaves hsync
+        exact synced
     split at rest6
     · obtain ⟨⟨_, _⟩, _, r1⟩ := Library.bind_ok_inv rest6
       simp only [Std.uncurry_apply_pair] at r1
       obtain ⟨_, _, r2⟩ := Library.bind_ok_inv r1
       simp only [Result.ok.injEq, Prod.mk.injEq] at r2
       obtain ⟨rfl, -⟩ := r2
-      exact hst1Now
+      exact kept
     · simp only [Result.ok.injEq, Prod.mk.injEq] at rest6
       obtain ⟨rfl, -⟩ := rest6
-      exact hst1Now
+      exact kept
   · simp only [Result.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
     rfl
@@ -157,17 +158,17 @@ variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
   {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
   {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses} {went : iface.Went}
 
-/-- A step of TCP leaves the clock of the poll. -/
-theorem tcp_step_keeps_clock
+/-- A step of TCP leaves the clock of the poll and whose frame was the last below. -/
+theorem tcp_step_leaves
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    s'.stack.last_now = s.stack.last_now := by
+    stepsLeave s'.stack = stepsLeave s.stack := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
     obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
     have first := by first
-      | exact prepare_tcp_ip_last_now _ prepared
-      | exact prepare_tcp_eth_last_now _ prepared
+      | exact prepare_tcp_ip_leaves _ prepared
+      | exact prepare_tcp_eth_leaves _ prepared
     cases plan with
     | None | Retry => cases Library.ok_inj step; exact first
     | Local _ =>
@@ -181,10 +182,15 @@ theorem tcp_step_keeps_clock
       first
       | cases StackEffect.Tx.SendTcpIp.of_run send with
         | refused _ => cases Library.ok_inj step; exact first
-        | sent _ emit _ => cases Library.ok_inj step; exact (emit_tcp_ip_last_now _ emit).trans first
+        | sent _ emit _ => cases Library.ok_inj step; exact (emit_tcp_ip_leaves _ emit).trans first
       | cases StackEffect.Tx.SendTcpEth.of_run send with
         | refused _ => cases Library.ok_inj step; exact first
-        | sent _ emit _ => cases Library.ok_inj step; exact (emit_tcp_eth_last_now _ emit).trans first
+        | sent _ emit _ => cases Library.ok_inj step; exact (emit_tcp_eth_leaves _ emit).trans first
+
+/-- A step of TCP leaves the clock of the poll. -/
+theorem tcp_step_keeps_clock
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    s'.stack.last_now = s.stack.last_now := congrArg Prod.fst (tcp_step_leaves step)
 
 /-- A step of TCP leaves both clocks. TCP's table is due when it was, or at once: a segment that stays inside is input. -/
 theorem tcp_step_schedule_frame

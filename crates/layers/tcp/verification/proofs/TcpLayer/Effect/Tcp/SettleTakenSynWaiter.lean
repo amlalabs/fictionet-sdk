@@ -38,7 +38,8 @@ theorem settle_taken_syn_waiter (run : settle_taken_syn iR iM eR eM row before f
     Keeps out row := by
   obtain ⟨_, handed, rfl | ⟨_, unsent, seat⟩⟩ := settle_taken_syn_run run
   · exact (handed_over_kept handed).1
-  · exact (seat_syn_iss_waiter seat ((synUnsent_true _).mp unsent).1).trans (handed_over_kept handed).1
+  · obtain ⟨due, opening, -⟩ := (synUnsent_true _).mp unsent
+    exact (seat_syn_iss_waiter seat due opening).trans (handed_over_kept handed).1
 
 /-- Settling a taken SYN neither ends the row nor changes its lookup marker. -/
 theorem settle_taken_syn_marker (run : settle_taken_syn iR iM eR eM row before floor key micros now = ok out) :

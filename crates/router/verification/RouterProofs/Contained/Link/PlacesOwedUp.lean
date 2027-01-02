@@ -719,34 +719,31 @@ theorem places_prepare_pres {P : PLink → Prop} {s s' : PLink} {now : U64} {o}
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare placesMem s now = ok (o, s')) :
     P s' := by
   have hsettle : ∀ {s1 s2 s3 : PLink}, LinkEffect.PrepareSettle placesMem s now s1 s2 s3 →
-      PlacesLinkInv s3 ∧ Top.ExtraSettleInv s3 ∧ s3.now = LinkEffect.advancedNow s.now now ∧ P s3 := by
+      PlacesLinkInv s3 ∧ P s3 := by
     intro s1 s2 s3 ps
     have hs1_eq : s1 = LinkEffect.advancedLink s now := Library.ok_inj (ps.advance.symm.trans (LinkEffect.advance_eq placesMem s now))
     subst hs1_eq
     have hi1 := Effect.Interface.places_advance_inv hinv ps.advance
     have hx1 := Top.places_advance_extra_inv hextra ps.advance
     have hP1 : P (LinkEffect.advancedLink s now) := hfields hP rfl rfl rfl rfl rfl rfl rfl rfl
-    have h2 : PlacesLinkInv s2 ∧ Top.ExtraSettleInv s2 ∧ s2.now = LinkEffect.advancedNow s.now now ∧ P s2 := by
+    have h2 : PlacesLinkInv s2 ∧ Top.ExtraSettleInv s2 ∧ P s2 := by
       cases ps.timers with
-      | early _ => exact ⟨hi1, hx1, rfl, hP1⟩
+      | early _ => exact ⟨hi1, hx1, hP1⟩
       | due _ htim =>
         exact ⟨(Top.places_timers_inv hi1 htim).1, (Top.places_timers_extra_inv hi1 hx1 htim).1,
-          (Top.places_timers_inv hi1 htim).2, htimers hi1 hx1 hP1 rfl htim⟩
+          htimers hi1 hx1 hP1 rfl htim⟩
     cases ps.prune with
-    | empty _ => exact h2
+    | empty _ => exact ⟨h2.1, h2.2.2⟩
     | owed _ hpr =>
       rw [LinkEffect.prune_owed_eq] at hpr
       obtain ⟨st, hst, hexp⟩ := Library.bind_ok_inv hpr
-      have hst' : PlacesLinkInv st ∧ Top.ExtraSettleInv st ∧ st.now = LinkEffect.advancedNow s.now now ∧ P st := by
+      have hst' : PlacesLinkInv st ∧ P st := by
         split at hst
-        · exact ⟨(Top.places_timers_inv h2.1 hst).1, (Top.places_timers_extra_inv h2.1 h2.2.1 hst).1,
-            (Top.places_timers_inv h2.1 hst).2.trans h2.2.2.1, htimers h2.1 h2.2.1 h2.2.2.2 rfl hst⟩
-        · obtain rfl := Library.ok_inj hst; exact h2
+        · exact ⟨(Top.places_timers_inv h2.1 hst).1, htimers h2.1 h2.2.1 h2.2.2 rfl hst⟩
+        · obtain rfl := Library.ok_inj hst; exact ⟨h2.1, h2.2.2⟩
       have hke := LinkEffect.expire_anycast_owed_keeps_parts placesMem hexp
       exact ⟨(Top.places_expire_anycast_owed_inv hst'.1 hexp).1,
-        (Top.places_expire_anycast_owed_extra_inv hst'.2.1 hexp).1,
-        hke.now.trans hst'.2.2.1,
-        hfields hst'.2.2.2 hke.owed_up hke.owed_up_start hke.owed_up_len hke.neighbours
+        hfields hst'.2 hke.owed_up hke.owed_up_start hke.owed_up_len hke.neighbours
           hke.addresses_len hke.ipv4_broadcasts hke.broadcasts_len hke.nd⟩
   have harp : ∀ {t l : PLink} {o'}, PlacesLinkInv t → P t →
       LinkEffect.PrepareArp placesMem t.now t o' l → P l := by
@@ -759,23 +756,19 @@ theorem places_prepare_pres {P : PLink → Prop} {s s' : PLink} {now : U64} {o}
       | scanned _ hfail hscan =>
         have hA := hfail_arp ht h0 hfail; have hfr := hscan.frame
         exact hfields hA (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
+  have hask : ∀ {t : PLink} {o'}, PlacesLinkInv t → P t → LinkEffect.PrepareAsk placesMem t o' s' → P s' := by
+    intro t o' ht h0 ask
+    cases ask with
+    | nd _ _ _ => exact h0
+    | @due _ _ due _ _ _ _ _ ha =>
+      exact harp (t := { t with due := due }) (Top.placesLinkInv_copy ht)
+        (hfields h0 rfl rfl rfl rfl rfl rfl rfl rfl) ha
+    | idle _ ha => exact harp ht h0 ha
   cases (LinkEffect.prepare_effect placesMem s now o s').mp hprep with
-  | owed ps _ _ _ _ _ | nd ps _ _ _ _ _ => exact (hsettle ps).2.2.2
+  | asks ps _ ask | owed ps _ ask _ _ _ _ | rest ps _ ask _ => exact hask (hsettle ps).1 (hsettle ps).2 ask
   | held ps _ hh =>
-    have hs3 := (hsettle ps).2.2.2
+    have hs3 := (hsettle ps).2
     cases hh <;> exact hfields hs3 rfl rfl rfl rfl rfl rfl rfl rfl
-  | @due s1 _ s3 _ _ d _ ps _ _ _ _ _ _ ha =>
-    obtain ⟨hi3, _, hn3, h3⟩ := hsettle ps
-    have hn1 : s1.now = LinkEffect.advancedNow s.now now := by
-      have hadv := ps.advance; rw [LinkEffect.advance_eq] at hadv; rw [← Library.ok_inj hadv]; rfl
-    have ha' : LinkEffect.PrepareArp placesMem ({ s3 with due := d } : PLink).now { s3 with due := d } o s' := by
-      rw [hn1, ← hn3] at ha; exact ha
-    exact harp (Top.placesLinkInv_copy (s' := { s3 with due := d }) hi3) (hfields h3 rfl rfl rfl rfl rfl rfl rfl rfl) ha'
-  | @idle s1 _ s3 _ _ ps _ _ _ ha =>
-    obtain ⟨hi3, _, hn3, h3⟩ := hsettle ps
-    have hn1 : s1.now = LinkEffect.advancedNow s.now now := by
-      have hadv := ps.advance; rw [LinkEffect.advance_eq] at hadv; rw [← Library.ok_inj hadv]; rfl
-    rw [hn1, ← hn3] at ha; exact harp hi3 h3 ha
 
 theorem places_emit_pres {P : PLink → Prop} {s s' : PLink} {now : U64} {out out' : Slice U8}
     (hP : P s)
@@ -793,58 +786,43 @@ theorem places_emit_pres {P : PLink → Prop} {s s' : PLink} {now : U64} {out ou
       ns < 8#usize →
       discovery.Link.emit_ns placesMem (LinkEffect.advancedLink s now) (LinkEffect.advancedLink s now).now ns out = ok (s2, out2) → P s2)
     (hwr : ∀ {s2 s3 : PLink} {out1 out2 : Slice U8}, P s2 → s2.now = (LinkEffect.advancedLink s now).now →
-      Link.write_request placesMem s2 out1 = ok (s3, out2) → P s3)
+      Link.write_request placesMem s2 out1 = ok (true, s3, out2) → P s3)
     (hemit : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit placesMem s now out = ok (s', out')) :
     P s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at hemit
-  obtain ⟨s1, hadv, hemit⟩ := Library.bind_ok_inv hemit
-  rw [LinkEffect.advance_eq] at hadv; obtain rfl := Library.ok_inj hadv
   have hP1 : P (LinkEffect.advancedLink s now) := hfields hP rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  by_cases h0 : (LinkEffect.advancedLink s now).owed_len = 0#usize
-  · rw [ite_eq_left h0] at hemit
-    obtain ⟨⟨sent, s2, _⟩, hwnd, hemit⟩ := Library.bind_ok_inv hemit; simp only [Std.uncurry_apply_pair] at hemit
-    have h2 : P s2 ∧ s2.now = (LinkEffect.advancedLink s now).now := by
-      unfold discovery.Link.write_nd_ready at hwnd
-      obtain ⟨dad, _, hwnd⟩ := Library.bind_ok_inv hwnd
-      by_cases hdad_lt : dad < (LinkEffect.advancedLink s now).nd.own_len
-      · rw [ite_eq_left hdad_lt] at hwnd
-        obtain ⟨⟨_, _⟩, hed, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+  cases LinkEffect.emit_steps placesMem hemit with
+  | nd _ hwnd =>
+    unfold discovery.Link.write_nd_ready at hwnd
+    obtain ⟨dad, _, hwnd⟩ := Library.bind_ok_inv hwnd
+    by_cases hdad_lt : dad < (LinkEffect.advancedLink s now).nd.own_len
+    · rw [ite_eq_left hdad_lt] at hwnd
+      obtain ⟨⟨_, _⟩, hed, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+      obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
+      exact hdad hdad_lt hed
+    · rw [ite_eq_right hdad_lt] at hwnd
+      obtain ⟨ns, hns0, hwnd⟩ := Library.bind_ok_inv hwnd
+      obtain ⟨clen, hclen, hwnd⟩ := Library.bind_ok_inv hwnd
+      rw [Effect.Interface.places_cache_len_eq] at hclen; obtain rfl := Library.ok_inj hclen
+      by_cases hns_lt : ns < 8#usize
+      · rw [ite_eq_left hns_lt] at hwnd
+        obtain ⟨⟨_, _⟩, hens, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
         obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-        exact ⟨hdad hdad_lt hed, (places_emit_dad_frame hed).1⟩
-      · rw [ite_eq_right hdad_lt] at hwnd
-        obtain ⟨ns, hns0, hwnd⟩ := Library.bind_ok_inv hwnd
-        obtain ⟨clen, hclen, hwnd⟩ := Library.bind_ok_inv hwnd
-        rw [Effect.Interface.places_cache_len_eq] at hclen; obtain rfl := Library.ok_inj hclen
-        by_cases hns_lt : ns < 8#usize
-        · rw [ite_eq_left hns_lt] at hwnd
-          obtain ⟨⟨_, _⟩, hens, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
+        exact hns hns0 hns_lt hens
+      · rw [ite_eq_right hns_lt] at hwnd
+        obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
+        split at hwnd
+        · obtain ⟨⟨_, _⟩, hers, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
           obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-          exact ⟨hns hns0 hns_lt hens, (places_emit_ns_frame hens).1⟩
-        · rw [ite_eq_right hns_lt] at hwnd
-          obtain ⟨_, _, hwnd⟩ := Library.bind_ok_inv hwnd
-          split at hwnd
-          · obtain ⟨⟨_, _⟩, hers, hwnd⟩ := Library.bind_ok_inv hwnd; simp only [Std.uncurry_apply_pair] at hwnd
-            obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd
-            obtain ⟨e0, _, e1, e2, e3, e4, e5, e5b, e6, e7, e8, e9, e10, e11⟩ := places_emit_rs_frame hers
-            exact ⟨hfields hP1 e1 e2 e3 e4 e5 e5b e6 e7 e8 e9 e10 e11, e0⟩
-          · obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd; exact ⟨hP1, rfl⟩
-    cases sent with
-    | true => simp only [↓reduceIte] at hemit; obtain ⟨rfl, _⟩ := Library.ok_pair_inj hemit; exact h2.1
-    | false => simp only [Bool.false_eq_true, ↓reduceIte] at hemit; exact hwr h2.1 h2.2 hemit
-  · rw [ite_eq_right h0] at hemit
-    obtain ⟨⟨ow, s2⟩, hpop, hemit⟩ := Library.bind_ok_inv hemit; simp only [Std.uncurry_apply_pair] at hemit
+          obtain ⟨_, _, e1, e2, e3, e4, e5, e5b, e6, e7, e8, e9, e10, e11⟩ := places_emit_rs_frame hers
+          exact hfields hP1 e1 e2 e3 e4 e5 e5b e6 e7 e8 e9 e10 e11
+        · obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hwnd; exact hP1
+  | arp _ _ hrun => exact hwr hP1 rfl hrun
+  | owed _ _ _ hpop _ =>
     have hk := LinkEffect.pop_owed_keeps_parts placesMem hpop
-    have hs'_eq : s' = s2 := by
-      cases ow with
-      | Arp _ => dsimp only at hemit; obtain ⟨_, _, hemit⟩ := Library.bind_ok_inv hemit; exact (Library.ok_pair_inj hemit).1.symm
-      | Nd _ =>
-        dsimp only at hemit; obtain ⟨_, _, hemit⟩ := Library.bind_ok_inv hemit
-        obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [Std.uncurry_apply_pair] at hemit
-        obtain ⟨_, _, hemit⟩ := Library.bind_ok_inv hemit; exact (Library.ok_pair_inj hemit).1.symm
-    subst hs'_eq
     exact hfields hP1 hk.owed_up hk.owed_up_start hk.owed_up_len hk.neighbours hk.addresses_len hk.arp_due
       hk.ipv4_broadcasts hk.broadcasts_len (congrArg nd.Nd.own hk.nd) (congrArg nd.Nd.own_len hk.nd)
       (congrArg nd.Nd.cache hk.nd) (congrArg nd.Nd.retrans_ms hk.nd)
+  | nothing _ _ _ => exact hP1
 
 theorem places_want_pres {P : PLink → Prop} {s s' : PLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32}

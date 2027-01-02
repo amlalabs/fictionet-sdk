@@ -207,7 +207,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
       ifaceNew := make, limited := interface_set_receive_limit_kept _, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },
-    { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, bound₁ := _, bound₂ := _, told, emitted
+    { iface1 := s, iface2 := next, iface3 := _, added₁ := s₁, added₂ := s₂, bound₁ := _, bound₂ := _, told, emitted
       delivered, queued := table, taken, handleA := a, handleB := b, mintedA, mintedB, pkt := frame, filled, count := total
       addA := pair.first, addB := pair.second, bindA := publicA, bindB := publicB
       setIpAddrs := set_ip_addrs_first gives sent.idle.generation ready.generation sent.tells

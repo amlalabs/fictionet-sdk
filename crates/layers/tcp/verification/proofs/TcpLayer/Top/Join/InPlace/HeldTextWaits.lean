@@ -31,8 +31,8 @@ theorem heldRow_holder {key : Array U8 32#usize} {micros clock : U64} {row next 
     rw [shape]
     exact .of_waiter (by keeps_row)
   | opens _ unsent seat =>
-    have due := ((TcpEffect.synUnsent_true _).mp unsent).1
-    exact (SameHolder.of_waiter (by keeps_row)).trans (.of_waiter (TcpEffect.seat_syn_iss_waiter seat due))
+    obtain ⟨due, opening, -⟩ := (TcpEffect.synUnsent_true _).mp unsent
+    exact (SameHolder.of_waiter (by keeps_row)).trans (.of_waiter (TcpEffect.seat_syn_iss_waiter seat due opening))
 
 /-- Setting the time of held text and seating its SYN keep the next-hop marker. -/
 theorem heldRow_marker {key : Array U8 32#usize} {micros clock : U64} {row next : conn.Conn Bf Rn}
@@ -160,6 +160,6 @@ theorem held_text_waits_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     fun _ _ _ inv => inv
   have run := (TcpEffect.held_text_waits_effect mem).mpr (.walk untimed counted walk)
   exact ⟨_, run, held_text_waits_rows laws (fun _ => .refl) (fun _ _ _ => heldRow_holder) run,
-    after.with_unread _ _ _ false, timed, onTime⟩
+    after.with_unread _ _ _ _ false, timed, onTime⟩
 
 end TcpLayerTopJoin

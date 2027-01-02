@@ -89,7 +89,7 @@ theorem prepare_ip_keeps_due {s mid : stackOn! lm im} {o : Option tx.IpStep}
       | Later =>
         obtain ⟨⟨asked, _⟩, hask, hleft⟩ := Library.bind_ok_inv hleft
         obtain ⟨rfl, -⟩ := Library.ok_pair_inj hleft
-        rcases StackEffect.Tx.askRetry_ran hask with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
+        rcases StackEffect.Tx.askRetry_ran hask with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> rfl
       | Never why =>
         obtain ⟨_, _, hleft⟩ := Library.bind_ok_inv hleft
         obtain ⟨rfl, -⟩ := Library.ok_pair_inj hleft

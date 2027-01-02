@@ -615,8 +615,9 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     intro j rj hsj hmarked
     rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
     · have took : TcpEffect.Keeps taken row (· = ends) := { TcpEffect.accept_syn_with_mtu_waiter hacc hlis with }
-      obtain ⟨-, -, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_named hacc
-      have kept := SameHolder.of_waiter (((TcpEffect.seat_syn_iss_waiter chosen due).mono fun _ => False.elim).trans took)
+      obtain ⟨-, opening, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_named hacc
+      have kept := SameHolder.of_waiter (((TcpEffect.seat_syn_iss_waiter chosen due (.inr opening)).mono fun _ =>
+          False.elim).trans took)
       exact ⟨row, hslot, kept.generation, kept.same_wait hmarked⟩
     · exact ⟨rj, hs_old, rfl, rfl⟩
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by simp [resolutions, ev]

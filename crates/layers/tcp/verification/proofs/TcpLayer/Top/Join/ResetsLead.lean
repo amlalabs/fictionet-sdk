@@ -1,11 +1,14 @@
 import TcpLayer.Lemmas.SegmentKept
 import TcpLayer.Lemmas.SendsNoText
+import TcpLayer.Top.Calls.HandshakesKnown
+import TcpLayer.Top.Join.OpeningWaits
 import TcpLayer.Top.Join.ResolutionHost.CallRows
 
 /-! # A SYN leaves with no reset of an ABORT owed for its pair
 
 `ResetsLead`: it holds of every SYN of a connection in the log, and no connection has the pair of a row that owes a reset
-(`PairsFree`), so it will hold of the next. A row comes to owe a reset only as it closes, for its own pair, and no other
+(`PairsFree`), so it will hold of the next. What was owed when the connection opened is marked in the queue
+(`OpeningWaits`). A row comes to owe a reset only as it closes, for its own pair, and no other
 row has that pair. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -24,9 +27,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 structure ResetsLead (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) : Prop where
   free : PairsFree mem s
   syns : EachAt SynLeads log
-
-theorem paired_iff (state : conn.State) : TcpEffect.Paired state ↔ HasFourTuple state := by
-  cases state <;> simp [TcpEffect.Paired, HasFourTuple]
+  waits : OpeningWaits mem s log
+  known : TcpTop.HandshakesKnown mem s log
 
 /-- No two connections have one pair. -/
 abbrev PairsOnce (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -129,29 +131,36 @@ theorem _root_.TcpLayerTopRowsInvPlus.PairsFree.of_callRows (free : PairsFree me
     · exact (others.back i row here there).imp fun _ => .imp_right (·.pair)
 
 /-- Before the first call no row owes a reset. -/
-theorem ResetsLead.start (queue : HostQueueInv mem laws s []) : ResetsLead mem s [] := by
-  refine ⟨fun _ _ _ owing _ _ _ slot owes => ?_, .nil⟩
-  obtain ⟨_, state, -, -, -, -, logged⟩ := queue.owed_match
+theorem ResetsLead.start (initial : TcpTopInvPlus mem laws config key cookieKey deviceMtu s [] h) : ResetsLead mem s [] := by
+  refine ⟨fun _ _ _ owing _ _ _ slot owes => ?_, .nil, .start initial, .start initial⟩
+  obtain ⟨_, state, -, -, -, -, logged⟩ := initial.host_queue.owed_match
   cases Option.some.inj state
   cases reset : owing.reset with
   | Owed => exact nomatch (logged _ _ _ _ _ _ _ _ _ slot reset).choose_spec.1
   | _ => rw [reset] at owes; cases owes
 
 /-- A step that logs nothing and opens no connection. -/
-theorem ResetsLead.of_same_log (before : ResetsLead mem s log) (once : PairsOnce mem s) (rows : PairsKept mem s next) :
-    ResetsLead mem next log :=
-  ⟨before.free.of_rows once rows, before.syns⟩
+theorem ResetsLead.of_same_log (before : ResetsLead mem s log)
+    (first : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
+    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next log h)
+    (rows : RowsKept mem s next) (stays : TcpEffect.QueueStays mem s next)
+    (settled : TcpTop.SettledKept mem s next) : ResetsLead mem next log := by
+  obtain ⟨_, -, inv, -⟩ := first.witness
+  exact ⟨before.free.of_rows inv.1.unique_tcb rows.pairs, before.syns, before.waits.of_same_log first stays rows.connections,
+    before.known.of_same_log first after settled⟩
 
 /-- What a step sends after `log`, by a host where no connection has the pair of a row that owes a reset. -/
 theorem ResetsLead.sends (before : ResetsLead mem s log) (kept : SegmentKept mem s config key cookieKey deviceMtu log es)
-    (free : PairsFree mem next) : ResetsLead mem next (log ++ es) :=
-  ⟨free, before.syns.append (kept.syns before.free)⟩
+    (free : PairsFree mem next) (waits : OpeningWaits mem next (log ++ es))
+    (known : TcpTop.HandshakesKnown mem next (log ++ es)) : ResetsLead mem next (log ++ es) :=
+  ⟨free, before.syns.append (kept.syns before.free), waits, known⟩
 
 /-- A step that hands nothing down. -/
 theorem ResetsLead.silent (before : ResetsLead mem s log) (first : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) h') (free : PairsFree mem next)
+    (waits : OpeningWaits mem next (log ++ es)) (known : TcpTop.HandshakesKnown mem next (log ++ es))
     (silent : downs h' = downs h) : ResetsLead mem next (log ++ es) := by
   obtain ⟨_, reads, -⟩ := after.witness
-  exact ⟨free, before.syns.append (.of_noSyn (noSyn_of_down reads (nothing_down first after silent)))⟩
+  exact ⟨free, before.syns.append (.of_noSyn (noSyn_of_down reads (nothing_down first after silent))), waits, known⟩
 
 end TcpLayerTopJoin

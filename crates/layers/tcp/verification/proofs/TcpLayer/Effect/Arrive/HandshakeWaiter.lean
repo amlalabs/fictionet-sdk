@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Output.TickWaiter
+import TcpLayer.Effect.Output.TickSynReceived
 import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.User.AcceptSyn
@@ -22,9 +22,10 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 theorem seat_iss_waiter {row next : conn.Conn B E} {iss : U32}
-    (run : user.Conn.seat_iss iR iM eR eM row iss = ok next) (due : row.incarnation.isn = .Due) : Keeps next row := by
+    (run : user.Conn.seat_iss iR iM eR eM row iss = ok next) (due : row.incarnation.isn = .Due)
+    (opening : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) : Keeps next row := by
   cases (seat_iss_effect iR iM eR eM row iss next).mp run <;>
-    exact .of_same rfl rfl rfl id (fun _ => id) (le_refl _) (dial := .of_due rfl rfl due)
+    exact .of_opening rfl rfl rfl opening (dial := .of_due rfl rfl due)
 
 theorem seat_iss_named {row next : conn.Conn B E} {iss : U32}
     (run : user.Conn.seat_iss iR iM eR eM row iss = ok next) : named next = named row := by
@@ -141,15 +142,46 @@ theorem reset_waiter {row next : conn.Conn B E}
     obtain rfl := Library.ok_inj closed
     exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_closed rfl rfl rfl rfl id)
 
+/-- After a reset the row has no connection, and owes the reset that it owed. -/
+theorem reset_ended {row next : conn.Conn B E} (run : arrive.Conn.reset iR iM eR eM row = ok next) :
+    (next.incarnation.state = .Listen ∨ next.incarnation.state = .Closed) ∧ next.reset = row.reset := by
+  cases (TcpLayerReset.reset_effect iR iM eR eM row next).mp run with
+  | listen _ _ back refresh =>
+    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
+    have listens := state_of_back_to_listen back
+    refine ⟨.inl listens, ?_⟩
+    cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp back with
+    | mk listen =>
+      rw [listen_again_eq] at listen
+      obtain rfl := Library.ok_inj listen
+      unfold TcpLayerPassiveBackToListen.abandon
+      split <;> rfl
+  | close _ _ close _ _ _ refresh =>
+    rw [close_row_eq] at close
+    obtain rfl := Library.ok_inj close
+    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
+    exact ⟨.inr rfl, rfl⟩
+
+/-- A step that leaves the row without a connection opened none. -/
+theorem Keeps.unopened {row next : conn.Conn B E} {opens : conn.Ends → Prop} (kept : Keeps next row opens)
+    (ended : next.incarnation.state = .Listen ∨ next.incarnation.state = .Closed) (same : next.reset = row.reset) : Keeps
+        next row :=
+  { kept with pair := ⟨fun live => (ended.elim live.2 live.1).elim, fun _ owed => .inl
+      ((congrArg resetEnds same).symm.trans owed)⟩ }
+
 /-- The flags of a segment that asks a listener for a connection: SYN, without RST and without ACK. -/
 def AsksToOpen (flags : U8) : Prop :=
   arrive.has flags arrive.SYN = ok true ∧ arrive.has flags arrive.RST = ok false ∧ arrive.has flags arrive.ACK = ok false
 
+/-- A listener opens the pair of a segment that asks for a connection, and gives that segment no reply. -/
 theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usize} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32} {reply : arrive.Reply}
     (run : listen_with_mtu iR iM eR eM row key mss scaling sack seg ends now mtu = ok (reply, next))
-    (listening : row.incarnation.state = .Listen) : Keeps next row (fun at_ => at_ = ends ∧ AsksToOpen seg.flags) := by
+    (listening : row.incarnation.state = .Listen) :
+    Keeps next row (fun at_ => at_ = ends ∧ AsksToOpen seg.flags ∧ reply = .None) := by
   rw [listen_with_mtu_eq] at run
   obtain ⟨rst, noRst, run⟩ := Library.bind_ok_inv run
   cases rst with
@@ -177,10 +209,9 @@ theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usi
       keeps_row
     obtain ⟨accepted, accept, run⟩ := Library.bind_ok_inv run
     obtain ⟨stamped, timestamp, run⟩ := Library.bind_ok_inv run
-    have acceptedWaiter : Keeps accepted row (fun at_ => at_ = ends ∧ AsksToOpen seg.flags) :=
-      (accept_syn_with_mtu_waiter accept listening).mono fun _ is => ⟨is, hasSyn, noRst, noAck⟩
+    have acceptedWaiter := accept_syn_with_mtu_waiter accept listening
     have timestampWaiter : Keeps {accepted with incarnation := stamped} accepted
-        (fun at_ => at_ = ends ∧ AsksToOpen seg.flags) := by
+        (fun at_ => at_ = ends) := by
       split at timestamp
       · obtain ⟨_, _, result⟩ := Library.bind_ok_inv timestamp
         obtain rfl := Library.ok_inj result
@@ -192,9 +223,11 @@ theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usi
     · obtain ⟨_, reset, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact ((reset_waiter reset).mono fun _ => False.elim).trans kept
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact kept
+      obtain ⟨ended, same⟩ := reset_ended reset
+      have clean := same.trans (congrArg (·.2.2) (accept_syn_with_mtu_named accept).1)
+      exact (Keeps.unopened (((reset_waiter reset).mono fun _ => False.elim).trans kept) ended clean).mono fun _ => False.elim
+    · obtain ⟨noReply, rfl⟩ := Library.ok_pair_inj run
+      exact kept.mono fun _ is => ⟨is, ⟨hasSyn, noRst, noAck⟩, noReply.symm⟩
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
     keeps_row
 

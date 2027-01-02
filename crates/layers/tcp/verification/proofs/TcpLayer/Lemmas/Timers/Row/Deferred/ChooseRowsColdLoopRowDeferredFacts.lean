@@ -477,11 +477,11 @@ private theorem offer_row_deferred_facts
 
 theorem choose_rows_cold_loop_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (reply : Bool) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       (0 < count.val → at_.val < count.val) →
-      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) reply count at_ seen = ok (o, s1) →
       ∀ ridx len, o = some (ridx, len) →
         ridx.val < count.val ∧
         s1.clock = effNow s now ∧
@@ -490,18 +490,18 @@ theorem choose_rows_cold_loop_row_deferred_facts
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true) := by
-  intro fuel s s1 now count at_ seen o hfuel hat hloop ridx len ho
+  intro fuel s s1 now reply count at_ seen o hfuel hat hloop ridx len ho
   obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps_lt mem
     (fun t => effNow t now = effNow s now ∧ t.deferred_mask = s.deferred_mask ∧
       t.deferred_at = s.deferred_at)
-    (TcpLayerStepClock.clockAt now) count
+    (TcpLayerStepClock.clockAt now) reply count
     (fun t at' o t' _ ht hoff => by
       have F := TcpLayerColdWalk.offer_frame mem t at' _ o t' hoff
       have hc := TcpLayerStepClock.clockAt_val now
       exact ⟨(effNow_of_clock_between t t' now F.clock_ge (by have := F.clock_le; omega)).trans ht.1,
         F.mask.trans ht.2.1, F.at_eq.trans ht.2.2⟩)
     (fun _ ht => ht) fuel s s1 at_ seen o hfuel (fun h => hat (by omega)) ⟨rfl, rfl, rfl⟩ hloop
-  obtain ⟨hp, s0, at0, hat0, ⟨he0, hdm0, hda0⟩, hoff⟩ := hans ridx len ho
+  obtain ⟨hp, s0, at0, hat0, ⟨he0, hdm0, hda0⟩, hoff, -⟩ := hans ridx len ho
   rcases offer_row_deferred_facts mem hRows s0 s1 at0 now len hoff with
     hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
   · rw [hp] at hres; cases hres

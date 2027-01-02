@@ -164,7 +164,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
         ok (.Ok (), bothSet) ∧
       LoopbackEchoServerName bothSet f.server server.generation ∧
-      ∃ first : LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
+      ∃ first : LoopbackTcpEchoFirstPoll (loopBegun p3.iface3) { before with tcp := bothSet } f.client
           server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64,
         ∃ received : LoopbackTcpEchoServerReceive first,
           ∃ second : LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
@@ -238,7 +238,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
         loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
       LoopbackEchoServerName bothSet handshake.fixture.server server.generation ∧
-      ∃ first : LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
+      ∃ first : LoopbackTcpEchoFirstPoll (loopBegun handshake.third.iface3) { after.sockets with tcp := bothSet }
         handshake.fixture.client server client (some listening) clientPort serverPort
         handshake.second.cliNext64 handshake.second.synAckTx.srvNext64,
         ∃ received : LoopbackTcpEchoServerReceive first,

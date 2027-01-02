@@ -41,71 +41,30 @@ theorem native_transport_sent_exact
       | .First => StackEffect.Iface.TcpStayed tcp udp start.ifaceState start.sockets .Sent after.ifaceState after.sockets
       | .Second => StackEffect.Iface.UdpStayed tcp udp start.ifaceState start.sockets .Sent after.ifaceState
           after.sockets) ∧ after.dev = start.dev ∨
-    ∃ op frame, NativeTransportEmission (tcp := tcp) (udp := udp)
-        (joinedView (start.chooseTransport turn).ifaceState start.sockets control)
-        (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing })
+    ∃ next op frame, NativeTransportEmission (tcp := tcp) (udp := udp)
+        (joinedView start.ifaceState start.sockets (control.choose turn))
+        (joinedView after.ifaceState after.sockets
+          { control with turn := next, chosen := turn, transportPending := .Nothing })
         start.ifaceState.stack.last_now frame ∧
       TxDeviceTrace driver now start.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
-  let selected : Point := ⟨start.chooseTransport turn, control,
-    joinedView (start.chooseTransport turn).ifaceState start.sockets control⟩
-  have bareOwn (bare : isIp = true) : StackDriven.Own
-      (⟨selected.concrete.ifaceState.stack,
-        ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
-          StackDriven.State lm im TM B G C O UM U P Rows Addr) :=
-    ⟨(own bare).link_due, (own bare).link_clock, (own bare).ip_fits_link, (own bare).ip_clock⟩
-  have wrap (ran : ∃ joined op frame, NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
+  let selected : Point := ⟨start, control.choose turn, joinedView start.ifaceState start.sockets (control.choose turn)⟩
+  have wrap {next} (ran : ∃ joined op frame, NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
         start.ifaceState.stack.last_now frame ∧
-      Related after.ifaceState after.sockets { control with transportPending := .Nothing } joined ∧
+      Related after.ifaceState after.sockets { selected.control with turn := next, transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now start.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len) :
-      ∃ op frame, NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined
-        (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing })
+      ∃ next op frame, NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined
+        (joinedView after.ifaceState after.sockets
+          { control with turn := next, chosen := turn, transportPending := .Nothing })
         start.ifaceState.stack.last_now frame ∧
       TxDeviceTrace driver now start.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
     obtain ⟨joined, op, frame, emission, related, rest⟩ := ran
     obtain rfl : joined = _ := related
-    exact ⟨op, frame, emission, rest⟩
-  cases turn with
-  | First =>
-    have ready_ : ∃ unit written, (tcpLayer Tcp).prepare start.sockets.tcp.host
-        start.ifaceState.stack.last_now = ok (some unit, written) := by
-      cases isIp with
-      | true =>
-        rcases tcp_ip_step_sent_operations driver tcp udp step with ⟨⟨prepared, -⟩, -⟩ | ⟨_, _, _, _, _, _, _, prepared, _⟩ <;>
-          exact ⟨_, _, prepared⟩
-      | false =>
-        rcases tcp_eth_step_sent_operations driver tcp udp step with
-          ⟨⟨prepared, -⟩, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, prepared, _⟩ <;> exact ⟨_, _, prepared⟩
-    obtain ⟨_, _, ready_⟩ := ready_
-    have sent := (tcp_step_with_preferred_turn (udp := udp) isIp driver start.ifaceState now
-      start.dev start.sockets ready_).trans step
-    cases isIp with
-    | true =>
-      exact (bare_tcp_sent_exact (point := selected) rfl rfl medium (bareOwn rfl) (payload rfl) exactDev sent).imp
-        (And.imp_left (·.turn)) wrap
-    | false =>
-      exact (ethernet_tcp_sent_exact (point := selected) rfl rfl medium (coherent rfl) exactDev sent).imp
-        (And.imp_left (·.turn)) wrap
-  | Second =>
-    have ready_ : ∃ unit written, (udpLayer Udp).prepare start.sockets.udp.udp
-        start.ifaceState.stack.last_now = ok (some unit, written) := by
-      cases isIp with
-      | true =>
-        rcases udp_ip_step_sent_operations driver tcp udp step with ⟨⟨prepared, -⟩, -⟩ | ⟨_, _, _, _, _, _, _, prepared, _⟩ <;>
-          exact ⟨_, _, prepared⟩
-      | false =>
-        rcases udp_eth_step_sent_operations driver tcp udp step with
-          ⟨⟨prepared, -⟩, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, prepared, _⟩ <;> exact ⟨_, _, prepared⟩
-    obtain ⟨_, _, ready_⟩ := ready_
-    have sent : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp selected.concrete.ifaceState now
-        selected.concrete.dev selected.concrete.sockets = ok (.Sent, after.toTuple) :=
-      (udp_step_with_preferred_turn (ready := start) isIp ready_).trans step
-    cases isIp with
-    | true =>
-      exact (bare_udp_sent_exact (point := selected) rfl rfl medium (bareOwn rfl) (payload rfl) exactDev sent).imp
-        (And.imp_left (·.turn)) wrap
-    | false =>
-      exact (ethernet_udp_sent_exact (point := selected) rfl rfl medium (coherent rfl) exactDev sent).imp
-        (And.imp_left (·.turn)) wrap
+    exact ⟨next, op, frame, emission, rest⟩
+  cases turn <;> cases isIp
+  · exact (ethernet_tcp_sent_exact (point := selected) rfl rfl rfl medium (coherent rfl) exactDev step).imp_right wrap
+  · exact (bare_tcp_sent_exact (point := selected) rfl rfl rfl medium (own rfl) (payload rfl) exactDev step).imp_right wrap
+  · exact (ethernet_udp_sent_exact (point := selected) rfl rfl rfl medium (coherent rfl) exactDev step).imp_right wrap
+  · exact (bare_udp_sent_exact (point := selected) rfl rfl rfl medium (own rfl) (payload rfl) exactDev step).imp_right wrap
 
 #print axioms native_transport_sent_exact
 

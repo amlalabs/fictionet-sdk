@@ -1,11 +1,10 @@
+import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollEgressSteps
-import StackProofs.Top.Glue.PollReceivePrep
 
 /-! # The egress loop keeps the installed routes -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
-open LinkLayerState
 
 set_option autoImplicit false
 
@@ -13,179 +12,17 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-local macro "pop" h:ident : tactic =>
-  `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
-
-local macro "pop2" h:ident : tactic =>
-  `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
-
-section PollInstalledRoutes
-
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-
-local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : State} {before changed : Bool}
+    {start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     SameSettled start.ifaceState.stack.ip out.ifaceState.stack.ip ∧
-      out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = start.ifaceState.changed := by
-  have hTurn : ∀ {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
-      {tcpDue udpMay changed marked : Bool} {went : iface.Went},
-      iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
-        ok (went, s', dev', set', marked) →
-      SameSettled s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
-    intro s s' dev dev' set set' tcpDue udpMay changed marked went ht
-    have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-        {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
-        TcpTurnRun isIp driver tcp udp now udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
-        SameSettled s0.stack.ip s1.stack.ip ∧ s1.cx = s0.cx ∧ s1.changed = s0.changed := by
-      intro _ _ _ _ _ _ _ _ _ _ hr
-      induction hr with
-      | stop _ step | sentIdle step _ _ | sentYield step _ _ _ =>
-        exact tcp_step_keeps_installed_routes isIp driver tcp udp step
-      | sentMore step _ _ _ _ ih =>
-        obtain ⟨hr1, hcx1, hch1⟩ := tcp_step_keeps_installed_routes isIp driver tcp udp step
-        exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-    have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-        {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
-        UdpTurnRun isIp driver tcp udp now tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
-        SameSettled s0.stack.ip s1.stack.ip ∧ s1.cx = s0.cx ∧ s1.changed = s0.changed := by
-      intro _ _ _ _ _ _ _ _ _ _ hr
-      induction hr with
-      | stop _ step | sentYield step _ =>
-        exact udp_step_keeps_installed_routes isIp driver tcp udp step
-      | sentMore step _ _ ih =>
-        obtain ⟨hr1, hcx1, hch1⟩ := udp_step_keeps_installed_routes isIp driver tcp udp step
-        exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-    unfold iface.egress.InterfaceOf.turn at ht
-    obtain ⟨firstTcp, -, ht⟩ := Library.bind_ok_inv ht
-    cases firstTcp with
-    | true =>
-      simp only [↓reduceIte] at ht
-      obtain ⟨⟨s1, _, _, _, w1⟩, hFirst, ht⟩ := Library.bind_ok_inv ht; simp only [Std.uncurry_apply_pair] at ht
-      have h1 : SameSettled s.stack.ip s1.stack.ip ∧ s1.cx = s.cx ∧ s1.changed = s.changed := by
-        cases tcpDue with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-          obtain ⟨rfl, -⟩ := hFirst; exact ⟨SameSettled.refl _, rfl, rfl⟩
-        | true =>
-          simp only [↓reduceIte] at hFirst
-          obtain ⟨⟨_, _, _, _, _⟩, hrun, hFirst⟩ := Library.bind_ok_inv hFirst
-          simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
-          obtain ⟨rfl, -⟩ := hFirst
-          obtain ⟨_, _, _, hRun, _, _, -⟩ := tcp_turn_to_run hrun
-          exact hTcpRun hRun
-      cases w1 with
-      | Sent | Retry | Full => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj ht); exact h1
-      | Nothing =>
-        cases udpMay with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ht
-          obtain ⟨-, rfl, -⟩ := ht; exact h1
-        | true =>
-          simp only [↓reduceIte] at ht
-          obtain ⟨_, hRun, _⟩ := udp_turn_to_run ht
-          obtain ⟨hr2, hcx2, hch2⟩ := hUdpRun hRun
-          exact ⟨h1.1.trans hr2, hcx2.trans h1.2.1, hch2.trans h1.2.2⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at ht
-      obtain ⟨⟨s1, _, _, _, w1⟩, hFirst, ht⟩ := Library.bind_ok_inv ht; simp only [Std.uncurry_apply_pair] at ht
-      have h1 : SameSettled s.stack.ip s1.stack.ip ∧ s1.cx = s.cx ∧ s1.changed = s.changed := by
-        cases udpMay with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-          obtain ⟨rfl, -⟩ := hFirst; exact ⟨SameSettled.refl _, rfl, rfl⟩
-        | true =>
-          simp only [↓reduceIte] at hFirst
-          obtain ⟨⟨_, _, _, _, _⟩, hrun, hFirst⟩ := Library.bind_ok_inv hFirst
-          simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
-          obtain ⟨rfl, -⟩ := hFirst
-          obtain ⟨_, hRun, _⟩ := udp_turn_to_run hrun
-          exact hUdpRun hRun
-      cases w1 with
-      | Sent | Retry | Full => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj ht); exact h1
-      | Nothing =>
-        cases tcpDue with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ht
-          obtain ⟨-, rfl, -⟩ := ht; exact h1
-        | true =>
-          simp only [↓reduceIte] at ht
-          obtain ⟨_, _, _, hRun, _, _, -⟩ := tcp_turn_to_run ht
-          obtain ⟨hr2, hcx2, hch2⟩ := hTcpRun hRun
-          exact ⟨h1.1.trans hr2, hcx2.trans h1.2.1, hch2.trans h1.2.2⟩
-  have hRound : ∀ {udpEmpty tcpIdle : Bool} {s : State} {b : Bool} {adv},
-      egressRound isIp udpEmpty tcpIdle driver now tcp udp s b = ok adv →
-      match adv with
-      | .next s' _ => SameSettled s.ifaceState.stack.ip s'.ifaceState.stack.ip ∧
-          s'.ifaceState.cx = s.ifaceState.cx ∧ s'.ifaceState.changed = s.ifaceState.changed
-      | .stop s' _ _ => SameSettled s.ifaceState.stack.ip s'.ifaceState.stack.ip ∧
-          s'.ifaceState.cx = s.ifaceState.cx ∧ s'.ifaceState.changed = s.ifaceState.changed := by
-    intro udpEmpty tcpIdle s b adv hr
-    unfold egressRound egressRoundBody at hr
-    pop hr; pop hr; pop2 hr
-    split at hr
-    · obtain ⟨⟨went, _, _, _, _⟩, hturn, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
-      obtain ⟨hr1, hcx1, hch1⟩ := hTurn hturn
-      cases went with
-      | Sent | Full | Nothing => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
-      | Retry =>
-        obtain ⟨⟨lw, _, _⟩, hlow, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
-        have hr2 := hr1.trans (lower_step_keeps_installed_routes hlow)
-        cases lw with
-        | Retry | Nothing => cases Library.ok_inj hr; exact ⟨hr2, hcx1, hch1⟩
-        | Full =>
-          obtain ⟨_, pulled, hr⟩ := Library.bind_ok_inv hr
-          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-            (cases Library.ok_inj hr; exact ⟨hr2, hcx1, hch1⟩)
-        | Sent =>
-          obtain ⟨⟨cont, _, _, _⟩, hdrain, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
-          have hrun := lower_drain_to_run hdrain
-          have hDrEq := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (hdrain.symm.trans (lower_drain_of_run hrun)))).2).1
-          have hr3 := hr2.trans (lower_drain_keeps_installed_routes hrun)
-          obtain ⟨_, pulled, hr⟩ := Library.bind_ok_inv hr
-          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
-            cases cont <;> (cases Library.ok_inj hr; exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩)
-    · cases Library.ok_inj hr; exact ⟨SameSettled.refl _, rfl, rfl⟩
-  have hUntil : ∀ {udpEmpty tcpIdle : Bool} {s0 out0 : State} {b0 ch0 : Bool} {ended : EgressEnd},
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 ended →
-      SameSettled s0.ifaceState.stack.ip out0.ifaceState.stack.ip ∧
-        out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro udpEmpty tcpIdle s0 out0 b0 ch0 ended hu
-    induction hu with
-    | stop h => exact hRound h
-    | next h _ ih =>
-      obtain ⟨hr1, hcx1, hch1⟩ := hRound h
-      exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-  have hPhase : ∀ {udpEmpty tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
-      PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
-      SameSettled s0.ifaceState.stack.ip out0.ifaceState.stack.ip ∧
-        out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro udpEmpty tcpIdle s0 out0 b0 ch0 res0 hp
-    refine hp.keeps {
-      lookups := fun turn kept => match turn with
-        | .turn .. => kept
-        | .told _ heard _ =>
-          ⟨kept.1.trans (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads heard).settled, kept.2⟩
-      textWaits := fun _ kept => kept
-      runTimers := fun _ kept => kept } fun settles hp => ?_
-    obtain ⟨call⟩ := settles
-    have inside := (settledKeeper s0.ifaceState.stack.ip).settles (StackEffect.Tx.SettlesInside.of_due call) (.refl _)
-    cases hp with
-    | full lower => exact ⟨inside.trans (lower_drain_keeps_installed_routes lower), rfl, rfl⟩
-    | ready lower turns =>
-      obtain ⟨hr2, hcx2, hch2⟩ := hUntil turns
-      exact ⟨inside.trans ((lower_drain_keeps_installed_routes lower).trans hr2), hcx2, hch2⟩
-  exact run.keeps (Rel := fun a b : State => SameSettled a.ifaceState.stack.ip b.ifaceState.stack.ip ∧
-      b.ifaceState.cx = a.ifaceState.cx ∧ b.ifaceState.changed = a.ifaceState.changed)
-    (fun first rest => ⟨first.1.trans rest.1, rest.2.1.trans first.2.1, rest.2.2.trans first.2.2⟩)
-    (pull_phase_keeps_installed_routes tcp udp) hPhase
-
-end PollInstalledRoutes
+      out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = start.ifaceState.changed :=
+  (egress_loop_keeps_ip_property (settledKeeper _).toIpQuietKeeper (fun _ _ _ _ _ ran kept =>
+    kept.trans (SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws ran)).settled) run).imp_left (· (.refl _))
 
 #print axioms egress_loop_keeps_installed_routes
 end StackGlue.Poll

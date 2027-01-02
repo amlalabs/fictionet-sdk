@@ -25,6 +25,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State}
 
 private theorem ip_told {ip : StackEffect.StackIp p.ip} (lookups : Lookups)
+    (bare : before.ifaceState.stack.link.medium = .Ip → before.ifaceState.stack.lookups = .Last → lookups = .Last)
     (told : ip = before.ifaceState.stack.ip ∨
       (StackDriven.Prepare.ipTakes p.ip).LayerInst.unblocked before.ifaceState.stack.ip = ok ip) :
     PublicSyncedStep p PublicNoneSent before
@@ -47,7 +48,8 @@ private theorem ip_told {ip : StackEffect.StackIp p.ip} (lookups : Lookups)
   refine { at_.lower with
     lower := ?_
     ready := ⟨ready.linkDue, ready.linkClock, by change ip.host.now.val ≤ _; rw [host]; exact ready.ipClock⟩
-    sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [host])
+    sources := { at_.lower.sources with }, bare := fun ip => bare ip (at_.lower.bare ip),
+    anyIpCopied := at_.lower.anyIpCopied.trans (by rw [host])
     installed := at_.lower.installed.of_same (by
       change SameSettled _ ip; unfold SameSettled; rw [host]; exact .refl _), owed := ⟨rfl⟩
     held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, host]) (by simp only [givenGateways, host])
@@ -88,14 +90,15 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
     (at_.udp.rooms.aged p.storage.udpEntries aged)
     (fun marks => marks.elim id fun ⟨_, no, _⟩ => (List.not_mem_nil no).elim)
-    (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
+    (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1.toPublicBookStill⟩
 
 theorem public_lookups_law (p : PublicProfile) : PublicLookupsLaw p := by
   intro before after turn
   cases turn with
-  | turn lookups => exact ip_told lookups (.inl rfl)
-  | told lookups heard above =>
+  | turn lookups stays => exact ip_told lookups (fun _ last => stays.elim (·.trans last) (·.2)) (.inl rfl)
+  | told lookups off heard above =>
     obtain ⟨_, _, tcp, udp, rfl⟩ := StackEffect.socket_unblocked_ran above
-    exact .then .trans (ip_told lookups (.inr heard)) (.then .trans (.sent (tcp_told tcp)) (.sent (udp_told udp)))
+    exact .then .trans (ip_told lookups (fun _ last => absurd last off) (.inr heard))
+        (.then .trans (.sent (tcp_told tcp)) (.sent (udp_told udp)))
 
 end StackGlue.Poll

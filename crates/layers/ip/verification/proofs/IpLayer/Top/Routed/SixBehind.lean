@@ -14,12 +14,28 @@ namespace IpLayerTop
 
 variable {c₀ : Config} {st st' : IpEvolvedState} {t : Nat} {frames : List StackBoundary.Frame}
 
-/-- The messages `frames`, and behind them only packets of IP version 6. -/
+/-- An IPv6 packet to one station, not to a group. -/
+structure SixToOne (f : StackBoundary.Frame) : Prop where
+  long : 40 ≤ f.bytes.length
+  version : byteAt f.bytes 0 / 16 = 6
+  single : multicast6 (destination6 f.bytes) = false
+
+/-- The messages `frames`, and behind them only IPv6 packets to one station each. -/
 def SixBehind (frames owed : List StackBoundary.Frame) : Prop :=
-  ∃ more, owed = frames ++ more ∧ ∀ f ∈ more, byteAt f.bytes 0 / 16 = 6
+  ∃ more, owed = frames ++ more ∧ ∀ f ∈ more, SixToOne f
 
 /-- The rules put no IPv4 datagram together. -/
 def NoneOf4 (q : Whole.State) : Prop := ∀ s d protocol id r, (Key.v4 s d protocol id, r) ∉ q.reasm
+
+/-- An ICMPv6 error goes to the station whose packet it is about. -/
+private theorem SixToOne.of_report {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause}
+    {required : Prop} {burst perSecond now : Nat} {past : List Nat} {f : StackBoundary.Frame} {x : Icmp6Message}
+    (sent : 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6)
+    (report : Icmp6ReportFor c n a cause required burst perSecond now past (some (f.bytes, x))) : SixToOne f := by
+  refine ⟨sent.1, sent.2, ?_⟩
+  obtain ⟨_, _, _, _, _, _, _, allowed, _, _, _, to_, _⟩ := report
+  rw [IpLayerV6.destination6_eq _ sent.1, IpLayerV6.multicast6_natBytes (v6Dst f.bytes) (beNat_lt f.bytes 24 16), to_]
+  exact Bool.eq_false_iff.mpr fun group => allowed (.inr (.inr (.inr (.inr (.inl group)))))
 
 private theorem SixBehind.drop {f : StackBoundary.Frame} {rest : List StackBoundary.Frame} (behind : SixBehind frames (f :: rest))
     (four : ∀ f ∈ frames, byteAt f.bytes 0 / 16 ≠ 6) (six : byteAt f.bytes 0 / 16 = 6) :
@@ -49,7 +65,8 @@ private theorem SixBehind.quiet {cfg : HostConfig} {q q' : Whole.State} {ev : Wh
     | none => nofun
     | some f =>
       obtain ⟨_, _, _, _, _, _, report, rfl, bytes, _⟩ := made
-      exact List.forall_mem_singleton.mpr (report6_sent (cfg := cfg) rfl report bytes).version
+      have sent := report6_sent (cfg := cfg) rfl report bytes
+      exact List.forall_mem_singleton.mpr (.of_report ⟨sent.long, sent.version⟩ (bytes ▸ report))
 
 /-- One event between two packets. -/
 private theorem SixBehind.step (behind : SixBehind frames st.q.owed) (four : ∀ f ∈ frames, byteAt f.bytes 0 / 16 ≠ 6)

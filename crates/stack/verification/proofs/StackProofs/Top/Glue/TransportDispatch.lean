@@ -28,11 +28,11 @@ def arrivalRefusal {Ab Rf : Type} : layer.Arrival Ab Rf → Option Rf
 /-- The glue and `Pair` dispatch by the same protocol number, with the same
 refusal and complete TCP and UDP states, including unsupported protocols. -/
 theorem transport_arrive_eq (s : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) (now : U64) (record : _) :
+    (turn chosen holder : layer.Turn) (now : U64) (record : _) :
     hosts.arrive tcp udp s now record =
       (do
         let (answer, pair) ← (transportsTakes tcp udp).arrive
-          ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now record
+          ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ now record
         ok (arrivalRefusal answer, { tcp := pair.first, udp := pair.second })) := by
   unfold hosts.arrive
   unfold transportsTakes
@@ -57,11 +57,11 @@ theorem transport_arrive_eq (s : StackDriven.Transports T X B G C O U P D A)
 
 /-- Both unblocking calls update the complete transport states in TCP-first order. -/
 theorem transport_unblocked_eq (s : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) :
+    (turn chosen holder : layer.Turn) :
     hosts.unblocked tcp udp s =
       (do
         let pair ← (transportsTakes tcp udp).LayerInst.unblocked
-          ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+          ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩
         ok { tcp := pair.first, udp := pair.second }) := by
   unfold hosts.unblocked
   unfold transportsTakes
@@ -73,11 +73,11 @@ theorem transport_unblocked_eq (s : StackDriven.Transports T X B G C O U P D A)
 /-- Taking a path lesson makes the same state changes and returns the same
 lesson whether TCP supplies it or the call falls through to UDP. -/
 theorem transport_too_big_taken_eq (s : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) :
+    (turn chosen holder : layer.Turn) :
     hosts.too_big_taken tcp udp s =
       (do
         let (lesson, pair) ← (transportsLearns tcp udp).learned
-          ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+          ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩
         ok (lesson, { tcp := pair.first, udp := pair.second })) := by
   unfold hosts.too_big_taken
   unfold transportsLearns

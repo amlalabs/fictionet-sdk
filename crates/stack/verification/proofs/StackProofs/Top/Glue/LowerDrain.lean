@@ -1,11 +1,16 @@
 import IpLayer.Top.Ready
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Effect.Tx.Memory
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 
-/-! A finite run of lower emissions, including the final device answer. -/
+/-! # The frames of the layers below, with the transports' turn between them
+
+One step of the drain (`drainStep`) is the turn of the transports, where the last frame was one of the layers below, and one
+such frame where the transports have nothing to give. `LowerDrain` lists the steps up to the first that sent nothing, but for
+the messages that IP gives up while it is pressed.
+`LowerDrain.keeps` is the one induction over them. -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -18,7 +23,9 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue
 
-variable {D : Type} {im : IpMemory}
+section Pressed
+
+variable {im : IpMemory}
 
 /-- Every place of IP for a reply is taken, and IP has a message to send now. -/
 def Pressed (s : stackOn! lm im) : Prop :=
@@ -38,143 +45,201 @@ theorem Eased.of_not_pressed {s : stackOn! lm im} (runs : ∃ ready, Ip.ready (i
   | false => exact .inr runs
   | true => exact .inl (Nat.lt_of_not_le fun full => not ⟨full, runs⟩)
 
-/-- The drain goes on after a step that answered `went` and left `after`. -/
-def GoesOn (went : iface.Went) (after : stackOn! lm im) : Prop :=
-  went = .Sent ∨ went = .Nothing ∧ Pressed after
+/-- The drain goes on after a step that sent, and after one that sent nothing where IP is pressed. -/
+def GoesOn (went : iface.Went) (after : stackOn! lm im) : Prop := went = .Sent ∨ went = .Nothing ∧ Pressed after
 
-/-- Each frame sent, and each message given up while IP is pressed, continues with the returned stack and device. The final
-step keeps the writeback even when the device lends no frame. -/
-inductive LowerDrain (driver : device.Device D) (now : fictionet_core.Time) :
-    stackOn! lm im → D → Bool → stackOn! lm im → D → Bool → Bool → Prop
-  | idle {s next : stackOn! lm im} {dev nextDev : D} {changed : Bool}
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev =
-        ok (.Nothing, next, nextDev))
-      (eased : Eased next) :
-      LowerDrain driver now s dev changed next nextDev true changed
-  | dropped {s mid next : stackOn! lm im} {dev midDev nextDev : D} {changed continued finalChanged : Bool}
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev =
-        ok (.Nothing, mid, midDev))
-      (pressed : Pressed mid)
-      (rest : LowerDrain driver now mid midDev changed next nextDev continued finalChanged) :
-      LowerDrain driver now s dev changed next nextDev continued finalChanged
-  | retry {s next : stackOn! lm im} {dev nextDev : D} {changed : Bool}
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev =
-        ok (.Retry, next, nextDev)) :
-      LowerDrain driver now s dev changed next nextDev true changed
-  | blocked {s next : stackOn! lm im} {dev nextDev : D} {changed : Bool}
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev =
-        ok (.Full, next, nextDev)) :
-      LowerDrain driver now s dev changed next nextDev false changed
-  | sent {s mid next : stackOn! lm im} {dev midDev nextDev : D} {changed continued finalChanged : Bool}
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev =
-        ok (.Sent, mid, midDev))
-      (rest : LowerDrain driver now mid midDev true next nextDev continued finalChanged) :
-      LowerDrain driver now s dev changed next nextDev continued finalChanged
+theorem pressed_ran {s : stackOn! lm im} {pressed : Bool} :
+    tx.Stack.pressed lm.mem im.mem s = ok pressed ↔ if pressed then Pressed s else Eased s := by
+  obtain ⟨full, asked, is⟩ := IpEffect.full_runs (mem := ipMem im) s.ip.host.icmp
+  have not : full = false ↔ s.ip.host.icmp.len < s.ip.host.icmp.most := by
+    rw [← Bool.not_eq_true, is]; exact Nat.not_le
+  simp only [tx.Stack.pressed, asked, tx.Stack.ip_ready, Std.bind_ok, Pressed, Eased, ← is, ← not]
+  cases full <;> cases pressed <;> simp
+
+theorem pressed_runs {s : stackOn! lm im} {owed} (owes : IpLayerQueue.Owes (ipMem im) s.ip.host.icmp owed) :
+    ∃ pressed, tx.Stack.pressed lm.mem im.mem s = ok pressed := by
+  by_cases pressed : Pressed s
+  · exact ⟨true, pressed_ran.mpr pressed⟩
+  · exact ⟨false, pressed_ran.mpr (.of_not_pressed (IpEffect.ready_runs owes) pressed)⟩
 
 /-- After a step that sent nothing the drain goes on where IP is pressed, and stops where it is eased. -/
 private theorem goes_on_ran {R : Type} {s : stackOn! lm im} {stop go : Result R} {out : R} :
     (do
-      let full ← icmp.Icmp.is_full (ipMem im) s.ip.host.icmp
-      if full then do
-        let ready ← tx.Stack.ip_ready lm.mem im.mem s
-        if ready then go else stop
-      else stop) = ok out ↔ Pressed s ∧ go = ok out ∨ Eased s ∧ stop = ok out := by
-  obtain ⟨full, asked, is⟩ := IpEffect.full_runs (mem := ipMem im) s.ip.host.icmp
-  simp only [asked, tx.Stack.ip_ready, Std.bind_ok, Pressed, Eased, ← is]
-  cases full with
-  | false => simp_all
-  | true =>
-    have full : ¬ s.ip.host.icmp.len < s.ip.host.icmp.most := Nat.not_lt.mpr (is.mp rfl)
-    cases Ip.ready (ipMem im) s.ip s.last_now with
-    | ret ready => cases ready <;> simp [full]
-    | _ => simp [full]
+      let pressed ← tx.Stack.pressed lm.mem im.mem s
+      if pressed then go else stop) = ok out ↔ Pressed s ∧ go = ok out ∨ Eased s ∧ stop = ok out := by
+  constructor
+  · intro ran
+    obtain ⟨_ | _, asked, ran⟩ := Library.bind_ok_inv ran
+    exacts [.inr ⟨pressed_ran.mp asked, ran⟩, .inl ⟨pressed_ran.mp asked, ran⟩]
+  · rintro (⟨asked, ran⟩ | ⟨asked, ran⟩)
+    · rw [pressed_ran (pressed := true) |>.mpr asked, Std.bind_ok]; exact ran
+    · rw [pressed_ran (pressed := false) |>.mpr asked, Std.bind_ok]; exact ran
 
-private theorem lower_drain_loop_of_run
-    {driver : device.Device D} {now : fictionet_core.Time} {s next : stackOn! lm im}
-    {dev nextDev : D} {changed continued finalChanged : Bool}
-    (run : LowerDrain driver now s dev changed next nextDev continued finalChanged)
-    (ifaceState : ifaceOn! lm im) :
-    iface.egress.InterfaceOf.lower_drain_loop lm.mem im.mem driver dev
-      { ifaceState with stack := s } now changed =
-      ok (continued, ifaceState.now, ifaceState.cx, ifaceState.changed, ifaceState.local_turns, next, nextDev, finalChanged) := by
+end Pressed
+
+namespace Poll
+
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
+
+section Steps
+
+variable (isIp : Bool) (driver : device.Device D) (now : fictionet_core.Time) (tcp : sockets.TcpMemory TM TE B G C O)
+  (udp : sockets.UdpMemory UM UE U P Rows Addr)
+
+/-- One frame of the layers below. -/
+def lowerFrame (s : State) : Result (iface.Went × State) := do
+  let (went, stack, dev) ← iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.ifaceState.stack now s.dev
+  ok (went, { s with ifaceState := { s.ifaceState with stack }, dev })
+
+/-- The transports' turn after such a frame. -/
+def betweenFrames (s : State) : Result (iface.Went × State) := do
+  let (went, ifaceState, dev, sockets) ←
+    iface.egress.InterfaceOf.between isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev s.sockets
+  ok (went, ⟨ifaceState, dev, sockets⟩)
+
+/-- The transports' turn, where the last frame was one of the layers below. -/
+def transportsFirst (s : State) : Result (iface.Went × State) :=
+  if s.ifaceState.stack.own_last then betweenFrames isIp driver now tcp udp s else ok (.Nothing, s)
+
+/-- One step of the drain. -/
+def drainStep (s : State) : Result (iface.Went × State) := do
+  let (went, s) ← transportsFirst isIp driver now tcp udp s
+  match went with
+  | .Nothing => lowerFrame driver now s
+  | went => ok (went, s)
+
+/-- The steps of the drain and its answer. It ends at the first step that sent nothing, unless IP is pressed after it. -/
+inductive LowerDrain : State → Bool → iface.Went → State → Bool → Prop
+  | idle {s out : State} {changed : Bool} (step : drainStep isIp driver now tcp udp s = ok (.Nothing, out))
+      (eased : Eased out.ifaceState.stack) : LowerDrain s changed .Nothing out changed
+  | stop {s out : State} {went : iface.Went} {changed : Bool} (step : drainStep isIp driver now tcp udp s = ok (went, out))
+      (none_ : went ≠ .Sent) (some_ : went ≠ .Nothing) : LowerDrain s changed went out changed
+  | dropped {s mid out : State} {went : iface.Went} {before changed : Bool}
+      (step : drainStep isIp driver now tcp udp s = ok (.Nothing, mid)) (pressed : Pressed mid.ifaceState.stack)
+      (rest : LowerDrain mid before went out changed) : LowerDrain s before went out changed
+  | sent {s mid out : State} {went : iface.Went} {before changed : Bool}
+      (step : drainStep isIp driver now tcp udp s = ok (.Sent, mid)) (rest : LowerDrain mid true went out changed) :
+      LowerDrain s before went out changed
+
+end Steps
+
+variable {isIp : Bool} {driver : device.Device D} {now : fictionet_core.Time} {tcp : sockets.TcpMemory TM TE B G C O}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+/-- Where the transports are not first and the layers below have nothing to send, the drain ends at its first step. -/
+theorem LowerDrain.none_left {s : ifaceOn! lm im} {stack : stackOn! lm im} {dev dev' : D}
+    {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {changed : Bool} (own : s.stack.own_last = false)
+    (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.stack now dev = ok (.Nothing, stack, dev'))
+    (eased : Eased stack) :
+    LowerDrain isIp driver now tcp udp ⟨s, dev, set⟩ changed .Nothing ⟨{ s with stack }, dev', set⟩ changed :=
+  .idle (by simp [drainStep, transportsFirst, lowerFrame, own, step]) eased
+
+/-- What a frame of the layers below and the transports' turn keep, the drain keeps. -/
+theorem LowerDrain.keeps {Rel : State → State → Prop} (trans : ∀ {a b c}, Rel a b → Rel b c → Rel a c)
+    (lower : ∀ {a b went}, lowerFrame driver now a = ok (went, b) → Rel a b)
+    (between : ∀ {a b went}, betweenFrames isIp driver now tcp udp a = ok (went, b) → Rel a b)
+    {s out : State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp driver now tcp udp s before went out changed) : Rel s out := by
+  have step {a b : State} {went} (ran : drainStep isIp driver now tcp udp a = ok (went, b)) : Rel a b := by
+    obtain ⟨⟨other, mid⟩, gave, ran⟩ := Library.bind_ok_inv ran
+    unfold transportsFirst at gave
+    split at gave
+    · cases other with
+      | Nothing => exact trans (between gave) (lower ran)
+      | _ => cases Library.ok_inj ran; exact between gave
+    · cases Library.ok_inj gave; exact lower ran
+  induction run with
+  | idle ran | stop ran => exact step ran
+  | dropped ran _ _ ih | sent ran _ ih => exact trans (step ran) ih
+
+/-- The drain does not answer that it sent. -/
+theorem LowerDrain.not_sent {s out : State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp driver now tcp udp s before went out changed) : went ≠ .Sent := by
+  induction run with
+  | idle => exact nofun
+  | stop _ none_ => exact none_
+  | dropped _ _ _ ih | sent _ _ ih => exact ih
+
+/-- One round of the translated loop is one step of the drain. -/
+private def drainRound (isIp : Bool) (driver : device.Device D) (now : fictionet_core.Time) (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (loop : ifaceOn! lm im → D → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Bool →
+      Result (iface.Went × ifaceOn! lm im × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr × Bool))
+    (s : State) (changed : Bool) := do
+  let (went, next) ← drainStep isIp driver now tcp udp s
+  match went with
+  | .Sent => loop next.ifaceState next.dev next.sockets true
+  | .Nothing => do
+    let pressed ← tx.Stack.pressed lm.mem im.mem next.ifaceState.stack
+    if pressed then loop next.ifaceState next.dev next.sockets changed
+    else ok (iface.Went.Nothing, next.ifaceState, next.dev, next.sockets, changed)
+  | went => ok (went, next.ifaceState, next.dev, next.sockets, changed)
+
+local macro "drain_round" : tactic => `(tactic| (
+  dsimp only [drainRound, drainStep, transportsFirst, betweenFrames, lowerFrame]
+  split
+  · simp only [bind_tc_eq, Std.bind_assoc]
+    refine congrArg (Std.bind _) (funext fun ⟨other, _, _, _⟩ => ?_)
+    cases other <;> simp only [uncurry_apply_pair, bind_tc_eq, Std.bind_assoc, Std.bind_ok]
+    refine congrArg (Std.bind _) (funext fun ⟨went, _, _⟩ => ?_)
+    cases went <;> simp only [uncurry_apply_pair, Std.bind_ok] <;> rfl
+  · simp only [uncurry_apply_pair, bind_tc_eq, Std.bind_assoc, Std.bind_ok]
+    refine congrArg (Std.bind _) (funext fun ⟨went, _, _⟩ => ?_)
+    cases went <;> simp only [uncurry_apply_pair, Std.bind_ok] <;> rfl))
+
+private theorem lower_drain_unroll (s : State) (changed : Bool) :
+    iface.egress.InterfaceOf.lower_drain_loop isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev s.sockets changed =
+      drainRound isIp driver now tcp udp
+        (fun face dev set => iface.egress.InterfaceOf.lower_drain_loop isIp lm.mem im.mem driver tcp udp face now dev set)
+        s changed := by
+  rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
+  drain_round
+
+theorem lower_drain_of_run {s out : State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp driver now tcp udp s before went out changed) :
+    iface.egress.InterfaceOf.lower_drain isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev s.sockets before =
+      ok (went, out.ifaceState, out.dev, out.sockets, changed) := by
+  unfold iface.egress.InterfaceOf.lower_drain
   induction run with
   | idle step eased =>
-    rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
-    simp only [step, Std.bind_ok, uncurry_apply_pair]
+    rw [lower_drain_unroll, drainRound, step, bind_tc_ok]
     exact goes_on_ran.mpr (.inr ⟨eased, rfl⟩)
+  | @stop _ _ went _ step none_ some_ =>
+    rw [lower_drain_unroll, drainRound, step, bind_tc_ok]
+    cases went <;> first | rfl | exact absurd rfl none_ | exact absurd rfl some_
   | dropped step pressed _ ih =>
-    rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
-    simp only [step, Std.bind_ok, uncurry_apply_pair]
+    rw [lower_drain_unroll, drainRound, step, bind_tc_ok]
     exact goes_on_ran.mpr (.inl ⟨pressed, ih⟩)
-  | retry step | blocked step =>
-    rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
-    simp only [step, Std.bind_ok, uncurry_apply_pair]
-  | sent step _ ih =>
-    rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
-    simp only [step, Std.bind_ok, uncurry_apply_pair]
-    exact ih
+  | sent step _ ih => rw [lower_drain_unroll, drainRound, step, bind_tc_ok]; exact ih
 
-/-- The translated lower drain executes every step of the finite run in
-order and returns its device, stack and changed bit. -/
-theorem lower_drain_of_run
-    {driver : device.Device D} {now : fictionet_core.Time} {ifaceState : ifaceOn! lm im}
-    {next : stackOn! lm im} {dev nextDev : D} {changed continued finalChanged : Bool}
-    (run : LowerDrain driver now ifaceState.stack dev changed next nextDev continued finalChanged) :
-    iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver ifaceState now dev changed =
-      ok (continued, { ifaceState with stack := next }, nextDev, finalChanged) := by
-  unfold iface.egress.InterfaceOf.lower_drain
-  have loop := lower_drain_loop_of_run run ifaceState
-  have eta : { ifaceState with stack := ifaceState.stack } = ifaceState := by cases ifaceState; rfl
-  rw [eta] at loop
-  simp only [loop, Std.bind_ok, uncurry_apply_pair]
-
-private theorem lower_drain_loop_to_run (driver : device.Device D) (now : fictionet_core.Time) :
-    ∀ (dev : D) (s : ifaceOn! lm im) (changed : Bool) out,
-      iface.egress.InterfaceOf.lower_drain_loop lm.mem im.mem driver dev s now changed = ok out →
-      LowerDrain driver now s.stack dev changed out.2.2.2.2.2.1 out.2.2.2.2.2.2.1
-        out.1 out.2.2.2.2.2.2.2 := by
-  apply iface.egress.InterfaceOf.lower_drain_loop.fixpoint_induct lm.mem im.mem driver now
-    (motive := fun loop => ∀ dev s changed out, loop dev s changed = ok out →
-      LowerDrain driver now s.stack dev changed out.2.2.2.2.2.1 out.2.2.2.2.2.2.1
-        out.1 out.2.2.2.2.2.2.2)
-  · exact Loop.answers_admissible3 _
-  · intro loop ih dev s changed out returned
-    obtain ⟨⟨answer, next, nextDev⟩, step, rest⟩ := Library.bind_ok_inv returned
-    cases answer
-    case Sent =>
-      change loop nextDev { s with stack := next } true = ok out at rest
-      exact .sent step (ih nextDev { s with stack := next } true out rest)
-    case Retry =>
-      change ok (true, s.now, s.cx, s.changed, s.local_turns, next, nextDev, changed) = ok out at rest
-      rw [ok.injEq] at rest
-      subst out
-      exact .retry step
-    case Nothing =>
-      obtain ⟨pressed, rest⟩ | ⟨eased, rest⟩ := goes_on_ran.mp rest
-      · exact .dropped step pressed (ih nextDev { s with stack := next } changed out rest)
-      · cases Library.ok_inj rest; exact .idle step eased
-    case Full =>
-      change ok (false, s.now, s.cx, s.changed, s.local_turns, next, nextDev, changed) = ok out at rest
-      rw [ok.injEq] at rest
-      subst out
-      exact .blocked step
-
-/-- Every returned lower drain follows a finite sequence of the actual
-lower steps, including the last writeback when the device is full. -/
-theorem lower_drain_to_run
-    {driver : device.Device D} {now : fictionet_core.Time} {s out : ifaceOn! lm im}
-    {dev nextDev : D} {changed continued finalChanged : Bool}
-    (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s now dev changed =
-      ok (continued, out, nextDev, finalChanged)) :
-    LowerDrain driver now s.stack dev changed out.stack nextDev continued finalChanged := by
+theorem lower_drain_to_run {s : State} {before changed : Bool} {went : iface.Went} {face dev set}
+    (returned : iface.egress.InterfaceOf.lower_drain isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev s.sockets before =
+      ok (went, face, dev, set, changed)) : LowerDrain isIp driver now tcp udp s before went ⟨face, dev, set⟩ changed := by
   unfold iface.egress.InterfaceOf.lower_drain at returned
-  obtain ⟨⟨ready, time, cx, due, turns, stack, outDev, marked⟩, loop, result⟩ :=
-    Library.bind_ok_inv returned
-  simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at result
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := result
-  exact lower_drain_loop_to_run driver now dev s changed _ loop
+  suffices ∀ face dev set changed out,
+      iface.egress.InterfaceOf.lower_drain_loop isIp lm.mem im.mem driver tcp udp face now dev set changed = ok out →
+      LowerDrain isIp driver now tcp udp ⟨face, dev, set⟩ changed out.1 ⟨out.2.1, out.2.2.1, out.2.2.2.1⟩ out.2.2.2.2 from
+    this _ _ _ _ _ returned
+  apply iface.egress.InterfaceOf.lower_drain_loop.fixpoint_induct isIp lm.mem im.mem driver tcp udp now
+    (motive := fun loop => ∀ face dev set changed out, loop face dev set changed = ok out →
+      LowerDrain isIp driver now tcp udp ⟨face, dev, set⟩ changed out.1 ⟨out.2.1, out.2.2.1, out.2.2.2.1⟩ out.2.2.2.2)
+  · exact Loop.answers_admissible4 _
+  · intro loop ih face dev set changed out ran
+    have ran : drainRound isIp driver now tcp udp loop ⟨face, dev, set⟩ changed = ok out := by
+      refine Eq.trans ?_ ran
+      symm
+      drain_round
+    obtain ⟨⟨went, next⟩, step, ran⟩ := Library.bind_ok_inv ran
+    cases went with
+    | Sent => exact .sent step (ih _ _ _ _ _ ran)
+    | Nothing =>
+      obtain ⟨pressed, ran⟩ | ⟨eased, ran⟩ := goes_on_ran.mp ran
+      · exact .dropped step pressed (ih _ _ _ _ _ ran)
+      · cases Library.ok_inj ran; exact .idle step eased
+    | _ => cases Library.ok_inj ran; exact .stop step nofun nofun
 
-#print axioms lower_drain_of_run
-#print axioms lower_drain_to_run
+end Poll
 
 end StackGlue

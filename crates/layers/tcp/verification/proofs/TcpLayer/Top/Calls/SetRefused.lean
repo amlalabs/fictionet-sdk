@@ -1,5 +1,6 @@
 import TcpLayer.Top.Answers.Host
 import TcpLayer.Top.Answers.InPlace
+import TcpLayer.Top.Calls.Closes
 import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.UnheardOver
@@ -17,11 +18,6 @@ open fictionet_interface_streams.tcp (TcpName TcpSetting TcpHostAnswer)
 set_option autoImplicit false
 
 namespace TcpTop
-
-/-- TCP logged the end of the connection. -/
-def Closes {Message : Type} : TcpProtoSpec.Ev Message → Prop
-  | .entry (.wire (.closed ..)) => True
-  | _ => False
 
 /-- The record has what ended its connection: a segment or an ICMP error that came, the end that TCP logged, or the
 RELEASE. -/

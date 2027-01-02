@@ -54,8 +54,7 @@ private theorem clock_step {next : PublicModel p} {seen : List (PublicObservatio
     (timed : PublicOnClock s' m₁ next T) (early : s.sockets.tcp.host.clock.val ≤ T.now.val) :
     s'.sockets.tcp.host.clock.val ≤ s'.ifaceState.stack.last_now.val := by
   rw [timed.time]
-  exact PublicTcpClock.step (TcpTop.latest_eq_host_clock reached.tcp.1 :)
-    (TcpTop.latest_eq_host_clock there.tcp.1 :) follows timed early
+  exact PublicTcpClock.step (PublicPollAt.tcp_clock reached) (PublicPollAt.tcp_clock there) follows timed early
     (Nat.min_le_left ..)
 
 /-- One step of the poll. -/

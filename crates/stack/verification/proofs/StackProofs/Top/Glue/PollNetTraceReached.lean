@@ -69,6 +69,8 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   /-- The stack's own copy of the payload sizes. The one in the UDP layer is renewed by a sync. -/
   sizesCopied : PayloadsAt m.base.mtu.val s.stack.sizes
   medium : s.stack.link.medium = m.base.medium
+  /-- On bare IP no packet waits for its next hop, so no lookup is put off. -/
+  bare : s.stack.link.medium = .Ip → s.stack.lookups = .Last
   /-- The interface's generation is never one a fresh socket set has. -/
   marked : StackConfigGenMarked s.stack.config_gen
   deviceMtu : s.cx.device_ip_mtu = m.base.mtu
@@ -154,10 +156,14 @@ structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p
   /-- Every frame Link was given and left alone is a control frame left while Link's rules were not finished. -/
   linkLeft : LinkLeftOnly m.base.medium m.base.linkCfg m.base.link.r₁ m.linkLog m.linkEvents
 
-/-- The model says nothing of the packets that stayed inside the host in this egress. -/
-theorem PublicReached.withTurns {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) (local_turns : U8) :
-    PublicReached p { s with ifaceState := { s.ifaceState with local_turns } } m :=
-  { reached with lower := { reached.lower with held := { reached.lower.held with } } }
+/-- The model says nothing of the packets that stayed inside the host in this egress, nor of whether the device took a
+frame in it. -/
+theorem PublicReached.withTurns {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) (local_turns : U8)
+    (sent : Bool) : PublicReached p { s with ifaceState := { s.ifaceState with local_turns, stack.sent := sent } } m :=
+  { reached with lower := { reached.lower with
+      lower := reached.lower.lower.imp (fun lower => { lower with }) fun lower => { lower with }
+      ready := { reached.lower.ready with }, sources := { reached.lower.sources with }
+      owed := ⟨reached.lower.owed.layer⟩, held := { reached.lower.held with } } }
 
 /-- Frame lemma: any reached state whose Link log and events are unchanged keeps `linkLeft`. -/
 theorem PublicReached.of_same_link {before after : p.State} {m next : PublicModel p}

@@ -1,6 +1,7 @@
 import IpLayer.Top.UnreachableRedirect4
 import LinkLayer.Top.CalledTables
 import StackProofs.Top.Glue.InsideRouted
+import StackProofs.Top.Glue.PollLinkAtClock
 import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.QuietAt
 import StackProofs.Top.Glue.Settles
@@ -50,36 +51,60 @@ private theorem Settles.of_routing {a b : stackOn! p.link p.ip} (held : Settles 
   six := (congrArg (·.2.2.2.2.2.1) routed).trans held.six
   clock := clock.trans held.clock
 
+/-- A step of TCP. -/
+private theorem Settles.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went} {finds : Prop}
+    (here : PublicTurnState p isIp s finds) (goes : went = .Sent → finds) (held : Settles mid s.ifaceState.stack)
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      ok (went, after.toTuple)) : Settles mid after.ifaceState.stack := by
+  refine (Untold.tcp_step here.1.choose_spec.1.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => ?_
+  obtain ⟨link, -, clock⟩ := stayed.link
+  exact held.of_routing link clock (here.tcp_routed goes ran)
+
+/-- A step of UDP. -/
+private theorem Settles.udp_step {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went} {finds : Prop}
+    (here : PublicTurnState p isIp s finds) (goes : went = .Sent → finds) (held : Settles mid s.ifaceState.stack)
+    (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      ok (went, after.toTuple)) : Settles mid after.ifaceState.stack := by
+  refine (Untold.udp_step here.1.choose_spec.1.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => ?_
+  obtain ⟨link, -, clock⟩ := stayed.link
+  exact held.of_routing link clock (here.udp_routed goes ran)
+
 /-- What each part of a phase does. A fact that reads `Settles mid` at every step is walked beside it. -/
-theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s => Settles mid s.ifaceState.stack
-    where
-  rest := lower_rest_kept
-  tcp := fun here _ held ran =>
-    (Untold.tcp_step here.choose_spec.1.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
-      obtain ⟨link, -, clock⟩ := stayed.link
-      exact held.of_routing link clock (here.tcp_routed ran)
-  udp := fun here _ held ran =>
-    (Untold.udp_step here.choose_spec.1.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
-      obtain ⟨link, -, clock⟩ := stayed.link
-      exact held.of_routing link clock (here.udp_routed ran)
+theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium fun s => Settles mid s.ifaceState.stack where
+  tcp here held ran := held.tcp_step here (fun _ => trivial) ran
+  udp here held ran := held.udp_step here (fun _ => trivial) ran
   withTcp held _ := held
   lower _ reached held ran := (Untold.lower_step reached ran).settles held
-  inside := fun here held settles =>
+  inside here held settles :=
     have ⟨call⟩ := settles
     (Untold.settles_inside (.of_due call) (here.inside_routed ⟨call⟩)).settles held
-  pulled held _ := held
+  clocks _ held clocked := (Untold.clocked clocked).settles held
+  gave {s} held := (Untold.copy (a := s.ifaceState.stack) (b := s.gaveBetween.ifaceState.stack) rfl rfl rfl rfl).settles held
+
+/-- What a turn of the lookups does. -/
+theorem Settles.lookups {s next : p.State} (turn : LookupsTurn p.tcp p.udp s next)
+    (held : Settles mid s.ifaceState.stack) : Settles mid next.ifaceState.stack := by
+  obtain ⟨_, _, same, told⟩ := turn.iface
+  rw [same]
+  have ip : routing _ = routing _ := told.elim (congrArg (routing ·.host)) fun told => by rw [unblocked_shape told]
+  exact held.of_routing rfl rfl ip
+
+/-- What a lookup put off does that takes its place. -/
+theorem Settles.place {s stack : stackOn! p.link p.ip} (taken : StackEffect.Tx.PlaceTaken s stack) (held : Settles mid s) :
+    Settles mid stack := (Untold.place taken).settles held
+
+/-- What the end of a phase does. -/
+theorem Settles.ends {isIp : Bool} :
+    SettleKeeps p.tcp p.udp fun s => PublicLoopState p isIp s ∧ Settles mid s.ifaceState.stack :=
+  public_settle_keeps (public_poll_step_laws p) Settles.place Settles.lookups (fun _ => id) fun _ _ => id
 
 /-- The one walk: phases, the turn of the lookups between them, and the pulls. -/
 theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {now : fictionet_core.Time}
     (kind : isIp = isIpMediumBool medium) :
     LoopCarries p isIp now (fun _ s => Settles mid s.ifaceState.stack)
-      (fun _ s => Settles mid s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where
+      (fun _ s => Settles mid s.ifaceState.stack) where
   phase _ _ := (Settles.phase medium).loop kind
-  ended _ held run := by
-    obtain ⟨_, _, same, told⟩ := EgressEnd.settle_iface run
-    rw [same]
-    have ip : routing _ = routing _ := told.elim (congrArg (routing ·.host)) fun told => by rw [unblocked_shape told]
-    exact held.of_routing rfl rfl ip
+  ended here held run := (EgressEnd.settle_keeps Settles.ends run ⟨here, held⟩).2
   again _ held pulled := by
     obtain ⟨_, _, maintained⟩ := pull_phase_maintained pulled
     obtain ⟨_, _, _, pull, _, ip, clock⟩ := maintenance_now_pulls maintained
@@ -94,17 +119,23 @@ theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {no
 variable {m next : PublicModel p} {seen received quiet rest : List (PublicObservation p)} {begun mid after : p.State}
   {mb mm : PublicModel p}
 
-/-- **Where nothing more could go**, Link is in order with nothing due, so what follows can be measured from there. -/
+/-- **Where nothing more could go** Link is settled, so what follows can be measured from there. -/
 theorem QuietAt.settles (at_ : QuietAt m next seen begun mid after mb mm received quiet rest) :
-    Settles mid.ifaceState.stack mid.ifaceState.stack :=
-  .start at_.reached.lower at_.lower.1 (by rw [(StackEffect.of_owes_nothing at_.owes).2]; rfl)
+    Settles mid.ifaceState.stack mid.ifaceState.stack := by
+  obtain ⟨_, _, _, _, _, ⟨-, rests⟩, -⟩ := at_.after_ran
+  have reached := (Nat.min_le_left _ (U64.max - 1)).trans at_.lower.1.1
+  obtain ⟨_, settled⟩ := rests.settled reached
+  have related := at_.reached.lower.link_at_clock
+  rw [LinkEffect.advancedLink_at (s := mid.ifaceState.stack.link) reached] at related
+  exact .start (settled.here fun ether =>
+    .of_limited (related.ethernet (related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ether))))
 
 /-- **From there to the end of the poll** the clock is the same, IP picks the same next hops, and what waited for a lookup
 waits. -/
 theorem QuietAt.after_quiet (at_ : QuietAt m next seen begun mid after mb mm received quiet rest) :
     Settles mid.ifaceState.stack after.ifaceState.stack := by
   obtain ⟨_, _, _, _, _, here, run, -, face, -⟩ := at_.after_ran
-  have ⟨_, _, _, kind⟩ := here
+  have ⟨⟨_, _, _, kind⟩, _⟩ := here
   rw [face]
   exact (run.keeps (public_poll_step_laws p) (Settles.carries kind) (tcpIdle := false) here at_.settles).2
 

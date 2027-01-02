@@ -10,8 +10,8 @@ import TcpLayer.Lemmas.Timers.Waits
 /-! # A segment that uses no sequence space
 
 An acknowledgment, a keep-alive or a window probe (`EmptySent`). A probe sets the time of the next one. When something
-else goes while something waits with nothing in flight, a persist timer that runs is kept, and one that stands still
-starts. When nothing waits the probes are over. -/
+else goes while something waits with nothing in flight, a probe that is owed goes next, a persist timer that runs is
+kept, and one that stands still starts. When nothing waits the probes are over. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,7 +56,8 @@ inductive EmptySent (row out : conn.Conn B E) (at_ now : U64) : Prop
       (retrans : out.incarnation.retrans = (sentProbeRow row now).incarnation.retrans)
       (persist : out.incarnation.timers.persist = core.num.U64.saturating_add now (sentProbeMs row))
       (retransmit : out.incarnation.timers.retransmit = (sentProbeTimers row).retransmit)
-  | kept (waits : WaitsFlat row) (other : ¬ IntoClosed row at_) (retrans : out.incarnation.retrans = row.incarnation.retrans)
+  | kept (waits : WaitsFlat row) (other : ¬ IntoClosed row at_)
+      (retrans : out.incarnation.retrans = (probeNext row).incarnation.retrans)
       (persist : out.incarnation.timers.persist = row.incarnation.timers.persist ∨
         row.incarnation.timers.persist = seq.FAR ∧
           out.incarnation.timers.persist = core.num.U64.saturating_add now (persistMsOf row (rtoMs row)))
@@ -97,7 +98,8 @@ private theorem EmptySent.of_same {row mid out : conn.Conn B E} {at_ now : U64} 
       · rfl
       · exact same.retransmit
   | kept waits other retrans persist retransmit =>
-    refine .kept (flat.mp waits) (other ∘ closed.mpr) (retrans.trans same.retrans) ?_ (retransmit.trans same.retransmit)
+    refine .kept (flat.mp waits) (other ∘ closed.mpr) (by simpa only [probeNext, same.retrans] using retrans) ?_
+      (retransmit.trans same.retransmit)
     have delay : persistMsOf mid (rtoMs mid) = persistMsOf row (rtoMs row) := by unfold persistMsOf; rw [rto, same.send]
     rwa [same.persist, delay] at persist
   | over rests persist retrans retransmit =>

@@ -52,17 +52,21 @@ theorem probesTimed_probed (timed : ProbesTimed row a log) (owes : row.owes = tr
     have whole : (TcpEffect.rtoMs row).val ≤ row.now.val - row.retrans.una_since.val := by omega
     have waits := timed.first unprobed
     cases went : probesSince a log with
-    | nil => exact ⟨nofun, .inl (.inl owes), .inl (whole.trans (Nat.le_mul_of_pos_left _ Nat.two_pos)), .inl whole, nofun⟩
+    | nil => exact ⟨nofun, .inl (.inl owes), .inl (whole.trans (Nat.le_mul_of_pos_left _ Nat.two_pos)), .inl whole,
+        (absurd · (TcpEffect.probeAsked_ne_no _))⟩
     | cons last =>
       rw [went] at waits
-      have owed {P : Prop} (unowed : row.retrans.probe_owed = .No) : P := nomatch unowed.symm.trans (waits.restarted last rfl).1
-      exact ⟨fun last at_ => ⟨rfl, (waits.restarted last at_).2⟩, .inl (.inl owes), waits.over.imp_right (.imp_left owed),
-        waits.backoff.imp_right (.imp_left owed), nofun⟩
+      have owed {P : Prop} (unowed : row.retrans.probe_owed = .No) : P :=
+        absurd unowed (waits.restarted last rfl).1
+      exact ⟨fun last at_ => ⟨TcpEffect.probeAsked_ne_no _, (waits.restarted last at_).2⟩, .inl (.inl owes),
+        waits.over.imp_right (.imp_left owed),
+        waits.backoff.imp_right (.imp_left owed),
+        (absurd · (TcpEffect.probeAsked_ne_no _))⟩
   next probed := by
     obtain ⟨last, earlier, went, waits⟩ := timed.next probed
     exact ⟨last, earlier, (probesSince_append segments).trans went, .inl (.inl owes),
       fun ends => .inl ((waits.over ends).elim id fun runs => runs.2.1.trans ended),
-      waits.capped, waits.least, waits.spaced, nofun, waits.later⟩
+      waits.capped, waits.least, waits.spaced, (absurd · (TcpEffect.probeAsked_ne_no _)), waits.later⟩
   again probed _ := again probed
   put_off counts := by
     have same := TcpEffect.timedOut_put_off (row := row) counts.1

@@ -49,7 +49,7 @@ theorem PublicCall.frames_after {before after : p.State} {m : PublicModel p} (ca
     {read : List (List U8)} (held : FramesTell read before.ifaceState.stack.ip) :
     FramesTell (read ++ rx.map (·.val)) after.ifaceState.stack.ip := by
   have along := frames_tell (lm := p.link) (im := p.ip) (tcp := p.tcp) (udp := p.udp)
-  have still (none_ : rx = []) (left : LeavesIp before.ifaceState.stack.ip after.ifaceState.stack.ip) :
+  have still (none_ : rx = []) (left : IpLeft before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       FramesTell (read ++ rx.map (·.val)) after.ifaceState.stack.ip := by
     subst none_
     rw [List.map_nil, List.append_nil]

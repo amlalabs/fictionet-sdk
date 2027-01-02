@@ -972,21 +972,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// probe of a closed window (section 3.8.6.1), or a keep-alive (section
     /// 3.8.4). An owed acknowledgment goes first, from SND.UNA on: the peer
     /// drops this segment's ACK field and window unprocessed (section
-    /// 3.10.7.4, first check).
+    /// 3.10.7.4, first check). Only one goes before a probe: the peer could
+    /// ask for the next one each time the row has its turn.
     const fn plan_ask(&self) -> Option<Plan> {
         let s = &self.incarnation.send;
-        let owed = if self.probing() {
-            matches!(
-                self.incarnation.retrans.probe_owed,
-                crate::conn::Probe::Owed
-            ) | reached(self.probe_at(), self.now)
+        let probe = self.incarnation.retrans.probe_owed;
+        let goes = if self.probing() {
+            matches!(probe, crate::conn::Probe::Next)
+                | ((matches!(probe, crate::conn::Probe::Owed) | reached(self.probe_at(), self.now))
+                    & !self.incarnation.ack_owed)
         } else {
             matches!(
                 self.incarnation.keep_alive_owed,
                 crate::conn::KeepAlive::Owed
             ) & (s.max == s.una)
+                & !self.incarnation.ack_owed
         };
-        if owed & !self.incarnation.ack_owed {
+        if goes {
             return Some(Plan {
                 flags: ACK,
                 seq: s.next - 1,
@@ -1935,9 +1937,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else if (self.incarnation.send.window == 0) & (plan.seq < self.incarnation.send.una) {
             self.sent_probe(now);
             timer_changed = true;
-        } else if self.incarnation.timers.persist == FAR {
-            self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
-            timer_changed = true;
+        } else {
+            if matches!(
+                self.incarnation.retrans.probe_owed,
+                crate::conn::Probe::Owed
+            ) {
+                self.incarnation.retrans.probe_owed = crate::conn::Probe::Next;
+            }
+            if self.incarnation.timers.persist == FAR {
+                self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
+                timer_changed = true;
+            }
         }
         if idle {
             self.arm_idle();
@@ -2119,7 +2129,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let uncounted = retrans.probe_since == FAR;
         match retrans.first_handoff {
             FirstHandoff::None => {
-                let owed = matches!(retrans.probe_owed, crate::conn::Probe::Owed);
+                let owed = !matches!(retrans.probe_owed, crate::conn::Probe::No);
                 (self.incarnation.timers.retransmit == FAR)
                     & ((retrans.probe_ms == 0) | (owed & uncounted))
             }
@@ -2289,7 +2299,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.ack_owed = true;
             self.incarnation.timers.ack = FAR;
         }
-        self.incarnation.retrans.probe_owed = crate::conn::Probe::Owed;
+        if matches!(self.incarnation.retrans.probe_owed, crate::conn::Probe::No) {
+            self.incarnation.retrans.probe_owed = crate::conn::Probe::Owed;
+        }
         self.incarnation.timers.persist = now.saturating_add(self.rto_ms());
         false
     }

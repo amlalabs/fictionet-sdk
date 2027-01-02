@@ -97,7 +97,7 @@ private theorem rest_stays {stays : StackBoundary.Frame → Bool} {more : List S
 theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack) (here : PublicLoopState p isIp s)
     (goes : ∀ f ∈ rest, ToNeighbour s.ifaceState.stack.ip.host f) (run : PhaseSettles p.tcp p.udp s settled) :
     BareOwes rest settled.ifaceState.stack := by
-  obtain ⟨_, at_, synced, -⟩ := here
+  obtain ⟨⟨_, at_, synced, -⟩, -⟩ := here
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, -, -, -, -, -, -, aged, is, _, owed, _, was, stays, rfl, leave⟩ :=
     (public_poll_step_laws p).inside run _ at_ synced
   have first : IpOwesFirst rest aged := by
@@ -119,6 +119,17 @@ theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack)
     (settles.keeps_ip noneDueKeeper.inside (fun ran none_ => none_.same (expire_groups ran)) owes.ip.quiet) ⟨_, owed, left, same, fun f here => six f (fewer here)⟩
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
+/-- The clocks are set before the transports' turn, and nothing of these messages is dropped. -/
+theorem BareOwes.clocks {start : p.State} (owes : BareOwes rest s.ifaceState.stack)
+    (reached : IpReached s.ifaceState.stack.ip s.ifaceState.stack.last_now) (small : s.ifaceState.stack.last_now.val < U64.max)
+    (clocked : BetweenClocked s start) : BareOwes rest start.ifaceState.stack := by
+  cases clocked with
+  | mk linked ticks drops =>
+    obtain ⟨quiet, mtu, up⟩ := owes.link.advance linked
+    obtain ⟨⟨_, _, _, at_⟩, forward⟩ := reached
+    exact ⟨quiet, up.trans owes.silent, owes.ip.clocks owes.four at_ (by rwa [callNow_of_lt small] at forward) small ticks drops,
+      by rw [mtu]; exact owes.fits⟩
+
 /-- **A step of a transport** leaves the messages owed as they are, once nothing owed is for the host itself. -/
 theorem BareOwes.turned {after : p.State} {next : PublicModel p} {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time}
     {device : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit} (owes : BareOwes rest s.ifaceState.stack)
@@ -134,6 +145,7 @@ theorem BareOwes.turned {after : p.State} {next : PublicModel p} {turn : layer.T
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
 #print axioms BareOwes.settles
+#print axioms BareOwes.clocks
 #print axioms BareOwes.turned
 
 end StackGlue.Poll

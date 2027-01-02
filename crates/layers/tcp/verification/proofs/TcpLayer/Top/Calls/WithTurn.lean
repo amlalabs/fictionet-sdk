@@ -26,6 +26,6 @@ theorem TcpRel.with_turn {s a : Tcp M Bf Rn Rw Ow} {l l' : List TcpSettleEv} {h 
   obtain ⟨kept, hBase, inv, names, waits, trace, agrees, accounted, held, losses, skips, leads⟩ := rel
   have same : RowsKept mem a { a with turn := turn } := (RowsKept.refl a).of_same_rows rfl
   exact ⟨kept, hBase, start.with_turn inv count place, names.of_same_log same.holders, waits, trace, agrees,
-    accounted.of_same_rows rfl, held.of_same_log same (.of_rows rfl), losses, skips, ⟨leads.free, leads.syns⟩⟩
+    accounted.of_same_rows rfl, held.of_same_log same (.of_rows rfl), losses, skips, { leads with known := { leads.known with } }⟩
 
 end TcpTop

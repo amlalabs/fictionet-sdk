@@ -38,7 +38,7 @@ local notation "TransportOps" => StackDriven.Prepare.transportsTakes
 theorem bare_udp_sent_exact
     {point : Point} {after : State}
     (related : point.related)
-    (second : point.concrete.ifaceState.stack.turn = .Second)
+    (second : point.control.turn = .Second) (picked : point.control.chosen = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
@@ -53,12 +53,12 @@ theorem bare_udp_sent_exact
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
       Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined ∧
+        { point.control with turn := .First, transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
   rcases udp_ip_step_sent_operations driver tcp udp sent with stays |
-    ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, emitted, wire,
+    ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, ⟨_, emitted, left⟩, wire,
     stateWrite, socketsWrite⟩
   · exact .inl stays
   refine .inr ?_
@@ -72,7 +72,6 @@ theorem bare_udp_sent_exact
   have fits := bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits ipHeader
   let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
   let stagedState : State := { point.concrete with
-    ifaceState := { point.concrete.ifaceState with stack := { s with turn := .Second } }
     sockets := { point.concrete.sockets with udp := { point.concrete.sockets.udp with udp := written } } }
   let control : Control := { point.control with transportPending := .Upper header.len unit.requested total }
   let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
@@ -81,9 +80,9 @@ theorem bare_udp_sent_exact
       ok (some unit, staged.joined.upper) := by
     rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
     have selected := pair_prepare_udp_ready Tcp u point.concrete.sockets.tcp.host
-      point.concrete.sockets.tcp.host point.concrete.sockets.udp.udp written .Second point.control.holder
+      point.concrete.sockets.tcp.host point.concrete.sockets.udp.udp written .Second .Second point.control.holder
       s.last_now unit ready_ (by intro impossible; cases impossible)
-    simp only [joinedView, second]
+    simp only [staged, stagedState, control, joinedView, second, picked]
     exact selected
   cases transmit_receipt_of_lent lent with
   | granted transmit enough =>
@@ -94,12 +93,12 @@ theorem bare_udp_sent_exact
       exact length
     have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
     obtain ⟨joined, wrote, kept⟩ := udp_bare_emit_to_joined (staged := staged) (plan := plan)
-      (header := header) rfl rfl rfl medium ipHeader enabled fits
+      (header := header) rfl rfl picked medium ipHeader enabled fits
       (fun _ wrapped => IpLayerTop.wrap_length wrapped) head exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined := by
+        { point.control with turn := .First, transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
-      rw [stateWrite, socketsWrite]
+      rw [stateWrite, left, socketsWrite]
       exact kept
     let outer : layer.Header fictionet_interface_frames.Device := ⟨header.len, (), header.least⟩
     have ready : (NetworkOps).LayerInst.header point.joined.lower unit.requested =
@@ -113,7 +112,7 @@ theorem bare_udp_sent_exact
       exact (max_eq_left (Nat.zero_le _)).symm
     have settled := congrArg (fun state : Layers => state.pending)
       (show joined = joinedView after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } from outRelated)
+        { point.control with turn := .First, transportPending := .Nothing } from outRelated)
     change joined.pending = .Nothing at settled
     exact ⟨joined, _, frame, ⟨_, _, unit, outer, total, room, prepared, ready,
       totalLen, roomLength, wrote, settled⟩, outRelated, .sent transmit exactRoom wire (.nil _), rfl, whole⟩
@@ -121,7 +120,7 @@ theorem bare_udp_sent_exact
 theorem ethernet_udp_sent_exact
     {point : Point} {after : State}
     (related : point.related)
-    (second : point.concrete.ifaceState.stack.turn = .Second)
+    (second : point.control.turn = .Second) (picked : point.control.chosen = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
@@ -133,13 +132,13 @@ theorem ethernet_udp_sent_exact
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
       Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined ∧
+        { point.control with turn := .First, transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
   rcases udp_eth_step_sent_operations driver tcp udp sent with stays |
     ⟨unit, header, link, mac, offset, total, written, room, frame, _, ready_, ipHeader, sentTo,
-    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩
+    headerSize, packetSize, lent, ⟨_, emitted, left⟩, wire, stateWrite, socketsWrite⟩
   · exact .inl stays
   refine .inr ?_
   have offsetSize : HEADER.val + header.len.val < 2 ^ UScalarTy.Usize.numBits ∧
@@ -159,7 +158,7 @@ theorem ethernet_udp_sent_exact
   let frameLen := if total < MIN_FRAME then MIN_FRAME else total
   let plan : tx.EthPlan := ⟨offset, total, frameLen, mac, unit.requested, header.requested⟩
   let stagedState : State := { point.concrete with
-    ifaceState := { point.concrete.ifaceState with stack := { s with turn := .Second, link } }
+    ifaceState := { point.concrete.ifaceState with stack := { s with link } }
     sockets := { point.concrete.sockets with udp := { point.concrete.sockets.udp with udp := written } } }
   let control : Control := { point.control with transportPending := .Upper offset unit.requested total }
   let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
@@ -167,9 +166,9 @@ theorem ethernet_udp_sent_exact
       ok (some unit, staged.joined.upper) := by
     rw [show point.joined = joinedView point.concrete.ifaceState point.concrete.sockets point.control from related]
     have selected := pair_prepare_udp_ready Tcp u point.concrete.sockets.tcp.host
-      point.concrete.sockets.tcp.host point.concrete.sockets.udp.udp written .Second point.control.holder
+      point.concrete.sockets.tcp.host point.concrete.sockets.udp.udp written .Second .Second point.control.holder
       s.last_now unit ready_ (by intro impossible; cases impossible)
-    simp only [joinedView, second]
+    simp only [staged, stagedState, control, joinedView, second, picked]
     exact selected
   cases transmit_receipt_of_lent lent with
   | granted transmit enough =>
@@ -187,11 +186,11 @@ theorem ethernet_udp_sent_exact
       · exact le_of_lt (by assumption)
       · exact le_rfl
     obtain ⟨joined, wrote, kept⟩ := udp_ethernet_emit_to_joined (staged := staged) (plan := plan)
-      rfl rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => IpLayerTop.wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
+      rfl rfl picked stagedMedium ipHeader linkHeader chosen (fun _ wrapped => IpLayerTop.wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined := by
+        { point.control with turn := .First, transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
-      rw [stateWrite, socketsWrite]
+      rw [stateWrite, left, socketsWrite]
       exact kept
     let outer : layer.Header fictionet_interface_frames.Device := ⟨offset, (), MIN_FRAME⟩
     have ipLeast : HEADER + header.least = ok HEADER := by
@@ -221,14 +220,14 @@ theorem ethernet_udp_sent_exact
         exact (max_eq_left (le_of_not_gt enough)).symm
     have settled := congrArg (fun state : Layers => state.pending)
       (show joined = joinedView after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } from outRelated)
+        { point.control with turn := .First, transportPending := .Nothing } from outRelated)
     exact ⟨joined, _, frame, ⟨_, _, unit, outer, total, room, prepared, ready,
       totalLen, roomLength, wrote, settled⟩, outRelated, .sent transmit exactRoom wire (.nil _), rfl, whole⟩
 
 theorem bare_tcp_sent_exact
     {point : Point} {after : State}
     (related : point.related)
-    (first : point.concrete.ifaceState.stack.turn = .First)
+    (first : point.control.turn = .First) (picked : point.control.chosen = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
@@ -243,12 +242,12 @@ theorem bare_tcp_sent_exact
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
       Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined ∧
+        { point.control with turn := .Second, transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
   rcases tcp_ip_step_sent_operations driver tcp udp sent with stays |
-    ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, emitted, wire,
+    ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, ⟨_, emitted, left⟩, wire,
     stateWrite, socketsWrite⟩
   · exact .inl stays
   refine .inr ?_
@@ -262,7 +261,6 @@ theorem bare_tcp_sent_exact
   have fits := bare_ip_offer_fits_link_of_payload_bounds own medium payloadFits ipHeader
   let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
   let stagedState : State := { point.concrete with
-    ifaceState := { point.concrete.ifaceState with stack := { s with turn := .First } }
     sockets := { point.concrete.sockets with tcp := { point.concrete.sockets.tcp with host := written } } }
   let control : Control := { point.control with transportPending := .Upper header.len unit.requested total }
   let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
@@ -270,9 +268,9 @@ theorem bare_tcp_sent_exact
   have nativePrepared : (TransportOps).LayerInst.prepare view.upper s.last_now =
       ok (some unit, staged.joined.upper) := by
     have selected := pair_prepare_tcp_ready Tcp u point.concrete.sockets.tcp.host written
-      point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First point.control.holder
+      point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First .First point.control.holder
       s.last_now unit ready_ (by intro impossible; cases impossible)
-    simp only [view, joinedView, first]
+    simp only [staged, stagedState, control, view, joinedView, first, picked]
     exact selected
   have prepared : (TransportOps).LayerInst.prepare point.joined.upper s.last_now =
       ok (some unit, staged.joined.upper) := by rw [show point.joined = view from related]; exact nativePrepared
@@ -286,12 +284,12 @@ theorem bare_tcp_sent_exact
       exact length
     have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
     obtain ⟨joined, wrote, kept⟩ := tcp_bare_emit_to_joined (staged := staged) (plan := plan)
-      (header := header) rfl (tcp_unit_request ready_).2.2 rfl rfl medium ipHeader enabled fits
+      (header := header) rfl (tcp_unit_request ready_).2.2 rfl picked medium ipHeader enabled fits
       (fun _ wrapped => IpLayerTop.wrap_length wrapped) head exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined := by
+        { point.control with turn := .Second, transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
-      rw [stateWrite, socketsWrite]
+      rw [stateWrite, left, socketsWrite]
       exact kept
     let outer : layer.Header fictionet_interface_frames.Device := ⟨header.len, (), header.least⟩
     have ready : (NetworkOps).LayerInst.header point.joined.lower unit.requested =
@@ -305,7 +303,7 @@ theorem bare_tcp_sent_exact
       exact (max_eq_left (Nat.zero_le _)).symm
     have settled := congrArg (fun state : Layers => state.pending)
       (show joined = joinedView after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } from outRelated)
+        { point.control with turn := .Second, transportPending := .Nothing } from outRelated)
     change joined.pending = .Nothing at settled
     exact ⟨joined, _, frame, ⟨_, _, unit, outer, total, room, prepared, ready,
       totalLen, roomLength, wrote, settled⟩, outRelated,
@@ -314,7 +312,7 @@ theorem bare_tcp_sent_exact
 theorem ethernet_tcp_sent_exact
     {point : Point} {after : State}
     (related : point.related)
-    (first : point.concrete.ifaceState.stack.turn = .First)
+    (first : point.control.turn = .First) (picked : point.control.chosen = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
@@ -326,13 +324,13 @@ theorem ethernet_tcp_sent_exact
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
       Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined ∧
+        { point.control with turn := .Second, transportPending := .Nothing } joined ∧
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
   rcases tcp_eth_step_sent_operations driver tcp udp sent with stays |
     ⟨unit, header, link, mac, offset, total, written, room, frame, _, ready_, fastHeader, sentTo,
-    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩
+    headerSize, packetSize, lent, ⟨_, emitted, left⟩, wire, stateWrite, socketsWrite⟩
   · exact .inl stays
   refine .inr ?_
   have offsetSize : HEADER.val + header.len.val < 2 ^ UScalarTy.Usize.numBits ∧
@@ -353,7 +351,7 @@ theorem ethernet_tcp_sent_exact
   let frameLen := if total < MIN_FRAME then MIN_FRAME else total
   let plan : tx.EthPlan := ⟨offset, total, frameLen, mac, unit.requested, header.requested⟩
   let stagedState : State := { point.concrete with
-    ifaceState := { point.concrete.ifaceState with stack := { s with turn := .First, link } }
+    ifaceState := { point.concrete.ifaceState with stack := { s with link } }
     sockets := { point.concrete.sockets with tcp := { point.concrete.sockets.tcp with host := written } } }
   let control : Control := { point.control with transportPending := .Upper offset unit.requested total }
   let staged : Point := ⟨stagedState, control, joinedView stagedState.ifaceState stagedState.sockets control⟩
@@ -361,9 +359,9 @@ theorem ethernet_tcp_sent_exact
   have nativePrepared : (TransportOps).LayerInst.prepare view.upper s.last_now =
       ok (some unit, staged.joined.upper) := by
     have selected := pair_prepare_tcp_ready Tcp u point.concrete.sockets.tcp.host written
-      point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First point.control.holder
+      point.concrete.sockets.udp.udp point.concrete.sockets.udp.udp .First .First point.control.holder
       s.last_now unit ready_ (by intro impossible; cases impossible)
-    simp only [view, joinedView, first]
+    simp only [staged, stagedState, control, view, joinedView, first, picked]
     exact selected
   have prepared : (TransportOps).LayerInst.prepare point.joined.upper s.last_now =
       ok (some unit, staged.joined.upper) := by rw [show point.joined = view from related]; exact nativePrepared
@@ -383,11 +381,11 @@ theorem ethernet_tcp_sent_exact
       · exact le_of_lt (by assumption)
       · exact le_rfl
     obtain ⟨joined, wrote, kept⟩ := tcp_ethernet_emit_to_joined (staged := staged) (plan := plan)
-      rfl (tcp_unit_request ready_).2.2 rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => IpLayerTop.wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
+      rfl (tcp_unit_request ready_).2.2 rfl picked stagedMedium ipHeader linkHeader chosen (fun _ wrapped => IpLayerTop.wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } joined := by
+        { point.control with turn := .Second, transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
-      rw [stateWrite, socketsWrite]
+      rw [stateWrite, left, socketsWrite]
       exact kept
     let outer : layer.Header fictionet_interface_frames.Device := ⟨offset, (), MIN_FRAME⟩
     have ipLeast : HEADER + header.least = ok HEADER := by
@@ -417,7 +415,7 @@ theorem ethernet_tcp_sent_exact
         exact (max_eq_left (le_of_not_gt enough)).symm
     have settled := congrArg (fun state : Layers => state.pending)
       (show joined = joinedView after.ifaceState after.sockets
-        { point.control with transportPending := .Nothing } from outRelated)
+        { point.control with turn := .Second, transportPending := .Nothing } from outRelated)
     exact ⟨joined, _, frame, ⟨_, _, unit, outer, total, room, prepared, ready,
       totalLen, roomLength, wrote, settled⟩, outRelated,
       .sent transmit exactRoom wire (.nil _), rfl, whole⟩

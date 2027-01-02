@@ -31,7 +31,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation (room : StackEffect.Lin
             ∃ third : BareIpLoopbackPoll3AckOutcome second,
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
                 let before : AppVecState .owned .owned BareIpLoopbackState :=
-                  ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
+                  ⟨loopBegun third.iface3, ⟨[], none⟩, established.polled.ss4⟩
                 let listener : sockets.listener.Listening :=
                   listenerOfOne (some fixture.server) ⟨none, serverPort⟩ loopbackTcpBuffers options
                 sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem before.sockets listener =
@@ -56,7 +56,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation (room : StackEffect.Lin
     rw [established.polled.tcpHost]
     exact established.hostGeneration
   obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
-    (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState .owned .owned BareIpLoopbackState)
+    (⟨loopBegun third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState .owned .owned BareIpLoopbackState)
     ⟨none, serverPort⟩ options fixture.server
     established.server third.ackTx.clientQuiet serverEntry clientEntry
     (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])

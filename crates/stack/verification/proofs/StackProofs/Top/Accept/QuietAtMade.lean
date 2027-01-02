@@ -30,7 +30,7 @@ private theorem rests {Rest : stackOn! p.link p.ip → Prop} (kept : RestKept p 
     StackEffect.owesNow mid.ifaceState.stack = ok false ∧ Rest mid.ifaceState.stack :=
   have laws := public_poll_step_laws p
   have ⟨_, _, _, _, _, ended⟩ := quiet.keeps laws (Between := fun _ _ => True)
-    ⟨fun _ _ => kept.loop laws, fun _ _ => trivial, fun _ _ _ => trivial⟩ here trivial
+    ⟨fun _ _ => kept.loop, fun _ _ => trivial, fun _ _ _ => trivial⟩ here trivial
   ended.rests kept
 
 /-- The sending side does not move the clock of the stack, and Link learns no link address in it. -/
@@ -77,7 +77,7 @@ private theorem CallRan.stops (c : CallRan codeOffsets s n call m next seen entr
   have over := (lookups_over_intake p).loop_begun (lookups_over_entered c.stood.link.over) begins
   have ⟨_, _, _, _, ⟨turn, ⟨clock, places⟩, nonePutOff⟩, _⟩ := quiet.keeps laws
     (places_carried m.base.medium kind) here
-    ⟨by rw [over]; nofun, ⟨rfl, .refl (begins.pulled reached).1⟩, fun _ _ put => (first.unresolved put).2⟩
+    ⟨by rw [over]; nofun, ⟨rfl, .refl (begins.pulled reached).1.places⟩, fun _ _ put => (first.unresolved put).2⟩
   have ⟨owes, lower⟩ := rests lower_rest_kept quiet here
   exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, begins, kind, here, choice, quiet, ends, sweep, iface,
     { parts, unread, received, placed, quiet := between, rest, reachedBegun, reached := there, clock, places := clock ▸ places
@@ -110,7 +110,7 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
       WaitsInStep Waits mid.ifaceState.stack mid.sockets :=
     have polls := kept.polls m.base.medium
     have ⟨_, _, _, _, held, _⟩ := quiet.keeps laws (polls.carries kind).quiet here
-      (polls.loop_begun (start := begun) (kept.entered stands reached.lower.ready later) begins)
+      (polls.begun (polls.loop_begun (start := begun) (kept.entered stands reached.lower.ready later) begins))
     held
   have ⟨afterClock, taught⟩ := ran.keeps_link learns ⟨rfl, .refl mid.ifaceState.stack.link⟩
   rw [← iface] at afterClock taught
@@ -118,7 +118,7 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
     have now_ : after.ifaceState.stack.last_now = begun.ifaceState.stack.last_now := afterClock.trans at_.clock
     rw [← now_]; exact last_now_later reached c.there call
   have ⟨midState, _, _, _, _, tcp⟩ := quiet.keeps laws (tcp_loop_carries laws).quiet here
-    ((stood.with_.tcpDue.at_begun begins later).in_loop choice)
+    ((stood.with_.tcpDue.at_begun begins reached later).in_loop choice)
   have ⟨_, _, _, empty, since, udp⟩ := quiet.keeps laws (udp_since_carries begun.sockets.udp) here (.refl _)
   have leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
       UdpSocketsPollFrame p.udp us begun.sockets.udp := by

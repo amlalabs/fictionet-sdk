@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 import all FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 public import FictionetLayerLinkCounted.discovery_Link_ns_ready
+public import FictionetLayerLinkCounted.discovery_Link_ns_ready_at
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_cache_len
 public import CoreProofs.Lemmas.CountedBound
@@ -39,7 +40,8 @@ def discovery.Link.ready_ns_loop
   (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
   (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
   (i30 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (now : Std.U64)
-  (count : Std.Usize) (cache : Slice nd.Neighbour6) (place : Std.Usize) :
+  (count : Std.Usize) (cache : Slice nd.Neighbour6) (next : Std.Usize)
+  (next_at : Std.U64) (place : Std.Usize) :
   C Std.Usize
   := counted_do
   if place < count
@@ -109,15 +111,80 @@ def discovery.Link.ready_ns_loop
           last_deferral := w2,
           prior_deferral := w3
         } n.ns_spaced_from now
-    if ((n.address != 0#u128) && (¬ b)) && b1
-    then _root_.Counted.C.pure place
-    else
-      let place1 ← _root_.Counted.lift (place + 1#usize)
-      discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2
-        i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19
-        t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now
-        count cache place1
-  else _root_.Counted.C.pure count
+    let «at» ←
+      discovery.Link.ns_ready_at memoryMemoryInst
+        {
+          medium := m,
+          receive_limit := i,
+          device_mtu := i1,
+          address := a,
+          addresses := t,
+          addresses_len := i2,
+          ipv4_broadcasts := t1,
+          broadcasts_capacity := i3,
+          broadcasts_len := i4,
+          neighbours := t2,
+          neighbours_used := i5,
+          neighbour_hint := nh,
+          keep_ms := i6,
+          unreachable_ms := i7,
+          nd :=
+            {
+              own := t3,
+              own_len := i8,
+              cache := t4,
+              routers := t5,
+              base_reachable_ms := i9,
+              reachable_ms := i10,
+              retrans_ms := i11,
+              cur_hop_limit := i12,
+              link_mtu := i13,
+              dad_transmits := i14,
+              solicitations := i15,
+              solicit_at := i16,
+              random := s,
+              nonces := s1,
+              generation := i17,
+              router_told := i18,
+              router_next := i19,
+              dests := t6,
+              enabled := e,
+              enabled_at := i20,
+              rs_delay := i21,
+              last_rs := w,
+              ns_unheld := u,
+              dest_next := i22
+            },
+          owed := t7,
+          owed_start := i23,
+          owed_len := i24,
+          owed_up := t8,
+          owed_up_start := i25,
+          owed_up_len := i26,
+          upward_notices := i27,
+          now := i28,
+          due := i29,
+          arp_due := i30,
+          deferred := w1,
+          last_deferral := w2,
+          prior_deferral := w3
+        } n.ns_spaced_from
+    let (next1, next_at1) ←
+      if ((n.address != 0#u128) && (¬ b)) && b1
+      then
+        if next = count
+        then _root_.Counted.C.pure (place, «at»)
+        else
+          if «at» < next_at
+          then _root_.Counted.C.pure (place, «at»)
+          else _root_.Counted.C.pure (next, next_at)
+      else _root_.Counted.C.pure (next, next_at)
+    let place1 ← _root_.Counted.lift (place + 1#usize)
+    discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5
+      nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e
+      i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count
+      cache next1 next_at1 place1
+  else _root_.Counted.C.pure next
 partial_fixpoint
 
 def discovery.Link.ready_ns
@@ -155,7 +222,7 @@ def discovery.Link.ready_ns
       self.nd.dest_next self.owed self.owed_start self.owed_len self.owed_up
       self.owed_up_start self.owed_up_len self.upward_notices self.now 
       self.due self.arp_due self.deferred self.last_deferral
-      self.prior_deferral now count cache 0#usize
+      self.prior_deferral now count cache count 0#u64 0#usize
 
 theorem discovery.Link.ready_ns_loop.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -179,18 +246,20 @@ theorem discovery.Link.ready_ns_loop.up
   (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
   (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
   (i30 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (now : Std.U64)
-  (count : Std.Usize) (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
-    Up (fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) := by
+  (count : Std.Usize) (cache : Slice nd.Neighbour6) (next : Std.Usize)
+  (next_at : Std.U64) (place : Std.Usize)  :
+    Up (fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) := by
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.up
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.up
   apply (up_iff_okThen _ _).mpr
-  revert place
-  apply fictionet_layer_link.discovery.Link.ready_ns_loop.fixpoint_induct (motive := fun countedF => ∀ place,
-    OkThen (countedF place) (fun countedR => ∃ countedC, (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place).run = ok (countedR, countedC)))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert next next_at place
+  apply fictionet_layer_link.discovery.Link.ready_ns_loop.fixpoint_induct (motive := fun countedF => ∀ next next_at place,
+    OkThen (countedF next next_at place) (fun countedR => ∃ countedC, (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place).run = ok (countedR, countedC)))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun place => (up_iff_okThen (recF place) _).mpr (recIh place)
-    intro place
+    have ih' := fun next next_at place => (up_iff_okThen (recF next next_at place) _).mpr (recIh next next_at place)
+    intro next next_at place
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [discovery.Link.ready_ns_loop] | rw [discovery.Link.ready_ns_loop.eq_def]
@@ -218,18 +287,20 @@ theorem discovery.Link.ready_ns_loop.down
   (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
   (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
   (i30 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (now : Std.U64)
-  (count : Std.Usize) (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
-    Down (fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) := by
+  (count : Std.Usize) (cache : Slice nd.Neighbour6) (next : Std.Usize)
+  (next_at : Std.U64) (place : Std.Usize)  :
+    Down (fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) := by
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.down
+  have := @fictionet_layer_link.Counted.discovery.Link.ns_ready_at.down
   apply (down_iff_okThen _ _).mpr
-  revert place
-  apply discovery.Link.ready_ns_loop.fixpoint_induct (motive := fun countedG => ∀ place,
-    OkThen (countedG place).run (fun countedP => fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place = ok countedP.1))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert next next_at place
+  apply discovery.Link.ready_ns_loop.fixpoint_induct (motive := fun countedG => ∀ next next_at place,
+    OkThen (countedG next next_at place).run (fun countedP => fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place = ok countedP.1))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun place => (down_iff_okThen _ (recG place)).mpr (recIh place)
-    intro place
+    have ih' := fun next next_at place => (down_iff_okThen _ (recG next next_at place)).mpr (recIh next next_at place)
+    intro next next_at place
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_link.discovery.Link.ready_ns_loop] | rw [fictionet_layer_link.discovery.Link.ready_ns_loop.eq_def]
@@ -257,9 +328,10 @@ theorem discovery.Link.ready_ns_loop.erase
   (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
   (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
   (i30 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (now : Std.U64)
-  (count : Std.Usize) (cache : Slice nd.Neighbour6) (place : Std.Usize)  :
-    Erases (fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) :=
-  Erases.of (discovery.Link.ready_ns_loop.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place) (discovery.Link.ready_ns_loop.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache place)
+  (count : Std.Usize) (cache : Slice nd.Neighbour6) (next : Std.Usize)
+  (next_at : Std.U64) (place : Std.Usize)  :
+    Erases (fictionet_layer_link.discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) (discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) :=
+  Erases.of (discovery.Link.ready_ns_loop.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place) (discovery.Link.ready_ns_loop.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count cache next next_at place)
 
 theorem discovery.Link.ready_ns.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

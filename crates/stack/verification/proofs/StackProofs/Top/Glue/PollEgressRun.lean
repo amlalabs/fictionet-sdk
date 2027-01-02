@@ -106,8 +106,7 @@ theorem egress_until_blocked_to_run :
           let (answer, out) ← ended.settle tcp udp stop after
           ok (answer, out.toTuple)) = ok out := by
       convert result using 1
-      simp only [egressRoundBody, pullAfterRetry, udpPulled, EgressState.toTuple, choose_either,
-        EgressEnd.settle_ofTurn]
+      simp only [egressRoundBody, EgressState.toTuple, choose_either, EgressEnd.settle_ofTurn]
       simp only [EgressEnd.settle, uncurry_apply_pair, Std.bind_ok, Std.bind_assoc]
       congr 1
     rw [← egressRound_bind] at round

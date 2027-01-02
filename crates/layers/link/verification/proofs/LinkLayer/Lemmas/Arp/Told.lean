@@ -154,7 +154,7 @@ theorem ToldRows.requestHeader {o : Option (fictionet_core.layer.Header fictione
       ((congrArg (·.neighbours) scan.frame).trans rfl)
 
 theorem ToldRows.writeRequest {out out_ : Slice U8} (h : ToldRows told a)
-    (ran : Link.write_request lm.mem a out = ok (b, out_)) : ToldRows told b := by
+    (ran : Link.write_request lm.mem a out = ok (true, b, out_)) : ToldRows told b := by
   have parts := write_request_clockParts ran
   obtain ⟨at_, count, _, _, same, other⟩ := write_request_effect lm.mem ran
   by_cases last : at_ = count

@@ -1,6 +1,5 @@
-import LinkLayer.Top.Form.PlacesHeard
 import LinkLayer.Top.ArriveReads
-import StackProofs.Top.Glue.PollLinkSettingsStamped
+import StackProofs.Top.Glue.PollPublicPollJoinLinkClock
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import LinkLayer.Top.ArriveLimit
 import LinkLayer.Top.LimitKept
@@ -142,64 +141,7 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm im}
         refine (congrArg (Std.bind · _) free).trans ?_
         simp only [told, Std.bind_ok]
 
-/-! ## Link's clock step, at the relation of each medium -/
-
 variable {p : PublicProfile}
-
-/-- A later time is a step of Link's history, at the relation of each size of Ethernet. -/
-theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : p.link.State}
-    {log : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg deviceMtu .Ethernet link log h)
-    (now : U64) :
-    ∃ ticks, OnlyTime ((linkConfigRfc cfg).clock log now) ticks ∧
-      configuredLinkRelForMedium cfg deviceMtu .Ethernet (LinkEffect.advancedLink link now) (log ++ ticks.map .normal) h := by
-  have time : (LinkEffect.advancedNow link.now now).val = (linkConfigRfc cfg).clock log now := by
-    rw [LinkEffect.advancedNow_val, ← configuredLinkRel_latest rel]; rfl
-  unfold configuredLinkRelForMedium at rel ⊢
-  dsimp only at rel ⊢
-  split at rel <;> rename_i size
-  · rw [ite_eq_left size]
-    obtain ⟨rel, limit⟩ := rel
-    obtain ⟨ticks, timed, next⟩ := rel.tick_to (targetClock := LinkEffect.advancedNow link.now now)
-      (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
-    exact ⟨ticks, time ▸ timed.1, next, limit⟩
-  · rw [ite_eq_right size]
-    obtain ⟨rel, limit⟩ := rel
-    have below := rel.now_lt_max
-    have value := LinkEffect.advancedNow_val link.now now
-    obtain ⟨ticks, just, next⟩ := rel.tick_to (later := LinkEffect.advancedNow link.now now)
-      (by omega) (by omega)
-    exact ⟨ticks, time ▸ just.1, next, limit⟩
-
-/-- A later time is a step of Link's history, at the relation of each size of Ethernet. -/
-theorem configured_clock_step_with_arp_record {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : p.link.State}
-    {log : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg deviceMtu .Ethernet link log h)
-    (now : U64) (within : link.now.val < U64.max) :
-    ∃ ticks, OnlyTime ((linkConfigRfc cfg).clock log now) ticks ∧
-      configuredLinkRelForMedium cfg deviceMtu .Ethernet (LinkEffect.advancedLink link now) (log ++ ticks.map .normal) h ∧
-      (LinkArpRecord cfg link log →
-        LinkArpRecord cfg (LinkEffect.advancedLink link now) (log ++ ticks.map .normal)) := by
-  have time : (LinkEffect.advancedNow link.now now).val = (linkConfigRfc cfg).clock log now := by
-    rw [LinkEffect.advancedNow_val, ← configuredLinkRel_latest rel]; rfl
-  have lower : link.now.val ≤ (LinkEffect.advancedNow link.now now).val := by
-    rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _
-  have upper : (LinkEffect.advancedNow link.now now).val < U64.max := by
-    rw [LinkEffect.advancedNow_val]
-    have clamped : min now.val (U64.max - 1) < U64.max := by omega
-    exact Nat.max_lt.mpr ⟨clamped, within⟩
-  unfold configuredLinkRelForMedium at rel ⊢
-  dsimp only at rel ⊢
-  split at rel <;> rename_i size
-  · rw [ite_eq_left size]
-    obtain ⟨rel, limit⟩ := rel
-    obtain ⟨ticks, timed, stage, record⟩ :=
-      (LinkClockRel.of_linkConfigRel rel).later_with_arp_record lower upper
-    obtain ⟨cs, stage⟩ := stage
-    exact ⟨ticks, time ▸ timed.1, ⟨⟨cs, stage.at_target⟩, limit⟩, record⟩
-  · rw [ite_eq_right size]
-    obtain ⟨rel, limit⟩ := rel
-    obtain ⟨ticks, timed, stage, record⟩ :=
-      (DisabledV6EthClockRel.of_configRel rel).later_with_arp_record lower upper
-    exact ⟨ticks, time ▸ timed.1, ⟨stage.at_target, limit⟩, record⟩
 
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
 one the history had reached. What Link logs there is normal and on that clock. -/
@@ -238,28 +180,8 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
       change LinkLayerTop.limited core.num.Usize.MAX s'.link = _
       refine (Library.ok_inj ((LinkEffect.advance_eq ..).symm.trans ((LinkLayerTop.advance_any_limit ..).trans ?_))).symm
       rw [same_]; exact Std.bind_ok ..
-    have shape := m.base.linkRel
-    rw [← medium, ethernet] at shape
-    obtain ⟨ticks, just, next, record⟩ :
-        ∃ ticks, OnlyTime ((linkConfigRfc m.base.linkCfg).clock m.linkLog s.last_now) ticks ∧
-          configuredLinkRelForMedium m.base.linkCfg m.base.mtu .Ethernet
-            (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents ∧
-          (link.now.val < U64.max → LinkArpRecord m.base.linkCfg link m.linkLog →
-            LinkArpRecord m.base.linkCfg (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal)) := by
-      by_cases within : link.now.val < U64.max
-      · obtain ⟨ticks, just, next, record⟩ := configured_clock_step_with_arp_record (shape ▸ rel) s.last_now within
-        exact ⟨ticks, just, next, fun _ => record⟩
-      · obtain ⟨ticks, just, next⟩ := configured_clock_step (shape ▸ rel) s.last_now
-        exact ⟨ticks, just, next, fun clock => (within clock).elim⟩
-    change configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu .Ethernet True
-      (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents at next
-    rw [← shape, ← whole] at next
-    rw [← m.base.linkRfc] at just
-    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just)
-      (requestsPutOff_of_no_request6 fun _ _ _ _ here => by
-        obtain ⟨_, _, same⟩ := List.mem_map.mp here
-        cases same),
-      fun _ within kept => whole.symm ▸ record within kept, .settings (onlyTime_settings just)⟩
+    rw [whole]
+    exact m.base.link_clock_step rel s.last_now
 
 #print axioms OverLimitDelivery.linkWentWithArpRecord
 

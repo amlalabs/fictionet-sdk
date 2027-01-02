@@ -95,7 +95,7 @@ theorem request_header_preserves_coherent {s s' : lm.State}
 and stamps `asked` on an `Unresolved` slot returned by `wanted`. -/
 theorem write_request_preserves_coherent {s s' : lm.State} {out out' : Slice U8}
     (coh : LinkCoherent s)
-    (h : Link.write_request lm.mem s out = ok (s', out')) :
+    (h : Link.write_request lm.mem s out = ok (true, s', out')) :
     LinkCoherent s' := by
   obtain ⟨at_, count, hwanted, rest⟩ := write_request_effect lm.mem h
   obtain ⟨hlen, same, other⟩ := rest

@@ -83,24 +83,7 @@ theorem prepared_is_due {s s1 : Tcp M Bf Rn Rw Ow} {log : List TcpLayerTopJoin.T
       later := lt_of_lt_of_le beyond (least.2.1 j row (Nat.zero_le _) inside read)
       sound := TcpTop.row_sound rel.toRel ⟨count, counted, inside, read⟩ }
   have chosen := ((TcpEffect.Tcp.prepare_effect mem s now _ _).1 ready).offered
-  rw [TcpEffect.Tcp.choose_len_eq, clock_at_eq, Std.bind_ok] at chosen
-  have quiet : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false := by simp [none_, free]
-  simp only [quiet, Bool.false_eq_true, ↓reduceIte, counted, Std.bind_ok] at chosen
-  split at chosen
-  · rename_i some_
-    obtain ⟨start, starts, chosen⟩ := Library.bind_ok_inv chosen
-    have some_ : 0 < count.val := some_
-    have inside : start.val < count.val := by
-      split at starts
-      · rename_i less
-        rw [← Library.ok_inj starts]
-        exact less
-      · rw [← Library.ok_inj starts]
-        exact some_
-    rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0 mem s now count start start inside inside] at chosen
-    cases choose_len_loop0_idle mem laws now count start _ inside _ s _ start _ inside (Nat.le_refl _) (Nat.le_refl _)
-      (fun j row below _ read => idle j row below read) chosen
-  · cases (Library.ok_pair_inj chosen).1
+  cases (choose_len_idle mem laws counted none_ free idle chosen).1
 
 #print axioms prepared_is_due
 

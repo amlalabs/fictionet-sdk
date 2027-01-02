@@ -217,20 +217,20 @@ theorem maybe_clear_deferred_keeps (ko : OwedOnly mem P) (s s' : Tcp M Bf Rn Rw 
   · exact clear_deferred_keeps ko _ _ hq h
   · rw [← ok_inj h]; exact hq
 
-theorem choose_rows_cold_loop_keeps (ko : OwedOnly mem P) (now : U64) (count : Usize) (k : Nat) :
+theorem choose_rows_cold_loop_keeps (ko : OwedOnly mem P) (now : U64) (reply : Bool) (count : Usize) (k : Nat) :
     ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
-      P s → Tcp.choose_rows_cold_loop mem s now count at' seen = ok (o, s') → P s' := by
+      P s → Tcp.choose_rows_cold_loop mem s now reply count at' seen = ok (o, s') → P s' := by
   intro s at' seen o s' hk hq h
-  exact (TcpLayerColdWalk.keeps mem P now count
+  exact (TcpLayerColdWalk.keeps mem P now reply count
     (fun s at' o s' hq h => offer_keeps ko s at' now o s' hq h)
     (fun _ hq => ko.frame _ _ hq rfl rfl rfl rfl) k s s' at' seen o hk hq h).1
 
-theorem choose_rows_cold_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
-    (hq : P s) (h : Tcp.choose_rows_cold mem s now = ok (o, s')) : P s' := by
+theorem choose_rows_cold_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U64) reply o s'
+    (hq : P s) (h : Tcp.choose_rows_cold mem s now reply = ok (o, s')) : P s' := by
   simp only [TcpEffect.Tcp.choose_rows_cold_eq] at h
   obtain ⟨count, _, h⟩ := bind_ok_inv h
   obtain ⟨a, _, h⟩ := bind_ok_inv h
-  exact choose_rows_cold_loop_keeps ko _ _ _ s a 0#usize o s' (le_refl _) hq h
+  exact choose_rows_cold_loop_keeps ko _ _ _ _ s a 0#usize o s' (le_refl _) hq h
 
 theorem choose_len_loop0_keeps (ko : OwedOnly mem P) (now : U64) (count start : Usize) (k : Nat)
     (hstart : start.val < count.val) :
@@ -311,7 +311,7 @@ theorem choose_len_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn Rw Ow) (now : U6
       · rw [← ok_inj h1]; exact q0
     split at h
     · exact (TcpEffect.Tcp.chooseOwing_run h).keeps (fun _ _ _ _ kept => ko.frame _ _ kept rfl rfl rfl rfl)
-        (fun t row t' kept _ _ walk => choose_rows_cold_keeps ko t eff row t' kept walk) q1
+        (fun t reply row t' kept _ _ walk => choose_rows_cold_keeps ko t eff reply row t' kept walk) q1
     · obtain ⟨count, _, h⟩ := bind_ok_inv h
       split at h
       · rename_i hpos

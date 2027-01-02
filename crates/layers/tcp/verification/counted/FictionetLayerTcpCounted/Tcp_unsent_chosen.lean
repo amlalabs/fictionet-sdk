@@ -32,7 +32,7 @@ def Tcp.unsent_chosen
   | Prepared.Nothing => _root_.Counted.C.pure self1
   | Prepared.Reset =>
     let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
-    _root_.Counted.C.pure { self2 with prepared := Prepared.Nothing }
+    _root_.Counted.C.pure { self2 with reply_last := true, prepared := Prepared.Nothing }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -66,10 +66,25 @@ def Tcp.unsent_chosen
         t)
     if next < i
     then
-      _root_.Counted.C.pure { self1 with rows := t, turn := next, prepared := Prepared.Nothing }
+      _root_.Counted.C.pure
+        {
+          self1
+            with
+            rows := t,
+            reply_last := false,
+            turn := next,
+            prepared := Prepared.Nothing
+        }
     else
       _root_.Counted.C.pure
-        { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
+        {
+          self1
+            with
+            rows := t,
+            reply_last := false,
+            turn := 0#usize,
+            prepared := Prepared.Nothing
+        }
 
 theorem Tcp.unsent_chosen.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

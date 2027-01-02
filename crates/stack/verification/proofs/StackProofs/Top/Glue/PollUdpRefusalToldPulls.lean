@@ -47,11 +47,11 @@ theorem sync_sockets_slow_keeps_send_error {s : ifaceOn! lm im} {before after : 
     (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s before = ok after) :
     after.udp.udp.send_error = before.udp.udp.send_error := by
   obtain ⟨_, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
-  have pair := steps.unblocked .First .First
+  have pair := steps.unblocked .First .First .First
   change (do
     let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
     let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
-    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .First, .First⟩ :
+    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .First, .First, .First⟩ :
       TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
   obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
   obtain ⟨last, unblocked, pair⟩ := Library.bind_ok_inv pair

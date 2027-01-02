@@ -4,8 +4,8 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 
 /-! # Before a connection has sent its SYN, its timer runs for the segment that the layer below put off first
 
-`deferredRtoOrigin` reads the first `lowerDeferred` of such a log (`origin_logged`), and there is one after each (`origin_of_put_off`).
-R2 of a SYN is a millisecond over three minutes after it (`put_off_of_r2`). -/
+`deferredRtoOrigin` reads the first `lowerDeferred` of such a log (`origin_logged`), and there is one after each
+(`origin_of_put_off`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.SendStream
 
@@ -15,7 +15,7 @@ namespace TcpLayerLate
 
 variable {Message : Type} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
 
-private theorem idle_of_unsent {p : List Event} (unsent : (sndState a p).iss = none) :
+theorem idle_of_unsent {p : List Event} (unsent : (sndState a p).iss = none) :
     earliestOutstanding a p = none ∧ zeroWindowRegime a p = false := by
   simp [earliestOutstanding, zeroWindowRegime, unsent, TcpLayerTopCloseRowEnd.synAcked_of_iss_none a p unsent]
 
@@ -86,25 +86,5 @@ theorem origin_of_put_off (unsent : (sndState a (proj tr)).iss = none) (times : 
         have := times i tr.length inside _ _ ((List.getElem?_append_left inside).trans (List.getElem?_eq_getElem inside))
           List.getElem?_concat_length
         rwa [at_] at this
-
-/-- R2 of the first segment, put off as a SYN, is reached a millisecond over three minutes after the layer below put it off. -/
-theorem put_off_of_r2 (unsent : (sndState a (proj tr)).iss = none) (syns : ∀ t seq, .lowerDeferred t seq false ∉ tr)
-    {y : UInt32} (waits : earliestRtoPosition a tr = some y) {t : Nat} {r2 : Threshold}
-    (limit : (thresholds tcpEndpointConfig a tr y).2 = some r2) (hit : reached a tr y t r2 = true) :
-    ∃ since seq syn, .lowerDeferred since seq syn ∈ tr ∧ since + 180001 ≤ t := by
-  have ⟨idle, open_⟩ := idle_of_unsent unsent
-  unfold earliestRtoPosition at waits
-  rw [idle, Option.none_or] at waits
-  obtain ⟨d, origin, rfl⟩ := Option.map_eq_some_iff.mp waits
-  have logged := origin_logged unsent origin
-  have flag : d.syn = true := by
-    cases is : d.syn with
-    | true => rfl
-    | false => exact (syns _ _ (is ▸ logged)).elim
-  obtain rfl : r2 = .timeoutsAndElapsed 4 180001 := by
-    simp [thresholds, origin, flag, TcpLayerTopCloseRowEnd.synAcked_of_iss_none a _ unsent] at limit
-    exact (Option.some.inj limit).symm
-  simp [reached, rtoStallSince, open_, ordinaryRtoStallSince, origin, Option.filter_some] at hit
-  exact ⟨_, _, _, logged, hit.2⟩
 
 end TcpLayerLate

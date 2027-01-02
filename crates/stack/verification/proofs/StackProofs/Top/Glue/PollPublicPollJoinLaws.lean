@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackAcquiring
+import StackProofs.Top.Glue.PollPublicPollJoinBetween
 import StackProofs.Top.Glue.PollPublicPollJoinInside
 import StackProofs.Top.Glue.PollPublicPollJoinStackLower
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhase
 import StackProofs.Top.Glue.PollPublicPollJoinLookups
+import StackProofs.Top.Glue.PollPublicPollJoinPlace
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsFinish
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsFull
@@ -35,9 +37,11 @@ theorem public_poll_step_laws (p : PublicProfile) : PublicPollStepLaws p where
   pullPhase := public_pull_phase_law (public_ip_law p)
   lowerStep := public_lower_step_law (public_ip_law p)
   inside := public_inside_law
-  tcpStep := public_tcp_step_law (public_ip_law p) (public_udp_lawful_since p)
-  udpStep := public_udp_step_law (public_ip_law p) (public_udp_lawful_since p)
+  between := public_between_law p
+  tcpStep := @public_tcp_step_law p (public_ip_law p) (public_udp_lawful_since p)
+  udpStep := @public_udp_step_law p (public_ip_law p) (public_udp_lawful_since p)
   udpPull := public_udp_pull_law p
+  place := public_place_law p
   lookups := public_lookups_law p
   textWaits := public_text_waits_law p
   runTimers := public_run_timers_law p

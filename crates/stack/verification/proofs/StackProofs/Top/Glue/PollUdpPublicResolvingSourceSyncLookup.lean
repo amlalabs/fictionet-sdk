@@ -71,13 +71,13 @@ theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Socke
   obtain ⟨addrs, checked, acquiring, generation, sync⟩ := sync_sockets_slow_iff.mp run
   obtain ⟨reads, table, next⟩ := st.copied storage addresses sources sync.stored sync.checks
   -- UDP's part of `unblocked`.
-  have pair := (pair_unblocked_socket_eq tcp udp s.stack.turn initControl.holder
+  have pair := (pair_unblocked_socket_eq tcp udp initControl.turn initControl.chosen initControl.holder
     (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked))
   change (do
     let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked _
     let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked checked
     ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
-      s.stack.turn, initControl.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
+      initControl.turn, initControl.chosen, initControl.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
   obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
   obtain ⟨released, unblocked, pair⟩ := Library.bind_ok_inv pair
   obtain rfl : released = ss'.udp.udp :=

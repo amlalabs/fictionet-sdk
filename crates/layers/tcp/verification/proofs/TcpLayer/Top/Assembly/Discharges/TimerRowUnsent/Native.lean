@@ -43,7 +43,7 @@ theorem unsent_chosen_row (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn R
     Tcp.unsent_chosen mem s now = ok { s with
       rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
         (TcpLayerTopTimersBurst.planOccupies s.built.plan) after)),
-      turn := if next < cnt then next else 0#usize, prepared := .Nothing } := by
+      reply_last := false, turn := if next < cnt then next else 0#usize, prepared := .Nothing } := by
   simp only [TcpEffect.Tcp.unsent_chosen_eq]
   rw [TcpLayerStepClock.step_clock_of_le mem s now clockAt, bind_ok]
   simp only [uncurry_apply_pair]
@@ -111,6 +111,7 @@ theorem refused_unreachable_run (mem : memory.Memory M Bf Rn Rw Ow)
       out = { s with
         rows := out.rows
         reports_owed := s.reports_owed || (TcpEffect.failedResolutionRow row).reports.pending
+        reply_last := false
         turn := if next < cnt then next else 0#usize
         prepared := .Nothing } ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count out.rows = ok cnt ∧

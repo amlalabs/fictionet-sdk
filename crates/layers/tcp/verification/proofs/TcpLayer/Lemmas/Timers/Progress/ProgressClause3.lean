@@ -217,20 +217,20 @@ theorem offer_none_facts
 /-- Structural facts for `Tcp.choose_rows_cold_loop`. -/
 theorem choose_rows_cold_loop_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (reply : Bool) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
-      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) reply count at_ seen = ok (o, s1) →
       s.clock.val ≤ s1.clock.val ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ p, o = some p → ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows p.1 = ok (some row)) := by
-  intro fuel s s1 now count at_ seen o hfuel hloop
+  intro fuel s s1 now reply count at_ seen o hfuel hloop
   obtain ⟨⟨hclk, hcnt⟩, hans⟩ := TcpLayerColdWalk.keeps mem
     (fun t => s.clock.val ≤ t.clock.val ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (TcpLayerStepClock.clockAt now) count
+    (TcpLayerStepClock.clockAt now) reply count
     (fun t at' o t' ht hoff => by
       cases o with
       | none =>
@@ -241,7 +241,7 @@ theorem choose_rows_cold_loop_facts
         exact ⟨le_trans ht.1 hclk2, hcnt2.trans ht.2⟩)
     (fun _ ht => ht) fuel s s1 at_ seen o hfuel ⟨le_refl _, rfl⟩ hloop
   refine ⟨hclk, hcnt, fun p hp => ?_⟩
-  obtain ⟨hprep, s0, at0, -, -, hoff⟩ := hans p.1 p.2 hp
+  obtain ⟨hprep, s0, at0, -, -, hoff, -⟩ := hans p.1 p.2 hp
   obtain ⟨_, _, hprep2⟩ := offer_some_facts mem hRows s0 s1 at0 _ p.2 hoff
   rcases hprep2 with hres | ⟨hrow_eq, row, hrow⟩
   · rw [hprep] at hres; cases hres
@@ -427,7 +427,7 @@ theorem choose_len_facts
     have hs2_clkv : s2.clock.val = max (callTime now) s.clock.val := by rw [hs2_clk, effNow_val]
     by_cases how : s2.owed_len.val > 0
     · rw [ite_eq_left (show s2.owed_len > 0#usize from how)] at hcl
-      have moved {asked t row} (walk : Tcp.choose_rows_cold mem asked (effNow s now) = ok (row, t))
+      have moved {asked t reply row} (walk : Tcp.choose_rows_cold mem asked (effNow s now) reply = ok (row, t))
           (rows : asked.rows = s2.rows) (clock : asked.clock = s2.clock) :
           t.clock = effNow s now ∧
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count ∧
@@ -440,7 +440,7 @@ theorem choose_len_facts
         obtain ⟨at0, -, walk⟩ := TcpLayerColdWalk.of_run counted walk
         rw [← TcpLayerStepClock.clockAt_effNow now hfar] at walk
         obtain ⟨-, kept, picked⟩ := choose_rows_cold_loop_facts mem hRows count.val asked t
-          (effNow s now) count at0 0#usize row (by simp) walk
+          (effNow s now) reply count at0 0#usize row (by simp) walk
         have low := F.clock_ge
         have high := F.clock_le
         rw [clock, hs2_clk] at low high
@@ -450,7 +450,7 @@ theorem choose_len_facts
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count ∧
           (t.deferred_mask ≠ 0#u8 → t.deferred_at = effNow s now))
         (fun _ _ _ _ kept => kept)
-        (fun asked row t kept rows clock walk => by
+        (fun asked _ row t kept rows clock walk => by
           obtain ⟨now_, counted, mask, at_, -⟩ := moved walk rows clock
           exact ⟨now_, counted, fun set_ => at_.trans (kept.2.2 (mask ▸ set_))⟩)
         ⟨hs2_clk, hs2_cnt, hs2_da⟩
@@ -460,8 +460,7 @@ theorem choose_len_facts
       · cases TcpEffect.Tcp.chooseOwing_run hcl with
         | reply asked => cases asked; exact Or.inl rfl
         | row asked walk =>
-          cases asked
-          obtain ⟨-, -, -, -, picked⟩ := moved walk rfl rfl
+          obtain ⟨-, -, -, -, picked⟩ := moved walk (by cases asked <;> rfl) (by cases asked <;> rfl)
           obtain ⟨row, read⟩ := picked _ rfl
           exact Or.inr ⟨_, row, rfl, read⟩
         | after _ _ again =>

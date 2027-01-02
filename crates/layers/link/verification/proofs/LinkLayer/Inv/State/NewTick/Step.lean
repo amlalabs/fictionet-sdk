@@ -1,4 +1,5 @@
 import LinkLayer.Inv.State.NewTick.Construction
+import LinkLayer.Effect.EmitSteps
 import LinkLayer.Effect.PopOwed
 import LinkLayer.Effect.WriteRequest
 import LinkLayer.Top.Form.OnlyTime
@@ -680,7 +681,7 @@ private theorem write_nd_ready_owed_up_eq (s next : lm.State) (now : U64)
       · exact (congrArg (fun result => result.2.1.owed_up_len) (Result.ok_injective run)).symm
 
 private theorem write_request_owed_up_eq (s next : lm.State) (out written : Slice U8)
-    (run : Link.write_request lm.mem s out = ok (next, written)) :
+    (run : Link.write_request lm.mem s out = ok (true, next, written)) :
     next.owed_up_len = s.owed_up_len := by
   obtain ⟨at_, count, -, -, same, other⟩ := LinkEffect.write_request_effect lm.mem run
   by_cases none_ : at_ = count
@@ -697,24 +698,10 @@ theorem emit_owed_up_eq (s next : lm.State) (now : U64) (out written : Slice U8)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
       lm.mem s now out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at run
-  rw [advance_spec, Std.bind_ok] at run
-  generalize clocked : (if callNow now > s.now then callNow now else s.now) = clock at run
-  split at run
-  · obtain ⟨⟨ready, after, wire⟩, emitted, run⟩ := bind_success run
-    simp only [uncurry_apply_pair] at run
-    have sameUp := write_nd_ready_owed_up_eq _ after _ out wire ready emitted
-    split at run
-    · obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective run)
-      exact sameUp
-    · exact (write_request_owed_up_eq _ _ _ _ run).trans sameUp
-  · obtain ⟨⟨item, after⟩, popped, run⟩ := bind_success run
-    simp only [uncurry_apply_pair] at run
-    have sameUp := pop_owed_up_eq _ after _ item popped
-    cases item <;>
-      (repeat' obtain ⟨_, _, run⟩ := bind_success run)
-    all_goals
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective run)
-      exact sameUp
+  cases LinkEffect.emit_steps lm.mem run with
+  | nd _ run => have kept := write_nd_ready_owed_up_eq _ _ _ _ _ _ run; exact kept
+  | arp _ _ run => have kept := write_request_owed_up_eq _ _ _ _ run; exact kept
+  | owed _ _ _ pop => have kept := pop_owed_up_eq _ _ _ _ pop; exact kept
+  | nothing => rfl
 
 end LinkLayerState

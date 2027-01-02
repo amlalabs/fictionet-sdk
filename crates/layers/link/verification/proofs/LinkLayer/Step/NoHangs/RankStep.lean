@@ -1,5 +1,5 @@
 import LinkLayer.Lemmas.NoHangs.RankPrepare
-import LinkLayer.Lemmas.NoHangs.RankEmit
+import LinkLayer.Lemmas.NoHangs.RankUnsent
 import LinkLayer.Effect.Deferred
 import LinkLayer.Top.Deps.TopDeps
 import LayerNoHangs
@@ -31,9 +31,7 @@ theorem rank_step {s s' : lm.State} {now w : U64} (g : NhGround s) (early : now.
   | unsent hp hu =>
     rename_i s₁ hd f
     obtain ⟨r1, ⟨q1, inv1⟩, -⟩ := prepare_rank inv hp
-    have hu' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s₁ now f =
-        ok s' := hu
-    exact Nat.le_trans (unsent_rank inv1 hu') r1
+    exact Nat.le_trans (unsent_rank inv1 (why := f) hu) r1
   | deferred hp hd =>
     rename_i s₁ hd'
     obtain ⟨r1, -, -⟩ := prepare_rank inv hp

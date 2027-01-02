@@ -54,7 +54,7 @@ private theorem probeClock_kept (step : TimerStep next { row with now := next.no
       core.num.U64.saturating_add_val_eq]
     exact Nat.min_le_right _ _), .inl persists.le⟩
   ms := persists.probe
-  owed := persists.owed
+  owed := iff_of_eq (congrArg (· = .No) persists.owed)
   stopped := stopped
   put_off := put_off
 

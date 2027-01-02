@@ -462,7 +462,7 @@ theorem bare_ip_loopback_tcp_open_three
       ite_eq_right hC, hResets, Std.bind_ok]
     refine thenOk (vec_read _) ?_
     rw [hHostLOwed, hRoom, Std.bind_ok, ite_eq_right (by scalar_tac), TcpEffect.flush_resets_first_none hResets,
-      Std.bind_ok, show hostL.generation = 1#u64 from rfl, hGen2, Std.bind_ok,
+      ite_eq_left rfl, TcpEffect.owed_go_first_none hHostLOwed rfl, Std.bind_ok, show hostL.generation = 1#u64 from rfl, hGen2, Std.bind_ok,
       show hostL.rows = loopbackThreeTcpRows listenRow f.closedRow f.closedRow from rfl, loopback_vec_row_mut,
       Std.bind_ok, Std.uncurry_apply_pair]
     change (do

@@ -108,7 +108,7 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
       rw [ite_eq_right full]
       obtain ⟨s_fl, hfl⟩ := TcpLayerTopRowsInvPlusHost.flush_resets_first_returns laws hstart hcap_ok hcnt counts (by
         have : ¬ room.val < resets.val := full
-        omega)
+        omega) true
       rw [hfl, bind_ok]
       obtain ⟨g, hg, -⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (g := s_fl.generation)
         (by rw [(TcpLayerTier1.resetsTaken_of_flush_first laws hfl).generation]; exact hgen)

@@ -346,7 +346,7 @@ private theorem plan_ask_quietAt (r : conn.Conn B E) (plan : output.Plan)
   dsimp only at hseq htext hflags
   subst htext hflags
   have due := TcpEffect.plan_ask_due bR bM eR eM h
-  exact ⟨ack_not_occupies, Or.inr ⟨hseq, hmu, TcpEffect.ack_not_owed_of_askDue due, fun _ => due⟩, rfl⟩
+  exact ⟨ack_not_occupies, Or.inr ⟨hseq, hmu, .inr due, fun _ => due⟩, rfl⟩
 
 private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (counted : Bool) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
@@ -486,6 +486,75 @@ private theorem plan_no_resend_una_le_or_quiet (r : conn.Conn B E) (plan : outpu
       exact plan_new_text_una_le_or_quiet bR bM eR eM r u txt plan (TcpLayerTopTimersPlan.cold_tx_clear hot) hle htxt
   exact go _ ((TcpEffect.plan_no_resend_effect bR bM eR eM r _).mp h) rfl
 
+/-- A retransmission starts at SND.UNA or above, with text or a FIN. -/
+theorem plan_resend_hot (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (plan : output.Plan)
+    (ho : output.Conn.plan_resend bR bM eR eM row = ok (some plan)) : UnaLeHot row plan := by
+  unfold UnaLeHot
+  cases (TcpEffect.plan_resend_effect bR bM eR eM row (some plan)).mp ho with
+  | lost _ hlost =>
+    have goLost : ∀ o, TcpEffect.PlanLostRun bR bM eR eM row o →
+        o = some plan →
+        row.incarnation.send.una.val ≤ plan.seq.val ∧
+        (row.incarnation.send.next.val ≤ plan.seq.val ∨ 0 < plan.text.val ∨
+          (plan.flags &&& arrive.FIN) ≠ 0#u8) ∧
+        (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by
+      intro o rLost heqL
+      match rLost with
+      | .no_hole .. | .blocked .. => cases heqL
+      | .planned (frm := frm) (hStart := hs) (hEnd := he) (text := txt)
+          (from_ok := hfrm) (hole_ok := hhole) (not_blocked := hg) (plan_ok := hp1) .. =>
+        have e := Option.some.inj heqL; rw [e] at hp1
+        have htxt := plan_again_text bR bM eR eM _ hs txt plan hp1
+        rw [plan_again_seq bR bM eR eM _ hs txt plan hp1]
+        have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
+          obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists
+            row.incarnation.send.una row.incarnation.send_cold.rxt
+          rw [hv] at hfrm; obtain rfl := ok_inj hfrm
+          rw [hvv]; exact Nat.le_max_left _ _
+        have hpos : 0 < plan.text.val := by
+          rw [htxt]
+          exact Nat.pos_of_ne_zero fun hz => by
+            have htrue : TcpEffect.planLostBlocked row hs txt = true := by
+              have hzero : txt = 0#u64 := UScalar.eq_of_val_eq (by simpa using hz)
+              simp [TcpEffect.planLostBlocked, hzero]
+            rw [htrue] at hg; cases hg
+        exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole),
+          Or.inr (Or.inl hpos), Or.inl hpos⟩
+    exact goLost _ ((TcpEffect.plan_lost_effect bR bM eR eM row _).mp hlost) rfl
+  | first _ hfirst =>
+    have goFirst : ∀ o, TcpEffect.PlanFirstRun bR bM eR eM row o →
+        o = some plan →
+        row.incarnation.send.una.val ≤ plan.seq.val ∧
+        (row.incarnation.send.next.val ≤ plan.seq.val ∨ 0 < plan.text.val ∨
+          (plan.flags &&& arrive.FIN) ≠ 0#u8) ∧
+        (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by
+      intro o rFirst heqF
+      match rFirst with
+      | .probe .. =>
+        have e := Option.some.inj heqF; subst e
+        exact ⟨Nat.le_refl _, Or.inr (Or.inl (by dsimp only; simp)), Or.inl (by dsimp only; simp)⟩
+      | .dropped .. => cases heqF
+      | .planned (rxtClamped := i) (fromSeq := frm) (hStart := hs) (hEnd := he) (start := start)
+          (text := txt) (from_ok := hfrm) (hole_ok := hhole) (span := hspan)
+          (again_ok := hp1) (keep := hg) .. =>
+        have e := Option.some.inj heqF; rw [e] at hp1 hg
+        have hhot := @again_hot plan (fun hA => by
+          have htrue : TcpEffect.planFirstDropped row start plan = true := by
+            simp only [TcpEffect.planFirstDropped, hA, Bool.true_or]
+          rw [htrue] at hg; cases hg)
+        rw [plan_again_seq bR bM eR eM _ start txt plan hp1]
+        match hspan with
+        | .hole .. =>
+          have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
+            obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists row.incarnation.send.una i
+            rw [hv] at hfrm; obtain rfl := ok_inj hfrm
+            rw [hvv]; exact Nat.le_max_left _ _
+          exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole),
+            Or.inr hhot, occ_of_hot hhot⟩
+        | .no_hole .. =>
+          exact ⟨Nat.le_refl _, Or.inr hhot, occ_of_hot hhot⟩
+    exact goFirst _ ((TcpEffect.plan_first_effect bR bM eR eM row _).mp hfirst) rfl
+
 theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan)
     (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
@@ -516,72 +585,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
         exact Or.inr (plan_ack_quietAt bR bM eR eM _ _ ho1)
       | .direct (resend_some := ho) .. =>
         have e := output.Planned.Segment.inj heq; rw [e] at ho
-        left
-        unfold UnaLeHot
-        cases (TcpEffect.plan_resend_effect bR bM eR eM row (some plan)).mp ho with
-        | lost _ hlost =>
-          have goLost : ∀ o, TcpEffect.PlanLostRun bR bM eR eM row o →
-              o = some plan →
-              row.incarnation.send.una.val ≤ plan.seq.val ∧
-              (row.incarnation.send.next.val ≤ plan.seq.val ∨ 0 < plan.text.val ∨
-                (plan.flags &&& arrive.FIN) ≠ 0#u8) ∧
-              (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by
-            intro o rLost heqL
-            match rLost with
-            | .no_hole .. | .blocked .. => cases heqL
-            | .planned (frm := frm) (hStart := hs) (hEnd := he) (text := txt)
-                (from_ok := hfrm) (hole_ok := hhole) (not_blocked := hg) (plan_ok := hp1) .. =>
-              have e := Option.some.inj heqL; rw [e] at hp1
-              have htxt := plan_again_text bR bM eR eM _ hs txt plan hp1
-              rw [plan_again_seq bR bM eR eM _ hs txt plan hp1]
-              have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
-                obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists
-                  row.incarnation.send.una row.incarnation.send_cold.rxt
-                rw [hv] at hfrm; obtain rfl := ok_inj hfrm
-                rw [hvv]; exact Nat.le_max_left _ _
-              have hpos : 0 < plan.text.val := by
-                rw [htxt]
-                exact Nat.pos_of_ne_zero fun hz => by
-                  have htrue : TcpEffect.planLostBlocked row hs txt = true := by
-                    have hzero : txt = 0#u64 := UScalar.eq_of_val_eq (by simpa using hz)
-                    simp [TcpEffect.planLostBlocked, hzero]
-                  rw [htrue] at hg; cases hg
-              exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole),
-                Or.inr (Or.inl hpos), Or.inl hpos⟩
-          exact goLost _ ((TcpEffect.plan_lost_effect bR bM eR eM row _).mp hlost) rfl
-        | first _ hfirst =>
-          have goFirst : ∀ o, TcpEffect.PlanFirstRun bR bM eR eM row o →
-              o = some plan →
-              row.incarnation.send.una.val ≤ plan.seq.val ∧
-              (row.incarnation.send.next.val ≤ plan.seq.val ∨ 0 < plan.text.val ∨
-                (plan.flags &&& arrive.FIN) ≠ 0#u8) ∧
-              (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by
-            intro o rFirst heqF
-            match rFirst with
-            | .probe .. =>
-              have e := Option.some.inj heqF; subst e
-              exact ⟨Nat.le_refl _, Or.inr (Or.inl (by dsimp only; simp)), Or.inl (by dsimp only; simp)⟩
-            | .dropped .. => cases heqF
-            | .planned (rxtClamped := i) (fromSeq := frm) (hStart := hs) (hEnd := he) (start := start)
-                (text := txt) (from_ok := hfrm) (hole_ok := hhole) (span := hspan)
-                (again_ok := hp1) (keep := hg) .. =>
-              have e := Option.some.inj heqF; rw [e] at hp1 hg
-              have hhot := @again_hot plan (fun hA => by
-                have htrue : TcpEffect.planFirstDropped row start plan = true := by
-                  simp only [TcpEffect.planFirstDropped, hA, Bool.true_or]
-                rw [htrue] at hg; cases hg)
-              rw [plan_again_seq bR bM eR eM _ start txt plan hp1]
-              match hspan with
-              | .hole .. =>
-                have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
-                  obtain ⟨v, hv, hvv⟩ := TcpEffect.max64_exists row.incarnation.send.una i
-                  rw [hv] at hfrm; obtain rfl := ok_inj hfrm
-                  rw [hvv]; exact Nat.le_max_left _ _
-                exact ⟨hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole),
-                  Or.inr hhot, occ_of_hot hhot⟩
-              | .no_hole .. =>
-                exact ⟨Nat.le_refl _, Or.inr hhot, occ_of_hot hhot⟩
-          exact goFirst _ ((TcpEffect.plan_first_effect bR bM eR eM row _).mp hfirst) rfl
+        exact Or.inl (plan_resend_hot bR bM eR eM lwE row plan ho)
     exact goOwed _ ((TcpEffect.plan_owed_effect bR bM eR eM row _).mp h) rfl
 
 end Helpers

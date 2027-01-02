@@ -23,19 +23,12 @@ def RoundDue (start : p.State) (due waits : Bool) : Prop :=
   (if udpEmpty then ok false else if core.option.Option.is_none start.sockets.udp.udp.send_error then
     sockets.udp.UdpSockets.waiting p.udp start.sockets.udp else ok false) = ok waits
 
-/-- One round: the turn and, when a transport's unit had to wait, the lower step and the whole drain
-that follows it if it sent. `before` is the mark of a change the round began with. -/
+/-- One round: a turn, where a transport is due. `before` is the mark of a change the round began with. -/
 inductive RoundSteps (start : p.State) (before : Bool) : Steps → Prop
   | idle (due : RoundDue p udpEmpty tcpIdle start false false) : RoundSteps start before []
-  | turn {due waits marked : Bool} {went : iface.Went} {after : p.State} {turn lower : Steps}
-      (asks : RoundDue p udpEmpty tcpIdle start due waits) (active : (due || waits) = true)
-      (ran : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev
-        { start.sockets with tcp := { start.sockets.tcp with now := start.ifaceState.stack.last_now } } (due, waits)
-          before = ok (went, after.ifaceState, after.dev, after.sockets, marked))
-      (made : TurnSteps p isIp now due waits before
-        (start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }) turn)
-      (waited : StepsWhen (went = .Retry) (RetrySteps p now after) lower) :
-      RoundSteps start before (turn ++ lower)
+  | turn {due waits : Bool} {steps : Steps} (asks : RoundDue p udpEmpty tcpIdle start due waits) (active : (due || waits) = true)
+      (made : TurnSteps p isIp false now due waits before
+        (start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }) steps) : RoundSteps start before steps
 
 /-- The rounds, up to the one that stopped. -/
 inductive RoundsSteps : p.State → Bool → Steps → Prop
@@ -47,21 +40,21 @@ inductive RoundsSteps : p.State → Bool → Steps → Prop
       (made : RoundSteps p isIp udpEmpty tcpIdle now start before steps) (then_ : RoundsSteps mid after rest) :
       RoundsSteps start before (steps ++ rest)
 
-/-- `egress_until_blocked` between its first call and its last: the lower drain, then the rounds when the device was not full. -/
-inductive UntilBlockedSteps (start : p.State) (before : Bool) : Steps → Prop
-  | full {stack : stackOn! p.link p.ip} {dev : p.D} {changed : Bool} {lower : Steps}
-      (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev false changed)
-      (made : LowerSteps p now start lower) : UntilBlockedSteps start before lower
-  | ready {stack : stackOn! p.link p.ip} {dev : p.D} {changed : Bool} {lower rounds : Steps}
-      (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true changed)
-      (made : LowerSteps p now start lower)
-      (then_ : RoundsSteps p isIp udpEmpty tcpIdle now ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ changed
-        rounds) : UntilBlockedSteps start before (lower ++ rounds)
+/-- `egress_until_blocked` between its first call and its last: the drain, and then the rounds where it ended with nothing more
+to send. -/
+def UntilBlockedSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
+  ∃ went mid changed drain rounds, LowerDrain isIp p.driver now p.tcp p.udp start before went mid changed ∧
+    DrainSteps p isIp now start drain ∧
+    StepsWhen (went = .Nothing) (RoundsSteps p isIp udpEmpty tcpIdle now mid changed) rounds ∧ steps = drain ++ rounds
 
 /-- The step that settles what IP owes the host itself. -/
 abbrev settleStep (start settled : p.State) : IpStepMade p.ip p.TransportTurn :=
   ⟨.settle ⟨start.ifaceState, start.sockets, settled.ifaceState, settled.sockets⟩,
     [stackCall .settles start.ifaceState.stack settled.ifaceState.stack]⟩
+
+/-- The turn of the lookups as a step. -/
+abbrev lookupsStep (s out : p.State) (calls : List (IpCallAt p.ip)) : IpStepMade p.ip p.TransportTurn :=
+  ⟨.lookups ⟨s.ifaceState, s.sockets, out.ifaceState, out.sockets⟩, calls⟩
 
 /-- `egress_until_blocked`, with what it settles first and the turn of the lookups that ends it. -/
 def PhaseSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
@@ -69,8 +62,8 @@ def PhaseSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
     PhaseSettles p.tcp p.udp start settled ∧
     UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle settled before mid marked ended ∧
     UntilBlockedSteps p isIp udpEmpty tcpIdle now settled before first ∧
-    ended.settle p.tcp p.udp mid marked = ok (answer, out) ∧ ended.ipCalls p.udp mid = ok calls ∧
-    steps = settleStep p start settled :: first ++ [⟨.lookups ⟨mid.ifaceState, mid.sockets, out.ifaceState, out.sockets⟩, calls⟩]
+    ended.settle p.tcp p.udp mid marked = ok (answer, out) ∧
+    ended.ipCalls p.udp mid = ok calls ∧ steps = settleStep p start settled :: first ++ [lookupsStep p mid out calls]
 
 /-- `resume_egress`: a pull phase and a phase over all queues, for as long as one ends with something to do. -/
 inductive ResumeSteps : p.State → Steps → Prop

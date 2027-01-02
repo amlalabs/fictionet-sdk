@@ -6,7 +6,7 @@ import LinkLayer.Effect.Arp
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Merge
-import LinkLayer.Effect.WriteRequest
+import LinkLayer.Effect.EmitSteps
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -25,7 +25,8 @@ import LinkLayer.Effect.Discovery.Host
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
-This file: `resolve4_preserves_resolution_capacity`, `resolve6_preserves_resolution_capacity`, `wrap_preserves_resolution_capacity`, `emit_preserves_resolution_capacity`, `unsent_preserves_resolution_capacity`, `arrive_preserves_resolution_capacity`. -/
+This file: `resolve4_preserves_resolution_capacity`, `resolve6_preserves_resolution_capacity`,
+`wrap_preserves_resolution_capacity`, `emit_preserves_resolution_capacity`, `arrive_preserves_resolution_capacity`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdWire LinkLayerNdCore
@@ -500,182 +501,82 @@ theorem emit_preserves_resolution_capacity {s s' : lm.State} {now : U64} {out ou
     (cap : ResolutionCapacity s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s now out = ok (s', out')) :
     ResolutionCapacity s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
-  rw [advance_spec, Std.bind_ok] at h
-  generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
-  let s1 : lm.State := { s with now := now1 }
-  have cap1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  by_cases hrdy : s1.owed_len = 0#usize
-  · rw [ite_eq_left hrdy] at h
-    obtain ⟨⟨b, s2, out1⟩, hwnd, h⟩ := result_bind_eq_ok h
-    have cap2 : ResolutionCapacity s2 := by
-      unfold discovery.Link.write_nd_ready at hwnd
-      obtain ⟨dad, -, hwnd⟩ := result_bind_eq_ok hwnd
-      split_ifs at hwnd
-      · obtain ⟨⟨s2', _⟩, hed, hwnd⟩ := result_bind_eq_ok hwnd
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnd; rw [← hwnd.2.1]
-        obtain ⟨_, _, _, _, _, _, _, frame⟩ := emit_dad_own_update hed
-        rw [← frame]
-        exact cap1.frame rfl rfl (le_refl _)
-      · obtain ⟨ns, -, hwnd⟩ := result_bind_eq_ok hwnd
-        obtain ⟨_, -, hwnd⟩ := result_bind_eq_ok hwnd
-        split_ifs at hwnd
-        · obtain ⟨⟨s2', _⟩, hens, hwnd⟩ := result_bind_eq_ok hwnd
-          simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnd; rw [← hwnd.2.1]
-          unfold discovery.Link.emit_ns at hens
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          obtain ⟨⟨_, _, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
-          simp only [link_places, Std.bind_ok, uncurry_apply_pair] at hens
-          obtain ⟨⟨entry, back⟩, him, hens⟩ := result_bind_eq_ok hens
-          simp only [uncurry_apply_pair] at hens
-          obtain ⟨_, hread, hback⟩ := cache_index_mut_bounds s1.nd.cache ns entry back him
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
-          simp only [ok.injEq, Prod.mk.injEq] at hens; rw [← hens.1]
-          exact cap1.replace_nd hread rfl (hback _) (le_refl _)
-        · obtain ⟨_, -, hwnd⟩ := result_bind_eq_ok hwnd
-          split_ifs at hwnd
-          · obtain ⟨⟨s2', _⟩, hers, hwnd⟩ := result_bind_eq_ok hwnd
-            simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnd; rw [← hwnd.2.1]
-            unfold discovery.Link.emit_rs at hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨⟨_, _⟩, -, hers⟩ := result_bind_eq_ok hers; simp only [uncurry_apply_pair] at hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            obtain ⟨⟨_, _⟩, -, hers⟩ := result_bind_eq_ok hers; simp only [uncurry_apply_pair] at hers
-            obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
-            simp only [ok.injEq, Prod.mk.injEq] at hers; rw [← hers.1]; exact cap1.frame rfl rfl (le_refl _)
-          · simp only [ok.injEq, Prod.mk.injEq] at hwnd; rw [← hwnd.2.1]; exact cap1
-    simp only [uncurry_apply_pair] at h
-    cases b with
-    | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨at_, count, wants, len, same, other⟩ := LinkEffect.write_request_effect lm.mem h
-      rw [neighbours_len_eq] at len
-      cases Result.ok_injective len
-      by_cases none_ : at_ = s2.neighbours.to_slice.len
-      · rw [same none_]; exact cap2
-      · have written := other none_
-        have keeps := written.keeps
-        obtain ⟨_, _, asMut, n1, put, _, index, rows⟩ := written.rows
-        rw [mem_nb_mut] at asMut
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
-        obtain ⟨inside, read, back⟩ := nb_index_mut_bounds s2.neighbours at_ n1 put index
-        obtain ⟨found, wanted⟩ := wanted_spec s2 s2.now
-        cases Result.ok_injective (wants.symm.trans wanted.run)
-        obtain ⟨_, n, at_n, pending, _⟩ := wanted.found inside
-        obtain rfl := Option.some.inj (read.symm.trans at_n)
-        refine cap2.replace_arp read (by rw [rows]; exact back _) (congrArg nd.Nd.cache keeps.nd) ?_ (by rw [keeps.owed_up])
-        rw [keeps.owed_up_len]
-        simp [isPendingArp, pending]
-  · rw [ite_eq_right hrdy] at h
-    obtain ⟨⟨ow, s2⟩, hpop, h⟩ := result_bind_eq_ok h
-    have hp := pop_owed_fields hpop
-    have cap2 : ResolutionCapacity s2 := cap1.frame hp.1 (congrArg nd.Nd.cache hp.2.1) (by rw [hp.2.2.1])
-      (by rw [(LinkEffect.pop_owed_keeps_parts lm.mem hpop).owed_up])
-    cases ow with
-    | Arp _ =>
-      dsimp only at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
-    | Nd _ =>
-      dsimp only at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
-
-/-- `Link.unsent` preserves `ResolutionCapacity`. -/
-theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
-    {s s' : lm.State} {q : _root_.Link.Calls.State} {now : U64}
-    {f : fictionet_interface_datagrams.SendRefusal}
-    (inv : StateInv c s q) (cap : ResolutionCapacity s)
-    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now f = ok s') :
-    ResolutionCapacity s' := by
-  have hdrop : ∀ (x : lm.State) (qx : _root_.Link.Calls.State),
-      StateInv c x qx → ResolutionCapacity x →
-      Link.drop_unsent lm.mem x x.now = ok s' → ResolutionCapacity s' := by
-    intro x qx invx capx hd
-    unfold Link.drop_unsent at hd
-    by_cases hrdy : x.owed_len = 0#usize
-    · rw [ite_eq_left hrdy] at hd
-      obtain ⟨nd_len, -, hd⟩ := result_bind_eq_ok hd
-      by_cases hpos : nd_len > 0#usize
-      · rw [ite_eq_left hpos] at hd
-        obtain ⟨s_sc, -, hd⟩ := result_bind_eq_ok hd
-        by_cases hle : nd_len ≤ s_sc.len
-        · simp only [hle, ↓reduceIte] at hd
-          obtain ⟨⟨_, _⟩, -, hd⟩ := result_bind_eq_ok hd
-          simp only [uncurry_apply_pair] at hd
-          obtain ⟨⟨s2, _⟩, hem, hd⟩ := result_bind_eq_ok hd
-          simp only [uncurry_apply_pair, ok.injEq] at hd; subst hd
-          exact emit_preserves_resolution_capacity capx hem
-        · simp only [hle, ↓reduceIte, ok.injEq] at hd; subst hd; exact capx
-      · rw [ite_eq_right hpos] at hd
-        obtain ⟨⟨o_r, x1⟩, hreq, hd⟩ := result_bind_eq_ok hd
-        have capx1 : ResolutionCapacity x1 :=
-          request_header_preserves_resolution_capacity invx hreq capx
-        simp only [uncurry_apply_pair] at hd
-        by_cases hsome : core.option.Option.is_some o_r = true
-        · simp only [hsome, ↓reduceIte] at hd
-          obtain ⟨s_sc, -, hd⟩ := result_bind_eq_ok hd
-          by_cases hle : MIN_FRAME ≤ s_sc.len
-          · simp only [hle, ↓reduceIte] at hd
-            obtain ⟨⟨_, _⟩, -, hd⟩ := result_bind_eq_ok hd
-            simp only [uncurry_apply_pair] at hd
-            obtain ⟨⟨s2, _⟩, hem, hd⟩ := result_bind_eq_ok hd
-            simp only [uncurry_apply_pair, ok.injEq] at hd; subst hd
-            exact emit_preserves_resolution_capacity capx1 hem
-          · simp only [hle, ↓reduceIte, ok.injEq] at hd; subst hd; exact capx1
-        · simp only [hsome, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hd; subst hd; exact capx1
-    · rw [ite_eq_right hrdy] at hd
-      obtain ⟨_, -, hd⟩ := result_bind_eq_ok hd
-      obtain ⟨_, -, hd⟩ := result_bind_eq_ok hd
-      obtain ⟨ow_len, -, hd⟩ := result_bind_eq_ok hd
-      obtain ⟨s_sc, -, hd⟩ := result_bind_eq_ok hd
-      by_cases hle : ow_len ≤ s_sc.len
-      · simp only [hle, ↓reduceIte] at hd
-        obtain ⟨⟨_, _⟩, -, hd⟩ := result_bind_eq_ok hd
-        simp only [uncurry_apply_pair] at hd
-        obtain ⟨⟨s2, _⟩, hem, hd⟩ := result_bind_eq_ok hd
-        simp only [uncurry_apply_pair, ok.injEq] at hd; subst hd
-        exact emit_preserves_resolution_capacity capx hem
-      · simp only [hle, ↓reduceIte, ok.injEq] at hd; subst hd; exact capx
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h
-  rw [advance_spec, Std.bind_ok] at h
-  generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
-  let s1 : lm.State := { s with now := now1 }
-  have hle : s.now.val ≤ now1.val := by
-    rw [← hnow1]; split_ifs with hlt
-    · exact Nat.le_of_lt hlt
-    · exact le_refl _
-  have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
-  have cap1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  by_cases hrdy : s1.owed_len = 0#usize
-  · rw [ite_eq_left hrdy] at h
-    obtain ⟨dad, -, h⟩ := result_bind_eq_ok h
-    by_cases hdad : dad < s1.nd.own_len
-    · rw [ite_eq_left hdad] at h
-      unfold discovery.Link.dad_refused at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      simp only [ok.injEq] at h; subst h; exact cap1.frame rfl rfl (le_refl _)
-    · rw [ite_eq_right hdad] at h; exact hdrop s1 (q.at now1.val) inv1 cap1 h
-  · rw [ite_eq_right hrdy] at h; exact hdrop s1 (q.at now1.val) inv1 cap1 h
+  have cap1 : ResolutionCapacity (LinkEffect.advancedLink s now) := cap.frame rfl rfl (le_refl _)
+  have steps := LinkEffect.emit_steps lm.mem h
+  generalize LinkEffect.advancedLink s now = s1 at cap1 steps
+  cases steps with
+  | nd _ run =>
+    unfold discovery.Link.write_nd_ready at run
+    obtain ⟨dad, -, run⟩ := result_bind_eq_ok run
+    split_ifs at run
+    · obtain ⟨⟨s2', _⟩, hed, run⟩ := result_bind_eq_ok run
+      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at run; rw [← run.2.1]
+      obtain ⟨_, _, _, _, _, _, _, frame⟩ := emit_dad_own_update hed
+      rw [← frame]
+      exact cap1.frame rfl rfl (le_refl _)
+    · obtain ⟨ns, -, run⟩ := result_bind_eq_ok run
+      obtain ⟨_, -, run⟩ := result_bind_eq_ok run
+      split_ifs at run
+      · obtain ⟨⟨s2', _⟩, hens, run⟩ := result_bind_eq_ok run
+        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at run; rw [← run.2.1]
+        unfold discovery.Link.emit_ns at hens
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        obtain ⟨⟨_, _, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        obtain ⟨⟨_, _⟩, -, hens⟩ := result_bind_eq_ok hens; simp only [uncurry_apply_pair] at hens
+        simp only [link_places, Std.bind_ok, uncurry_apply_pair] at hens
+        obtain ⟨⟨entry, back⟩, him, hens⟩ := result_bind_eq_ok hens
+        simp only [uncurry_apply_pair] at hens
+        obtain ⟨_, hread, hback⟩ := cache_index_mut_bounds s1.nd.cache ns entry back him
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        obtain ⟨_, -, hens⟩ := result_bind_eq_ok hens
+        simp only [ok.injEq, Prod.mk.injEq] at hens; rw [← hens.1]
+        exact cap1.replace_nd hread rfl (hback _) (le_refl _)
+      · obtain ⟨_, -, run⟩ := result_bind_eq_ok run
+        split_ifs at run
+        · obtain ⟨⟨s2', _⟩, hers, run⟩ := result_bind_eq_ok run
+          simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at run; rw [← run.2.1]
+          unfold discovery.Link.emit_rs at hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨⟨_, _⟩, -, hers⟩ := result_bind_eq_ok hers; simp only [uncurry_apply_pair] at hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          obtain ⟨⟨_, _⟩, -, hers⟩ := result_bind_eq_ok hers; simp only [uncurry_apply_pair] at hers
+          obtain ⟨_, -, hers⟩ := result_bind_eq_ok hers
+          simp only [ok.injEq, Prod.mk.injEq] at hers; rw [← hers.1]; exact cap1.frame rfl rfl (le_refl _)
+        · simp only [ok.injEq, Prod.mk.injEq] at run; rw [← run.2.1]; exact cap1
+  | arp _ _ run =>
+    obtain ⟨at_, count, wants, len, same, other⟩ := LinkEffect.write_request_effect lm.mem run
+    rw [neighbours_len_eq] at len
+    cases Result.ok_injective len
+    by_cases none_ : at_ = s1.neighbours.to_slice.len
+    · rw [same none_]; exact cap1
+    · have written := other none_
+      have keeps := written.keeps
+      obtain ⟨_, _, asMut, n1, put, _, index, rows⟩ := written.rows
+      rw [mem_nb_mut] at asMut
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
+      obtain ⟨inside, read, back⟩ := nb_index_mut_bounds s1.neighbours at_ n1 put index
+      obtain ⟨found, wanted⟩ := wanted_spec s1 s1.now
+      cases Result.ok_injective (wants.symm.trans wanted.run)
+      obtain ⟨_, n, at_n, pending, _⟩ := wanted.found inside
+      obtain rfl := Option.some.inj (read.symm.trans at_n)
+      refine cap1.replace_arp read (by rw [rows]; exact back _) (congrArg nd.Nd.cache keeps.nd) ?_ (by rw [keeps.owed_up])
+      rw [keeps.owed_up_len]
+      simp [isPendingArp, pending]
+  | owed _ _ _ popped =>
+    have hp := pop_owed_fields popped
+    exact cap1.frame hp.1 (congrArg nd.Nd.cache hp.2.1) (by rw [hp.2.2.1])
+      (by rw [(LinkEffect.pop_owed_keeps_parts lm.mem popped).owed_up])
+  | nothing => exact cap1
 
 /-- `Link.arrive` preserves `ResolutionCapacity`. -/
 theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}

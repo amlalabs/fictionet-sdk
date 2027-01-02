@@ -111,7 +111,7 @@ theorem Tcp.choose_len_free {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option U
     split at run
     · rename_i some_
       refine (Tcp.chooseOwing_run run).keeps (P := (·.deferred_mask = 0#u8)) (fun _ _ _ _ kept => kept)
-        (fun t row t' kept _ _ walk => ?_) stepped_
+        (fun t _ row t' kept _ _ walk => ?_) stepped_
       exact (TcpLayerColdWalk.frame_of_run walk).mask.trans kept
     · obtain ⟨count, -, run⟩ := Library.bind_ok_inv run
       split at run

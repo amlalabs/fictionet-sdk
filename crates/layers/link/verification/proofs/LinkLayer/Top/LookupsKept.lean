@@ -128,6 +128,9 @@ theorem step (kept : StepKept a b) (nd : b.nd = a.nd := by rfl) (told : toldUp b
 theorem prepare {o} (ran : lm.layer.prepare a now = ok (o, b)) : LookupsKept a b :=
   of_sending fun K held => prepare_preserves K held ran
 
+theorem advance (ran : Link.advance lm.mem a now = ok b) : LookupsKept a b :=
+  of_sending fun keeper held => (keeper.start held ran).holds
+
 theorem emit {out out' : Slice U8} (ran : lm.layer.emit a now out = ok (b, out')) : LookupsKept a b :=
   of_sending fun K held => emit_preserves K held ran
 
@@ -156,8 +159,7 @@ private theorem of_frame (frame : b = { a with address := b.address, neighbour_h
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
       fun le => (held.waits (by rwa [frame] at le)).of_rows (by rw [frame])⟩
   · exact ⟨⟨coherent, held.table.2.same (by rw [frame])⟩, by rw [frame]; exact held.cleared,
-      fun le => have ⟨early, none_⟩ := held.lacks (by rwa [frame] at le)
-        ⟨by rwa [frame], none_.of_rows (by rw [frame]) (by rw [frame])⟩⟩
+      fun le => (held.lacks (by rwa [frame] at le)).of_rows (by rw [frame]) (by rw [frame]; rfl) (by rw [frame]) le⟩
   · exact ⟨held.ready.unread (by rw [frame]; rfl), ⟨coherent, held.table.2.same (by rw [frame])⟩,
       by rw [frame]; exact held.addressed, held.owed_of (by rw [frame]) (rowOpen_of_rows (by rw [frame]))⟩
 

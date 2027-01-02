@@ -112,7 +112,7 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! l
           pack.Rel₁ asked.link lw lh ∧ asked.ip = ip := by
         obtain ⟨_, _, asks⟩ := StackEffect.Tx.askRetry_returns (s := { s with link := headed, ip })
           ((called.header header).takes_known_returns unit.requested.next_hop) ⟨_, retries⟩
-        rcases StackEffect.Tx.askRetry_ran asks with ⟨_, again, rfl⟩ | ⟨rfl, rfl⟩
+        rcases StackEffect.Tx.askRetry_ran asks with ⟨_, again, rfl⟩ | ⟨⟨_, rfl⟩, rfl⟩
         · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (retries.symm.trans again)
           exact ⟨_, _, _, asks, waitingLive, rfl⟩
         · exact ⟨_, _, _, asks, headedLive, rfl⟩

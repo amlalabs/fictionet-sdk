@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollBetween
 import StackProofs.Top.Glue.PollNetTraceIpReceive
 import StackProofs.Top.Glue.PollNetTraceIpLower
 import StackProofs.Top.Glue.PollNetTraceIpTransport
@@ -44,6 +45,8 @@ inductive IpStepKind (T : Type) where
   /-- A frame that was taken, with the native states before and after it. -/
   | frame (octets : Slice U8) (turn : T)
   | pull
+  /-- IP's clock is set before the transports' turn between two frames of the layers below. -/
+  | clocks
   /-- A lower step, a step of TCP or one of UDP, with the native state it started from and the one it returned. -/
   | lower (turn : T)
   /-- What IP owes the host itself, at the head of a phase of egress, with the native states before and after it. -/
@@ -65,7 +68,7 @@ inductive IpStepKind (T : Type) where
 
 /-- A step that neither writes a frame, nor takes one, nor changes what a transport has. -/
 @[simp] def IpStepKind.plain {T : Type} : IpStepKind T → Bool
-  | .own | .routes | .acquiring _ | .pull => true
+  | .own | .routes | .acquiring _ | .pull | .clocks => true
   | _ => false
 
 theorem IpStepKind.states_of_plain {T : Type} {kind : IpStepKind T} (is : kind.plain = true) : kind.states = none := by
@@ -133,31 +136,11 @@ abbrev lowerStep (s : p.State) (after : stackOn! p.link p.ip) (calls : List (IpC
     IpStepMade p.ip p.TransportTurn :=
   ⟨.lower ⟨s.ifaceState, s.sockets, { s.ifaceState with stack := after }, s.sockets⟩, calls⟩
 
-/-- The lower drain, from its first lower step: another after each one that sent a frame, up to the
-one that did not. -/
-inductive LowerSteps (now : fictionet_core.Time) : p.State → Steps → Prop
-  | last {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)}
-      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
-      (ends : ¬ GoesOn went after) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
-      LowerSteps now s [lowerStep p s after calls]
-  | next {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)} {rest : Steps}
-      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
-      (goes : GoesOn went after)
-      (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls)
-      (then_ : LowerSteps now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) :
-      LowerSteps now s (lowerStep p s after calls :: rest)
-
-/-- The lower step after a turn whose unit had to wait, and the whole drain that follows it if it sent. -/
-inductive RetrySteps (now : fictionet_core.Time) (s : p.State) : Steps → Prop
-  | last {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)}
-      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
-      (ends : went ≠ .Sent) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
-      RetrySteps now s [lowerStep p s after calls]
-  | drain {after : stackOn! p.link p.ip} {dev' : p.D} {calls : List (IpCallAt p.ip)} {rest : Steps}
-      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (.Sent, after, dev'))
-      (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls)
-      (then_ : LowerSteps p now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) :
-      RetrySteps now s (lowerStep p s after calls :: rest)
+/-- One lower step, and the calls it made. -/
+def LowerStepMade (now : fictionet_core.Time) (s : p.State) (steps : Steps) : Prop :=
+  ∃ went after dev calls,
+    iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev) ∧
+    lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls ∧ steps = [lowerStep p s after calls]
 
 variable (isIp : Bool)
 
@@ -196,23 +179,49 @@ inductive UdpTurnSteps (now : fictionet_core.Time) (tcpDue : Bool) : p.State →
       UdpTurnSteps now tcpDue s (⟨.udp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩ :: rest)
 
 /-- A turn: the transport whose turn it is, if it has something due, and then the other one
-if it has and the first had nothing more. -/
-inductive TurnSteps (now : fictionet_core.Time) (due may changed : Bool) (start : p.State) : Steps → Prop
+if it has and the first had nothing more. A turn of `one` packet ends at its first. -/
+inductive TurnSteps (one : Bool) (now : fictionet_core.Time) (due may changed : Bool) (start : p.State) : Steps → Prop
   | tcpFirst {mid : p.State} {went : iface.Went} {first second : Steps} {marked : Bool}
-      (order : tx.Stack.tcp_first p.link.mem p.ip.mem start.ifaceState.stack = ok true)
+      (order : start.ifaceState.stack.turn = .First)
       (ran : (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev
-        start.sockets may changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) =
+        start.sockets (one || may) changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) =
           ok (went, mid.ifaceState, mid.dev, mid.sockets, marked))
-      (tcp : StepsWhen (due = true) (TcpTurnSteps p isIp now may start) first)
-      (udp : StepsWhen (went = .Nothing ∧ may = true) (UdpTurnSteps p isIp now false mid) second) :
-      TurnSteps now due may changed start (first ++ second)
+      (tcp : StepsWhen (due = true) (TcpTurnSteps p isIp now (one || may) start) first)
+      (udp : StepsWhen (went = .Nothing ∧ (!(one && marked) && may) = true) (UdpTurnSteps p isIp now one mid) second) :
+      TurnSteps one now due may changed start (first ++ second)
   | udpFirst {mid : p.State} {went : iface.Went} {first second : Steps} {marked : Bool}
-      (order : tx.Stack.tcp_first p.link.mem p.ip.mem start.ifaceState.stack = ok false)
+      (order : start.ifaceState.stack.turn = .Second)
       (ran : (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev
-        start.sockets due changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) =
+        start.sockets (one || due) changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) =
           ok (went, mid.ifaceState, mid.dev, mid.sockets, marked))
-      (udp : StepsWhen (may = true) (UdpTurnSteps p isIp now due start) first)
-      (tcp : StepsWhen (went = .Nothing ∧ due = true) (TcpTurnSteps p isIp now false mid) second) :
-      TurnSteps now due may changed start (first ++ second)
+      (udp : StepsWhen (may = true) (UdpTurnSteps p isIp now (one || due) start) first)
+      (tcp : StepsWhen (went = .Nothing ∧ due = true) (TcpTurnSteps p isIp now one mid) second) :
+      TurnSteps one now due may changed start (first ++ second)
+
+/-- The transports' turn between two frames of the layers below: every clock is set first, and nothing is done where nothing is
+due or the host has given itself enough. -/
+inductive BetweenSteps (now : fictionet_core.Time) (s : p.State) : Steps → Prop
+  | still {due} (asks : transportsAsk p.tcp p.udp s = ok due)
+      (none_ : (due.1 || due.2) = true → iface.egress.LOCAL_TURN_LIMIT ≤ s.ifaceState.local_turns) : BetweenSteps now s []
+  | turn {due} {start : p.State} {steps : Steps} (asks : transportsAsk p.tcp p.udp s = ok due) (some_ : (due.1 || due.2) = true)
+      (left : ¬ iface.egress.LOCAL_TURN_LIMIT ≤ s.ifaceState.local_turns) (clocked : BetweenClocked s start)
+      (made : TurnSteps p isIp true now due.1 due.2 false start steps) :
+      BetweenSteps now s (⟨.clocks, [stackCall .clocks s.ifaceState.stack start.ifaceState.stack]⟩ :: steps)
+
+/-- One step of the drain: the transports' turn, where the last frame was one of the layers below, and one such frame where
+that turn gave nothing. -/
+def DrainStepMade (now : fictionet_core.Time) (s : p.State) (steps : Steps) : Prop :=
+  ∃ went mid between lower, transportsFirst isIp p.driver now p.tcp p.udp s = ok (went, mid) ∧
+    StepsWhen (s.ifaceState.stack.own_last = true) (BetweenSteps p isIp now s) between ∧
+    StepsWhen (went = .Nothing) (LowerStepMade p now mid) lower ∧ steps = between ++ lower
+
+/-- The drain, from its first step: another after each one that goes on, up to the one that does not. -/
+inductive DrainSteps (now : fictionet_core.Time) : p.State → Steps → Prop
+  | last {s out : p.State} {went : iface.Went} {steps : Steps}
+      (ran : drainStep isIp p.driver now p.tcp p.udp s = ok (went, out)) (ends : ¬ GoesOn went out.ifaceState.stack)
+      (made : DrainStepMade p isIp now s steps) : DrainSteps now s steps
+  | next {s out : p.State} {went : iface.Went} {steps rest : Steps}
+      (ran : drainStep isIp p.driver now p.tcp p.udp s = ok (went, out)) (goes : GoesOn went out.ifaceState.stack)
+      (made : DrainStepMade p isIp now s steps) (then_ : DrainSteps now out rest) : DrainSteps now s (steps ++ rest)
 
 end StackGlue.Poll

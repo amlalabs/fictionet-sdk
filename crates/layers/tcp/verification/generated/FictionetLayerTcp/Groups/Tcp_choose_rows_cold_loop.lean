@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_offer
+public import FictionetLayerTcp.Groups.Tcp_row_waits_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,65 +30,141 @@ def Tcp.choose_rows_cold_loop
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
+  (now : Std.U64) (reply : Bool) (count : Std.Usize) («at» : Std.Usize)
+  (seen : Std.Usize) :
   Result ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   if seen < count
   then
-    let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
-    match o with
-    | none =>
-      let seen1 ← seen + 1#usize
-      let at1 ← «at» + 1#usize
-      if at1 = count
+    if reply
+    then
+      let b ← Tcp.row_waits memoryMemoryInst self «at»
+      if b
       then
-        Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count 0#usize
-          seen1
-      else Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count at1 seen1
-    | some len =>
-      match self1.prepared with
-      | Prepared.Nothing => ok (none, self1)
-      | Prepared.Reset =>
-        let (o1, self2) ←
-          Tcp.offer memoryMemoryInst
-            { self1 with prepared := Prepared.Nothing } «at» now
-        match o1 with
+        let seen1 ← seen + 1#usize
+        let at1 ← «at» + 1#usize
+        if at1 = count
+        then
+          Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count
+            0#usize seen1
+        else
+          Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count at1
+            seen1
+      else
+        let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
+        match o with
         | none =>
           let seen1 ← seen + 1#usize
           let at1 ← «at» + 1#usize
           if at1 = count
           then
-            Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count 0#usize
-              seen1
+            Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count
+              0#usize seen1
           else
-            Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count at1
-              seen1
-        | some len1 =>
-          match self2.prepared with
-          | Prepared.Nothing =>
+            Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count
+              at1 seen1
+        | some len =>
+          match self1.prepared with
+          | Prepared.Nothing => ok (none, self1)
+          | Prepared.Reset =>
+            let (o1, self2) ←
+              Tcp.offer memoryMemoryInst
+                { self1 with prepared := Prepared.Nothing } «at» now
+            match o1 with
+            | none =>
+              let seen1 ← seen + 1#usize
+              let at1 ← «at» + 1#usize
+              if at1 = count
+              then
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count 0#usize seen1
+              else
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count at1 seen1
+            | some len1 =>
+              match self2.prepared with
+              | Prepared.Nothing =>
+                let seen1 ← seen + 1#usize
+                let at1 ← «at» + 1#usize
+                if at1 = count
+                then
+                  Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                    count 0#usize seen1
+                else
+                  Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                    count at1 seen1
+              | Prepared.Reset =>
+                let seen1 ← seen + 1#usize
+                let at1 ← «at» + 1#usize
+                if at1 = count
+                then
+                  Tcp.choose_rows_cold_loop memoryMemoryInst
+                    { self2 with prepared := Prepared.Nothing } now reply count
+                    0#usize seen1
+                else
+                  Tcp.choose_rows_cold_loop memoryMemoryInst
+                    { self2 with prepared := Prepared.Nothing } now reply count
+                    at1 seen1
+              | Prepared.Row row => ok (some (row, len1), self2)
+          | Prepared.Row row => ok (some (row, len), self1)
+    else
+      let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
+      match o with
+      | none =>
+        let seen1 ← seen + 1#usize
+        let at1 ← «at» + 1#usize
+        if at1 = count
+        then
+          Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count
+            0#usize seen1
+        else
+          Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count at1
+            seen1
+      | some len =>
+        match self1.prepared with
+        | Prepared.Nothing => ok (none, self1)
+        | Prepared.Reset =>
+          let (o1, self2) ←
+            Tcp.offer memoryMemoryInst
+              { self1 with prepared := Prepared.Nothing } «at» now
+          match o1 with
+          | none =>
             let seen1 ← seen + 1#usize
             let at1 ← «at» + 1#usize
             if at1 = count
             then
-              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count
+              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply count
                 0#usize seen1
             else
-              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count at1
-                seen1
-          | Prepared.Reset =>
-            let seen1 ← seen + 1#usize
-            let at1 ← «at» + 1#usize
-            if at1 = count
-            then
-              Tcp.choose_rows_cold_loop memoryMemoryInst
-                { self2 with prepared := Prepared.Nothing } now count 0#usize
-                seen1
-            else
-              Tcp.choose_rows_cold_loop memoryMemoryInst
-                { self2 with prepared := Prepared.Nothing } now count at1 seen1
-          | Prepared.Row row => ok (some (row, len1), self2)
-      | Prepared.Row row => ok (some (row, len), self1)
+              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply count
+                at1 seen1
+          | some len1 =>
+            match self2.prepared with
+            | Prepared.Nothing =>
+              let seen1 ← seen + 1#usize
+              let at1 ← «at» + 1#usize
+              if at1 = count
+              then
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count 0#usize seen1
+              else
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count at1 seen1
+            | Prepared.Reset =>
+              let seen1 ← seen + 1#usize
+              let at1 ← «at» + 1#usize
+              if at1 = count
+              then
+                Tcp.choose_rows_cold_loop memoryMemoryInst
+                  { self2 with prepared := Prepared.Nothing } now reply count
+                  0#usize seen1
+              else
+                Tcp.choose_rows_cold_loop memoryMemoryInst
+                  { self2 with prepared := Prepared.Nothing } now reply count
+                  at1 seen1
+            | Prepared.Row row => ok (some (row, len1), self2)
+        | Prepared.Row row => ok (some (row, len), self1)
   else ok (none, self)
 partial_fixpoint
 
@@ -98,7 +175,7 @@ def Tcp.choose_rows_cold
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
+  (now : Std.U64) (reply : Bool) :
   Result ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
@@ -108,6 +185,7 @@ def Tcp.choose_rows_cold
   let «at» ← if self.turn < count
                  then ok self.turn
                  else ok 0#usize
-  Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» 0#usize
+  Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at»
+    0#usize
 
 end fictionet_layer_tcp

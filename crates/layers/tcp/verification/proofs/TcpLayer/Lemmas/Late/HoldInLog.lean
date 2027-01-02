@@ -12,6 +12,7 @@ of the log. -/
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerEcnEcho TcpLayerNothingLeft
+open TcpLayerLetGo (RowWakes)
 
 set_option autoImplicit false
 
@@ -46,7 +47,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- At `t`, before the wake, a connection with nothing in flight whose row holds is one the layer below put off, or its
 log has the echo, and the timeout after it is not over. -/
 theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) (later : t < w.val)
     (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s own l)
@@ -55,6 +55,7 @@ theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {i : Usize} {row : conn.Conn Bf Rn} {inc₀ inc : Inc Msg}
     (active : ActiveRowInc deviceMtu mem laws s own l i row inc₀)
+    (wakes : RowWakes mem s (slotRecordId i row) w) (later : t < w.val)
     (named : slotRecordId i row ∈ names (toHostLog l)) (member : inc ∈ cs (slotRecordId i row))
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ []) (tcb₀ : Uniq.tcbsOf inc₀ ≠ [])
     (same : inc₀.proto = inc.proto)
@@ -64,7 +65,7 @@ theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu
     (hold : row.ecn.timer_hold = true) :
     TcpTop.PutOff mem s (slotRecordId i row) ∨
       EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log) ((t + 1 : Nat) : Rat) := by
-  refine (put_off_or_ahead rows.rows rel.host_queue run later active.1 active.2.1).imp_right fun ahead => ?_
+  refine (put_off_or_ahead wakes later active.1 active.2.1).imp_right fun ahead => ?_
   have start := (rows.recovery active.1 active.2.2.1).hold_start
   have wake := notBefore.timers_wake_eq i row active.1
   rw [start.timer ⟨four, timed⟩ hold idle] at wake

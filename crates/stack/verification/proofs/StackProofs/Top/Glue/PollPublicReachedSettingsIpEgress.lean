@@ -28,15 +28,22 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
       out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = start.ifaceState.changed := by
   have steps : EgressLoopKeep (fun (s : ifaceOn! lm im) _ => s.stack.link.medium = start.ifaceState.stack.link.medium ∧
       IpKept P start.ifaceState.stack.ip s.stack.ip ∧ s.cx = start.ifaceState.cx ∧
-      s.changed = start.ifaceState.changed) isIp driver now tcp udp :=
+      s.changed = start.ifaceState.changed) driver now tcp udp :=
     { lower_step := fun ran ⟨on, kept, cx, mark⟩ => ⟨(lower_step_keeps_medium ran).trans on,
         kept.trans (native_lower_step_keeps_ip_property keep.toIpLowerKeeper (on ▸ deferral) ran), cx, mark⟩
-      tcp_step := fun ran ⟨on, kept, cx, mark⟩ =>
+      tcp_step := fun {isIp} {_ _ _ _ _ _ _} ran ⟨on, kept, cx, mark⟩ =>
         have ⟨kept', cx', mark'⟩ := tcp_step_keeps_ip_property keep.toIpSendKeeper isIp driver tcp udp ran
         ⟨(tcp_step_keeps_medium ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩
-      udp_step := fun ran ⟨on, kept, cx, mark⟩ =>
+      udp_step := fun {isIp} {_ _ _ _ _ _ _} ran ⟨on, kept, cx, mark⟩ =>
         have ⟨kept', cx', mark'⟩ := udp_step_keeps_ip_property keep.toIpSendKeeper isIp driver tcp udp ran
         ⟨(udp_step_keeps_medium ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩
+      clocks := fun clocked ⟨on, kept, cx, mark⟩ => by
+        obtain ⟨linked, ticks, drops⟩ := clocked
+        exact ⟨(medium_keeps _).advance on linked, kept.trans ((keep.inside (.ticks ticks)).trans (keep.inside (.drops drops))),
+          cx, mark⟩
+      between := id
+      place := fun taken ⟨on, kept, cx, mark⟩ =>
+        ⟨taken.keeps_link (Kept := fun _ link => link.medium = _) (medium_keeps _).want on, by rw [taken.frame]; exact kept, cx, mark⟩
       lookups := fun ⟨_, _, same, heard⟩ ⟨on, kept, cx, mark⟩ =>
         same ▸ ⟨on, kept.trans (heard.elim (· ▸ .refl _) keep.unblocked), cx, mark⟩
       settle := fun settles ⟨on, kept, cx, mark⟩ =>

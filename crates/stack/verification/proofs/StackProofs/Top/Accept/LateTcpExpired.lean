@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Acceptance.Late
 import StackProofs.Top.Accept.TcpAtRest
 import TcpLayer.Top.Wake.InTime
@@ -28,7 +29,7 @@ theorem late_expired_put_off (stood : Stood codeOffsets s n state m g r) (rest :
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
       (tcpNameId nm) := by
   refine not_due_at_rest stood rest late fun run named reads now_ took ⟨live, unanswered, y, waits, may⟩ => ?_
-  rcases TcpTop.wake_by_expired stood.with_.reached.tcp.1 run reads named now_ live unanswered waits
+  rcases TcpTop.wake_by_expired stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) reads named now_ live unanswered waits
     (option := codeOffsets.option) (fun _ _ => rfl) (fun syn others came => (took syn others came).2)
     (stood.tcp_clock.trans rest.clock) with zero | put | stopped
   · have some_ : 0 < U64.max := by scalar_tac

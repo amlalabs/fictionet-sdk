@@ -71,7 +71,7 @@ private theorem timerStep_now_rs {s s' : lm.State} {now : U64} (step : LinkLayer
   | dad _ _ _ run => exact dad_timer_now_rs run
   | neighbour _ _ timer run =>
     have ended := unsendable6_now_rs run
-    rcases timer with rfl | timer
+    rcases timer with rfl | ⟨-, timer⟩
     · exact ended
     · have timed := neighbour_timer_now_rs timer
       exact ⟨ended.1.trans timed.1, ended.2.trans timed.2⟩

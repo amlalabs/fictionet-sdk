@@ -62,7 +62,7 @@ theorem lower_send_returns (sends : DeviceSends driver Holds most) {dev : D} (ho
     obtain ⟨enough, sent⟩ := given buffer rfl
     obtain ⟨out, bytes, wrote, same⟩ := writes buffer enough
     obtain ⟨next, send, holds'⟩ := sent bytes same
-    exact ⟨.Sent, out, next, by simp only [wrote, send, Std.bind_ok, uncurry_apply_pair], holds'⟩
+    exact ⟨.Sent, { out with own_last := true, sent := true }, next, by simp only [wrote, send, Std.bind_ok, uncurry_apply_pair], holds'⟩
 
 section Chosen
 

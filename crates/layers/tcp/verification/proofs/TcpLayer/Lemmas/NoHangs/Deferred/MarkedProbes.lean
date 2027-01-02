@@ -38,7 +38,7 @@ theorem deferRow_persist (arm : ArmedOf now c armed) :
 /-- The mark ends the wait for a next probe only while a probe is owed. -/
 theorem armed_probe_ms (why : TcpEffect.ArmsDeferred c plan) :
     (TcpEffect.armDeferredRetrans c now).probe_ms = c.incarnation.retrans.probe_ms ∨
-      (TcpEffect.armDeferredRetrans c now).probe_ms = 0#u64 ∧ c.incarnation.retrans.probe_owed = .Owed := by
+      (TcpEffect.armDeferredRetrans c now).probe_ms = 0#u64 ∧ c.incarnation.retrans.probe_owed ≠ .No := by
   unfold TcpEffect.armDeferredRetrans
   cases handoff : c.incarnation.retrans.first_handoff with
   | None => exact (why.first handoff).2.imp Eq.symm fun owed => ⟨rfl, owed.1⟩
@@ -75,9 +75,9 @@ theorem deferRow_probeWork_le {clk : U64} (arm : ArmedOf now c armed)
         core.num.U64.saturating_add_val_eq, core.num.U64.saturating_add_val_eq]
       exact min_le_min le_rfl (Nat.add_le_add_right since _)
   rcases arm with rfl | ⟨_, why, rfl⟩
-  · exact probeWork_le id id rfl rfl (.inr rfl) le_rfl persist
+  · exact probeWork_le id id rfl .rfl (.inr rfl) le_rfl persist
   · rcases armed_probe_ms why with same | ⟨unprobed, owed⟩
-    · exact probeWork_le id id same rfl (.inr rfl) le_rfl persist
+    · exact probeWork_le id id same .rfl (.inr rfl) le_rfl persist
     · exact probeWork_le_of_owed id id unprobed owed (.inr rfl)
 
 end TcpLayerNoHangs

@@ -15,11 +15,12 @@ variable {p : PublicProfile} {isIp : Bool} {now : fictionet_core.Time} {mid out 
 private theorem quiet_tcp_polled {asked marked : Bool} {answer : Bool × Bool}
     (settled : (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok (answer, out)) :
     EgressTcpPolled p.tcp mid.ifaceState mid.sockets out.ifaceState out.sockets := by
-  rcases EgressEnd.settle_ran settled with ⟨turn, _⟩ | ⟨impossible, _⟩
-  · cases turn with
+  obtain ⟨_, _, -, same, turn, ⟨⟨-, no⟩, -⟩ | ⟨-, rfl⟩⟩ := EgressEnd.settle_ran settled
+  · exact no.elim nofun nofun
+  · obtain rfl := same nofun
+    cases turn with
     | turn => exact .of_tcp rfl rfl
-    | told _ _ told => exact ⟨rfl, fun _ => socket_unblocked_tcp_polled p.storage.tcpLayer.rows told⟩
-  · exact impossible.2.elim nofun nofun
+    | told _ _ _ told => exact ⟨rfl, fun _ => socket_unblocked_tcp_polled p.storage.tcpLayer.rows told⟩
 
 /-- The resumed egress uses the same clock for its TCP calls. -/
 theorem LoopAfter.tcp_polled (run : LoopAfter p isIp now mid out) :

@@ -35,7 +35,7 @@ theorem TcpRel.deferred_steps (before : TcpRel mem laws config key cookieKey dev
   obtain ⟨kept, hBase, base⟩ := rel
   obtain ⟨_, _, _, read, planned⟩ := tcp_prepare_keeps now first.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans prepared)
-  obtain ⟨_, made, grown, timed, -⟩ :=
+  obtain ⟨_, made, grown, timed, -, owed⟩ :=
     TcpLayerTopRowsInvPlusPrepare.deferred_after_prepare_plus now first.1 prepared planned base.1
   obtain rfl := Library.ok_inj (made.symm.trans deferred)
   have after := recordDeferred now grown
@@ -46,7 +46,8 @@ theorem TcpRel.deferred_steps (before : TcpRel mem laws config key cookieKey dev
   have names := base.2.1.of_quiet (lasting_settledBefore ready) base.1.toRel.kept after.toRel.kept
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
-  exact step_base kept base (base.of_rowsKept after names rfl rows
+  exact step_base kept base (base.of_rowsKept after names rfl rows owed
+    (NumbersKept.of_deferred (scope := .still) laws base.1.counted deferred).settled
     (.of_stable (stable.mono fun _ _ _ step => step.2)))
 
 end TcpTop

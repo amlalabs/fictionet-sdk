@@ -38,9 +38,9 @@ private theorem opensAt_steps {micros : U64} (at_ : Usize) (opens : conn.Ends �
   trans first second := ⟨first.1.trans second.1, fun other => (second.2 other).trans (first.2 other)⟩
   weaken := id
   after first second := ⟨first.1.trans second.1, fun other => (second.2 other).trans (first.2 other)⟩
-  seated _ here same _ _ := ⟨same.mono fun _ => .intro here, (absurd here ·)⟩
+  seated _ here same _ _ _ := ⟨same.mono fun _ => .intro here, (absurd here ·)⟩
   ended same _ kept := ⟨same.mono fun _ => False.elim, fun _ => kept⟩
-  segment here same _ _ _ := ⟨same.mono fun _ => .intro here, (absurd here ·)⟩
+  segment here _ same _ _ _ := ⟨same.mono fun _ => .intro here, (absurd here ·)⟩
 
 /-- The row found takes the segment, or hands it to a listener. -/
 private theorem pairsFree_of_found (laws : TcpStorageLaws mem) (free : PairsFree mem host) (once : PairsOnce mem host)
@@ -53,9 +53,10 @@ private theorem pairsFree_of_found (laws : TcpStorageLaws mem) (free : PairsFree
       TcpEffect.resetEnds next.reset ≠ some ends)
     (run : Found mem host net bytes decoded seg syns traffic now mtu (ok (some i)) out after) : PairsFree mem after := by
   obtain ⟨closed, ticked, tick, since⟩ := SegmentSteps.since_tick (opensAt_steps · fun ends =>
-    ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧ Opening mem host ends seg now) laws nofun rfl
-    (fun named asks => ⟨named, .inl asks⟩)
-    (fun tick _ named ⟨_, token, _, _, confirmed⟩ => ⟨named, .inr ⟨token, cookie_of_ticked tick ▸ confirmed⟩⟩) run
+    ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧ Opening mem host ends seg now) laws
+        trivial nofun nofun rfl
+    (fun _ _ _ named asks _ => ⟨named, .inl asks⟩)
+    (fun tick _ named ⟨_, token, _, _, confirmed⟩ _ => ⟨named, .inr ⟨token, cookie_of_ticked tick ▸ confirmed⟩⟩) run
   have rows : PairsKept mem host ticked := ((RowsKept.refl host).of_tick_row laws tick).pairs
   have free : PairsFree mem ticked := free.of_rows once rows
   have once := PairsOnce.of_rows once rows
@@ -114,9 +115,8 @@ private theorem pairsFree_of_take (H : TcpTopInvPlus mem laws config key cookieK
   | predicted start _ _ run rows =>
     obtain ⟨free, once⟩ := at_host start
     exact last (free.of_rows once ((RowsKept.refl _).of_take_predicted (laws := laws) run).pairs) rows.symm
-  | @general host _ _ _ _ _ start shown named run same =>
+  | @general host _ _ _ _ start shown named run =>
     obtain ⟨free, once⟩ := at_host start
-    refine last ?_ same.symm
     cases looked_to_run mem run with
     | dropped | ignored => exact free
     | @kept decoded _ _ _ decode read _ found =>

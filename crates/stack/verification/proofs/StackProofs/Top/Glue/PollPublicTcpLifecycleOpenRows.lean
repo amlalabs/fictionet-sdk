@@ -300,9 +300,9 @@ private theorem tcp_reset_first_rows {left right : C} {i at_ : Usize} {ends : co
   rw [same.row i]
 
 private theorem tcp_flush_resets_first_rows (law : RowsLawful rowOps) {host next : Host} {other : C} {at_ : Usize}
-    {ends : conn.Ends} (same : RowsAgree rowOps host.rows other)
-    (run : Tcp.flush_resets_first tcpMem host at_ ends = ok next) :
-    ∃ out, Tcp.flush_resets_first tcpMem { host with rows := other } at_ ends = ok { next with rows := out } ∧
+    {ends : conn.Ends} {opens : Bool} (same : RowsAgree rowOps host.rows other)
+    (run : Tcp.flush_resets_first tcpMem host at_ ends opens = ok next) :
+    ∃ out, Tcp.flush_resets_first tcpMem { host with rows := other } at_ ends opens = ok { next with rows := out } ∧
       RowsAgree rowOps next.rows out ∧ next.too_big = host.too_big := by
   obtain ⟨_, ran, out, rfl, kept⟩ := TcpEffect.flush_resets_first_sim
     (R := fun a b => ∃ out, b = { a with rows := out } ∧ RowsAgree rowOps a.rows out ∧ a.too_big = host.too_big)
@@ -310,6 +310,10 @@ private theorem tcp_flush_resets_first_rows (law : RowsLawful rowOps) {host next
     (fun moved ⟨_, is, agree, big⟩ => by
       obtain ⟨out, moved', agree', -⟩ := tcp_flush_row_reset_rows law agree moved
       exact ⟨_, is ▸ moved', out, rfl, agree', (tcp_flush_row_reset_too_big moved).trans big⟩)
+    (fun marked ⟨out, is, agree, big⟩ => by
+      obtain ⟨_, rfl⟩ := TcpEffect.owed_go_first_frame marked
+      exact ⟨_, by rw [is, TcpEffect.owed_go_first_map (f := ({ · with rows := out })) (fun _ => rfl) ⟨rfl, rfl, rfl⟩,
+        marked, Std.bind_ok], out, rfl, agree, big⟩)
     run ⟨other, rfl, same, rfl⟩ same.count
   exact ⟨out, ran, kept⟩
 

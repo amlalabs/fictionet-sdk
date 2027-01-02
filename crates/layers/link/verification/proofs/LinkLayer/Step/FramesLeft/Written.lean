@@ -90,7 +90,7 @@ theorem write_nd_ready_frames (ready : LinkReady s)
 /-- An ARP request that goes (RFC 1122 section 2.3.2.1). -/
 theorem write_request_frames {place count : Usize} (first : Link.wanted lm.mem s s.now = ok place)
     (length : Link.neighbours_len lm.mem s = ok count) (found : place ≠ count)
-    (run : Link.write_request lm.mem s out = ok (s', out')) :
+    (run : Link.write_request lm.mem s out = ok (true, s', out')) :
     framesAt s.now s' < framesAt s.now s ∧ s'.now = s.now := by
   obtain ⟨_, _, wanted, len, -, writes⟩ := write_request_effect lm.mem run
   obtain rfl := Library.ok_inj (first.symm.trans wanted)

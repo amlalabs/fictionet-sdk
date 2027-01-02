@@ -3,11 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.MIN_FRAME
-public import FictionetLayerLink.Groups.Link_owed_len_of
-public import FictionetLayerLink.Groups.Link_request_header
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,63 +38,25 @@ def Link.drop_unsent
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  if self.owed_len = 0#usize
-  then
-    let nd_len ← discovery.Link.nd_ready_len memoryMemoryInst self now
-    if nd_len > 0#usize
-    then
-      let scratch := Array.repeat 96#usize 0#u8
-      let s ← lift (Array.to_slice scratch)
-      let i := Slice.len s
-      if nd_len <= i
-      then
-        let (s1, _) ←
-          core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
-            { «end» := nd_len }
-        let (self1, _) ←
-          Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-            memoryMemoryInst self now s1
-        ok self1
-      else ok self
-    else
-      let (o, self1) ← Link.request_header memoryMemoryInst self
-      let b := core.option.Option.is_some o
-      if b
-      then
-        let scratch := Array.repeat 96#usize 0#u8
-        let s ← lift (Array.to_slice scratch)
-        let i := Slice.len s
-        if MIN_FRAME <= i
-        then
-          let (s1, _) ←
-            core.array.Array.index_mut (core.ops.index.IndexMutSlice
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
-              { «end» := MIN_FRAME }
-          let (self2, _) ←
-            Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-              memoryMemoryInst self1 now s1
-          ok self2
-        else ok self1
-      else ok self1
-  else
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
-    let o ← Slice.index_usize s self.owed_start
-    let len ← Link.owed_len_of memoryMemoryInst o
+  let (o, self1) ←
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      memoryMemoryInst self now
+  match o with
+  | none => ok self1
+  | some offered =>
     let scratch := Array.repeat 96#usize 0#u8
-    let s1 ← lift (Array.to_slice scratch)
-    let i := Slice.len s1
-    if len <= i
+    let s ← lift (Array.to_slice scratch)
+    let i := Slice.len s
+    if offered.len <= i
     then
-      let (s2, _) ←
+      let (s1, _) ←
         core.array.Array.index_mut (core.ops.index.IndexMutSlice
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
-          { «end» := len }
-      let (self1, _) ←
+          { «end» := offered.len }
+      let (self2, _) ←
         Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-          memoryMemoryInst self now s2
-      ok self1
-    else ok self
+          memoryMemoryInst self1 now s1
+      ok self2
+    else ok self1
 
 end fictionet_layer_link

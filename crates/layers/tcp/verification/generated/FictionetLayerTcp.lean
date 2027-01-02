@@ -773,10 +773,11 @@ public import FictionetLayerTcp.Groups.Tcp_offer_after_tick
 public import FictionetLayerTcp.Groups.Tcp_offer
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
-public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_at
-public import FictionetLayerTcp.Groups.Tcp_follows_same_path_loop
 public import FictionetLayerTcp.Groups.Tcp_chosen_owed
+public import FictionetLayerTcp.Groups.Tcp_row_waits_loop
+public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
+public import FictionetLayerTcp.Groups.Tcp_follows_same_path_loop
 public import FictionetLayerTcp.Groups.Tcp_next_owed_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_unblocked
@@ -826,7 +827,9 @@ public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_reset_first
 public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_owed_go_first_loop
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_may_open_from
 public import FictionetLayerTcp.Groups.Tcp_may_open
 public import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 public import FictionetLayerTcp.Groups.Tcp_held_text_waits_loop

@@ -23,15 +23,24 @@ structure Settled (s : lm.State) : Prop where
 
 variable {c : _root_.Link.Calls.Config} {s s' : lm.State} {q : _root_.Link.Calls.State} {n : nd.Neighbour6}
 
+/-- The timers do not read the MTU. -/
+theorem Settled.of_mtu (settled : Settled s) (nd : s'.nd = { s.nd with link_mtu := s'.nd.link_mtu }) (now : s'.now = s.now)
+    (longer : s.owed_up_len.val ≤ s'.owed_up_len.val)
+    (ups : s'.owed_up.val.length = s.owed_up.val.length := by rfl) : Settled s' := by
+  have own : s'.nd.own = s.nd.own := by rw [nd]
+  have len : s'.nd.own_len = s.nd.own_len := by rw [nd]
+  have cache : s'.nd.cache = s.nd.cache := by rw [nd]
+  have retrans : s'.nd.retrans_ms = s.nd.retrans_ms := by rw [nd]
+  have reachable : s'.nd.reachable_ms = s.nd.reachable_ms := by rw [nd]
+  obtain ⟨tests, neighbors, routers⟩ := settled.quiescent
+  refine ⟨⟨by rw [now, own, len, retrans]; exact tests, fun n member used live none_ => ?_, by rw [now, nd]; exact routers⟩,
+    fun n member used => (settled.neighbors n (cache ▸ member) used).of_same now own len retrans reachable longer ups⟩
+  exact liveRowQuiet_mono (neighbors n (cache ▸ member) used live none_) now retrans reachable longer ups
+
 theorem Settled.of_nd (settled : Settled s) (nd : s'.nd = s.nd) (now : s'.now = s.now)
     (longer : s.owed_up_len.val ≤ s'.owed_up_len.val)
-    (ups : s'.owed_up.val.length = s.owed_up.val.length := by rfl) : Settled s' where
-  quiescent := by
-    obtain ⟨tests, neighbors, routers⟩ := settled.quiescent
-    refine ⟨by rw [now, nd]; exact tests, fun n member used live none_ => ?_, by rw [now, nd]; exact routers⟩
-    exact liveRowQuiet_mono (neighbors n (nd ▸ member) used live none_) now (by rw [nd]) (by rw [nd]) longer ups
-  neighbors n member used := (settled.neighbors n (nd ▸ member) used).of_same now (by rw [nd]) (by rw [nd]) (by rw [nd])
-    (by rw [nd]) longer ups
+    (ups : s'.owed_up.val.length = s.owed_up.val.length := by rfl) : Settled s' :=
+  settled.of_mtu (by rw [nd]) now longer ups
 
 theorem timers_settled (inv : StateInv c s q) (run : discovery.Link.timers lm.mem s s.now = ok s') : Settled s' := by
   obtain ⟨_, _, _, post⟩ := timers_quiescent_full inv

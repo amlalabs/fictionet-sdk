@@ -1,4 +1,3 @@
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.LinkWakeLate
 

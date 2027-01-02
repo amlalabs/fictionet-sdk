@@ -214,15 +214,26 @@ theorem write_arp_framed {arp : ArpOut} (ran : Link.write_arp mem s arp out = ok
     obtain rfl := Library.ok_inj body
     exact (write_header_framed header).behind (by simp [header_eq]) ((range_mut middle).2 _)
 
-/-- `write_request` writes a frame of ARP where a request goes now, and changes nothing where none does. -/
-theorem write_request_framed (ran : Link.write_request mem s out = ok (s_, out_)) :
-    ((∃ place, Link.wanted mem s s.now = ok place ∧ Link.neighbours_len mem s = ok place) ∧ out_ = out) ∨
-      Framed out out_ s.address ARP := by
+/-- A request goes for the row that is wanted. -/
+theorem write_request_found (ran : Link.write_request mem s out = ok (true, s_, out_)) :
+    ∃ place count, Link.wanted mem s s.now = ok place ∧ Link.neighbours_len mem s = ok count ∧ place ≠ count := by
+  unfold Link.write_request at ran
+  obtain ⟨_, wanted, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, len, ran⟩ := Library.bind_ok_inv ran
+  split at ran
+  · cases Library.ok_inj ran
+  · next found => exact ⟨_, _, wanted, len, found⟩
+
+/-- `write_request` writes a frame of ARP where it says so, and changes nothing where no request goes. -/
+theorem write_request_framed {wrote : Bool} (ran : Link.write_request mem s out = ok (wrote, s_, out_)) :
+    (wrote = true ∧ Framed out out_ s.address ARP) ∨
+      (wrote = false ∧ s_ = s ∧ out_ = out ∧
+        ∃ place, Link.wanted mem s s.now = ok place ∧ Link.neighbours_len mem s = ok place) := by
   unfold Link.write_request at ran
   obtain ⟨place, wanted, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨count, len, ran⟩ := Library.bind_ok_inv ran
   split at ran
-  · next none_ => exact .inl ⟨⟨place, wanted, none_ ▸ len⟩, (Library.ok_pair_inj ran).2.symm⟩
+  · next none_ => cases Library.ok_inj ran; exact .inr ⟨rfl, rfl, rfl, place, wanted, none_ ▸ len⟩
   · obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
@@ -234,7 +245,8 @@ theorem write_request_framed (ran : Link.write_request mem s out = ok (s_, out_)
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, wrote, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    exact .inr ((Library.ok_pair_inj ran).2 ▸ write_arp_framed (mem := mem) wrote)
+    cases Library.ok_inj ran
+    exact .inl ⟨rfl, write_arp_framed (mem := mem) wrote⟩
 
 /-- `emit_dad` writes a frame of Neighbor Discovery. -/
 theorem emit_dad_discovery {place : Usize} (ran : discovery.Link.emit_dad mem s now place out = ok (s_, out_)) :

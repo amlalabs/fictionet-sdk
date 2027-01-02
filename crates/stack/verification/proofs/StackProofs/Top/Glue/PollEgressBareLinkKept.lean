@@ -71,7 +71,7 @@ theorem tcp_step_bare_link {now : fictionet_core.Time} {s s' : ifaceOn! lm im} {
     refine Eq.trans ?_ same
     cases StackEffect.Tx.SendTcpIp.of_run send with
     | refused => cases Library.ok_inj ran; rfl
-    | sent _ emitted => cases Library.ok_inj ran; exact emit_tcp_ip_link emitted
+    | sent _ emitted => cases Library.ok_inj ran; exact (emit_tcp_ip_link emitted :)
 
 theorem udp_step_bare_link {now : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
@@ -88,14 +88,14 @@ theorem udp_step_bare_link {now : fictionet_core.Time} {s s' : ifaceOn! lm im} {
     obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     cases StackEffect.Iface.TurnBackUdp.of_run turned with
-    | full => exact same
+    | full | waits => exact same
     | sent _ _ emitted => cases emitted; exact same
   | Emit _ =>
     obtain ⟨⟨sent, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
     refine Eq.trans ?_ same
     cases StackEffect.Tx.SendUdpIp.of_run send with
     | refused => cases Library.ok_inj ran; rfl
-    | sent _ emitted => cases Library.ok_inj ran; exact emit_udp_ip_link emitted
+    | sent _ emitted => cases Library.ok_inj ran; exact (emit_udp_ip_link emitted :)
 
 #print axioms tcp_step_bare_link
 #print axioms udp_step_bare_link

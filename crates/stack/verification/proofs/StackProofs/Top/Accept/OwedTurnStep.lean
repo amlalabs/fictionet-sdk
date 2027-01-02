@@ -34,6 +34,18 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr
 /-- None of the frames written in `calls` is an ICMPv4 packet. -/
 def NoIcmp4 (calls : List (PublicDeviceCall D)) : Prop := (wroteIn calls).filter isIcmp4 = []
 
+/-- What a step asked the device, by its answer: at most one frame is written, and only by a step that sent. -/
+structure OneWrite (went : iface.Went) (calls : List (PublicDeviceCall D)) : Prop where
+  unsent : went ≠ .Sent → wroteIn calls = []
+  one : (wroteIn calls).length ≤ 1
+
+private theorem _root_.StackGlue.Poll.PublicStepOrder.one_write {entries : List (PublicDeviceEntry D)}
+    {calls : List (PublicDeviceCall D)} {bare : Bool} (order : PublicStepOrder driver now bare dev went entries calls dev') :
+    OneWrite went calls := by
+  cases order with
+  | sent => exact ⟨fun unsent => absurd rfl unsent, le_rfl⟩
+  | _ => exact ⟨fun _ => rfl, Nat.zero_le _⟩
+
 /-- What a transport wrote on bare IP, for a unit that carries its own length and is not of ICMP. -/
 private theorem turn_not_icmp {s s' : stackOn! lm im} {calls : List (IpCallAt im)} {Host : Type} {prepared writer}
     {left : Host} {entries : List (PublicDeviceEntry D)} {device : List (PublicDeviceCall D)} (reads : IpTablesRead s.ip)
@@ -77,22 +89,22 @@ private theorem turn_not_icmp {s s' : stackOn! lm im} {calls : List (IpCallAt im
 
 theorem owed_tcp_step {s s' : ifaceOn! lm im} {set set' : Socks} (owes : BareOwes rest s.stack) (reads : IpTablesRead s.stack.ip)
     (ran : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    ∃ entries calls, PublicDeviceOrder driver dev entries calls dev' ∧ NoIcmp4 calls := by
+    ∃ entries calls, PublicDeviceOrder driver dev entries calls dev' ∧ NoIcmp4 calls ∧ OneWrite went calls := by
   obtain ⟨_, made, -⟩ := tcpStepCalls_ran ran
   obtain ⟨entries, device, order, -, _, produced⟩ :=
-    tcp_step_produced (by rw [owes.link.medium]; rfl) ran made
-  refine ⟨entries, device, order.order.1, turn_not_icmp reads produced order fun prepared ready => ?_⟩
+    tcp_step_produced (fun _ => by rw [owes.link.medium]; rfl) ran made
+  refine ⟨entries, device, order.order.1, turn_not_icmp reads produced order fun prepared ready => ?_, order.one_write⟩
   refine ⟨tcp_unit_payload_of_ready prepared ready, ?_⟩
   rw [(tcp_unit_request prepared).2.1, tcp_protocol_number]
   decide
 
 theorem owed_udp_step {s s' : ifaceOn! lm im} {set set' : Socks} (owes : BareOwes rest s.stack) (reads : IpTablesRead s.stack.ip)
     (ran : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    ∃ entries calls, PublicDeviceOrder driver dev entries calls dev' ∧ NoIcmp4 calls := by
+    ∃ entries calls, PublicDeviceOrder driver dev entries calls dev' ∧ NoIcmp4 calls ∧ OneWrite went calls := by
   obtain ⟨_, made, -⟩ := udpStepCalls_ran ran
   obtain ⟨entries, device, order, -, _, produced⟩ :=
-    udp_step_produced (by rw [owes.link.medium]; rfl) ran made
-  refine ⟨entries, device, order.order.1, turn_not_icmp reads produced order fun {unit head} prepared ready => ?_⟩
+    udp_step_produced (fun _ => by rw [owes.link.medium]; rfl) ran made
+  refine ⟨entries, device, order.order.1, turn_not_icmp reads produced order fun {unit head} prepared ready => ?_, order.one_write⟩
   refine ⟨?_, ?_⟩
   · have payload := UdpLayerTop.udp_prepare_payload prepared
     obtain ⟨-, -, bytes⟩ := IpLayerPads.header_shape (ipMem im) s.stack.ip _ _ ready

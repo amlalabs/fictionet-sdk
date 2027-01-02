@@ -45,7 +45,7 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
     rw [core.cmp.impls.OrdU64.max_val]; exact max_le le_rfl at_.ready.ipClock
   refine ⟨reading, inTime, ⟨out.ip⟩, by rw [at_.owed.layer]; exact .one (.setAnyIp run), ?_⟩
   obtain ⟨last, copy⟩ := set_any_ip_copies run
-  obtain ⟨link, sameIp, _, clock, due, _⟩ := copied_preserves_layers copy
+  obtain ⟨link, sameIp, _, clock, due, lookups, -⟩ := copied_preserves_layers copy
   have sources : StackUdpSourcesValid out :=
     IpNativeUnifiedRel.stack_copied_udpSourcesValid
       (source := { before.stack with ip := last }) (sameIp ▸ next) copy
@@ -59,7 +59,9 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   generalize out.ip.host.icmp = ring at ip
   have now : out.ip.host.now = before.stack.ip.host.now := by rw [ip]
   refine { at_ with
-    lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, sizesCopied := copiedSizes, medium := ?_, marked, maxTime := ?_
+    lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, sizesCopied := copiedSizes, medium := ?_
+    bare := by rw [link, lookups]; exact at_.bare
+    marked, maxTime := ?_
     timeRead := ?_, installed := ?_, owed := ⟨rfl⟩
     called := StackStep.keeps_linkCalled (.untouched link) at_.called
     held := at_.held.same_link link (by simp only [liveAddrs4, ip]) (by simp only [givenGateways, ip])

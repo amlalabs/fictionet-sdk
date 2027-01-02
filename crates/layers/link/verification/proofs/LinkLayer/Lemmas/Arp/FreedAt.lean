@@ -25,6 +25,12 @@ def arpFreeAt (row : Neighbour) : Nat :=
     max row.failed.until.val (min U64.max (whenReady row.asked 1000 + (3 - row.sent.val) * 1000))
   else whenReady row.asked 1000
 
+/-- An open row has something to do no later than it gives its place. -/
+theorem arpRetryAt_le_free {row : Neighbour} (open_ : isPending row.kept) : arpRetryAt row ≤ arpFreeAt row := by
+  have : whenReady row.asked 1000 ≤ U64.max := by cases row.asked <;> simp [whenReady]
+  rw [arpFreeAt, ite_eq_left open_, arpRetryAt]
+  split <;> omega
+
 private theorem arpFreeAt_le_max (row : Neighbour) : arpFreeAt row ≤ U64.max := by
   have asked : whenReady row.asked 1000 ≤ U64.max := by cases row.asked <;> simp [whenReady]
   have hold : row.failed.until.val ≤ U64.max := by scalar_tac

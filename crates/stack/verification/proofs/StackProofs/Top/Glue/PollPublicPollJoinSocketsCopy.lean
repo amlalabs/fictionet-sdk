@@ -36,7 +36,7 @@ theorem PublicPollAt.udpTook (at_ : PublicPollAt p before m) {next : p.UdpTable}
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
     (at_.udp.rooms.aged p.storage.udpEntries aged)
     (fun marks => marks.elim id fun ⟨_, no, _⟩ => (List.not_mem_nil no).elim)
-    (.of_entries entries fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, _, _, shown, h.2, silent⟩
+    (.of_entries entries fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1.toPublicBookStill, _, _, shown, h.2, silent⟩
 
 /-- With IP's addresses read again, the interface has ones UDP can have. -/
 theorem PublicPollAt.reread (at_ : PublicPollAt p before m) {read : p.Iface}

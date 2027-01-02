@@ -30,7 +30,7 @@ private abbrev ipMem (im : IpMemory) := StackEffect.Tx.ipMem im
 /-- Initial join control at construction: `First` holder and no pending
 network or transport reservation. -/
 def initControl : Control :=
-  ⟨.First, .Nothing, .Nothing⟩
+  ⟨.First, .First, .First, .Nothing, .Nothing⟩
 
 /-- Boolean indicator matching `Stack::is_ip_medium` (`true` on bare-IP,
 `false` on Ethernet). -/
@@ -268,6 +268,6 @@ theorem iface_new_joinedView_lower {im : IpMemory} {ipArenas : im.Arenas} {packe
     (joinedView s ss initControl).pending = .Nothing ∧
     Related s ss initControl (joinedView s ss initControl) := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
-  exact ⟨rfl, f.turnFirst, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end StackGlue.Poll

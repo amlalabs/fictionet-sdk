@@ -2,6 +2,7 @@ import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpUniq
 import StorageLaws
+import TcpLayer.Lemmas.NoHangs.Fixed.Silent
 import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.IncarnationEmpty
@@ -422,6 +423,20 @@ theorem settle_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
             obtain ⟨row2, reset, run⟩ := bind_ok_inv run
             obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj run)
             exact kept.of_frame (.some laws write (reset_closed_in_place_kept reset))
+
+/-- A settlement, with other memory or not, leaves the replies owed in their places. -/
+theorem settleWith_queue (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {memoryOf : TcpProtoSpec.HostCalls.RowPlaces → Option (memory.RowMemory Bf Rn)}
+    {at_ : Usize} {sizes : Option TcpProtoSpec.HostCalls.RowPlaces} {settled : Bool}
+    (run : TcpLayerTopJoin.settleWith mem memoryOf s at_ sizes = ok (settled, s')) : TcpEffect.QueueStays mem s s' := by
+  have refitted {mid} (step : TcpLayerTopJoin.Refitted mem at_ mid s') : TcpEffect.QueueStays mem mid s' := by
+    obtain ⟨_, rfl⟩ := step.host
+    exact .of_same rfl rfl rfl
+  rcases TcpLayerTopJoin.settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
+  · exact .of_same rfl rfl rfl
+  · exact (settle_kept laws settle (.refl _)).queue
+  · exact (settle_kept laws settle (.refl _)).queue.trans (refitted step)
+  · exact refitted step
 
 /-- A settlement, with other memory or not, preserves `WaitersAccounted`. -/
 theorem settle_waiters_accounted (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}

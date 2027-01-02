@@ -76,9 +76,9 @@ theorem bare_ip_loopback_egress_quiet_after
       ok (finChg, ssOut)) :
     iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem start loopbackZeroInstant ⟨[], none⟩ ss true true =
-      ok (.SocketStateChanged, { start with local_turns := 0#u8 }, ⟨[], none⟩, ssOut) := by
-  let ifc : ifaceOn! lm im := { start with local_turns := 0#u8 }
-  replace hQuiet : BareIpLoopbackStackQuiet ifc.stack := hQuiet
+      ok (.SocketStateChanged, loopBegun start, ⟨[], none⟩, ssOut) := by
+  let ifc : ifaceOn! lm im := loopBegun start
+  replace hQuiet : BareIpLoopbackStackQuiet ifc.stack := { hQuiet with }
   let ssNow : AppVecSockets := { ss with tcp := { ss.tcp with now := 0#u64 } }
   let ssQuiet : AppVecSockets := { ss with tcp := { ss.tcp with host := hostAfter, now := 0#u64 } }
   let ssDone : AppVecSockets := { ss with tcp := { ss.tcp with
@@ -103,7 +103,7 @@ theorem bare_ip_loopback_egress_quiet_after
     rw [show ssQuiet.tcp.input = true from hInput]
     simp only [Bool.or_true, ↓reduceIte, Std.bind_ok]
     rfl
-  have hTurn : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice
+  have hTurn : iface.egress.InterfaceOf.turn true false lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ssNow (true, false) true =
       ok (.Nothing, ifc, ⟨[], none⟩, ssDone, true) := by
     unfold iface.egress.InterfaceOf.turn
@@ -138,7 +138,7 @@ theorem bare_ip_loopback_egress_quiet_after
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false
       lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss true = ok ((true, false), ifc, ⟨[], none⟩, ssDone) := by
-    exact (egress_until_blocked_idle hQuiet.inside (bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant ⟨[], none⟩ true
+    exact (egress_until_blocked_idle hQuiet.inside (bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant ⟨[], none⟩ ss true
         hQuiet)).trans hLoop
   have hForQueues : iface.egress.InterfaceOf.egress_for_queues true true false lm.mem im.mem
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩

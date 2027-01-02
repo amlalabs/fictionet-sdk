@@ -89,8 +89,8 @@ theorem accept_ack_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       | plain => keeps_row
     have ackKept : Keeps ackRow eceRow := by
       cases ackStep with
-      | advance _ _ advance =>
-        have kept := advance_una_inner_keeps advance
+      | advance above _ advance =>
+        have kept := advance_una_inner_keeps advance (Nat.le_of_lt above)
         exact kept
       | duplicate _ _ _ _ duplicate => exact duplicate_keeps duplicate
       | keep => keeps_row

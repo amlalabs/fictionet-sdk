@@ -217,13 +217,15 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
   -- The prefix every answer shares: the clock step, no timers (not due), maybe a prune.
   have settled : ∀ {s1 s2 s3 : lm.State},
       LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 →
-      s1 = advanced ∧ s3.owed_up_len = s.owed_up_len ∧ s3.arp_due = s.arp_due := by
+      s3.owed_up_len = s.owed_up_len ∧ s3.now < s3.arp_due := by
     intro s1 s2 s3 settle
     have clockStep : s1 = advanced := Result.ok_injective (settle.advance.symm.trans (advance_spec s now))
     have timers := settle.timers
     have prune := settle.prune
     rw [clockStep] at timers prune
-    refine ⟨clockStep, ?_⟩
+    have arpQuiet : clock < s.arp_due := by
+      change clock.val < s.arp_due.val
+      rwa [clockVal]
     cases timers with
     | due due _ => exact absurd due notDue
     | early _ =>
@@ -238,32 +240,17 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
         obtain ⟨-, -, -, had, -⟩ := prune_owed_post.fields_kept
         rw [hpr] at prune
         obtain rfl := Result.ok_injective prune
-        exact ⟨retained, had⟩
-      | empty _ => exact ⟨rfl, rfl⟩
-  have arpQuiet : ∀ (base : lm.State), base.arp_due = s.arp_due → advanced.now < base.arp_due := by
-    intro base same
-    change clock.val < base.arp_due.val
-    rw [same, clockVal]; exact arpEarly
+        exact ⟨retained, by rw [had, prune_owed_post.now_eq]; exact arpQuiet⟩
+      | empty _ => exact ⟨rfl, arpQuiet⟩
+  have asked {s1 s2 s3 : lm.State} {header} (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3)
+      (ask : LinkEffect.PrepareAsk lm.mem s3 header next) : next.owed_up_len = s.owed_up_len := by
+    obtain ⟨retained, quiet⟩ := settled settle
+    rw [ask.quiet_arp quiet]
+    exact retained
   cases prep with
-  | owed settle =>
-    obtain ⟨-, retained, -⟩ := settled settle
-    exact ⟨retained, fun h => by cases h⟩
-  | nd settle =>
-    obtain ⟨-, retained, -⟩ := settled settle
-    exact ⟨retained, fun h => by cases h⟩
-  | due settle _ empty _ _ _ _ tail =>
-    obtain ⟨clockStep, retained, prunedArp⟩ := settled settle
-    rw [clockStep] at tail
-    obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
-    exact ⟨retained, fun _ => Or.inl empty⟩
-  | idle settle _ empty _ tail =>
-    obtain ⟨clockStep, retained, prunedArp⟩ := settled settle
-    rw [clockStep] at tail
-    obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
-    exact ⟨retained, fun _ => Or.inl empty⟩
-  | held settle hdef held =>
-    obtain ⟨-, retained, -⟩ := settled settle
-    cases held <;> exact ⟨retained, fun _ => Or.inr ⟨_, _, _, settle, hdef⟩⟩
+  | asks settle _ ask | owed settle _ ask => exact ⟨asked settle ask, nofun⟩
+  | rest settle _ ask none_ => exact ⟨asked settle ask, fun _ => .inl none_⟩
+  | held settle hdef held => exact ⟨by rw [held.with_due]; exact (settled settle).1, fun _ => .inr ⟨_, _, _, settle, hdef⟩⟩
 
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     {s next : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)

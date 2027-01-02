@@ -233,6 +233,9 @@ pub struct Owed {
     pub(crate) ts_val: u32,
     /// `TSecr` carried when `ts_present` is true.
     pub(crate) ts_ecr: u32,
+    /// Owed when a connection opened between these ends. Sent after a segment
+    /// of that connection it could end it, so it goes first.
+    pub(crate) goes_first: bool,
 }
 
 impl PartialEq for Owed {
@@ -247,6 +250,7 @@ impl PartialEq for Owed {
             & (self.ts_present == other.ts_present)
             & (self.ts_val == other.ts_val)
             & (self.ts_ecr == other.ts_ecr)
+            & (self.goes_first == other.goes_first)
     }
 }
 
@@ -317,6 +321,10 @@ pub(crate) const DEFERRED_ROWS: u8 = 0x01;
 pub(crate) const DEFERRED_OWED: u8 = 0x02;
 
 /// The host, its rows, and its queued control replies in the arenas `M` names.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own about what the host owes"
+)]
 pub struct Tcp<M: Memory> {
     /// The rows.
     pub(crate) rows: M::Rows,
@@ -332,6 +340,10 @@ pub struct Tcp<M: Memory> {
     /// reply to another peer (RFC 4861 section 7.2.2: "for each neighbor,
     /// retain a small queue of packets").
     pub(crate) owed_behind: usize,
+    /// The last segment that went was an owed reply: a row's goes next, if one
+    /// has any. Replies and rows go in turn, so that neither holds the other
+    /// back.
+    pub(crate) reply_last: bool,
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub(crate) key: [u8; 32],
@@ -425,6 +437,7 @@ where
             owed_start: self.owed_start,
             owed_len: self.owed_len,
             owed_behind: self.owed_behind,
+            reply_last: self.reply_last,
             key: self.key,
             cookies: self.cookies,
             cookie_sent_at: self.cookie_sent_at,
@@ -683,6 +696,7 @@ pub const NO_RESET: Owed = Owed {
     ts_present: false,
     ts_val: 0,
     ts_ecr: 0,
+    goes_first: false,
 };
 
 /// TCP's protocol number.
@@ -749,6 +763,7 @@ impl<M: Memory> Tcp<M> {
             owed_start: 0,
             owed_len: 0,
             owed_behind: 0,
+            reply_last: false,
             key,
             cookies: None,
             cookie_sent_at: None,
@@ -1138,6 +1153,7 @@ impl<M: Memory> Tcp<M> {
                 ts_present,
                 ts_val,
                 ts_ecr,
+                goes_first: false,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
@@ -1150,6 +1166,7 @@ impl<M: Memory> Tcp<M> {
                 ts_present,
                 ts_val,
                 ts_ecr,
+                goes_first: false,
             },
         };
         let _ = self.queue_owed(owed);
@@ -2026,16 +2043,18 @@ impl<M: Memory> Tcp<M> {
                 self.maybe_clear_deferred(eff);
             }
             if self.owed_len > 0 {
-                if let Some(len) = self.next_owed() {
-                    return Some(len);
+                let reply = self.next_owed();
+                if !self.reply_last && reply.is_some() {
+                    return reply;
                 }
-                // Every owed reply waits, for the time to move on or for
-                // `unblocked`, as a deferred row does: a row's segment goes.
-                if let Some((at, len)) = self.choose_rows_cold(eff) {
+                // The rows have their turn, or every owed reply waits, for the
+                // time to move on or for `unblocked`, as a deferred row does.
+                if let Some((at, len)) = self.choose_rows_cold(eff, reply.is_some()) {
                     self.prepared = Prepared::Row(at);
                     return Some(len);
                 }
-                // An abort reset the walk put onto `owed` may go.
+                // No row has a segment. An abort reset the walk put onto
+                // `owed` may go too.
                 return self.next_owed();
             }
         }
@@ -2116,19 +2135,23 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
-    /// Cold row walk used when every owed reply is deferred at `now`:
-    /// the rows ready to send go while the replies wait. Returns
-    /// `Some((row, len))` when a row segment was built, or `None` when no row
-    /// has one. A row's abort reset found on the way goes onto `owed`, behind
-    /// the deferred ones, and the row is offered once more for its own segment.
+    /// Cold row walk used while replies are owed, when the rows have their
+    /// turn or every reply is deferred at `now`. With `reply` one may go, and
+    /// a row that waits for one is passed over
+    /// ([`row_waits`](Self::row_waits)). Returns `Some((row, len))` when a row
+    /// segment was built, or `None` when no row has one. A row's abort reset
+    /// found on the way goes onto `owed`, behind the deferred ones, and the row
+    /// is offered once more for its own segment.
     #[cold]
     #[inline(never)]
-    fn choose_rows_cold(&mut self, now: u64) -> Option<(usize, usize)> {
+    fn choose_rows_cold(&mut self, now: u64, reply: bool) -> Option<(usize, usize)> {
         let count = self.rows.count();
         let mut at = if self.turn < count { self.turn } else { 0 };
         let mut seen = 0;
         while seen < count {
-            if let Some(len) = self.offer(at, now) {
+            if !(reply && self.row_waits(at))
+                && let Some(len) = self.offer(at, now)
+            {
                 match self.prepared {
                     Prepared::Row(row) => return Some((row, len)),
                     Prepared::Reset => {
@@ -2153,6 +2176,27 @@ impl<M: Memory> Tcp<M> {
             }
         }
         None
+    }
+
+    /// Whether a reply that may go now goes before the segments of the row at
+    /// `at`: it was owed between its ends when it opened. In TIME-WAIT none
+    /// does: a SYN that opened nothing there may have marked later ones.
+    fn row_waits(&self, at: usize) -> bool {
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if matches!(row.incarnation.state, State::TimeWait) {
+            return false;
+        }
+        let mut nth = self.chosen_owed();
+        while nth < self.owed_len {
+            let owed = self.owed_at(nth);
+            if owed.goes_first && same_ends(&owed.ends, &row.incarnation.ends) {
+                return true;
+            }
+            nth += 1;
+        }
+        false
     }
 
     /// The device is full and takes no segment at `now`. What the connections
@@ -2374,8 +2418,12 @@ impl<M: Memory> Tcp<M> {
         self.assert_flights();
         let now = self.step_clock(now);
         match self.prepared {
-            Prepared::Reset => self.write_reset(out),
+            Prepared::Reset => {
+                self.write_reset(out);
+                self.reply_last = true;
+            }
             Prepared::Row(row) => {
+                self.reply_last = false;
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
@@ -2409,8 +2457,10 @@ impl<M: Memory> Tcp<M> {
         match self.prepared {
             Prepared::Reset => {
                 let _ = self.take_owed();
+                self.reply_last = true;
             }
             Prepared::Row(row) => {
+                self.reply_last = false;
                 let plan = self.built.plan;
                 if let Some(conn) = self.rows.row_mut(row) {
                     if now > conn.now {
@@ -2508,6 +2558,7 @@ impl<M: Memory> Tcp<M> {
                     // for: the reply is dropped, as one the layer below
                     // refused (`unsent_chosen`).
                     let _ = self.take_owed();
+                    self.reply_last = true;
                 }
             }
             Prepared::Nothing => {}
@@ -2823,8 +2874,10 @@ impl<M: Memory> Tcp<M> {
         resets
     }
 
-    /// Flushes the resets that `resets_first` counts into `self.owed`.
-    fn flush_resets_first(&mut self, at: usize, ends: &Ends) {
+    /// Flushes the resets that `resets_first` counts into `self.owed`. If a
+    /// connection `opens` between `ends`, every reply owed between them goes
+    /// before its segments.
+    fn flush_resets_first(&mut self, at: usize, ends: &Ends, opens: bool) {
         let count = self.rows.count();
         let mut i = 0;
         while i < count {
@@ -2833,6 +2886,36 @@ impl<M: Memory> Tcp<M> {
             }
             i += 1;
         }
+        if opens {
+            self.owed_go_first(ends);
+        }
+    }
+
+    /// Every reply owed between `ends` goes before the segments of the
+    /// connection that opens there.
+    fn owed_go_first(&mut self, ends: &Ends) {
+        let places = self.owed.as_mut();
+        let size = places.len();
+        let mut nth = 0;
+        while nth < self.owed_len {
+            let owed = &mut places[place_after(self.owed_start, nth, size)];
+            if same_ends(&owed.ends, ends) {
+                owed.goes_first = true;
+            }
+            nth += 1;
+        }
+    }
+
+    /// Whether the row a segment was found for may open a connection for it: it
+    /// listens, or gives a SYN in TIME-WAIT to a row that does.
+    fn may_open_from(&self, found: Option<usize>) -> bool {
+        let Some(at) = found else {
+            return false;
+        };
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        matches!(row.incarnation.state, State::Listen | State::TimeWait)
     }
 
     /// Whether the segment may open a connection: a SYN, or an ACK that may
@@ -2889,7 +2972,8 @@ impl<M: Memory> Tcp<M> {
         if self.resets_first(no_row, &ends) > self.owed.as_ref().len() - self.owed_len {
             return false;
         }
-        self.flush_resets_first(no_row, &ends);
+        let opens = self.may_open_from(found);
+        self.flush_resets_first(no_row, &ends, opens);
         true
     }
 
@@ -3037,7 +3121,7 @@ impl<M: Memory> Tcp<M> {
         if self.resets_first(row, &ends) > self.owed.as_ref().len() - self.owed_len {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
-        self.flush_resets_first(row, &ends);
+        self.flush_resets_first(row, &ends, true);
         let generation = self.generation + 1;
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);

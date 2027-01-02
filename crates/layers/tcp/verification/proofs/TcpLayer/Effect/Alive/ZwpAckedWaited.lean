@@ -58,7 +58,7 @@ theorem zwp_acked_waited {una ack : U64} {self taken : conn.Conn B E}
         have persist : persistOpened (waitedRow (closedSince una ack self taken)) =
             (waitTimers (closedSince una ack self taken)).persist := by
           change (match taken.incarnation.retrans.probe_owed with
-            | .Owed => taken.now
+            | .Owed | .Next => taken.now
             | .No => if taken.incarnation.retrans.probe_ms != 0#u64 then seq.FAR
               else (waitTimers (closedSince una ack self taken)).persist) = _
           rw [← unowed, ← unprobed]

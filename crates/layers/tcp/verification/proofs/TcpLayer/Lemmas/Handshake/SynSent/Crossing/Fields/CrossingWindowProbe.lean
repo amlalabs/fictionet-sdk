@@ -33,12 +33,8 @@ theorem crossing_window_probe_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm ro
   have fields := probes.1
   simp only [probeFields, Prod.mk.injEq] at fields
   simp only [Fld.holds, crossingInc_entries]
-  refine .of_not_synAcked (by rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]; exact unacked)
-    (fields.1.trans (not_not.mp fun running => none_ (.inl running))) ?_
-  rw [fields.2.2.2.2]
-  cases owed : row.retrans.probe_owed with
-  | No => rfl
-  | Owed => exact absurd (.inr owed) none_
+  exact .of_not_synAcked (by rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]; exact unacked)
+    (fields.1.trans (no_probe none_).1) (fields.2.2.2.2.trans (no_probe none_).2)
 
 end TcpLayerTopHandshakeSynSentCrossingFields
 

@@ -14,9 +14,7 @@ Proves:
 1. Clock bounds (`places_view_ms_lt_max`, `places_advancedNow_eq_of_le_ms`) and
    `RequestSpacing` preservation across appending `(p, a, v.ms)` to `v.asked`.
 2. `PlacesLinkStateRel` preservation across `PrepareSettle`, `Link::request_header`,
-   and `Link::prepare` on Ethernet router `Places` links, together with the exact
-   three-way readiness classification (`PlacesPrepareReady`) when `prepare` returns
-   `some own`.
+   and `Link::prepare` on Ethernet router `Places` links.
 3. ND wire-format helpers (`places_solicited_node_octets`, `places_group_link_octets`,
    `places_reaches_solicited_node`, `places_ndwire_write_octets`, `places_sendOpts_*`). -/
 
@@ -118,101 +116,13 @@ theorem places_request_spacing_all_append {R : Type} {p : Nat} {v : View R} {l :
     exact LinkLayerArp.request_spacing_append pre v.ms (ha.spacing b pre hpre)
       fun t ht => hspaced t (hpre.subset (List.mem_map_of_mem ht))
 
-/-! ## 2. Readiness classification and `Link::prepare` preservation on Ethernet -/
-
-/-- Exact readiness witness carried from a `some own` result of Ethernet `Link::prepare`
-into the matching `Link::emit` call at the same timestamp `now`. -/
-inductive PlacesPrepareReady (l' : PLink) (now : U64)
-    (own : fictionet_core.layer.Header fictionet_interface_frames.Device) : Prop where
-  | owed (hne : l'.owed_len ≠ 0#usize) (item : Owed)
-      (hget : l'.owed.val[l'.owed_start.val]? = some item)
-      (hlen : Link.owed_len_of Effect.Places.placesMem item = ok own.len)
-  | nd (hz : l'.owed_len = 0#usize)
-      (hnd : discovery.Link.nd_ready_len Effect.Places.placesMem l' now = ok own.len)
-      (hpos : own.len > 0#usize)
-  | arp (hz : l'.owed_len = 0#usize)
-      (hdad : discovery.Link.ready_dad Effect.Places.placesMem l' now = ok l'.nd.own_len)
-      (hns : discovery.Link.ready_ns Effect.Places.placesMem l' now = ok 8#usize)
-      (hrs : discovery.Link.ready_rs Effect.Places.placesMem l' now = ok false)
-      (hlen : own.len = MIN_FRAME)
-      (idx : Usize)
-      (hw : Link.wanted Effect.Places.placesMem l' now = ok idx)
-      (hne : idx ≠ 8#usize)
-
-private theorem places_ready_ns_congr_nd (x y : PLink) (now : U64) (hxy : x.nd = y.nd) :
-    discovery.Link.ready_ns Effect.Places.placesMem x now =
-      discovery.Link.ready_ns Effect.Places.placesMem y now := by
-  have hrl : ∀ (m : Nat) (pl : Usize), 8 - pl.val = m → pl.val ≤ 8 →
-      discovery.Link.ready_ns_loop Effect.Places.placesMem x.medium x.receive_limit x.device_mtu x.address x.addresses x.addresses_len x.ipv4_broadcasts x.broadcasts_capacity x.broadcasts_len x.neighbours x.neighbours_used x.neighbour_hint x.keep_ms x.unreachable_ms x.nd.own x.nd.own_len x.nd.cache x.nd.routers x.nd.base_reachable_ms x.nd.reachable_ms x.nd.retrans_ms x.nd.cur_hop_limit x.nd.link_mtu x.nd.dad_transmits x.nd.solicitations x.nd.solicit_at x.nd.random x.nd.nonces x.nd.generation x.nd.router_told x.nd.router_next x.nd.dests x.nd.enabled x.nd.enabled_at x.nd.rs_delay x.nd.last_rs x.nd.ns_unheld x.nd.dest_next x.owed x.owed_start x.owed_len x.owed_up x.owed_up_start x.owed_up_len x.upward_notices x.now x.due x.arp_due x.deferred x.last_deferral x.prior_deferral now 8#usize x.nd.cache.to_slice pl =
-      discovery.Link.ready_ns_loop Effect.Places.placesMem y.medium y.receive_limit y.device_mtu y.address y.addresses y.addresses_len y.ipv4_broadcasts y.broadcasts_capacity y.broadcasts_len y.neighbours y.neighbours_used y.neighbour_hint y.keep_ms y.unreachable_ms y.nd.own y.nd.own_len y.nd.cache y.nd.routers y.nd.base_reachable_ms y.nd.reachable_ms y.nd.retrans_ms y.nd.cur_hop_limit y.nd.link_mtu y.nd.dad_transmits y.nd.solicitations y.nd.solicit_at y.nd.random y.nd.nonces y.nd.generation y.nd.router_told y.nd.router_next y.nd.dests y.nd.enabled y.nd.enabled_at y.nd.rs_delay y.nd.last_rs y.nd.ns_unheld y.nd.dest_next y.owed y.owed_start y.owed_len y.owed_up y.owed_up_start y.owed_up_len y.upward_notices y.now y.due y.arp_due y.deferred y.last_deferral y.prior_deferral now 8#usize y.nd.cache.to_slice pl := by
-    intro m; induction m with
-    | zero =>
-      intro pl _ _
-      rw [discovery.Link.ready_ns_loop.eq_1, discovery.Link.ready_ns_loop.eq_1,
-        ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]
-    | succ m ih =>
-      intro pl _ _
-      have hlt : pl < 8#usize := by scalar_tac
-      have h8x : x.nd.cache.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, x.nd.cache.property]
-      obtain ⟨n, hn, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec x.nd.cache.to_slice pl (by omega))
-      have hny : Slice.index_usize y.nd.cache.to_slice pl = ok n := by rw [← hxy]; exact hn
-      obtain ⟨b1, hb1⟩ : ∃ b1, when_elapsed n.ns_spaced_from now x.nd.retrans_ms = ok b1 :=
-        ⟨_, LinkLayerState.when_elapsed_spec n.ns_spaced_from now x.nd.retrans_ms⟩
-      have hb1y : when_elapsed n.ns_spaced_from now y.nd.retrans_ms = ok b1 := by rw [← hxy]; exact hb1
-      obtain ⟨p1, hp1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (by scalar_tac))
-      rw [discovery.Link.ready_ns_loop.eq_1, discovery.Link.ready_ns_loop.eq_1, ite_eq_left hlt, ite_eq_left hlt]
-      simp only [hn, hny, Std.bind_ok]
-      cases n.want_ns <;> (
-        dsimp only [discovery.Link.ns_ready]
-        simp only [Std.bind_ok, hb1, hb1y]
-        refine ite_congr rfl (fun _ => rfl) (fun _ => ?_)
-        simp only [hp1, Std.bind_ok]; exact ih p1 (by scalar_tac) (by scalar_tac))
-  unfold discovery.Link.ready_ns; simp only [Effect.Interface.places_cache_len_eq, Std.bind_ok]
-  rw [show nd.Nd.assigned_source Effect.Places.placesMem x.nd = nd.Nd.assigned_source Effect.Places.placesMem y.nd by rw [hxy]]
-  congr 1; funext src; refine ite_congr rfl (fun _ => rfl) (fun _ => ?_)
-  simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok]; exact hrl 8 0#usize rfl (by decide)
-
-private theorem places_nd_quiet_of_ready_len_zero {s : PLink} {now : U64} {len : Usize}
-    (hinv : PlacesLinkInv s) (hextra : Top.ExtraSettleInv s)
-    (hnd : discovery.Link.nd_ready_len Effect.Places.placesMem s now = ok len)
-    (hnotpos : ¬ (len > 0#usize)) :
-    discovery.Link.ready_dad Effect.Places.placesMem s now = ok s.nd.own_len ∧
-    discovery.Link.ready_ns Effect.Places.placesMem s now = ok 8#usize ∧
-    discovery.Link.ready_rs Effect.Places.placesMem s now = ok false := by
-  have hlen0 : len.val = 0 := by have : ¬ (0 < len.val) := hnotpos; omega
-  obtain ⟨dad, hdad, hdadle, _⟩ := Top.places_ready_dad_ok s now hinv
-  obtain ⟨ns, hns, hnsle⟩ := Top.places_ready_ns_ok s now hinv
-  have hrs := Top.places_ready_rs_false (now := now) hextra
-  unfold discovery.Link.nd_ready_len at hnd; rw [hdad, Std.bind_ok] at hnd
-  by_cases hdl : dad < s.nd.own_len
-  · rw [ite_eq_left hdl] at hnd
-    change Std.bind (Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.own) _ = _ at hnd
-    rw [LinkLayerState.array_as_ref_eq, Std.bind_ok] at hnd
-    obtain ⟨_, _, hnd⟩ := Library.bind_ok_inv hnd
-    obtain ⟨msg, _, hnd⟩ := Library.bind_ok_inv hnd
-    obtain ⟨pl, hpl, hadd⟩ := Library.bind_ok_inv hnd
-    obtain ⟨_, pl_post⟩ := LinkLayerNdWire.ndwire_packet_len_spec msg
-    obtain rfl := Library.ok_inj (hpl.symm.trans pl_post.run)
-    have hv := Library.add_val hadd; have hge := pl_post.len_ge
-    have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
-    omega
-  · have hdad_eq : dad = s.nd.own_len := UScalar.eq_of_val_eq (by scalar_tac)
-    rw [ite_eq_right hdl, hns, Std.bind_ok, Effect.Interface.places_cache_len_eq, Std.bind_ok] at hnd
-    by_cases hnsl : ns < 8#usize
-    · rw [ite_eq_left hnsl] at hnd
-      obtain ⟨i2, hi2, hnd⟩ := Library.bind_ok_inv hnd
-      obtain ⟨i3, hi3, hadd⟩ := Library.bind_ok_inv hnd
-      have hv1 := Library.add_val hi2; have hv2 := Library.add_val hi3; have hv3 := Library.add_val hadd
-      have h14 : (HEADER : Usize).val = 14 := by simp [LinkEffect.header_eq]
-      omega
-    · have hns_eq : ns = 8#usize := UScalar.eq_of_val_eq (by scalar_tac)
-      rw [hdad_eq] at hdad; rw [hns_eq] at hns; exact ⟨hdad, hns, hrs⟩
+/-! ## 2. `Link::prepare` preservation on Ethernet -/
 
 private theorem places_prepare_settle_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
     {l s1 s2 s3 : PLink} {now : U64}
     (h : PlacesLinkStateRel p set v l) (heth : l.medium = .Ethernet) (hms : now.val = v.ms)
     (hsettle : LinkEffect.PrepareSettle Effect.Places.placesMem l now s1 s2 s3) :
-    PlacesLinkStateRel p set v s3 ∧ s3.medium = .Ethernet ∧ s3.now = now ∧ s1.now = now := by
+    PlacesLinkStateRel p set v s3 ∧ s3.medium = .Ethernet ∧ s3.now = now := by
   have hadv := hsettle.advance
   have hs1_now : s1.now = now := by
     rw [LinkEffect.advance_eq] at hadv; obtain rfl := Library.ok_inj hadv
@@ -231,13 +141,11 @@ private theorem places_prepare_settle_eth {R : Type} {p : Nat} {set : PortSet} {
     | due _ htm =>
       obtain ⟨h2r, h2e, h2n⟩ := places_timers_eth_preserves hs1_rel hs1_eth htm (hs1_now ▸ (hs1_rel.asked_inv hs1_eth).now_le_ms)
       exact ⟨h2r, h2e, h2n.trans hs1_now⟩
-  have h3 : PlacesLinkStateRel p set v s3 ∧ s3.medium = .Ethernet ∧ s3.now = now := by
-    cases hsettle.prune with
-    | empty _ => exact h2
-    | owed _ hpr =>
-      obtain ⟨h3r, h3e, h3n⟩ := places_prune_owed_eth_preserves h2.1 h2.2.1 hpr (hs1_rel.asked_inv hs1_eth).now_le_ms
-      exact ⟨h3r, h3e, h3n.trans h2.2.2⟩
-  exact ⟨h3.1, h3.2.1, h3.2.2, hs1_now⟩
+  cases hsettle.prune with
+  | empty _ => exact h2
+  | owed _ hpr =>
+    obtain ⟨h3r, h3e, h3n⟩ := places_prune_owed_eth_preserves h2.1 h2.2.1 hpr (hs1_rel.asked_inv hs1_eth).now_le_ms
+    exact ⟨h3r, h3e, h3n.trans h2.2.2⟩
 
 private theorem places_with_due_eth_preserves {R : Type} {p : Nat} {set : PortSet} {v : View R}
     {s : PLink} {due : U64}
@@ -254,15 +162,11 @@ private theorem places_request_header_eth_preserves {R : Type} {p : Nat} {set : 
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : PlacesLinkStateRel p set v s) (heth : s.medium = .Ethernet)
     (hrun : Link.request_header Effect.Places.placesMem s = ok (o, s')) :
-    PlacesLinkStateRel p set v s' ∧ s'.medium = .Ethernet ∧ s'.now = s.now ∧
-    s'.nd = s.nd ∧ s'.owed_len = s.owed_len ∧ s'.due = s.due ∧
-    (∀ own, o = some own →
-      own.len = MIN_FRAME ∧ ∃ idx, Link.wanted Effect.Places.placesMem s' s'.now = ok idx ∧ idx ≠ 8#usize) := by
+    PlacesLinkStateRel p set v s' ∧ s'.medium = .Ethernet ∧ s'.now = s.now := by
   cases (LinkEffect.request_header_effect Effect.Places.placesMem s o s').mp hrun with
-  | early _ => exact ⟨h, heth, rfl, rfl, rfl, rfl, fun _ hc => by cases hc⟩
+  | early _ => exact ⟨h, heth, rfl⟩
   | scanned _ hfail hscan =>
     obtain ⟨hs1_rel, hs1_eth, hs1_now⟩ := places_fail_due_arp_eth_preserves h heth rfl hfail
-    have hff := LinkEffect.fail_due_arp_frame Effect.Places.placesMem hfail
     have hsf := hscan.frame
     have hs'_extra := Top.places_request_header_extra_inv h.inv h.extra hrun
     have hs'_inv : PlacesLinkInv s' := by rw [hsf]; exact Top.placesLinkInv_copy hs1_rel.inv
@@ -272,75 +176,48 @@ private theorem places_request_header_eth_preserves {R : Type} {p : Nat} {set : 
         (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf])
         (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf]) (by rw [hsf])
         (places_owed_inv_of_ring_eq (hs1_rel.owed_inv hs1_eth) (by rw [hsf]) (by rw [hsf]) (by rw [hsf]))
-    refine ⟨hs'_rel, by rw [hsf]; exact hs1_eth, by rw [hsf]; exact hs1_now,
-      by rw [hsf]; dsimp only; rw [hff], by rw [hsf]; dsimp only; rw [hff],
-      by rw [hsf]; dsimp only; rw [hff], fun own hown => ?_⟩
-    subst hown
-    obtain ⟨rfl, hown_eq, idx, cnt, hw, hcnt, hne⟩ := hscan.ready_of_some
-    rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
-    exact ⟨congrArg fictionet_core.layer.Header.len hown_eq, idx, by rw [hs1_now]; exact hw, hne⟩
+    exact ⟨hs'_rel, by rw [hsf]; exact hs1_eth, by rw [hsf]; exact hs1_now⟩
+
+private theorem places_prepare_ask_eth_preserves {R : Type} {p : Nat} {set : PortSet} {v : View R} {s s' : PLink} {o}
+    (h : PlacesLinkStateRel p set v s) (heth : s.medium = .Ethernet)
+    (ask : LinkEffect.PrepareAsk Effect.Places.placesMem s o s') :
+    PlacesLinkStateRel p set v s' ∧ s'.medium = .Ethernet ∧ s'.now = s.now := by
+  have harp : ∀ {t : PLink}, PlacesLinkStateRel p set v t → t.medium = .Ethernet →
+      LinkEffect.PrepareArp Effect.Places.placesMem t.now t o s' →
+      PlacesLinkStateRel p set v s' ∧ s'.medium = .Ethernet ∧ s'.now = t.now := by
+    intro t ht het tail
+    clear ask
+    cases tail with
+    | quiet _ => exact ⟨ht, het, rfl⟩
+    | request _ hreq => exact places_request_header_eth_preserves ht het hreq
+  cases ask with
+  | nd _ _ _ => exact ⟨h, heth, rfl⟩
+  | @due _ _ due _ _ _ _ hnext tail =>
+    exact harp (t := { s with due := due }) (places_with_due_eth_preserves h heth hnext) heth tail
+  | idle _ tail => exact harp h heth tail
 
 /-- Ethernet `Link::prepare` on router `Places` is total, preserves `PlacesLinkStateRel`,
-leaves `l'.now = now`, and when it returns `some own`, establishes `PlacesPrepareReady l' now own`. -/
+and leaves `l'.now = now`. -/
 theorem places_prepare_eth_step {R : Type} {p : Nat} {set : PortSet} {v : View R} {l : PLink}
     (now : U64) (h : PlacesLinkStateRel p set v l) (heth : l.medium = .Ethernet)
     (hms : now.val = v.ms) :
     ∃ o l',
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
         Effect.Places.placesMem l now = ok (o, l') ∧
-      PlacesLinkStateRel p set v l' ∧ l'.medium = .Ethernet ∧ l'.now = now ∧
-      ∀ own, o = some own → PlacesPrepareReady l' now own := by
+      PlacesLinkStateRel p set v l' ∧ l'.medium = .Ethernet ∧ l'.now = now := by
   obtain ⟨o, l', hprep, _, _, _⟩ :=
-    Top.places_prepare_emit_ok_inv_now l now h.inv (fun x t ⟨o0, hp0⟩ hxinv hge hlt =>
-      Top.places_due_sound_of_le_now hxinv (Top.places_prepare_extra_inv h.inv h.extra hp0) hge hlt)
+    Top.places_prepare_emit_ok_inv_now l now h.inv
   refine ⟨o, l', hprep, ?_⟩
   cases LinkEffect.prepare_to_run Effect.Places.placesMem l now o l' hprep with
-  | owed hsettle _ hne hslice hidx hlen =>
-    obtain ⟨hs3_rel, hs3_eth, hs3_now, _⟩ := places_prepare_settle_eth h heth hms hsettle
-    change Array.Insts.CoreConvertAsRefSlice.as_ref _ = ok _ at hslice
-    rw [LinkLayerState.array_as_ref_eq] at hslice; obtain rfl := Library.ok_inj hslice
-    obtain ⟨_, hget⟩ := places_slice_get_eq l'.owed hidx
-    exact ⟨hs3_rel, hs3_eth, hs3_now, fun own hown => by obtain rfl := Option.some.inj hown; exact .owed hne _ hget hlen⟩
-  | nd hsettle _ hz _ hnd hpos =>
-    obtain ⟨hs3_rel, hs3_eth, hs3_now, hs1_now⟩ := places_prepare_settle_eth h heth hms hsettle
-    rw [hs1_now] at hnd
-    exact ⟨hs3_rel, hs3_eth, hs3_now, fun own hown => by obtain rfl := Option.some.inj hown; exact .nd hz hnd hpos⟩
-  | @due s1 s2 s3 _ len due _ hsettle _ hz _ hnd hnotpos hnext harp =>
-    obtain ⟨hs3_rel, hs3_eth, hs3_now, hs1_now⟩ := places_prepare_settle_eth h heth hms hsettle
-    rw [hs1_now] at hnd harp
-    obtain ⟨hdad3, hns3, hrs3⟩ := places_nd_quiet_of_ready_len_zero hs3_rel.inv hs3_rel.extra hnd hnotpos
-    have hs3d_rel := places_with_due_eth_preserves hs3_rel hs3_eth hnext
-    cases harp with
-    | quiet _ => exact ⟨hs3d_rel, hs3_eth, hs3_now, fun _ hc => by cases hc⟩
-    | request _ hreq =>
-      obtain ⟨hl'_rel, hl'_eth, hl'_now, hl'_nd, hl'_owed, _, hl'_some⟩ :=
-        places_request_header_eth_preserves hs3d_rel hs3_eth hreq
-      have hl'_now_eq : l'.now = now := hl'_now.trans hs3_now
-      refine ⟨hl'_rel, hl'_eth, hl'_now_eq, fun own hown => ?_⟩
-      obtain ⟨hlen, idx, hw, hne⟩ := hl'_some own hown; rw [hl'_now_eq] at hw
-      exact .arp (hl'_owed.trans hz) (by unfold discovery.Link.ready_dad; rw [hl'_nd]; exact hdad3)
-        (by rw [places_ready_ns_congr_nd l' s3 now hl'_nd]; exact hns3)
-        (by unfold discovery.Link.ready_rs; rw [hl'_nd]; exact hrs3) hlen idx hw hne
-  | @idle s1 s2 s3 _ _ hsettle _ hz hnotdue harp =>
-    obtain ⟨hs3_rel, hs3_eth, hs3_now, hs1_now⟩ := places_prepare_settle_eth h heth hms hsettle
-    rw [hs1_now] at hnotdue harp
-    cases harp with
-    | quiet _ => exact ⟨hs3_rel, hs3_eth, hs3_now, fun _ hc => by cases hc⟩
-    | request _ hreq =>
-      obtain ⟨hl'_rel, hl'_eth, hl'_now, _, hl'_owed, hl'_due, hl'_some⟩ :=
-        places_request_header_eth_preserves hs3_rel hs3_eth hreq
-      have hl'_now_eq : l'.now = now := hl'_now.trans hs3_now
-      refine ⟨hl'_rel, hl'_eth, hl'_now_eq, fun own hown => ?_⟩
-      obtain ⟨hlen, idx, hw, hne⟩ := hl'_some own hown; rw [hl'_now_eq] at hw
-      have hlt_due : now < l'.due := by rw [hl'_due]; have : ¬ (s3.due.val ≤ now.val) := hnotdue; scalar_tac
-      obtain ⟨hdad', hns', hrs'⟩ :=
-        Top.places_due_sound_of_le_now hl'_rel.inv hl'_rel.extra (by rw [hl'_now_eq]) hlt_due
-      exact .arp (hl'_owed.trans hz) hdad' hns' hrs' hlen idx hw hne
+  | asks hsettle _ ask | owed hsettle _ ask _ _ _ _ | rest hsettle _ ask _ =>
+    obtain ⟨hs3_rel, hs3_eth, hs3_now⟩ := places_prepare_settle_eth h heth hms hsettle
+    obtain ⟨hrel, heth', hnow'⟩ := places_prepare_ask_eth_preserves hs3_rel hs3_eth ask
+    exact ⟨hrel, heth', hnow'.trans hs3_now⟩
   | held hsettle _ hheld =>
-    obtain ⟨hs3_rel, hs3_eth, hs3_now, _⟩ := places_prepare_settle_eth h heth hms hsettle
+    obtain ⟨hs3_rel, hs3_eth, hs3_now⟩ := places_prepare_settle_eth h heth hms hsettle
     cases hheld with
-    | owed _ | nd _ _ _ _ | idle _ _ => exact ⟨hs3_rel, hs3_eth, hs3_now, fun _ hc => by cases hc⟩
-    | due _ _ _ _ hnext => exact ⟨places_with_due_eth_preserves hs3_rel hs3_eth hnext, hs3_eth, hs3_now, fun _ hc => by cases hc⟩
+    | nd _ _ _ | idle _ => exact ⟨hs3_rel, hs3_eth, hs3_now⟩
+    | due _ _ _ hnext => exact ⟨places_with_due_eth_preserves hs3_rel hs3_eth hnext, hs3_eth, hs3_now⟩
 
 /-! ## 3. Solicited-node, multicast MAC, and ND wire-encoding helpers -/
 

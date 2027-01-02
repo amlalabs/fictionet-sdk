@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Top.GlueSettlePrepare
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.RememberNeighbour
@@ -7,6 +8,7 @@ import LinkLayer.Effect.AskAt
 import LinkLayer.Effect.SetIpv4Broadcasts
 import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Effect.Wrap
+import LinkLayer.Effect.EmitSteps
 
 /-! # `ExtraSettleInv` preservation for send, poll, and emit `Link` operations
 
@@ -256,28 +258,33 @@ theorem places_prepare_extra_inv {s s' : PLink} {now : U64}
     cases hs.prune with
     | empty _ => exact h2
     | owed _ hp => exact ⟨(places_prune_owed_inv h2.1 hp).1, (places_prune_owed_extra_inv h2.1 h2.2 hp).1⟩
+  have harp : ∀ {t : U64} {a b : PLink} {header}, LinkEffect.PrepareArp Effect.Places.placesMem t a header b →
+      PlacesLinkInv a → ExtraSettleInv a → ExtraSettleInv b := by
+    intro _ _ _ _ arp hi hx
+    cases arp with
+    | quiet => exact hx
+    | request _ hr => exact places_request_header_extra_inv hi hx hr
+  have hdue : ∀ {a : PLink} {due : U64}, PlacesLinkInv a → ExtraSettleInv a →
+      discovery.Link.next_due Effect.Places.placesMem a = ok due → ExtraSettleInv { a with due := due } := by
+    intro _ _ hi hx hnext
+    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hi.own_len_le hnext
+    exact { hx with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
+  have hask : ∀ {a b : PLink} {header}, LinkEffect.PrepareAsk Effect.Places.placesMem a header b →
+      PlacesLinkInv a ∧ ExtraSettleInv a → ExtraSettleInv b := by
+    intro _ _ _ ask ⟨hi, hx⟩
+    cases ask with
+    | nd => exact hx
+    | due _ _ _ hnext arp => exact harp arp (placesLinkInv_copy hi) (hdue hi hx hnext)
+    | idle _ arp => exact harp arp hi hx
   cases LinkEffect.prepare_to_run Effect.Places.placesMem s now o s' h with
-  | owed hs _ _ _ _ _ | nd hs _ _ _ _ _ => exact (hsettle hs).2
-  | @due _ _ s3 _ _ due _ hs _ _ _ _ _ hnext harp =>
-    obtain ⟨hi3, hx3⟩ := hsettle hs
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
-    have hx3d : ExtraSettleInv { s3 with due := due } :=
-      { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
-    cases harp with
-    | quiet _ => exact hx3d
-    | request _ hr => exact places_request_header_extra_inv (placesLinkInv_copy hi3) hx3d hr
-  | idle hs _ _ _ harp =>
-    obtain ⟨hi3, hx3⟩ := hsettle hs
-    cases harp with
-    | quiet _ => exact hx3
-    | request _ hr => exact places_request_header_extra_inv hi3 hx3 hr
+  | asks hs _ ask => exact hask ask (hsettle hs)
+  | owed hs _ ask => exact hask ask (hsettle hs)
+  | rest hs _ ask => exact hask ask (hsettle hs)
   | held hs _ hheld =>
     obtain ⟨hi3, hx3⟩ := hsettle hs
     cases hheld with
-    | owed _ | nd _ _ _ _ | idle _ _ => exact hx3
-    | @due _ due _ _ _ _ hnext =>
-      obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := places_next_due_le_dad_and_ns hi3.own_len_le hnext
-      exact { hx3 with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
+    | nd | idle => exact hx3
+    | due _ _ _ hnext => exact hdue hi3 hx3 hnext
 
 /-- `Link::set_ipv4_broadcasts` preserves `ExtraSettleInv`. -/
 theorem places_set_ipv4_broadcasts_extra_inv {s s' : PLink} {broadcasts : Slice U32}
@@ -643,14 +650,14 @@ private theorem places_emit_ns_extra_inv {s s' : PLink} {now : U64} {place : Usi
 
 private theorem places_write_request_extra_inv {s s' : PLink} {out out' : Slice U8}
     (hextra : ExtraSettleInv s)
-    (h : Link.write_request Effect.Places.placesMem s out = ok (s', out')) :
+    (h : Link.write_request Effect.Places.placesMem s out = ok (true, s', out')) :
     ExtraSettleInv s' := by
   unfold Link.write_request at h
   obtain ⟨at_, hwanted, h⟩ := Library.bind_ok_inv h
   obtain ⟨cnt, hcnt, h⟩ := Library.bind_ok_inv h
   rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
   by_cases heq : at_ = 8#usize
-  · rw [ite_eq_left heq] at h; obtain ⟨rfl, _⟩ := Library.ok_pair_inj h; exact hextra
+  · rw [ite_eq_left heq] at h; cases (Prod.mk.inj (Library.ok_inj h)).1
   · rw [ite_eq_right heq] at h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -664,33 +671,19 @@ private theorem places_write_request_extra_inv {s s' : PLink} {out out' : Slice 
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, hrearm, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rfl, _⟩ := Library.ok_pair_inj h
+    obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj (Library.ok_inj h)).2
     have hlt := places_slice_index_mut_lt himut
     obtain ⟨⟨n1', put'⟩, him', hn1'v, hput'v⟩ :=
       LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s.neighbours.to_slice at_ hlt)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (himut.symm.trans him')
     have hasks_n1 : LinkEffect.isPending n1.kept ∧ n1.want = .Yes ∧ n1.sent.val < 3 ∧
         LinkEffect.spacedNow n1.asked s.now = true ∧ s.addresses_len ≠ 0#usize := by
-      cases (LinkEffect.wanted_effect Effect.Places.placesMem s s.now at_).mp hwanted with
-      | unaddressed hlen _ =>
-        rw [Effect.Interface.places_neighbours_len_eq] at hlen; obtain rfl := Library.ok_inj hlen
-        exact absurd rfl heq
-      | scan hlen haddr hfirst =>
-        rw [Effect.Interface.places_neighbours_len_eq] at hlen; obtain rfl := Library.ok_inj hlen
-        cases hfirst with
-        | none _ => exact absurd rfl heq
-        | hit _ _ _ hhit =>
-          cases hhit with
-          | hit hasRef hidx hasks =>
-            change Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours = ok _ at hasRef
-            rw [LinkLayerState.array_as_ref_eq] at hasRef; obtain rfl := Library.ok_inj hasRef
-            obtain ⟨m, hm, hmv⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice at_ hlt)
-            have hm_eq := Library.ok_inj (hidx.symm.trans hm)
-            rw [hm_eq] at hasks
-            have hmeq : m = n1 := hmv.trans hn1'v.symm
-            rw [hmeq] at hasks
-            obtain ⟨hp, hw, hs3, hsp⟩ := (LinkEffect.asksNow_eq_true n1 s.now).mp hasks
-            exact ⟨hp, hw, hs3, hsp, haddr⟩
+      have row : s.neighbours.val[at_.val]? = some n1 := by
+        have below : at_.val < s.neighbours.val.length := by simpa [Slice.length, Array.val_to_slice] using hlt
+        rw [List.getElem?_eq_getElem below]; simpa [Array.val_to_slice] using congrArg some hn1'v.symm
+      obtain ⟨haddr, asks⟩ := Effect.Interface.places_wanted_row hwanted (Effect.Interface.places_neighbours_len_eq s) heq row
+      obtain ⟨hp, hw, hs3, hsp⟩ := (LinkEffect.asksNow_eq_true n1 s.now).mp asks
+      exact ⟨hp, hw, hs3, hsp, haddr⟩
     have hsent_lt3 : n1.sent.val < 3 := hasks_n1.2.2.1
     have hi1v := Library.add_val hi1; have hone : (1#u8).val = 1 := rfl
     let sMid : PLink :=
@@ -727,54 +720,43 @@ theorem places_emit_extra_inv {s s' : PLink} {now : U64} {out out' : Slice U8}
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
       Effect.Places.placesMem s now out = ok (s', out')) :
     ExtraSettleInv s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
-  obtain ⟨s1, hadv, h⟩ := Library.bind_ok_inv h
-  have hi1 := Effect.Interface.places_advance_inv hinv hadv
-  have hx1 := places_advance_extra_inv hextra hadv
-  split at h
-  · obtain ⟨⟨b, s2, out1⟩, hnd, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    have hx2 : ExtraSettleInv s2 := by
-      unfold discovery.Link.write_nd_ready at hnd
-      obtain ⟨dad, hdad, hnd⟩ := Library.bind_ok_inv hnd
-      by_cases hdl : dad < s1.nd.own_len
-      · rw [ite_eq_left hdl] at hnd
-        obtain ⟨⟨s2', _⟩, hemit, hnd⟩ := Library.bind_ok_inv hnd; simp only [Std.uncurry_apply_pair] at hnd
+  have hi1 : PlacesLinkInv (LinkEffect.advancedLink s now) := placesLinkInv_copy hinv
+  have hx1 := places_advance_extra_inv hextra (LinkEffect.advance_eq _ s now)
+  have steps := LinkEffect.emit_steps _ h
+  generalize LinkEffect.advancedLink s now = s1 at hi1 hx1 steps
+  cases steps with
+  | arp _ _ run => exact places_write_request_extra_inv hx1 run
+  | owed _ _ _ run => exact places_pop_owed_extra_inv hx1 run
+  | nothing => exact hx1
+  | nd _ hnd =>
+    unfold discovery.Link.write_nd_ready at hnd
+    obtain ⟨dad, hdad, hnd⟩ := Library.bind_ok_inv hnd
+    by_cases hdl : dad < s1.nd.own_len
+    · rw [ite_eq_left hdl] at hnd
+      obtain ⟨⟨s2', _⟩, hemit, hnd⟩ := Library.bind_ok_inv hnd; simp only [Std.uncurry_apply_pair] at hnd
+      obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hnd)
+      refine places_emit_dad_extra_inv hi1 hx1 ?_ hemit
+      unfold discovery.Link.ready_dad at hdad; simp only [lift, Std.bind_ok] at hdad
+      obtain ⟨owned, howned, hloop⟩ := Library.bind_ok_inv hdad
+      obtain ⟨holen, hoget⟩ := places_nd_owned_spec hi1.own_len_le howned
+      intro o hget
+      have htr_eq : core.convert.num.FromU32U8.from s1.nd.dad_transmits = 1#u32 := by
+        rw [hx1.dad_transmits_eq]; unfold nd.DUP_ADDR_DETECT_TRANSMITS; decide
+      have htr_val : s1.nd.dad_transmits.val = 1 := by
+        rw [hx1.dad_transmits_eq]; unfold nd.DUP_ADDR_DETECT_TRANSMITS; decide
+      have := places_ready_dad_hit_lt s1.now _ s1.nd.retrans_ms owned owned.length 0#usize dad
+        (by scalar_tac) (by scalar_tac) hloop (by scalar_tac) o (by rw [hoget dad.val hdl]; exact hget)
+      rw [htr_eq] at this; scalar_tac
+    · rw [ite_eq_right hdl] at hnd
+      obtain ⟨ns, _, hnd⟩ := Library.bind_ok_inv hnd
+      obtain ⟨clen, hclen, hnd⟩ := Library.bind_ok_inv hnd
+      split at hnd
+      · obtain ⟨⟨s2', _⟩, hemit, hnd⟩ := Library.bind_ok_inv hnd; simp only [Std.uncurry_apply_pair] at hnd
         obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hnd)
-        refine places_emit_dad_extra_inv hi1 hx1 ?_ hemit
-        unfold discovery.Link.ready_dad at hdad; simp only [lift, Std.bind_ok] at hdad
-        obtain ⟨owned, howned, hloop⟩ := Library.bind_ok_inv hdad
-        obtain ⟨holen, hoget⟩ := places_nd_owned_spec hi1.own_len_le howned
-        intro o hget
-        have htr_eq : core.convert.num.FromU32U8.from s1.nd.dad_transmits = 1#u32 := by
-          rw [hx1.dad_transmits_eq]; unfold nd.DUP_ADDR_DETECT_TRANSMITS; decide
-        have htr_val : s1.nd.dad_transmits.val = 1 := by
-          rw [hx1.dad_transmits_eq]; unfold nd.DUP_ADDR_DETECT_TRANSMITS; decide
-        have := places_ready_dad_hit_lt s1.now _ s1.nd.retrans_ms owned owned.length 0#usize dad
-          (by scalar_tac) (by scalar_tac) hloop (by scalar_tac) o (by rw [hoget dad.val hdl]; exact hget)
-        rw [htr_eq] at this; scalar_tac
-      · rw [ite_eq_right hdl] at hnd
-        obtain ⟨ns, _, hnd⟩ := Library.bind_ok_inv hnd
-        obtain ⟨clen, hclen, hnd⟩ := Library.bind_ok_inv hnd
-        split at hnd
-        · obtain ⟨⟨s2', _⟩, hemit, hnd⟩ := Library.bind_ok_inv hnd; simp only [Std.uncurry_apply_pair] at hnd
-          obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hnd)
-          exact places_emit_ns_extra_inv hi1 hx1 hemit
-        · obtain ⟨brs, hrs, hnd⟩ := Library.bind_ok_inv hnd
-          rw [places_ready_rs_false hx1] at hrs; obtain rfl := Library.ok_inj hrs
-          simp only [Bool.false_eq_true, ↓reduceIte] at hnd
-          obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hnd); exact hx1
-    cases b with
-    | true => simp only [↓reduceIte] at h; obtain ⟨rfl, _⟩ := Library.ok_pair_inj h; exact hx2
-    | false => simp only [Bool.false_eq_true, ↓reduceIte] at h; exact places_write_request_extra_inv hx2 h
-  · obtain ⟨⟨owed, s2⟩, hpop, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    have hx2 := places_pop_owed_extra_inv hx1 hpop
-    cases owed with
-    | Arp _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; obtain ⟨rfl, _⟩ := Library.ok_pair_inj h; exact hx2
-    | Nd _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨rfl, _⟩ := Library.ok_pair_inj h; exact hx2
+        exact places_emit_ns_extra_inv hi1 hx1 hemit
+      · obtain ⟨brs, hrs, hnd⟩ := Library.bind_ok_inv hnd
+        rw [places_ready_rs_false hx1] at hrs; obtain rfl := Library.ok_inj hrs
+        simp only [Bool.false_eq_true, ↓reduceIte] at hnd
+        cases (Prod.mk.inj (Library.ok_inj hnd)).1
 
 end RouterProofs.Top

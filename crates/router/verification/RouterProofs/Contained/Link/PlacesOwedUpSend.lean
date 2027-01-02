@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesOwedUpOps
 
 /-! # `PlacesOwedUpInvWith` preservation across `prepare`, `emit`, and `want` -/
@@ -17,7 +18,7 @@ theorem placesOwedUpInv_prepare {mode : NoSourceMode} {R : Type} {p : Nat} {set 
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare placesMem s now = ok (o, s')) :
     PlacesOwedUpInvWith mode p v s' := by
   have hsettle : ∀ {s1 s2 s3 : PLink}, LinkEffect.PrepareSettle placesMem s now s1 s2 s3 →
-      PlacesLinkStateRel p set v s3 ∧ s3.medium = .Ethernet ∧ s3.now = s1.now ∧ PlacesOwedUpInvWith mode p v s3 := by
+      PlacesLinkStateRel p set v s3 ∧ s3.medium = .Ethernet ∧ PlacesOwedUpInvWith mode p v s3 := by
     intro s1 s2 s3 ps
     have hs1_eq : s1 = LinkEffect.advancedLink s now := Library.ok_inj (ps.advance.symm.trans (LinkEffect.advance_eq placesMem s now))
     subst hs1_eq
@@ -29,31 +30,32 @@ theorem placesOwedUpInv_prepare {mode : NoSourceMode} {R : Type} {p : Nat} {set 
         (Top.places_advance_extra_inv h.extra ps.advance) rfl
         (by change s.now.val ≤ (LinkEffect.advancedNow s.now now).val; rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
         (fun _ => by omega)
-    have h2 : PlacesLinkStateRel p set v s2 ∧ s2.medium = .Ethernet ∧ s2.now = (LinkEffect.advancedLink s now).now ∧
+    have h2 : PlacesLinkStateRel p set v s2 ∧ s2.medium = .Ethernet ∧
         PlacesOwedUpInvWith mode p v s2 ∧ (mode = .normal → NoDueForgetNoSource v.ms s2) := by
       cases ps.timers with
-      | early _ => exact ⟨hs1_rel, heth, rfl, hou, hguard⟩
+      | early _ => exact ⟨hs1_rel, heth, hou, hguard⟩
       | due _ htim =>
-        obtain ⟨hr2, he2, hn2⟩ := places_timers_eth_preserves hs1_rel heth htim (by omega)
-        exact ⟨hr2, he2, hn2, placesOwedUpInv_timers hs1_rel heth hou
+        obtain ⟨hr2, he2, _⟩ := places_timers_eth_preserves hs1_rel heth htim (by omega)
+        exact ⟨hr2, he2, placesOwedUpInv_timers hs1_rel heth hou
             (fun hnorm => ⟨hguard hnorm, by have := hs1_rel.extra.now_lt_max; omega⟩) (by omega) htim,
           fun hnorm => places_noDueForgetNoSource_timers hs1_rel.inv hs1_rel.extra (hguard hnorm)
             (by have := hs1_rel.extra.now_lt_max; omega) htim⟩
     cases ps.prune with
-    | empty _ => exact ⟨h2.1, h2.2.1, h2.2.2.1, h2.2.2.2.1⟩
+    | empty _ => exact ⟨h2.1, h2.2.1, h2.2.2.1⟩
     | owed _ hpr =>
       rw [LinkEffect.prune_owed_eq] at hpr
       obtain ⟨settled, hst, hexp⟩ := Library.bind_ok_inv hpr
-      have hst' : PlacesLinkStateRel p set v settled ∧ settled.medium = .Ethernet ∧ settled.now = s2.now ∧ PlacesOwedUpInvWith mode p v settled := by
+      have hst' : PlacesLinkStateRel p set v settled ∧ settled.medium = .Ethernet ∧
+          PlacesOwedUpInvWith mode p v settled := by
         split at hst
-        · obtain ⟨hr, he, hn⟩ := places_timers_eth_preserves h2.1 h2.2.1 hst (by omega)
-          exact ⟨hr, he, hn, placesOwedUpInv_timers h2.1 h2.2.1 h2.2.2.2.1
-            (fun hnorm => ⟨h2.2.2.2.2 hnorm, by have := hs1_rel.extra.now_lt_max; omega⟩) (by omega) hst⟩
-        · obtain rfl := Library.ok_inj hst; exact ⟨h2.1, h2.2.1, rfl, h2.2.2.2.1⟩
-      obtain ⟨hr3, he3, hn3⟩ := places_expire_anycast_owed_eth_preserves hst'.1 hst'.2.1 hexp
+        · obtain ⟨hr, he, _⟩ := places_timers_eth_preserves h2.1 h2.2.1 hst (by omega)
+          exact ⟨hr, he, placesOwedUpInv_timers h2.1 h2.2.1 h2.2.2.1
+            (fun hnorm => ⟨h2.2.2.2 hnorm, by have := hs1_rel.extra.now_lt_max; omega⟩) (by omega) hst⟩
+        · obtain rfl := Library.ok_inj hst; exact ⟨h2.1, h2.2.1, h2.2.2.1⟩
+      obtain ⟨hr3, he3, _⟩ := places_expire_anycast_owed_eth_preserves hst'.1 hst'.2.1 hexp
       have hke := LinkEffect.expire_anycast_owed_keeps_parts placesMem hexp
-      exact ⟨hr3, he3, hn3.trans (hst'.2.2.1.trans h2.2.2.1),
-        placesOwedUpInv_of_fields hst'.2.2.2 hke.owed_up hke.owed_up_start hke.owed_up_len
+      exact ⟨hr3, he3,
+        placesOwedUpInv_of_fields hst'.2.2 hke.owed_up hke.owed_up_start hke.owed_up_len
           hke.neighbours hke.ipv4_broadcasts hke.broadcasts_len (congrArg nd.Nd.cache hke.nd)⟩
   have harp : ∀ {t l : PLink} {o'}, PlacesLinkStateRel p set v t → t.medium = .Ethernet → PlacesOwedUpInvWith mode p v t →
       LinkEffect.PrepareArp placesMem t.now t o' l → PlacesOwedUpInvWith mode p v l := by
@@ -68,25 +70,28 @@ theorem placesOwedUpInv_prepare {mode : NoSourceMode} {R : Type} {p : Nat} {set 
         have hfr := hscan.frame
         exact placesOwedUpInv_of_fields houA (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
           (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
+  have hask : ∀ {t : PLink} {o'}, PlacesLinkStateRel p set v t → t.medium = .Ethernet → PlacesOwedUpInvWith mode p v t →
+      LinkEffect.PrepareAsk placesMem t o' s' → PlacesOwedUpInvWith mode p v s' := by
+    intro t o' hrt het hout ask
+    cases ask with
+    | nd _ _ _ => exact hout
+    | @due _ _ due _ _ _ _ hnext ha =>
+      obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := Top.places_next_due_le_dad_and_ns hrt.inv.own_len_le hnext
+      have hrt' : PlacesLinkStateRel p set v { t with due := due } :=
+        places_eth_rel_of_core_eq hrt het (Top.placesLinkInv_copy hrt.inv)
+          { hrt.extra with
+            due_le_dad := hdue_dad, due_le_cache := hdue_cache
+            due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hrt.owed_inv het)
+      exact harp hrt' het hout ha
+    | idle _ ha => exact harp hrt het hout ha
   cases (LinkEffect.prepare_effect placesMem s now o s').mp hprep with
-  | owed ps _ _ _ _ _ => exact (hsettle ps).2.2.2
-  | nd ps _ _ _ _ _ => exact (hsettle ps).2.2.2
+  | asks ps _ ask | owed ps _ ask _ _ _ _ | rest ps _ ask _ =>
+    obtain ⟨hr3, he3, hou3⟩ := hsettle ps
+    exact hask hr3 he3 hou3 ask
   | held ps _ hh =>
-    have hs3 := (hsettle ps).2.2.2
+    have hs3 := (hsettle ps).2.2
     cases hh <;> exact placesOwedUpInv_of_fields hs3 rfl rfl rfl rfl rfl rfl rfl
-  | @due _ _ s3 _ _ d _ ps _ _ _ _ _ hnext ha =>
-    obtain ⟨hr3, he3, hn3, hou3⟩ := hsettle ps
-    obtain ⟨hdue_dad, hdue_cache, hdue_ns, hdue_ns_t⟩ := Top.places_next_due_le_dad_and_ns hr3.inv.own_len_le hnext
-    have hr3' : PlacesLinkStateRel p set v { s3 with due := d } :=
-      places_eth_rel_of_core_eq hr3 he3 (Top.placesLinkInv_copy hr3.inv)
-        { hr3.extra with due_le_dad := hdue_dad, due_le_cache := hdue_cache, due_le_ns := hdue_ns, due_le_ns_tentative := hdue_ns_t }
-        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hr3.owed_inv he3)
-    have ha' : LinkEffect.PrepareArp placesMem ({ s3 with due := d } : PLink).now { s3 with due := d } o s' := by
-      rw [← hn3] at ha; exact ha
-    exact harp hr3' he3 hou3 ha'
-  | idle ps _ _ _ ha =>
-    obtain ⟨hr3, he3, hn3, hou3⟩ := hsettle ps
-    rw [← hn3] at ha; exact harp hr3 he3 hou3 ha
 
 theorem placesOwedUpInv_emit {mode : NoSourceMode} {R : Type} {p : Nat} {v v' : View R}
     {s s' : PLink} {now : U64} {out out' : Slice U8}
@@ -169,21 +174,8 @@ theorem placesOwedUpInv_emit {mode : NoSourceMode} {R : Type} {p : Nat} {v v' : 
           rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
           let n1' : Neighbour := { n1 with kept := .Unresolved, sent := sent1, asked := .At s2.now }
           obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set _ him n1'
-          have hpend : LinkEffect.isPending n1.kept = true := by
-            cases (LinkEffect.wanted_effect placesMem _ _ at').mp hwant with
-            | unaddressed hlen2 _ => rw [hlen] at hlen2; exact absurd (Library.ok_inj hlen2).symm heq
-            | scan hlen2 _ hfirst =>
-              rw [hlen] at hlen2; obtain rfl := Library.ok_inj hlen2
-              cases hfirst with
-              | none _ => exact absurd rfl heq
-              | hit _ _ _ hhit =>
-                cases hhit with
-                | hit asRef read asks =>
-                  change Array.Insts.CoreConvertAsRefSlice.as_ref _ = ok _ at asRef
-                  rw [LinkLayerState.array_as_ref_eq] at asRef; obtain rfl := Library.ok_inj asRef
-                  obtain ⟨_, hget2⟩ := places_slice_get_eq _ read
-                  rw [hget] at hget2; obtain rfl := Option.some.inj hget2
-                  exact (LinkEffect.asksNow_eq_true n1 _).mp asks |>.1
+          have hpend : LinkEffect.isPending n1.kept = true :=
+            ((LinkEffect.asksNow_eq_true n1 _).mp (Effect.Interface.places_wanted_row hwant hlen heq hget).2).1
           refine ⟨hw.keeps.owed_up.trans h2.1, hw.keeps.owed_up_start.trans h2.2.1,
             hw.keeps.owed_up_len.trans h2.2.2.1, hw.keeps.ipv4_broadcasts.trans h2.2.2.2.1,
             hw.keeps.broadcasts_len.trans h2.2.2.2.2.1, fun addr hemp n hn hna => ?_,

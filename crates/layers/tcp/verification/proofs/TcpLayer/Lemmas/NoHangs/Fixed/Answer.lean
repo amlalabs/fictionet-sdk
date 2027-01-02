@@ -31,20 +31,21 @@ namespace TcpLayerNoHangs
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope}
 
 /-- The chosen reset leaves: the others are owed on, in their order. -/
-theorem take_owed_kept {s s' : Tcp M Bf Rn Rw Ow} {o reset : Owed} (chosen : ChosenOwed mem s reset)
+theorem take_owed_kept (sends : scope.sends) {s s' : Tcp M Bf Rn Rw Ow} {o reset : Owed} (chosen : ChosenOwed mem s reset)
     (h : Tcp.take_owed mem s = ok (o, s')) : HostKept mem scope s s' := by
-  obtain ⟨lw, ring, reply⟩ := chosen
+  obtain ⟨lw, ring, _, reply, -⟩ := chosen
   obtain ⟨owed, start, len, run, taken⟩ := TcpEffect.Tcp.take_owed_spec ring reply.below reply.read
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans h)
   have fewer := taken.fewer
   refine ⟨.refl _, ⟨rfl, rfl, rfl, le_rfl⟩, by rw [owedPlaces_of_eq mem (lw.as_ref _), owedPlaces_of_eq mem (lw.as_ref _), taken.size],
-    id, fun on => ⟨on, .of_places rfl fun stands => ⟨.of_ring (taken.ring ring) ?_, fun nth before owed => ?_⟩⟩,
+    fun quiet => absurd sends quiet, id, fun on => ⟨on, .of_places rfl fun stands =>
+      ⟨.of_ring (taken.ring ring) ?_, fun nth before owed => ?_⟩⟩,
     fun was => ⟨was.rows, fun owes ⟨k, lt, held⟩ => ?_⟩⟩
   · exact Nat.le_of_lt_succ (reply.below.trans_eq fewer.symm)
   · have below := reply.below
     rw [owedNth_iff lw, owedNth_iff lw, owedAt, taken.others nth (by omega), ite_eq_left before]
   · refine was.owed owes ⟨if k < (TcpEffect.chosenOwed s).val then k else k + 1, ?_,
-      (owedNth_iff lw).mpr ((taken.others k lt).symm.trans ((owedNth_iff lw).mp held))⟩
+      (owedNth_iff lw).mpr ((congrArg _ (taken.others k lt)).symm.trans ((owedNth_iff lw).mp held))⟩
     dsimp only at lt
     split <;> omega
 

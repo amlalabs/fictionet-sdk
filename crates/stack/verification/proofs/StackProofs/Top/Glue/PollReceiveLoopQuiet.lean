@@ -10,7 +10,7 @@ import UdpLayer.Top.SendErrorKept
 /-! # Join control preservation and path-lesson quietness across frame arrival
 
 An arrival through `Chain (Chain Link Ip) (Pair Tcp Udp)` keeps both chain
-pending reservations, the pair's protocol numbers, and its turn. Any non-error
+pending reservations, the pair's protocol numbers, its turn, and the layer whose unit is prepared. Any non-error
 record arriving at the transport pair leaves both `too_big` lesson slots
 untouched. -/
 
@@ -31,12 +31,16 @@ variable {TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-! ## Join control preservation across `ifaceArrive` -/
 
+/-- The protocol numbers of a pair, its turn, and the layer whose unit is prepared. -/
+def pairControl (p : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : U8 × U8 × layer.Turn × layer.Turn :=
+  (p.first_number, p.second_number, p.turn, p.chosen)
+
 private theorem pair_unblocked_keeps_control
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
     {p p' : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     (run : (transportsTakes tcpMem udpMem).LayerInst.unblocked p = ok p') :
-    p'.first_number = p.first_number ∧ p'.second_number = p.second_number ∧ p'.turn = p.turn := by
+    pairControl p' = pairControl p := by
   unfold transportsTakes at run
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable] at run
@@ -44,7 +48,7 @@ private theorem pair_unblocked_keeps_control
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  exact ⟨rfl, rfl, rfl⟩
+  rfl
 
 private theorem pair_learned_keeps_control
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
@@ -52,7 +56,7 @@ private theorem pair_learned_keeps_control
     {p p' : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {lesson : Option fictionet_interface_datagrams.TooBig}
     (run : (transportsLearns tcpMem udpMem).learned p = ok (lesson, p')) :
-    p'.first_number = p.first_number ∧ p'.second_number = p.second_number ∧ p'.turn = p.turn := by
+    pairControl p' = pairControl p := by
   unfold transportsLearns at run
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerLearns] at run
   unfold layer.Pair.Insts.Fictionet_coreLayerLearns.learned at run
@@ -60,11 +64,11 @@ private theorem pair_learned_keeps_control
   cases o with
   | some _ =>
     cases Library.ok_inj run
-    exact ⟨rfl, rfl, rfl⟩
+    rfl
   | none =>
     obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact ⟨rfl, rfl, rfl⟩
+    rfl
 
 theorem pair_arrive_keeps_control
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
@@ -72,19 +76,19 @@ theorem pair_arrive_keeps_control
     {p p' : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {now : U64} {record : StackDriven.IpUp} {answer : _}
     (run : (transportsTakes tcpMem udpMem).arrive p now record = ok (answer, p')) :
-    p'.first_number = p.first_number ∧ p'.second_number = p.second_number ∧ p'.turn = p.turn := by
+    pairControl p' = pairControl p := by
   unfold transportsTakes at run
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither] at run
   unfold layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   split at run
   · obtain ⟨⟨a, _⟩, -, run⟩ := Library.bind_ok_inv run
-    cases a <;> (cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩)
+    cases a <;> (cases Library.ok_inj run; rfl)
   · split at run
     · obtain ⟨⟨a, _⟩, -, run⟩ := Library.bind_ok_inv run
-      cases a <;> (cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩)
+      cases a <;> (cases Library.ok_inj run; rfl)
     · cases Library.ok_inj run
-      exact ⟨rfl, rfl, rfl⟩
+      rfl
 
 private theorem pair_release_keeps_control
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
@@ -92,7 +96,7 @@ private theorem pair_release_keeps_control
     {p p' : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {now : U64} {refused : _}
     (run : (transportsTakes tcpMem udpMem).HoldsInst.release p now refused = ok p') :
-    p'.first_number = p.first_number ∧ p'.second_number = p.second_number ∧ p'.turn = p.turn := by
+    pairControl p' = pairControl p := by
   unfold transportsTakes at run
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerHoldsEither] at run
@@ -101,11 +105,11 @@ private theorem pair_release_keeps_control
   · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact ⟨rfl, rfl, rfl⟩
+    rfl
   · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact ⟨rfl, rfl, rfl⟩
+    rfl
 
 private theorem network_arrive_keeps_pending
     {n n' : Network lm im} {now : U64} {wire : StackDriven.Frame} {answer : _}
@@ -159,7 +163,7 @@ private theorem teach_keeps_control
     {now : U64}
     (run : layer.teach (transportsLearns tcpMem udpMem) (networkTold lm im) n p now = ok (n', p')) :
     n'.pending = n.pending ∧
-      p'.first_number = p.first_number ∧ p'.second_number = p.second_number ∧ p'.turn = p.turn := by
+      pairControl p' = pairControl p := by
   unfold layer.teach at run
   obtain ⟨⟨lesson, p1⟩, hlearn, run⟩ := Library.bind_ok_inv run
   have hp := pair_learned_keeps_control tcpMem udpMem hlearn
@@ -173,7 +177,7 @@ private theorem teach_keeps_control
     exact ⟨network_told_keeps_pending htold, hp⟩
 
 /-- `ifaceArrive` preserves both chain pending reservations, the pair's protocol
-numbers, and its turn. Only `holder` may change (if a transport holds). -/
+numbers, its turn, and the layer whose unit is prepared. Only `holder` may change (if a transport holds). -/
 theorem ifaceArrive_control_eq
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
@@ -182,9 +186,7 @@ theorem ifaceArrive_control_eq
     (step : StackGlue.ifaceArrive tcpMem udpMem lm im j now { bytes := frame } = ok (answer, j')) :
     j'.lower.pending = j.lower.pending ∧
       j'.pending = j.pending ∧
-      j'.upper.first_number = j.upper.first_number ∧
-      j'.upper.second_number = j.upper.second_number ∧
-      j'.upper.turn = j.upper.turn := by
+      pairControl j'.upper = pairControl j.upper := by
   unfold StackGlue.ifaceArrive layer.Chain.Insts.Fictionet_coreLayerTakes.arrive at step
   obtain ⟨⟨a, low1, up1⟩, hthrough, hret⟩ := Library.bind_ok_inv step
   cases Library.ok_inj hret
@@ -195,15 +197,14 @@ theorem ifaceArrive_control_eq
   | Done =>
     obtain ⟨u1, hunb, hret2⟩ := Library.bind_ok_inv hthrough
     cases Library.ok_inj hret2
-    obtain ⟨h1, h2, h3⟩ := pair_unblocked_keeps_control tcpMem udpMem hunb
-    exact ⟨hnp, rfl, h1, h2, h3⟩
+    exact ⟨hnp, rfl, pair_unblocked_keeps_control tcpMem udpMem hunb⟩
   | Refused _ =>
     cases Library.ok_inj hthrough
-    exact ⟨hnp, rfl, rfl, rfl, rfl⟩
+    exact ⟨hnp, rfl, rfl⟩
   | Up handed =>
     unfold layer.up_through at hthrough
     obtain ⟨⟨ua, u1⟩, harr, hthrough⟩ := Library.bind_ok_inv hthrough
-    obtain ⟨h1, h2, h3⟩ := pair_arrive_keeps_control tcpMem udpMem harr
+    have kept := pair_arrive_keeps_control tcpMem udpMem harr
     obtain ⟨⟨n2, _⟩, href, htch⟩ := Library.bind_ok_inv hthrough
     have hnp2 : n2.pending = n1.pending := by
       cases ua with
@@ -214,36 +215,33 @@ theorem ifaceArrive_control_eq
         exact network_refused_keeps_pending hnr
     obtain ⟨⟨n3, u3⟩, htch1, hret4⟩ := Library.bind_ok_inv htch
     cases Library.ok_inj hret4
-    obtain ⟨hnp3, hf, hs, ht⟩ := teach_keeps_control tcpMem udpMem htch1
-    exact ⟨hnp3.trans (hnp2.trans hnp), rfl, hf.trans h1, hs.trans h2, ht.trans h3⟩
+    obtain ⟨hnp3, taught⟩ := teach_keeps_control tcpMem udpMem htch1
+    exact ⟨hnp3.trans (hnp2.trans hnp), rfl, taught.trans kept⟩
   | Held =>
     obtain ⟨⟨n2, u2⟩, hheld, hret2⟩ := Library.bind_ok_inv hthrough
     cases Library.ok_inj hret2
     unfold layer.held_through at hheld
     obtain ⟨o, -, hheld⟩ := Library.bind_ok_inv hheld
     obtain ⟨⟨u1, ref⟩, hstep, hheld⟩ := Library.bind_ok_inv hheld
-    have hu1 : u1.first_number = j.upper.first_number ∧
-        u1.second_number = j.upper.second_number ∧ u1.turn = j.upper.turn := by
+    have hu1 : pairControl u1 = pairControl j.upper := by
       cases o with
-      | none => cases Library.ok_inj hstep; exact ⟨rfl, rfl, rfl⟩
+      | none => cases Library.ok_inj hstep; rfl
       | some record =>
         obtain ⟨⟨ua, u0⟩, harr, hstep⟩ := Library.bind_ok_inv hstep
-        obtain ⟨h1, h2, h3⟩ := pair_arrive_keeps_control tcpMem udpMem harr
+        have kept := pair_arrive_keeps_control tcpMem udpMem harr
         cases ua with
-        | Done | Up _ => cases Library.ok_inj hstep; exact ⟨h1, h2, h3⟩
+        | Done | Up _ => cases Library.ok_inj hstep; exact kept
         | Held =>
           obtain ⟨u3, hrel, hret3⟩ := Library.bind_ok_inv hstep
           cases Library.ok_inj hret3
-          obtain ⟨r1, r2, r3⟩ := pair_release_keeps_control tcpMem udpMem hrel
-          exact ⟨r1.trans h1, r2.trans h2, r3.trans h3⟩
+          exact (pair_release_keeps_control tcpMem udpMem hrel).trans kept
         | Refused _ =>
           obtain ⟨_, -, hret3⟩ := Library.bind_ok_inv hstep
           cases Library.ok_inj hret3
-          exact ⟨h1, h2, h3⟩
+          exact kept
     obtain ⟨_, hnr, htch⟩ := Library.bind_ok_inv hheld
-    obtain ⟨hnp3, hf, hs, ht⟩ := teach_keeps_control tcpMem udpMem htch
-    exact ⟨hnp3.trans ((network_release_keeps_pending hnr).trans hnp), rfl,
-      hf.trans hu1.1, hs.trans hu1.2.1, ht.trans hu1.2.2⟩
+    obtain ⟨hnp3, taught⟩ := teach_keeps_control tcpMem udpMem htch
+    exact ⟨hnp3.trans ((network_release_keeps_pending hnr).trans hnp), rfl, taught.trans hu1⟩
 
 /-! ## Inductive preservation of `too_big = none` across every `ifaceArrive` -/
 

@@ -77,9 +77,9 @@ private theorem shape_recorded {A : Type} {bareTransport : Bool} {dev dev' : D} 
       ∃ entries calls, PublicStepOrder driver now bareTransport dev (if sent then .Sent else .Full) entries calls dev' ∧
         (∀ l, transportWriteShape (recordingDevice driver) now (dev, l) len s set emit write =
           ok (sent, s', set', dev', l ++ entries)) ∧
-        ((sent = false ∧ room = none ∧ set' = set) ∨ (sent = true ∧ ∃ op : GrantFrameOp D, ∃ a,
-          room = some op.grantBuf ∧ len ≤ op.grantBuf.len ∧ emit op.grantBuf = ok (s', a, op.writtenBuf) ∧
-          write a = set' ∧
+        ((sent = false ∧ room = none ∧ set' = set) ∨ (sent = true ∧ ∃ op : GrantFrameOp D, ∃ a after,
+          room = some op.grantBuf ∧ len ≤ op.grantBuf.len ∧ emit op.grantBuf = ok (after, a, op.writtenBuf) ∧
+          s' = { after with sent := true } ∧ write a = set' ∧
           op.emitted.len = len ∧ op.writtenBuf = grantWriteback op.grantBuf op.emitted ∧
           calls = [.wrote now (publicWriteOf bareTransport op)])) := by
   unfold transportWriteShape at returned ⊢
@@ -97,7 +97,7 @@ private theorem shape_recorded {A : Type} {bareTransport : Bool} {dev dev' : D} 
     cases Library.ok_inj returned
     obtain ⟨emitted, emittedLen, _, filled⟩ := prefixLocal enough emitted_
     refine ⟨_, _, .sent transmit enough emittedLen filled sent, fun l => ?_,
-      .inr ⟨rfl, _, _, rfl, enough, emitted_, rfl, emittedLen, filled, rfl⟩⟩
+      .inr ⟨rfl, _, _, _, rfl, enough, emitted_, rfl, rfl, emittedLen, filled, rfl⟩⟩
     obtain ⟨back', lent', same'⟩ := over l
     simp only [lent', Std.bind_ok, uncurry_apply_pair, emitted_, same', send_recorded sent, List.append_assoc,
       List.cons_append, List.nil_append]
@@ -143,7 +143,7 @@ private theorem prefix_room {size : Usize} {out : Slice U8} {room : Option (Slic
   exact ⟨part, rfl, by rw [partVal, List.slice, List.drop_zero, Nat.sub_zero]⟩
 
 theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
-    {went : iface.Went} {calls : List (IpCallAt im)} (medium : isIp = isIpMediumBool state.stack.link.medium)
+    {went : iface.Went} {calls : List (IpCallAt im)} (medium : went = .Sent → isIp = isIpMediumBool state.stack.link.medium)
     (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
     (made : tcpStepCalls driver tcp udp isIp now state dev set = ok calls) :
     ∃ entries device, PublicStepOrder driver now isIp dev went entries device dev' ∧
@@ -202,7 +202,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       obtain ⟨part, taken, made⟩ := Library.bind_ok_inv made
       obtain ⟨emit, emitMade, made⟩ := Library.bind_ok_inv made
       cases Library.ok_inj made
-      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, rfl, enough, wrote, rfl, size, filled, rfl⟩
+      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, _, rfl, enough, wrote, rfl, rfl, size, filled, rfl⟩
       · cases Library.ok_inj ran
         cases Library.ok_inj taken
         cases Library.ok_inj emitMade
@@ -217,7 +217,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
           rw [ipCallsWriting_append, quiet, List.nil_append]
         obtain ⟨unit, head, link, asked, planned, rfl⟩ := tcp_eth_plan prepared
         have ether : link.medium = .Ethernet := resolved_medium (by
-          revert medium; cases state.stack.link.medium <;> simp [isIpMediumBool]) planned.resolved
+          have medium := medium rfl; revert medium; cases state.stack.link.medium <;> simp [isIpMediumBool]) planned.resolved
         have fourteen : HEADER.val = 14 := by simp [HEADER]
         have a₁ : 14 ≤ plan.hdr_len.val := by rw [planned.headLen]; omega
         have a₂ : plan.hdr_len.val ≤ plan.total.val := by rw [planned.total]; omega
@@ -227,7 +227,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
         have whole : plan.frame_len.val ≤ op.grantBuf.val.length := enough
         have fits : plan.frame_len.val ≤ part.length := le_of_eq (by
           rw [Slice.length, partIs, List.length_take]; exact (Nat.min_eq_left enough).symm)
-        have one := wrap_calls_one (s := { state.stack with link, turn := .First })
+        have one := wrap_calls_one (s := { state.stack with link })
           (write := tcpWriter tcp host state.stack.last_now) (request := plan.ip_request) (start := HEADER)
           (header := plan.hdr_len) (total := plan.total) (out := part) (lent := w.body) (by omega) a₂
           (le_trans a₃ fits)
@@ -290,7 +290,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       obtain ⟨part, taken, made⟩ := Library.bind_ok_inv made
       obtain ⟨emit, emitMade, made⟩ := Library.bind_ok_inv made
       cases Library.ok_inj made
-      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, rfl, enough, wrote, rfl, size, filled, rfl⟩
+      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, _, rfl, enough, wrote, rfl, rfl, size, filled, rfl⟩
       · cases Library.ok_inj ran
         cases Library.ok_inj taken
         cases Library.ok_inj emitMade
@@ -310,7 +310,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
         obtain ⟨part, rfl, partIs⟩ := prefix_room enough taken
         have fits : plan.total.val ≤ part.length := le_of_eq (by
           rw [Slice.length, partIs, List.length_take]; exact (Nat.min_eq_left enough).symm)
-        have one := wrap_calls_one (s := { state.stack with turn := .First })
+        have one := wrap_calls_one (s := state.stack)
           (write := tcpWriter tcp host state.stack.last_now) (request := plan.request) (start := 0#usize)
           (header := plan.hdr_len) (total := plan.total) (out := part) (lent := lentTo) (Nat.zero_le _) ordered fits
           (by rw [partIs, List.take_take, Nat.min_self]; exact used)
@@ -324,7 +324,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
           (front_of size enough filled whole writtenLen)
 
 theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
-    {went : iface.Went} {calls : List (IpCallAt im)} (medium : isIp = isIpMediumBool state.stack.link.medium)
+    {went : iface.Went} {calls : List (IpCallAt im)} (medium : went = .Sent → isIp = isIpMediumBool state.stack.link.medium)
     (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
     (made : udpStepCalls driver tcp udp isIp now state dev set = ok calls) :
     ∃ entries device, PublicStepOrder driver now isIp dev went entries device dev' ∧
@@ -383,7 +383,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       simp only [lent, Std.bind_ok, uncurry_apply_pair] at made
       obtain ⟨emit, emitMade, made⟩ := Library.bind_ok_inv made
       cases Library.ok_inj made
-      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, rfl, enough, wrote, rfl, size, filled, rfl⟩
+      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, _, rfl, enough, wrote, rfl, rfl, size, filled, rfl⟩
       · cases Library.ok_inj ran
         cases Library.ok_inj emitMade
         refine ⟨entries, device, order, fun l => ?_, host, .unwritten nofun (by rw [List.append_nil]; exact quiet)⟩
@@ -397,7 +397,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
           rw [ipCallsWriting_append, quiet, List.nil_append]
         obtain ⟨unit, head, link, asked, planned, rfl⟩ := udp_eth_plan prepared
         have ether : link.medium = .Ethernet := resolved_medium (by
-          revert medium; cases state.stack.link.medium <;> simp [isIpMediumBool]) planned.resolved
+          have medium := medium rfl; revert medium; cases state.stack.link.medium <;> simp [isIpMediumBool]) planned.resolved
         have fourteen : HEADER.val = 14 := by simp [HEADER]
         have a₁ : 14 ≤ plan.hdr_len.val := by rw [planned.headLen]; omega
         have a₂ : plan.hdr_len.val ≤ plan.total.val := by rw [planned.total]; omega
@@ -405,7 +405,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
         obtain ⟨w, native⟩ := emit_udp_eth_written a₁ a₂ a₃ enough wrote
         have whole : plan.frame_len.val ≤ op.grantBuf.val.length := enough
         have fits : plan.frame_len.val ≤ op.grantBuf.length := enough
-        have one := wrap_calls_one (s := { state.stack with link, turn := .Second })
+        have one := wrap_calls_one (s := { state.stack with link })
           (write := udpWriter udp host state.stack.last_now) (request := plan.ip_request) (start := HEADER)
           (header := plan.hdr_len) (total := plan.total) (out := op.grantBuf) (lent := w.body) (by omega) a₂
           (le_trans a₃ fits)
@@ -468,7 +468,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       simp only [lent, Std.bind_ok, uncurry_apply_pair] at made
       obtain ⟨emit, emitMade, made⟩ := Library.bind_ok_inv made
       cases Library.ok_inj made
-      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, rfl, enough, wrote, rfl, size, filled, rfl⟩
+      rcases outcome with ⟨rfl, rfl, _⟩ | ⟨rfl, op, a, _, rfl, enough, wrote, rfl, rfl, size, filled, rfl⟩
       · cases Library.ok_inj ran
         cases Library.ok_inj emitMade
         refine ⟨entries, device, order, fun l => ?_, host, .unwritten nofun (by rw [List.append_nil]; exact quiet)⟩
@@ -485,7 +485,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
         obtain ⟨lentTo, body, inner, written, used, wroteBody, bodyLen, innerIs, wrapped, writtenLen, whole⟩ :=
           emit_udp_ip_written ordered enough wrote
         have fits : plan.total.val ≤ op.grantBuf.length := enough
-        have one := wrap_calls_one (s := { state.stack with turn := .Second })
+        have one := wrap_calls_one (s := state.stack)
           (write := udpWriter udp host state.stack.last_now) (request := plan.request) (start := 0#usize)
           (header := plan.hdr_len) (total := plan.total) (out := op.grantBuf) (lent := lentTo)
           (Nat.zero_le _) ordered fits

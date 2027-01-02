@@ -86,7 +86,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
         turn.iface.stack.ip request = ok (.Now head) := by
     rw [← ipCallsUnits_writing] at unit_
     cases one with
-    | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is | ⟨_, is⟩ | ⟨_, is⟩ <;> cases is
+    | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is | ⟨_, is⟩ | ⟨_, is⟩ | is <;> cases is
     | transport sent =>
       cases sent with
       | udp _ _ _ made =>

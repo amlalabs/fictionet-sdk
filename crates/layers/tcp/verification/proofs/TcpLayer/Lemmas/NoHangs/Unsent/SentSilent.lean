@@ -64,8 +64,8 @@ structure SentSilent (now : U64) (c c1 : conn.Conn B E) (plan : output.Plan) : P
   ka_clear : c.incarnation.idle = .On → plan.seq.val < c.incarnation.send.una.val →
     plan.text = 0#u64 → (plan.flags &&& arrive.FIN) = 0#u8 →
     TcpEffect.probing c = false → c1.incarnation.keep_alive_owed = .No
-  probe_owed : c1.incarnation.retrans.probe_owed = c.incarnation.retrans.probe_owed ∨
-    c1.incarnation.retrans.probe_owed = .No
+  /-- No probe comes to be owed. -/
+  probe_owed : c.incarnation.retrans.probe_owed = .No → c1.incarnation.retrans.probe_owed = .No
   /-- The probe of a closed window goes. -/
   probe_clear : TcpEffect.probing c = true → plan.seq.val < c.incarnation.send.una.val →
     c1.incarnation.retrans.probe_owed = .No ∧ probeWork now c1 ≤ ackRuns c
@@ -282,8 +282,8 @@ theorem sent_silent {c c1 : conn.Conn B E} {built : output.Built} {now : U64}
     have same : c1.incarnation.retrans = armed.incarnation.retrans := by rw [kept.frame]
     rw [same]
     cases probes with
-    | ended | went => exact .inr rfl
-    | timed => exact .inl steps.owed
+    | ended | went => exact fun _ => rfl
+    | timed => exact fun none_ => TcpEffect.probeNext_no.mpr (steps.owed.trans none_)
   case refine_10 =>
     have same : c1.incarnation.retrans = armed.incarnation.retrans := by rw [kept.frame]
     have work : probeWork now c1 = probeWork now armed := by rw [kept.frame]; rfl

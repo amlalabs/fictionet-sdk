@@ -49,40 +49,8 @@ theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.
   simp only [uncurry_apply_pair] at run
   obtain ⟨a, made, ran⟩ := turn_steps
     (s := start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }) (s' := ⟨iface1, dev1, sockets1⟩) turned
-  have alone (no : went ≠ .Retry) (same : (roundOut result).ifaceState = iface1) :
-      ∃ steps, RoundSteps p isIp udpEmpty tcpIdle now start before steps ∧
-        IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip (roundOut result).ifaceState.stack.ip :=
-    ⟨a ++ [], .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun yes => (no yes).elim, fun _ => rfl⟩,
-      by rw [List.append_nil, same]; exact ran⟩
-  cases went with
-  | Sent | Full | Nothing => cases Library.ok_inj run; exact alone (by exact nofun) rfl
-  | Retry =>
-    obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    have whole {l : List (IpStepMade p.ip p.TransportTurn)} (low : RetrySteps p now ⟨iface1, dev1, sockets1⟩ l)
-        (after : IpCallsRan (ipCallsOf l) iface1.stack.ip (roundOut result).ifaceState.stack.ip) :
-        ∃ steps, RoundSteps p isIp udpEmpty tcpIdle now start before steps ∧
-          IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip (roundOut result).ifaceState.stack.ip :=
-      ⟨a ++ l, .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun _ => low, fun no => (no rfl).elim⟩,
-        ran.steps after⟩
-    cases lower with
-    | Retry | Nothing =>
-      cases Library.ok_inj run
-      obtain ⟨_, listed, after⟩ := lowerStepCalls_ran lowerRun
-      exact whole (.last (s := ⟨iface1, dev1, sockets1⟩) lowerRun (by exact nofun) listed) after.step
-    | Full =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      obtain ⟨_, listed, after⟩ := lowerStepCalls_ran lowerRun
-      exact whole (.last (s := ⟨iface1, dev1, sockets1⟩) lowerRun (by exact nofun) listed) after.step
-    | Sent =>
-      obtain ⟨⟨continues, iface3, dev3, _⟩, drained, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨l, low, after⟩ := lower_step_then sockets1 lowerRun (lower_drain_to_run drained)
-      have same : (roundOut result).ifaceState = iface3 := by
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases continues <;> (cases Library.ok_inj run; rfl)
-      exact whole low (by rw [same]; exact after)
+  have same : (roundOut result).ifaceState = iface1 := by cases went <;> (cases Library.ok_inj run; rfl)
+  exact ⟨a, .turn asks active made, by rw [same]; exact ran⟩
 
 theorem rounds_steps {start out : p.State} {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp) start before out changed ended) :
@@ -102,13 +70,13 @@ private theorem until_blocked_steps {start mid : p.State} {before marked : Bool}
     ∃ steps, UntilBlockedSteps p isIp udpEmpty tcpIdle now start before steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip mid.ifaceState.stack.ip := by
   cases run with
-  | full drain =>
-    obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain
-    exact ⟨_, .full drain made, ran⟩
+  | full drain | again drain =>
+    obtain ⟨_, made, ran⟩ := lower_drain_steps drain
+    exact ⟨_, ⟨_, _, _, _, [], drain, made, ⟨by simp_all, fun _ => rfl⟩, rfl⟩, by rw [List.append_nil]; exact ran⟩
   | ready drain turns =>
-    obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain
+    obtain ⟨_, made, ran⟩ := lower_drain_steps drain
     obtain ⟨_, then_, after⟩ := rounds_steps turns
-    exact ⟨_, .ready drain made then_, ran.steps after⟩
+    exact ⟨_, ⟨_, _, _, _, _, drain, made, ⟨fun _ => then_, fun no => (no rfl).elim⟩, rfl⟩, ran.steps after⟩
 
 theorem phase_steps {start out : p.State} {before changed resume : Bool}
     (run : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume) :
@@ -116,10 +84,10 @@ theorem phase_steps {start out : p.State} {before changed resume : Bool}
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
   obtain ⟨_, _, _, _, settles, run, ends⟩ := run
   obtain ⟨_, made, ran⟩ := until_blocked_steps run
-  obtain ⟨_, listed, told⟩ := EgressEnd.settle_calls ends
+  obtain ⟨_, listed, last⟩ := EgressEnd.settle_calls ends
   refine ⟨_, ⟨_, _, _, _, _, _, _, _, settles, run, made, ends, listed, rfl⟩, ?_⟩
   cases settles with
-  | mk call => exact ((IpCallsRan.one (.settles call)).step (kind := .settle _)).steps (ran.steps told.step)
+  | mk call => exact ((IpCallsRan.one (.settles call)).step (kind := .settle _)).steps (ran.steps last.step)
 
 theorem resume_steps {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) :
     ∃ steps, ResumeSteps p isIp now start steps ∧

@@ -117,7 +117,7 @@ def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p
 
 theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.ip)}
     (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ (∃ turn, kind = .settle turn) ∨
-        ∃ turn, kind = .lookups turn)
+        (∃ turn, kind = .lookups turn) ∨ kind = .clocks)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
   .one (.still dev kind_ none_)
 

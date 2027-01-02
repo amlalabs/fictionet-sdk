@@ -445,13 +445,4 @@ theorem arrive_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     | llc => exact hso1
     | client _ _ _ _ _ _ _ h => exact hclient_step _ _ _ _ _ _ _ h hso1
 
-theorem request_header_now_eq {s s' : lm.State}
-    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : Link.request_header lm.mem s = ok (o, s')) : s'.now = s.now := by
-  rcases (LinkEffect.request_header_effect lm.mem s o s').mp h with ⟨before⟩ | ⟨due, fail, scan⟩
-  · rfl
-  · have time := (LinkEffect.fail_due_arp_keeps_parts lm.mem fail).now
-    rw [scan.frame]
-    exact time
-
 end LinkLayerTop

@@ -122,24 +122,11 @@ theorem lower_step_sent_rank_lt
         rw [hN, hMidN, hL, hI]
         exact ⟨Nat.add_lt_add_of_lt_of_le hIpLt hLinkLe, Nat.le_of_lt hIpLt⟩
 
-/-- `live` holds of every state between two lower steps, and gives what a step needs. -/
-structure EveryLowerStep {im : IpMemory} {D : Type} (driver : device.Device D) (now : fictionet_core.Time)
-    (live : stackOn! lm im → D → Prop) : Prop where
-  called : ∀ {s dev}, live s dev → LinkCalled .DEFAULT False s.link
-  reached : ∀ {s dev}, live s dev → IpReached s.ip s.last_now
-  ready : ∀ {s dev}, live s dev → LowerStackReady s
-  small : ∀ {s dev}, live s dev → s.last_now.val < U64.max
-  keeps : ∀ {s dev went next nextDev},
-    iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, nextDev) → live s dev → live next nextDev
-
-/-- A drain keeps the clock of the stack. -/
-theorem lower_drain_keeps_last_now
-    {im : IpMemory} {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
-    {s out : stackOn! lm im} {dev outDev : D} {before cont ch : Bool}
-    (drain : LowerDrain driver now s dev before out outDev cont ch) :
-    out.last_now = s.last_now := by
-  induction drain with
-  | idle step | retry step | blocked step => exact lower_step_keeps_last_now step
-  | sent step _ ih | dropped step _ _ ih => exact ih.trans (lower_step_keeps_last_now step)
+/-- What a step of Link and IP needs of the stack it starts from. -/
+structure LowerStands {im : IpMemory} (s : stackOn! lm im) : Prop where
+  called : LinkCalled .DEFAULT False s.link
+  reached : IpReached s.ip s.last_now
+  ready : LowerStackReady s
+  small : s.last_now.val < U64.max
 
 end StackGlue.Poll

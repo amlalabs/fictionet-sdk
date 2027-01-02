@@ -120,9 +120,10 @@ def PassiveListen (row : conn.Conn B E) : Prop := row.incarnation.state = .Liste
 /-- The connection of the row is being opened. -/
 def Opening (row : conn.Conn B E) : Prop := row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived
 
-/-- The layer below put off the first segment of the row, and its retries count from `since`. -/
-def PutOffSince (row : conn.Conn B E) (since : U64) : Prop :=
-  row.incarnation.retrans.first_handoff = .Deferred ∧ row.incarnation.retrans.retry_since = since
+/-- The first segment of the row was sent, or the layer below put it off, and its retries count from `since`. -/
+def RetriesSince (row : conn.Conn B E) (since : U64) : Prop :=
+  (row.incarnation.retrans.first_handoff = .Deferred ∨ row.incarnation.send.una.val < row.incarnation.send.max.val) ∧
+    row.incarnation.retrans.retry_since = since
 
 /-- The peer has acknowledged our SYN, or more than it had. -/
 def Acked (after before : conn.Conn B E) : Prop :=
@@ -130,13 +131,13 @@ def Acked (after before : conn.Conn B E) : Prop :=
     after.incarnation.send.iss.val < after.incarnation.send.una.val
 
 /-- What lasts of a row that keeps its number: what was sent is still sent, and its connection is being opened only if it
-was. Then, unless the call may send, what the layer below put off counts its retries from where it did, until the peer
-acknowledges something. -/
+was. Then, unless the call may send, its first segment counts its retries from where it did, until the peer acknowledges
+something. -/
 structure Lasts (seat : Seat) (after before : conn.Conn B E) : Prop where
   sent : before.incarnation.send.max.val ≤ after.incarnation.send.max.val
   opening : Opening after → Opening before
   waits : seat.sends ∨ seat.acks ∨ (Opening after → Acked after before ∨
-    after.incarnation.send.una = before.incarnation.send.una ∧ ∀ since, PutOffSince before since → PutOffSince after since)
+    after.incarnation.send.una = before.incarnation.send.una ∧ ∀ since, RetriesSince before since → RetriesSince after since)
 
 /-- What `NumberKept` reads. -/
 def numberReads (row : conn.Conn B E) : conn.Isn × U64 × U64 × conn.Ends × conn.Opened :=
@@ -270,7 +271,8 @@ theorem Lasts.same (reads : retryReads a = retryReads b := by rfl) (opening : Op
     (sent : b.incarnation.send.max.val ≤ a.incarnation.send.max.val := by exact le_rfl) : Lasts seat a b := by
   simp only [retryReads, Prod.mk.injEq] at reads
   obtain ⟨una, handoff, retry⟩ := reads
-  exact ⟨sent, opening, .inr (.inr fun _ => .inr ⟨una, fun _ put => ⟨handoff ▸ put.1, retry ▸ put.2⟩⟩)⟩
+  exact ⟨sent, opening, .inr (.inr fun _ => .inr ⟨una, fun _ ⟨waits, since⟩ =>
+    ⟨waits.imp handoff.trans fun out => una ▸ out.trans_le sent, retry.trans since⟩⟩)⟩
 
 theorem Stays.refl : Stays seat a a := fun _ _ => ⟨rfl, .same⟩
 

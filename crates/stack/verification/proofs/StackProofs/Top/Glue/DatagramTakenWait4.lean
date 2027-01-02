@@ -20,7 +20,7 @@ def DatagramTakenWait4 {im : IpMemory} (a : stackOn! lm im) (t : U64) (source de
     let at_ := { view.toIpAdmissionView with stored := t }
     at_.takes4 source = true ∧
       ∃ hop, at_.nextHop4 t source destination tos = some hop ∧
-        (StillAsks a.link hop t ∨ a.lookups = .PutOff)
+        (StillAsks a.link hop t ∨ StackEffect.Tx.putOff a.lookups)
 
 theorem DatagramTakenWait4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source destination : U32} {tos : U8}
     (waits : DatagramTakenWait4 a t source destination tos) (untold : Untold a b) :
@@ -32,7 +32,7 @@ theorem DatagramTakenWait4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U6
   have same : view.toIpAdmissionView = _ := routed
   have no : before.holds4 source = false := by rwa [same] at unheld
   obtain ⟨takes, hop, goes, asks⟩ := waits before read no
-  have kept : StillAsks b.link hop t ∨ b.lookups = .PutOff := asks.imp (·.kept untold.link) untold.lookups
+  have kept : StillAsks b.link hop t ∨ StackEffect.Tx.putOff b.lookups := asks.imp (·.kept untold.link) untold.lookups
   dsimp only
   rw [same]
   exact ⟨takes, hop, goes, kept⟩
@@ -80,7 +80,7 @@ private theorem next_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : Ip
   exact answer
 
 theorem DatagramTakenWait4.of_link_later (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
-    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
+    (settled : LinkSettled i.stack.last_now i.stack.link i.stack.link) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {header ip}
     (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
@@ -93,12 +93,12 @@ theorem DatagramTakenWait4.of_link_later (there : PublicLowerReached p i m) (at_
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ran)
   rw [same.2] at reads
   obtain ⟨taken, dest, goes, actual⟩ := next_hop at_ routes asks named ran reads unheld
-  exact ⟨taken, dest, goes, .inl (same.1.symm ▸ frame_still_asks4 there at_ none_ actual hop want resolving)⟩
+  exact ⟨taken, dest, goes, .inl (same.1.symm ▸ frame_still_asks4 there at_ settled actual hop want resolving)⟩
 
 theorem DatagramTakenWait4.of_lookup_put_off (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {header}
     (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, i.stack.ip))
-    (same : next.ip = i.stack.ip) (put : next.lookups = .PutOff) :
+    (same : next.ip = i.stack.ip) (put : StackEffect.Tx.putOff next.lookups) :
     DatagramTakenWait4 next i.stack.last_now source destination tos := by
   intro view reads unheld
   rw [same] at reads

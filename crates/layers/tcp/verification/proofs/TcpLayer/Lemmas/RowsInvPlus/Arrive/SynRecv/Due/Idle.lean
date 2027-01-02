@@ -54,7 +54,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Conn.V6Arrival
 import TcpLayer.Lemmas.Dispatch.FreeKept
 
@@ -229,8 +229,8 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     obtain ⟨n, hn, hlt, hr⟩ := hslot
     exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
   have hprep : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
-      (prepareTotal now H)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos
+      (prepareTotal now)
   obtain ⟨after, current, tickEvents, _, htick, hframe, hslot_after, currentClosed, afterPlus,
     _, _, _, _, atTick, onTimeTick⟩ :=
     TcpLayerTopHandshakeOpening.opening_idle_close_tick s0Rel steppedReads s0RowsPlus s0NB s0Due hslot_s0

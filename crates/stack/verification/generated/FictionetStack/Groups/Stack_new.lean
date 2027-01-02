@@ -105,7 +105,10 @@ def Stack.new
               link,
               ip,
               turn := fictionet_core.layer.Turn.First,
-              lookups := Lookups.Last
+              own_last := false,
+              lookups := Lookups.Last,
+              lookup_at := 0#u64,
+              sent := false
             } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
         let l ←
           fictionet_layer_link.Link.advance

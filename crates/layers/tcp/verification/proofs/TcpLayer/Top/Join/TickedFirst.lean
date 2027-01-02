@@ -30,11 +30,16 @@ def TickedAt (host : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64) : Prop :=
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst old now row
 
 variable (mem) in
+/-- `look` gives the place of the segment's connection. -/
+structure Sole (host : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    (look : Result (Option Usize)) : Prop where
+  named : ∀ j row, SlotSome mem host j row → MatchesPeerConn row net sp dp → look = ok (some j)
+
+variable (mem) in
 /-- The host answers no SYN with a cookie, and `look` gives the place of the segment's connection. -/
 structure Alone (host : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (look : Result (Option Usize)) : Prop where
+    (look : Result (Option Usize)) : Prop extends Sole mem host net sp dp look where
   key : host.cookies = none
-  named : ∀ j row, SlotSome mem host j row → MatchesPeerConn row net sp dp → look = ok (some j)
 
 /-- What a place holds is what a call that may write it reads there. -/
 theorem read_of_select (laws : TcpStorageLaws mem) {held : Option (conn.Conn Bf Rn)}
@@ -59,7 +64,7 @@ theorem TickedAt.of_tick (laws : TcpStorageLaws mem) {closed : Bool}
 
 /-- The row that it finds after the timers closed the first. -/
 theorem TickedAt.of_again (laws : TcpStorageLaws mem)
-    (alone : Alone mem before net sp dp (ok (some i)))
+    (sole : Sole mem before net sp dp (ok (some i)))
     (run : Tcp.tick_row_for_take mem before i now = ok (true, after))
     (again : Tcp.find_for mem after net sp dp = ok (some j)) : TickedAt mem after j now := by
   intro row read taken
@@ -80,7 +85,7 @@ theorem TickedAt.of_again (laws : TcpStorageLaws mem)
       rw [taken] at gone
       cases gone
     · exact (here (Option.some.inj (Library.ok_inj
-        (alone.named j row (((slot_write laws select rfl).1 j row here).mp slot) connection))).symm).elim
+        (sole.named j row (((slot_write laws select rfl).1 j row here).mp slot) connection))).symm).elim
 
 /-- What a listener-only lookup finds listens. -/
 private theorem listens_of_find {row : conn.Conn Bf Rn}

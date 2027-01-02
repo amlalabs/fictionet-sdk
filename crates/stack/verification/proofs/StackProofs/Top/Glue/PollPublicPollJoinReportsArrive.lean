@@ -36,9 +36,9 @@ private theorem finishUdpArrival_told {now : U64} {record answer next refusal}
       .noted noted fun slot => by by_cases same_ : row = slot <;> simp [StackAccept.errorsOn, same_]⟩
 
 /-- A record given to the sockets: what the pair of the transports hands up for it is in the entries. -/
-theorem socket_arrive_told {now : U64} {record refusal turn holder answer pair}
+theorem socket_arrive_told {now : U64} {record refusal turn chosen holder answer pair}
     (run : (socketUpper p.tcp p.udp).arrive before now record = ok (refusal, after))
-    (ran : (transportsTakes PTcp PUdp).arrive (socketPair before turn holder) now record = ok (answer, pair)) :
+    (ran : (transportsTakes PTcp PUdp).arrive (socketPair before turn chosen holder) now record = ok (answer, pair)) :
     EntriesTold (A := A) (N := N) before after (handedUp answer) := by
   have whole := run
   change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive p.tcp p.udp before now record = _ at run
@@ -71,12 +71,12 @@ theorem socket_arrive_told {now : U64} {record refusal turn holder answer pair}
       exact .none (.refl _)
 
 /-- What the joined layers hand up for a frame is in the entries after its delivery, and it marks the sockets. -/
-theorem deliver_frame_told {s next : stackOn! p.link p.ip} {mid : p.Sockets} {frame : Slice U8} {pending turn holder}
+theorem deliver_frame_told {s next : stackOn! p.link p.ip} {mid : p.Sockets} {frame : Slice U8} {pending turn chosen holder}
     {told : List (Told (layer.Either TcpNotice UdpLayerSim.Ab) A fictionet_interface_datagrams.SendRefusal)}
     (run : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s before frame = ok (next, after))
     (first : FrameTold (socketUpper p.tcp p.udp) s frame before mid)
     (hands : HandsOn (networkTakes p.link p.ip) (transportsTakes PTcp PUdp) ⟨s.link, s.ip, pending⟩
-      (socketPair mid turn holder) s.last_now { bytes := frame } told) :
+      (socketPair mid turn chosen holder) s.last_now { bytes := frame } told) :
     (told ≠ [] → SocketsMarked after) ∧ EntriesTold before after told := by
   have heard : SocketsKept before mid := first.keeps (.refl _) unblocked_kept
   rcases hands with ⟨none_, rfl⟩ | ⟨record, answer, _, handed, arrived, rfl⟩ <;>

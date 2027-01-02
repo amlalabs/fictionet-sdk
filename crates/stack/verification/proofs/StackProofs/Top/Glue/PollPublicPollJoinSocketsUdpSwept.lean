@@ -41,7 +41,7 @@ theorem _root_.StackEffect.UdpTableReused.errors {table next : p.UdpTable} (reus
   | left leaving => cases named.symm.trans leaving
 
 theorem public_udp_swept {next : p.UdpTable} (swept : StackEffect.UdpSwept p.udp before.sockets.udp next) :
-    PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) before (before.withUdp next) := by
+    PublicSyncedStep p PublicBelowStill before (before.withUdp next) := by
   intro m at_ synced
   have reused := StackEffect.UdpSwept.reused p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory swept
   obtain ⟨-, -, table, -⟩ :=
@@ -65,6 +65,6 @@ theorem public_udp_swept {next : p.UdpTable} (swept : StackEffect.UdpSwept p.udp
     (fun item here => by obtain ⟨-, _, _, -, rfl⟩ | rfl := events item here <;> trivial) on rfl table
     (at_.udp.rooms.added p.storage.udpEntries reused.added)
     (Or.rec id fun ⟨t, here, other⟩ => by obtain ⟨-, _, _, -, is⟩ | is := events _ here <;> cases is; exact absurd rfl other)
-    (reused.errors refits)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.link⟩
+    (reused.errors refits)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
 
 end StackGlue.Poll

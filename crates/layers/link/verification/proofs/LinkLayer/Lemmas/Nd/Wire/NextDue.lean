@@ -1,7 +1,9 @@
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Effect.ReadyNs
 import LinkLayer.Lemmas.Nd.Wire.Write
+import LinkLayer.Lemmas.PlaceBounds
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Constants
 
@@ -164,180 +166,6 @@ theorem ready_dad_spec (s : lm.State) (now : U64) (hlen : s.nd.own_len.val ≤ 4
     have ho' : owned.val[j]? = some o := by rw [hownv, List.getElem?_take_of_lt hj_lt]; exact ho
     exact hprev j (by simp) hj o ho' ⟨hpred.1, by omega, hpred.2.2.1, hpred.2.2.2⟩
 
-def nsReadyPred (s : lm.State) (now : U64) (n : nd.Neighbour6) : Prop :=
-  n.address ≠ 0#u128 ∧ n.want_ns ≠ .Nothing ∧
-    match n.ns_spaced_from with
-    | .Never => True
-    | .At t => t.val + s.nd.retrans_ms.val ≤ now.val
-
-/-- What `ready_ns_loop_spec` gives about `idx`. -/
-structure ReadyNsLoopSpecPost (s : lm.State) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6) (k : Usize) (idx : Aeneas.Std.Usize) : Prop where
-  run : discovery.Link.ready_ns_loop lm.mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
-      s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
-      s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
-      s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
-      s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
-      s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-      s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
-      now count cache k = ok idx
-  k_le : k.val ≤ idx.val
-  idx_le : idx.val ≤ count.val
-  found : (idx.val < count.val → ∃ n, cache.val[idx.val]? = some n ∧ nsReadyPred s now n)
-  none_between : (∀ j, k.val ≤ j → j < idx.val → ∀ n, cache.val[j]? = some n → ¬ nsReadyPred s now n)
-
-theorem ready_ns_loop_spec (s : lm.State) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6)
-    (k : Usize) (hcnt : count.val = cache.val.length) (hk : k.val ≤ count.val) :
-    ∃ idx, ReadyNsLoopSpecPost s now count cache k idx := by
-  generalize hm : count.val - k.val = m
-  induction m generalizing k with
-  | zero =>
-    have hge : ¬ (k < count) := by
-      intro hlt
-      have : k.val < count.val := by scalar_tac
-      omega
-    refine ⟨count, { run := ?_, k_le := by omega, idx_le := le_refl _,
-                     found := fun h => by omega, none_between := fun j h1 h2 => by omega }⟩
-    unfold discovery.Link.ready_ns_loop
-    simp only [hge, ↓reduceIte]
-  | succ m' ih =>
-    have hlt_nat : k.val < count.val := by omega
-    have hlt : k < count := by scalar_tac
-    obtain ⟨n, hidx, hn_eq⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec cache k (by simp [Slice.length]; omega))
-    have hn_get : cache.val[k.val]? = some n := by
-      rw [List.getElem?_eq_getElem (by omega), hn_eq]
-    have hnsr : discovery.Link.ns_ready lm.mem
-        { medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses,
-          addresses_len := s.addresses_len, ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len,
-              neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
-          nd :=
-            { own := s.nd.own, own_len := s.nd.own_len, cache := s.nd.cache,
-              routers := s.nd.routers, base_reachable_ms := s.nd.base_reachable_ms,
-              reachable_ms := s.nd.reachable_ms, retrans_ms := s.nd.retrans_ms,
-              cur_hop_limit := s.nd.cur_hop_limit, link_mtu := s.nd.link_mtu,
-              dad_transmits := s.nd.dad_transmits,
-              solicitations := s.nd.solicitations, solicit_at := s.nd.solicit_at,
-              random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation, router_told := s.nd.router_told, router_next := s.nd.router_next, dests := s.nd.dests,
-              enabled := s.nd.enabled, enabled_at := s.nd.enabled_at, rs_delay := s.nd.rs_delay,
-              last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
-          owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
-          owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
-          upward_notices := s.upward_notices,
-          now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral }
-        n.ns_spaced_from now =
-        ok (match n.ns_spaced_from with
-          | .Never => true
-          | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)) := ns_ready_spec s n.ns_spaced_from now
-    cases hwn : n.want_ns with
-    | Nothing =>
-      obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-      have hk1_eq : k1.val = k.val + 1 := hk1v
-      obtain ⟨idx, post⟩ := ih k1 (by omega) (by omega)
-      have hki := post.k_le
-      have hprev := post.none_between
-      refine ⟨idx, { run := ?_, k_le := by omega, idx_le := post.idx_le, found := post.found,
-                     none_between := fun j hkj hjidx n' hn' => ?_ }⟩
-      · unfold discovery.Link.ready_ns_loop
-        simp only [hlt, ↓reduceIte]
-        rw [hidx, Std.bind_ok, hwn]
-        simp only [Std.bind_ok, hnsr, not_true_eq_false, decide_false, Bool.and_false,
-          Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        rw [hk1, Std.bind_ok]
-        exact post.run
-      by_cases hjk : j = k.val
-      · subst hjk; rw [hn_get] at hn'; cases hn'; rintro ⟨-, h, -⟩; exact h hwn
-      · exact hprev j (by omega) hjidx n' hn'
-    | Multicast =>
-      let b1 := match n.ns_spaced_from with
-        | .Never => true
-        | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)
-      have hb1_iff : b1 = true ↔ match n.ns_spaced_from with
-          | .Never => True | .At t => t.val + s.nd.retrans_ms.val ≤ now.val := by
-        dsimp only [b1]; cases n.ns_spaced_from <;> simp
-      by_cases hc : ((n.address != 0#u128) && b1) = true
-      · have hc' := hc
-        simp only [Bool.and_eq_true, bne_iff_ne] at hc'
-        refine ⟨k, { run := ?_, k_le := le_refl _, idx_le := by omega,
-                     found := fun _ => ⟨n, hn_get, hc'.1, (by rw [hwn]; intro h; cases h), hb1_iff.mp hc'.2⟩,
-                     none_between := fun j h1 h2 => by omega }⟩
-        unfold discovery.Link.ready_ns_loop
-        simp only [hlt, ↓reduceIte]
-        rw [hidx, Std.bind_ok, hwn]
-        simp only [Std.bind_ok, hnsr, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true]
-        simp only [show ((n.address != 0#u128) && match n.ns_spaced_from with
-            | .Never => true | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)) = true from hc,
-          ↓reduceIte]
-      · have hcf : ((n.address != 0#u128) && b1) = false := by
-          cases hb : ((n.address != 0#u128) && b1)
-          · rfl
-          · exact absurd hb hc
-        obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        have hk1_eq : k1.val = k.val + 1 := hk1v
-        obtain ⟨idx, post⟩ := ih k1 (by omega) (by omega)
-        have hki := post.k_le
-        have hprev := post.none_between
-        refine ⟨idx, { run := ?_, k_le := by omega, idx_le := post.idx_le, found := post.found,
-                       none_between := fun j hkj hjidx n' hn' => ?_ }⟩
-        · unfold discovery.Link.ready_ns_loop
-          simp only [hlt, ↓reduceIte]
-          rw [hidx, Std.bind_ok, hwn]
-          simp only [Std.bind_ok, hnsr, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true]
-          simp only [show ((n.address != 0#u128) && match n.ns_spaced_from with
-              | .Never => true | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)) = false from hcf,
-            Bool.false_eq_true, ↓reduceIte]
-          rw [hk1, Std.bind_ok]
-          exact post.run
-        by_cases hjk : j = k.val
-        · subst hjk; rw [hn_get] at hn'; cases hn'
-          rintro ⟨h1, -, h3⟩
-          apply hc; simp [bne_iff_ne.mpr h1, hb1_iff.mpr h3]
-        · exact hprev j (by omega) hjidx n' hn'
-    | Unicast =>
-      let b1 := match n.ns_spaced_from with
-        | .Never => true
-        | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)
-      have hb1_iff : b1 = true ↔ match n.ns_spaced_from with
-          | .Never => True | .At t => t.val + s.nd.retrans_ms.val ≤ now.val := by
-        dsimp only [b1]; cases n.ns_spaced_from <;> simp
-      by_cases hc : ((n.address != 0#u128) && b1) = true
-      · have hc' := hc
-        simp only [Bool.and_eq_true, bne_iff_ne] at hc'
-        refine ⟨k, { run := ?_, k_le := le_refl _, idx_le := by omega,
-                     found := fun _ => ⟨n, hn_get, hc'.1, (by rw [hwn]; intro h; cases h), hb1_iff.mp hc'.2⟩,
-                     none_between := fun j h1 h2 => by omega }⟩
-        unfold discovery.Link.ready_ns_loop
-        simp only [hlt, ↓reduceIte]
-        rw [hidx, Std.bind_ok, hwn]
-        simp only [Std.bind_ok, hnsr, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true]
-        simp only [show ((n.address != 0#u128) && match n.ns_spaced_from with
-            | .Never => true | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)) = true from hc,
-          ↓reduceIte]
-      · have hcf : ((n.address != 0#u128) && b1) = false := by
-          cases hb : ((n.address != 0#u128) && b1)
-          · rfl
-          · exact absurd hb hc
-        obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        have hk1_eq : k1.val = k.val + 1 := hk1v
-        obtain ⟨idx, post⟩ := ih k1 (by omega) (by omega)
-        have hki := post.k_le
-        have hprev := post.none_between
-        refine ⟨idx, { run := ?_, k_le := by omega, idx_le := post.idx_le, found := post.found,
-                       none_between := fun j hkj hjidx n' hn' => ?_ }⟩
-        · unfold discovery.Link.ready_ns_loop
-          simp only [hlt, ↓reduceIte]
-          rw [hidx, Std.bind_ok, hwn]
-          simp only [Std.bind_ok, hnsr, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true]
-          simp only [show ((n.address != 0#u128) && match n.ns_spaced_from with
-              | .Never => true | .At t => decide (t.val + s.nd.retrans_ms.val ≤ now.val)) = false from hcf,
-            Bool.false_eq_true, ↓reduceIte]
-          rw [hk1, Std.bind_ok]
-          exact post.run
-        by_cases hjk : j = k.val
-        · subst hjk; rw [hn_get] at hn'; cases hn'
-          rintro ⟨h1, -, h3⟩
-          apply hc; simp [bne_iff_ne.mpr h1, hb1_iff.mpr h3]
-        · exact hprev j (by omega) hjidx n' hn'
-
 /-- What `ready_ns_spec` gives about `idx`, `src`. -/
 structure ReadyNsSpecPost (s : lm.State) (now : U64) (idx : Aeneas.Std.Usize) (src : Aeneas.Std.U128) : Prop where
   assigned : nd.Nd.assigned_source lm.mem s.nd = ok src
@@ -350,32 +178,36 @@ structure ReadyNsSpecPost (s : lm.State) (now : U64) (idx : Aeneas.Std.Usize) (s
 theorem ready_ns_spec (s : lm.State) (now : U64) (hlen : s.nd.own_len.val ≤ 4) :
     ∃ idx src, ReadyNsSpecPost s now idx src := by
   obtain ⟨src, hsrc, -⟩ := LinkLayerNdCore.assigned_source_first s.nd hlen
+  have len := LinkLayerNdCore.cache_len_eq s.nd
   by_cases h0 : src = 0#u128
-  · refine ⟨s.nd.cache.to_slice.len, 0#u128, { assigned := by rw [← h0]; exact hsrc,
-                                               run := ?_,
-                                               idx_le := (by simp),
-                                               found := fun h => by simp at h,
-                                               none := fun _ => Or.inl rfl }⟩
-    unfold discovery.Link.ready_ns
-    rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
-    simp only [h0, ↓reduceIte]
-  · obtain ⟨idx, ready_ns_loop_post⟩ := ready_ns_loop_spec s now s.nd.cache.to_slice.len
-      s.nd.cache.to_slice 0#usize (by simp [cache_slice_val]) (Nat.zero_le _)
-    have hloop := ready_ns_loop_post.run
-    have hile := ready_ns_loop_post.idx_le
-    have hfound := ready_ns_loop_post.found
-    have hprev := ready_ns_loop_post.none_between
-    refine ⟨idx, src, { assigned := hsrc, run := ?_, idx_le := by simpa using hile, found := ?_, none := ?_ }⟩
-    · unfold discovery.Link.ready_ns
-      rw [LinkLayerNdCore.cache_len_eq, Std.bind_ok, hsrc, Std.bind_ok]
-      simp only [h0, ↓reduceIte, link_places, Std.bind_ok]
-      exact hloop
-    · intro hlt
-      obtain ⟨n, hn, hp⟩ := hfound (by simpa using hlt)
-      exact ⟨h0, n, by simpa [cache_slice_val] using hn, hp⟩
-    · intro heq
-      right; intro j hj n hn
-      exact hprev j (by simp) (by omega) n (by simpa [cache_slice_val] using hn)
+  · exact ⟨s.nd.cache.to_slice.len, src, {
+      assigned := hsrc
+      run := (LinkEffect.ready_ns_effect lm.mem s now _).mpr (.unassigned len (h0 ▸ hsrc))
+      idx_le := by simp
+      found := fun h => by simp at h
+      none := fun _ => .inl h0 }⟩
+  have reads : ∀ i : Usize, i.val < s.nd.cache.to_slice.len.val → ∃ n, Slice.index_usize s.nd.cache.to_slice i = ok n := by
+    intro i below
+    obtain ⟨n, read, -⟩ := Library.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice i below)
+    exact ⟨n, read⟩
+  obtain ⟨idx, oldest⟩ := LinkEffect.Oldest.exists (row := LinkEffect.ReadyNsRow s now s.nd.cache.to_slice)
+    fun i below => by
+      obtain ⟨n, read⟩ := reads i below
+      by_cases ready : nsReadyPred s now n
+      · exact ⟨_, .asks read ready⟩
+      · exact ⟨_, .waits read ready⟩
+  have run := (LinkEffect.ready_ns_effect lm.mem s now _).mpr (.scan len hsrc h0 (mem_cache_ref _) oldest)
+  refine ⟨idx, src, { assigned := hsrc, run, idx_le := ?_, found := fun below => ?_, none := fun none_ => ?_ }⟩
+  all_goals rcases oldest.found with ⟨rfl, all⟩ | ⟨inside, _, _ | ⟨read, ready⟩⟩
+  · simp
+  · simpa using inside.le
+  · simp at below
+  · exact ⟨h0, _, (cache_index_bounds _ _ _ read).2, ready⟩
+  · refine .inr fun j hj n hn => ?_
+    obtain ⟨read, waits⟩ := all ⟨j, by scalar_tac⟩ (show j < _ by simpa using hj)
+    cases (cache_index_bounds _ _ _ read).2.symm.trans hn
+    exact waits
+  · simp [none_] at inside
 
 def rsReadyPred (s : lm.State) (now : U64) : Prop :=
   s.nd.solicit_at ≠ core.num.U64.MAX ∧

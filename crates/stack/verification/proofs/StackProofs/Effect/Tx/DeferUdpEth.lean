@@ -17,7 +17,7 @@ variable {im : IpMemory} {M Meta Payload Rows Addresses : Type}
 
 /-- The link is asked for the next hop of `request`, or the lookup is put off (`ask`). If it runs an IPv6 resolution, UDP is
 told which one (`named`). UDP keeps the datagram (`deferred`), the stack notes when
-the link is next due (`sync`), and the turn passes to TCP. -/
+the link is next due (`sync`). -/
 inductive DeferUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : stackOn! lm im)
     (host : fictionet_layer_udp.Udp M Meta Payload Rows Addresses) (now : U64)
     (request : fictionet_interface_packets.Frame U32) :
@@ -32,7 +32,7 @@ inductive DeferUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Ro
       (sync : Stack.sync_link_due lm.mem im.mem { asked with link := link } = ok synced)
       (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem told now = ok kept) :
       DeferUdpEth mem s host now request
-        { synced with turn := .First } kept
+        synced kept
 
 variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm im}
   {host host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {now : U64}
@@ -49,7 +49,7 @@ theorem prepare_udp_unresolved_eth_eq :
         | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem host hop
       let synced ← Stack.sync_link_due lm.mem im.mem { asked with link := link }
       let kept ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem told now
-      ok ({ synced with turn := .First }, kept)) := by
+      ok (synced, kept)) := by
   unfold tx.Stack.prepare_udp_unresolved_eth ask
   rw [Std.bind_assoc]
   rfl

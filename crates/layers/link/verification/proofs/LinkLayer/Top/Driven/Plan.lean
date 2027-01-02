@@ -32,19 +32,6 @@ variable {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8
       fictionet_interface_packets.LinkAnswer
       fictionet_interface_datagrams.SendRefusal)}
 
-/-- Router Solicitations are timed as `SolicitAtInv` keeps them: one ready
-has its time past. -/
-theorem solicit_due_of_inv {s : lm.State} (inv : SolicitAtInv s) (r : rsReadyPred s s.now) :
-    s.nd.solicit_at.val ≤ s.now.val := by
-  obtain ⟨ne, -, ready⟩ := r
-  rcases inv ne with ⟨z, e⟩ | ⟨pos, -, l, hl, e⟩
-  · rcases ready with ⟨-, d⟩ | ⟨nz, -⟩
-    · rw [e]; unfold activeAt; omega
-    · exact absurd z nz
-  · rcases ready with ⟨z, -⟩ | ⟨-, m⟩
-    · rw [z] at pos; simp at pos
-    · rw [hl] at m; simp only at m; rw [e]; unfold activeAt; omega
-
 /-! ## `TopRel` -/
 
 theorem top_ground {c : _root_.Link.Calls.Config} {s : lm.State} {l : List _root_.Link.Calls.Ev}

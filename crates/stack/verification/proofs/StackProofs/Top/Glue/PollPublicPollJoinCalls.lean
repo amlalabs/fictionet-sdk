@@ -70,17 +70,17 @@ theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : fictio
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now =
       ok (swept, after))
     (clocked : start.sockets.tcp.now = start.ifaceState.stack.last_now)
-    {m : PublicModel p} (at_ : PublicPollAt p start m) (synced : PublicSynced p start m) :
+    {m : PublicModel p} (at_ : PublicPollAt p start m) (pulled : PublicPulled p start m) :
     PublicSent (told := (changed || swept) = true) p now start (mid.withSockets after) m
       (EgressSteps p isIp udpEmpty now start marked)
       (fun next => PublicSynced p (mid.withSockets after) next ∧ LinkRestsOnRecord refused (mid.withSockets after) next) :=
   have midClock := egress_loop_table_clock loop at_.lower.maxTime clocked
-  have here : PublicLoopState p isIp start := ⟨m, at_, synced, medium.trans (by rw [at_.lower.medium])⟩
-  (public_egress_loop_ran laws medium loop at_ synced).thenNone (fun _ _ at_ synced =>
+  have here : PublicLoopState p isIp start := ⟨⟨m, at_, pulled.1, medium.trans (by rw [at_.lower.medium])⟩, ⟨_, pulled.2.1⟩⟩
+  (public_egress_loop_ran laws medium loop at_ pulled.1).thenNone (fun _ _ at_ synced =>
     .quiet (PublicQuiet.thenNone (public_link_rested laws answered full here at_ synced) fun _ _ at_ ⟨⟨synced, rests⟩, _⟩ =>
       (PublicPollRan.madeNone at_ ((laws.sweep sweep midClock _ at_ synced).weaken (fun _ h => h)
-        fun _ base _ ⟨synced, book, log⟩ => ⟨⟨synced, rests.frame rfl base log⟩, book⟩)).tells fun h => by simp [h]))
-      (Or.imp_right fun h => by simp [h])
+        fun _ base _ ⟨synced, still⟩ => ⟨⟨synced, rests.frame rfl base still.linkLog⟩, still.toPublicBookStill⟩)).tells
+          fun h => by simp [h]))
 
 /-- The native steps of `poll`, with its device calls and its list of the steps of IP. Its answer tells of
 what the transports heard. -/
@@ -103,12 +103,12 @@ theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached
   have medium : input.isIp = isIpMediumBool input.state.ifaceState.stack.link.medium := by
     obtain ⟨kept, selected, _⟩ := pollBeforeEgress_medium_and_isIp prefix_
     rw [kept]; exact selected
-  have sent {m : PublicModel p} (at_ : PublicPollAt p input.state m) (synced : PublicSynced p input.state m) :=
-    (egress_and_sweep laws medium loop answered refused sweep (reached.poll_entry_clock prefix_) at_ synced).tells
+  have sent {m : PublicModel p} (at_ : PublicPollAt p input.state m) (pulled : PublicPulled p input.state m) :=
+    (egress_and_sweep laws medium loop answered refused sweep (reached.poll_entry_clock prefix_) at_ pulled).tells
       (answer_tells read)
   rw [state] at sent
   refine PublicPollMade.atEnd (PublicPollMade.then (public_poll_before_egress_ran laws prefix_ reached)
-    (fun _ _ at_ pulled => sent at_ pulled.1) ?_ ?_)
+    (fun _ _ => sent) ?_ ?_)
   · rintro _ _ ⟨frames, rx, rfl⟩ ⟨writes, tx, rfl⟩
     exact ⟨input, frames, writes, prefix_, rx, tx, rfl⟩
   · rintro _ egress ⟨eff, timed, cfg, acquiring, first, routes, receive, advance, owed, entry, a, b, rfl⟩ c
@@ -142,7 +142,7 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
         (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
         fun x y a b => ⟨_, _, x, y, .acquiring other boot (prepared_of_parts test sync refresh), a, b, rfl⟩).thenNone
           fun _ _ at_ rests => (public_prepare_ran laws (state := ⟨iface, before.dev, pulled⟩) prepare at_).weaken
-            (fun _ h => h) fun _ base _ synced => ⟨synced, rests.2.1, base ▸ rests.2.2⟩
+            (fun _ h => h) fun _ _ _ synced => ⟨synced, rests.2⟩
 
 /-- The native steps of `poll_egress`, with its device calls and its list of the steps of IP. Its answer tells
 of what the transports heard. -/
@@ -164,11 +164,11 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused :=
     ⟨_, _, again, order, mt clear.mp (Bool.eq_false_iff.mp full)⟩
   have entered := public_standalone_egress_entered laws reached run
-  have sent {m : PublicModel p} (at_ : PublicPollAt p entry m) (synced : PublicSynced p entry m) :=
+  have sent {m : PublicModel p} (at_ : PublicPollAt p entry m) (pulled : PublicPulled p entry m) :=
     (egress_and_sweep laws (public_is_ip_medium run.medium) run.loop answered refused run.sweep
-      (reached.standalone_entry_clock run) at_ synced).tells (answer_tells run.answer)
+      (reached.standalone_entry_clock run) at_ pulled).tells (answer_tells run.answer)
   rw [show mid.withSockets next.sockets = next from run.final.symm] at sent
-  refine PublicPollMade.atEnd (PublicPollMade.then entered (fun _ _ at_ pulled => sent at_ pulled.1) ?_ ?_)
+  refine PublicPollMade.atEnd (PublicPollMade.then entered (fun _ _ => sent) ?_ ?_)
   · rintro _ _ ⟨rfl, dev⟩ ⟨writes, tx, rfl⟩
     exact ⟨eff, timed, writes, run.advance, dev ▸ tx, rfl⟩
   · rintro _ egress ⟨acquiring, first, routes, pull, sockets_, a, b, rfl⟩ c
@@ -202,9 +202,9 @@ theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPoll
         (clockedSockets before.sockets before.ifaceState.stack.last_now before.ifaceState.clockMicros)) sync m' at').weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, still.trans h.2.1⟩
   have pulled := heard.then (e₂ := fun last => (PublicPulled p ((before.withIface next).withSockets told) last ∧
       PublicUnasked m last) ∧ PublicReceived m last)
-    (fun m' at' here => (laws.pullPhase pull m' at' here.1).weaken (fun _ h => h) fun _ base _ h =>
+    (fun m' at' here => (laws.pullPhase pull m' at' here.1).weaken (fun _ h => h) fun _ _ _ h =>
       have all := here.2.received.trans h.2
-      ⟨⟨⟨h.1, at'.pull_phase_places pull, base ▸ at'.pull_phase_calm pull⟩, all.unasked⟩, all⟩) device
+      ⟨⟨⟨h.1, at'.pull_phase_places pull⟩, all.unasked⟩, all⟩) device
   exact PublicPollRan.still_ at_ pulled chain made.idle ⟨synced, syncs, made⟩ (fun _ _ h => h) made.others
 
 #print axioms public_told_ran

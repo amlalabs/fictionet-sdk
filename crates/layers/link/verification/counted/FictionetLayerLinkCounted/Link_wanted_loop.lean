@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_wanted_loop
 import all FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLinkCounted.Link_neighbours_len
+public import FictionetLayerLinkCounted.Link_ready_at
 public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
@@ -24,7 +25,16 @@ def Link.wanted_loop
   {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
+  (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
+  (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
+  (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
+  (w2 : When) (now : Std.U64) (count : Std.Usize) (next : Std.Usize)
   («at» : Std.Usize) :
   C Std.Usize
   := counted_do
@@ -33,19 +43,92 @@ def Link.wanted_loop
     _root_.Counted.tick.{0}
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
-        t)
-    let n ← _root_.Counted.lift (Slice.index_usize s «at»)
-    let b ← pending n.kept
-    let b1 ← match n.want with
+        t2)
+    let n1 ← _root_.Counted.lift (Slice.index_usize s «at»)
+    let b ← pending n1.kept
+    let b1 ← match n1.want with
                | Want.No => _root_.Counted.C.pure false
                | Want.Yes => _root_.Counted.C.pure true
-    let b2 ← spaced n.asked now
-    if ((b && b1) && (n.sent < ARP_ATTEMPTS)) && b2
-    then _root_.Counted.C.pure «at»
-    else
-      let at1 ← _root_.Counted.lift («at» + 1#usize)
-      Link.wanted_loop memoryMemoryInst t now count at1
-  else _root_.Counted.C.pure count
+    let b2 ← spaced n1.asked now
+    let next1 ←
+      if ((b && b1) && (n1.sent < ARP_ATTEMPTS)) && b2
+      then
+        if next = count
+        then _root_.Counted.C.pure «at»
+        else
+          counted_do
+          let i16 ←
+            Link.ready_at memoryMemoryInst
+              {
+                medium := m,
+                receive_limit := i,
+                device_mtu := i1,
+                address := a,
+                addresses := t,
+                addresses_len := i2,
+                ipv4_broadcasts := t1,
+                broadcasts_capacity := i3,
+                broadcasts_len := i4,
+                neighbours := t2,
+                neighbours_used := i5,
+                neighbour_hint := nh,
+                keep_ms := i6,
+                unreachable_ms := i7,
+                nd := n,
+                owed := t3,
+                owed_start := i8,
+                owed_len := i9,
+                owed_up := t4,
+                owed_up_start := i10,
+                owed_up_len := i11,
+                upward_notices := i12,
+                now := i13,
+                due := i14,
+                arp_due := i15,
+                deferred := w,
+                last_deferral := w1,
+                prior_deferral := w2
+              } «at»
+          let i17 ←
+            Link.ready_at memoryMemoryInst
+              {
+                medium := m,
+                receive_limit := i,
+                device_mtu := i1,
+                address := a,
+                addresses := t,
+                addresses_len := i2,
+                ipv4_broadcasts := t1,
+                broadcasts_capacity := i3,
+                broadcasts_len := i4,
+                neighbours := t2,
+                neighbours_used := i5,
+                neighbour_hint := nh,
+                keep_ms := i6,
+                unreachable_ms := i7,
+                nd := n,
+                owed := t3,
+                owed_start := i8,
+                owed_len := i9,
+                owed_up := t4,
+                owed_up_start := i10,
+                owed_up_len := i11,
+                upward_notices := i12,
+                now := i13,
+                due := i14,
+                arp_due := i15,
+                deferred := w,
+                last_deferral := w1,
+                prior_deferral := w2
+              } next
+          if i16 < i17
+          then _root_.Counted.C.pure «at»
+          else _root_.Counted.C.pure next
+      else _root_.Counted.C.pure next
+    let at1 ← _root_.Counted.lift («at» + 1#usize)
+    Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n
+      t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next1 at1
+  else _root_.Counted.C.pure next
 partial_fixpoint
 
 def Link.wanted
@@ -64,7 +147,15 @@ def Link.wanted
   let count ← Link.neighbours_len memoryMemoryInst self
   if self.addresses_len = 0#usize
   then _root_.Counted.C.pure count
-  else Link.wanted_loop memoryMemoryInst self.neighbours now count 0#usize
+  else
+    Link.wanted_loop memoryMemoryInst self.medium self.receive_limit
+      self.device_mtu self.address self.addresses self.addresses_len
+      self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
+      self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms
+      self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+      self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
+      self.now self.due self.arp_due self.deferred self.last_deferral
+      self.prior_deferral now count count 0#usize
 
 theorem Link.wanted_loop.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -73,20 +164,30 @@ theorem Link.wanted_loop.up
   {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
+  (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
+  (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
+  (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
+  (w2 : When) (now : Std.U64) (count : Std.Usize) (next : Std.Usize)
   («at» : Std.Usize)  :
-    Up (fictionet_layer_link.Link.wanted_loop memoryMemoryInst t now count «at») (Link.wanted_loop memoryMemoryInst t now count «at») := by
+    Up (fictionet_layer_link.Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») (Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») := by
   have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.spaced.up
+  have := @fictionet_layer_link.Counted.Link.ready_at.up
   apply (up_iff_okThen _ _).mpr
-  revert «at»
-  apply fictionet_layer_link.Link.wanted_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (Link.wanted_loop memoryMemoryInst t now count «at»).run = ok (countedR, countedC)))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert next «at»
+  apply fictionet_layer_link.Link.wanted_loop.fixpoint_induct (motive := fun countedF => ∀ next «at»,
+    OkThen (countedF next «at») (fun countedR => ∃ countedC, (Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at»).run = ok (countedR, countedC)))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun «at» => (up_iff_okThen (recF «at») _).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun next «at» => (up_iff_okThen (recF next «at») _).mpr (recIh next «at»)
+    intro next «at»
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [Link.wanted_loop] | rw [Link.wanted_loop.eq_def]
@@ -99,20 +200,30 @@ theorem Link.wanted_loop.down
   {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
+  (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
+  (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
+  (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
+  (w2 : When) (now : Std.U64) (count : Std.Usize) (next : Std.Usize)
   («at» : Std.Usize)  :
-    Down (fictionet_layer_link.Link.wanted_loop memoryMemoryInst t now count «at») (Link.wanted_loop memoryMemoryInst t now count «at») := by
+    Down (fictionet_layer_link.Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») (Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») := by
   have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.spaced.down
+  have := @fictionet_layer_link.Counted.Link.ready_at.down
   apply (down_iff_okThen _ _).mpr
-  revert «at»
-  apply Link.wanted_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_layer_link.Link.wanted_loop memoryMemoryInst t now count «at» = ok countedP.1))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert next «at»
+  apply Link.wanted_loop.fixpoint_induct (motive := fun countedG => ∀ next «at»,
+    OkThen (countedG next «at»).run (fun countedP => fictionet_layer_link.Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at» = ok countedP.1))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun «at» => (down_iff_okThen _ (recG «at»)).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun next «at» => (down_iff_okThen _ (recG next «at»)).mpr (recIh next «at»)
+    intro next «at»
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_link.Link.wanted_loop] | rw [fictionet_layer_link.Link.wanted_loop.eq_def]
@@ -125,10 +236,19 @@ theorem Link.wanted_loop.erase
   {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
+  (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
+  (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
+  (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
+  (w2 : When) (now : Std.U64) (count : Std.Usize) (next : Std.Usize)
   («at» : Std.Usize)  :
-    Erases (fictionet_layer_link.Link.wanted_loop memoryMemoryInst t now count «at») (Link.wanted_loop memoryMemoryInst t now count «at») :=
-  Erases.of (Link.wanted_loop.up memoryMemoryInst t now count «at») (Link.wanted_loop.down memoryMemoryInst t now count «at»)
+    Erases (fictionet_layer_link.Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») (Link.wanted_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») :=
+  Erases.of (Link.wanted_loop.up memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at») (Link.wanted_loop.down memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 now count next «at»)
 
 theorem Link.wanted.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

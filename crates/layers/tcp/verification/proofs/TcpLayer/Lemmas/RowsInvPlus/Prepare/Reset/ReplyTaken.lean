@@ -93,7 +93,8 @@ theorem reply_taken (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey
     TcpTopInvPlus mem laws config key cookieKey deviceMtu
         { s with clock := effNow s now, owed := owed, owed_start := start, owed_len := len,
                  prepared := .Nothing } (l ++ [ev]) h' ∧
-      r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
+      owedState (l ++ [ev]) = some { ost with replies := ost.replies.eraseIdx (TcpEffect.chosenOwed s).val } := by
   intro r
   have inv := H.clock_inv
   have later := clock_le_effNow s now
@@ -153,7 +154,7 @@ theorem reply_taken (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey
       (fun t nm => ⟨waits t nm, by cases entry <;> exact nofun⟩))
     (before.2.1.1.timers_kept.append (quiet_keeps_none (List.forall_mem_singleton.mpr sized)))
   have now_ := TcpLayerTopTimersReset.effNow_eq_clock now inv
-  refine ⟨⟨log', clock, queue, ⟨cs, after⟩, log.symm ▸ H.only_logged, log.symm ▸ H.opened⟩, ?_, ?_⟩
+  refine ⟨⟨log', clock, queue, ⟨cs, after⟩, log.symm ▸ H.only_logged, log.symm ▸ H.opened⟩, ?_, ?_, owes'⟩
   · intro e among t at_
     obtain rfl := List.mem_singleton.mp among
     exact now_ ▸ (Option.some.inj (time.symm.trans at_)).symm

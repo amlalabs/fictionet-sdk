@@ -30,8 +30,7 @@ theorem GoesTo.leaves {path : PathKey} {hop : List UInt8} (goes : GoesTo s r now
 /-- At rest, IP reads its routes as at the clock of the stack. -/
 theorem Stood.routes_now (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max) :
     IpRoutesNow state.ifaceState.stack :=
-  have ⟨reached, table⟩ := And.intro stood.with_.reached stood.with_.table.ready
-  ⟨rest.clock.trans_lt small, (rest.lower_waits reached table stood.link small).2.at_ reached.lower.ready.ipClock rest.clock⟩
+  rest.routes_now stood.with_.reached stood.with_.table.ready stood.link small
 
 theorem Stood.sent_out (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
     (out : tx.Stack.turns_back p.link.mem p.ip.mem state.ifaceState.stack destination = ok false) : ¬ StaysHere s r t.val

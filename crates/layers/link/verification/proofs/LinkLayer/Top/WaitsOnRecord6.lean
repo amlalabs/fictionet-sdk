@@ -58,16 +58,16 @@ private theorem recorded (inv : StateInv c s q) (early : t.val < s.due.val) (kno
   · exact absurd none_ (by simp [source])
   refine .inr ⟨?_, ?_, s.nd.cache.val.map fun row => ip6Of row.address, ?_, by simp, fun b other => ?_⟩
   · rw [inv.cache_eq, List.find?_eq_none.mpr fun row member => ?_, Option.bind_none]
-    simpa using fun _ same => (none_.rows row member).2.1 (ip6Of_inj same)
+    simpa using fun _ same => (none_.rows row member).other (ip6Of_inj same)
   · rw [inv.routers_eq, List.find?_eq_none.mpr fun router member => ?_, Option.map_none]
     simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
     exact fun some_ same => none_.unlisted ⟨ip6Of_inj same ▸ some_, router, member, ip6Of_inj same⟩
   · refine List.pairwise_map.mpr (List.pairwise_iff_getElem.mpr fun i j first second lt same => ?_)
     exact inv.cache_nodup i j first second lt.ne _ _ (List.getElem?_eq_getElem first)
-      (List.getElem?_eq_getElem second) (none_.rows _ (List.getElem_mem _)).1 (none_.rows _ (List.getElem_mem _)).1
+      (List.getElem?_eq_getElem second) (none_.rows _ (List.getElem_mem _)).specified (none_.rows _ (List.getElem_mem _)).specified
       (ip6Of_inj same)
   · obtain ⟨row, member, rfl⟩ := List.mem_map.mp other
-    obtain ⟨some_, -, live, keeps, -⟩ := none_.rows row member
+    obtain ⟨some_, -, live, keeps, -, -⟩ := none_.rows row member
     by_cases listed : Listed s.nd row.address
     · have cached := (cache_of_mem inv member some_).trans (by rw [live]; rfl : _ = some (readEntry row.entry))
       refine ⟨_, cached, known cached, .inl ?_⟩

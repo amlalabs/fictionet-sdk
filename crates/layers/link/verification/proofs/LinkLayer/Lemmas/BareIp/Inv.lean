@@ -623,9 +623,9 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : lm.State}
       cases s; simp only at hd; subst hd; rfl
     have tail' : LinkEffect.PrepareArp lm.mem s1.now { s1 with due := core.num.U64.MAX } none s1 := by
       rw [hs1_due]; exact tail
-    exact .due settle hnd inv1.owed_len_zero hge (bare_nd_ready_len_zero inv1) (by decide)
-      (bare_next_due_max inv1) tail'
-  · exact .idle settle hnd inv1.owed_len_zero hge tail
+    exact .rest settle hnd (.due hge (bare_nd_ready_len_zero inv1) (by decide)
+      (bare_next_due_max inv1) tail') inv1.owed_len_zero
+  · exact .rest settle hnd (.idle hge tail) inv1.owed_len_zero
 
 theorem bare_wake_eq {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q) :

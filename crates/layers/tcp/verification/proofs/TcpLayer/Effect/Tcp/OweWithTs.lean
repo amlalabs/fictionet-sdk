@@ -51,7 +51,8 @@ theorem Tcp.owe_with_ts_eq
               hop_limit,
               ts_present,
               ts_val,
-              ts_ecr
+              ts_ecr,
+              goes_first := false
             }
         ok self1
       | arrive.Reply.ResetAck ack =>
@@ -68,7 +69,8 @@ theorem Tcp.owe_with_ts_eq
               hop_limit,
               ts_present,
               ts_val,
-              ts_ecr
+              ts_ecr,
+              goes_first := false
             }
         ok self1
       ) : Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)) := by
@@ -96,7 +98,7 @@ theorem Tcp.replyAdvises_false {reply : arrive.Reply} (other : reply ≠ .Advise
 /-- The reset `owe_with_ts` queues: no MSS option (`syn_mss` is 0). -/
 def oweReset (ends : conn.Ends) (seq ack : Std.U32) (flags : Std.U8) (tos : Std.U8)
     (hop_limit : Option Std.U8) (ts_present : Bool) (ts_val ts_ecr : Std.U32) : Owed :=
-  { ends, seq, ack, flags, syn_mss := 0#u16, tos, hop_limit, ts_present, ts_val, ts_ecr }
+  { ends, seq, ack, flags, syn_mss := 0#u16, tos, hop_limit, ts_present, ts_val, ts_ecr, goes_first := false }
 
 /-- A run of `Tcp::owe_with_ts`, one constructor per reply. -/
 inductive OweWithTsRun {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)

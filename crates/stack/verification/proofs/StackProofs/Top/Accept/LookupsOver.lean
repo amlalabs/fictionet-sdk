@@ -55,6 +55,14 @@ private theorem quiet_last {s t : ifaceOn! lm im} {set set' : sockets.SocketSet 
   · cases is
   · rfl
 
+private theorem ends_last {s t : stackOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (ran : StackEffect.lookupsEnd tcp udp s set = ok (t, set')) : t.lookups = .Last := by
+  unfold StackEffect.lookupsEnd at ran
+  split at ran
+  · cases Library.ok_inj ran; assumption
+  · obtain ⟨_, -, told⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, -, -, rfl⟩ := StackEffect.link_took_ran told; rfl
+
 private theorem full_last {s t : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {marked : Bool} {answer : Bool × Bool} (ran : iface.egress.InterfaceOf.full lm.mem im.mem tcp udp s set marked = ok
         (answer, t, set')) :
@@ -63,9 +71,7 @@ private theorem full_last {s t : ifaceOn! lm im} {set set' : sockets.SocketSet T
   obtain ⟨⟨_, _⟩, told, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
-  split at told
-  · obtain ⟨_, -, -, rfl⟩ := StackEffect.link_took_ran told; rfl
-  · cases Library.ok_inj told; rfl
+  exact ends_last told
 
 /-- After a phase that nothing follows the lookups come last. -/
 private theorem settled {ended : EgressEnd} {marked changed : Bool}

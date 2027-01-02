@@ -275,7 +275,7 @@ theorem prepareStepPlus_of_plus_inputs
           ⟨after, out', es', emitted, sameLen, rel', atTime, onTime'⟩,
         fun f => (hunsent f).imp fun _ => .imp fun _ ⟨run, kept, atTime, onTime, _⟩ =>
           ⟨run, kept, atTime, onTime⟩,
-        hdef.imp fun _ after => ⟨_, after⟩⟩
+        hdef.imp fun _ ⟨run, kept, atTime, onTime, _⟩ => ⟨_, run, kept, atTime, onTime⟩⟩
     · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
         trivial, onTime,
         fun out len =>

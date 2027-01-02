@@ -113,13 +113,13 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
     split at h
     · refine (TcpEffect.Tcp.chooseOwing_run h).keeps (P := fun t => nhSilent mem now t ≤ nhSilent mem now s)
         (fun _ _ _ passed le => (nhSilent_le_of_ahead passed.ahead).trans le)
-        (fun t row s3 le rows clock hc3 => ?_) hb2
+        (fun t reply row s3 le rows clock hc3 => ?_) hb2
       have hcnt3 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok n := rows ▸ hcnt2
       have hclkt : t.clock = eff := clock.trans hclk2
       have hfart : t.clock.val < seq.FAR.val := by rw [hclkt]; exact heff2
       obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run hcnt3 hc3
       rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3
-      obtain ⟨hb3, f3⟩ := choose_rows_cold_loop_silent_le laws n.val t s3 eff n at_ 0#usize row
+      obtain ⟨hb3, f3⟩ := choose_rows_cold_loop_silent_le laws n.val t s3 eff reply n at_ 0#usize row
         (by omega) hcnt3 hat_lt hfart
         (fun j r hj _ hr => by rw [clock]; exact hwf2 j r hj (rows ▸ hr)) hc3
       /- The cold walk runs at the effective time itself. -/

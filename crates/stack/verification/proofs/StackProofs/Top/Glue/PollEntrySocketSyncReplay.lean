@@ -38,12 +38,12 @@ structure SyncSocketsSlowSteps
     (syncedUdp s ss.udp.udp addrs') = ok uChecked
   setDeviceMtu : fictionet_layer_tcp.Tcp.set_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst
     ss.tcp.host s.cx.device_ip_mtu = ok tMtu
-  unblocked : ∀ turn holder,
+  unblocked : ∀ turn chosen holder,
     (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.unblocked
-      ⟨tMtu, fictionet_layer_tcp.PROTOCOL, uChecked, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
+      ⟨tMtu, fictionet_layer_tcp.PROTOCOL, uChecked, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ =
       ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
-        turn, holder⟩
+        turn, chosen, holder⟩
 
 /-- Every sync is those calls. -/
 theorem sync_sockets_slow_factor
@@ -53,8 +53,8 @@ theorem sync_sockets_slow_factor
     (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok ss') :
     ∃ addrs' uChecked tMtu, SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu := by
   obtain ⟨addrs', uChecked, _, _, sync⟩ := sync_sockets_slow_iff.1 run
-  exact ⟨addrs', uChecked, _, sync.stored, sync.checks, rfl, fun turn holder =>
-    (pair_unblocked_socket_eq tcp udp turn holder (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked))⟩
+  exact ⟨addrs', uChecked, _, sync.stored, sync.checks, rfl, fun turn chosen holder =>
+    (pair_unblocked_socket_eq tcp udp turn chosen holder (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked))⟩
 
 #print axioms sync_sockets_slow_factor
 

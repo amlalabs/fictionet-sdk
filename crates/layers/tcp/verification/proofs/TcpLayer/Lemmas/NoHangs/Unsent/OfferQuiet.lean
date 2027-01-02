@@ -154,7 +154,7 @@ theorem offer_some_quiet
       · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hdef htk).1
         have hq1 : TickedQuiet mem eff row1 :=
           tick_quiet_timers _ _ _ _ lwE s.clock eff row row1 hwf
-            (by rw [heff_v]; exact Nat.le_max_left _ _) hdef hto
+            (by rw [heff_v]; exact Nat.le_max_left _ _) hto
         right
         rw [hs1clk, hret]
         exact (hq1.2.1 heffFar).1

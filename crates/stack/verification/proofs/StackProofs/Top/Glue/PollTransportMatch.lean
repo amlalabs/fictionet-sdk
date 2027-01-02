@@ -38,7 +38,7 @@ theorem tcp_bare_emit_to_joined
     {header : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (related : staged.related) (bare : plan.request.options.len = 0#u8)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.request plan.total)
-    (selected : staged.concrete.ifaceState.stack.turn = .First)
+    (selected : staged.control.chosen = .First)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ip)
     (ipHeader : (ipLayer im).header staged.concrete.ifaceState.stack.ip plan.request =
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
@@ -54,7 +54,7 @@ theorem tcp_bare_emit_to_joined
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with tcp := { staged.concrete.sockets.tcp with host := host } }
-        { staged.control with transportPending := .Nothing } joined := by
+        { staged.control with turn := .Second, transportPending := .Nothing } joined := by
   have room : plan.total ≤ input.len := le_of_eq exactLen.symm
   have headerFits : plan.hdr_len ≤ input.len := head.trans room
   obtain ⟨wholeBack, whole, _⟩ := StackDriven.Prepare.entire_frame input input rfl
@@ -77,7 +77,7 @@ theorem tcp_bare_emit_to_joined
     wrapped (wrapLen (Counted.len_index_mut_range_to packetPrefix).1 wrapped)
   have matched := StackGlue.emit_tcp_ip_eq Tcp Udp staged.concrete.ifaceState.stack
     staged.concrete.sockets.tcp.host next staged.concrete.sockets.udp.udp
-    staged.control.holder staged.control.networkPending plan input payload body packet
+    staged.control.turn staged.control.chosen staged.control.holder staged.control.networkPending plan input payload body packet
     putPayload putPacket _ bare selected head exactLen.symm part emitted packetPrefix wire wrapped networkWrap
   cases Library.ok_inj returned
   refine ⟨_, ?_, rfl⟩
@@ -95,7 +95,7 @@ theorem udp_bare_emit_to_joined
     {header : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (related : staged.related)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.request plan.total)
-    (selected : staged.concrete.ifaceState.stack.turn = .Second)
+    (selected : staged.control.chosen = .Second)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ip)
     (ipHeader : (ipLayer im).header staged.concrete.ifaceState.stack.ip plan.request =
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
@@ -111,7 +111,7 @@ theorem udp_bare_emit_to_joined
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with udp := { staged.concrete.sockets.udp with udp := host } }
-        { staged.control with transportPending := .Nothing } joined := by
+        { staged.control with turn := .First, transportPending := .Nothing } joined := by
   have room : plan.total ≤ input.len := le_of_eq exactLen.symm
   unfold tx.Stack.emit_udp_ip at returned
   simp only [head, room, decide_true, Bool.and_self, ↓reduceIte] at returned
@@ -129,13 +129,13 @@ theorem udp_bare_emit_to_joined
     exact (congrArg (fun n : Usize => n.val) exactLen.symm).trans (len.trans bodyLen).symm
   have matched := StackGlue.emit_udp_ip_eq Tcp Udp staged.concrete.ifaceState.stack
     staged.concrete.sockets.tcp.host staged.concrete.sockets.udp.udp next
-    staged.control.holder staged.control.networkPending plan input payload body packet
+    staged.control.turn staged.control.chosen staged.control.holder staged.control.networkPending plan input payload body packet
     putPayload putPacket ip selected head room part emitted packetPrefix wire wrapped networkWrap exactOut
   cases Library.ok_inj returned
   let j := joinedView
     { staged.concrete.ifaceState with stack := { staged.concrete.ifaceState.stack with ip := ip, turn := .First } }
     { staged.concrete.sockets with udp := { staged.concrete.sockets.udp with udp := host } }
-    { staged.control with transportPending := .Nothing }
+    { staged.control with turn := .First, transportPending := .Nothing }
   refine ⟨j, ?_, rfl⟩
   unfold EgressPoint.related at related
   rw [related, joinedView, pending]

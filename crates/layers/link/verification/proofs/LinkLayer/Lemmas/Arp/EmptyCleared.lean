@@ -140,7 +140,7 @@ theorem requestHeader {o : Option (fictionet_core.layer.Header fictionet_interfa
     exact kept
 
 theorem writeRequest {out out' : Slice U8} (h : EmptyCleared a.neighbours)
-    (ran : Link.write_request lm.mem a out = ok (b, out')) : EmptyCleared b.neighbours := by
+    (ran : Link.write_request lm.mem a out = ok (true, b, out')) : EmptyCleared b.neighbours := by
   obtain ⟨at_, count, wanted, len, same, other⟩ := write_request_effect lm.mem ran
   rw [neighbours_len_eq, ok.injEq] at len
   subst len

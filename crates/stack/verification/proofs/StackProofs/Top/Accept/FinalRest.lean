@@ -30,9 +30,9 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
     NothingLeft codeOffsets s r g False False state.ifaceState.cx.asked clock where
   syns d dialled := by simpa only [or_self] using And.intro (syn_gone_at_rest stood rest d dialled) (syn_again_at_rest stood rest d dialled)
   stream := by simpa only [or_self] using stream_at_rest stood rest
-  connections := by simpa only [or_self] using connections_at_rest stood rest
-  resets := by simpa only [or_self] using resets_at_rest stood rest
-  datagrams := by simpa only [or_self, false_or] using datagrams_at_rest stood rest
+  connections := by simpa only [SegmentLeft, or_self] using connections_at_rest stood rest
+  resets := by simpa only [ResetHeld, or_self] using resets_at_rest stood rest
+  datagrams := by simpa only [DatagramHeld, or_self, false_or] using datagrams_at_rest stood rest
   messages := by simpa only [or_false] using messages_at_rest stood (stood.lower rest)
   reports := by simpa only [or_false] using reports_at_rest stood (stood.lower rest)
   answers := by simpa only [or_false] using answers_at_rest stood (stood.lower rest)

@@ -77,7 +77,7 @@ theorem resolve4_places {now : U64} {address : U32} (run : Link.resolve4 lm.mem 
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
       exact ((ask_at_step_kept ask).places.trans (row_written_places write _)).trans h1
 
-theorem write_request_places {out out' : Slice U8} (run : Link.write_request lm.mem a out = ok (b, out')) :
+theorem write_request_places {out out' : Slice U8} (run : Link.write_request lm.mem a out = ok (true, b, out')) :
     tablePlaces b = tablePlaces a := by
   obtain ⟨at_, count, _, _, none_, some_⟩ := write_request_effect lm.mem run
   by_cases same : at_ = count

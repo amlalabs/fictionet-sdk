@@ -1,6 +1,8 @@
 import LinkLayer.Top.Form.AnswersHeader
 import LinkLayer.Top.Form.EventSetting
-import LinkLayer.Top.Form.Ethernet.HeaderLater
+import LinkLayer.Lemmas.Arp.Hint.Header
+import LinkLayer.Top.Deps.Later
+import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Top.Form.Ethernet.Recover
 
 /-! # `header` on Ethernet with IPv6 -/
@@ -149,10 +151,10 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
                quiet_next := by unfold QuietNext; rw [show s'.now = s.now by rw [hs'_f]]; exact hqn }⟩,
         linkConfig_at_of_normal_time_eq (cs := cs) (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]),
         fun t le _ => hon t le, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core hkept') (by simp) (by simp)⟩
-    · intro hlat now s' hwant hguard
+    · intro hlat now s' hwant _
       subst hlat
-      obtain ⟨hcond, -, -, hnot⟩ := header_v4_post.later_case rfl
-      exact linkConfig_header_v4_later (hdeps c) inv rq a hhop ho hcond hnot now hwant hguard
+      obtain ⟨wakes, rests⟩ := later4_wakes inv hhop ho hwant
+      exact ⟨.inl wakes.wake, fun _ run => (rests run).wake⟩
     · intro f heq now
       subst heq
       change LinkEffect.headerAnswer lm.mem s rq = _ at ho
@@ -300,10 +302,9 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
         by rw [h14]; exact post.drop_eq, hpad_len, fpost.rel, fpost.at_time,
         fun t le next => (Nat.le_add_one_iff.mp next).elim (fun same => le.antisymm same ▸ fpost.on_time) (· ▸ hnext),
         linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
-    · intro hlat now s' hwant hguard
+    · intro hlat now s' hwant _
       subst hlat
-      obtain ⟨-, hcond6⟩ := header_v6_post.later rfl
-      exact linkConfig_header_v6_later (hdeps c) inv rq a hhop ho hcond6 now hwant
+      exact later6_wakes (hdeps c) inv hhop (header_v6_post.later rfl).2 hwant
     · intro f heq now
       subst heq
       have hstep := header_v6_post.never f rfl

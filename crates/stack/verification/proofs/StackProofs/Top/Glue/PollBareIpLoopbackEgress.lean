@@ -106,7 +106,7 @@ theorem bare_ip_loopback_egress_sends_one {im : IpMemory} (s next : ifaceOn! lm 
     rw [iface.egress.InterfaceOf.udp_turn_loop.eq_def]
     simp [actual, afterDatagram]
   have chooseTcp : tx.Stack.tcp_first lm.mem im.mem s.stack = ok true := by simp [StackEffect.Tx.tcp_first_eq, first]
-  have turnRun : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+  have turnRun : iface.egress.InterfaceOf.turn true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ clocked (true, true) false =
       ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := by
     simp [iface.egress.InterfaceOf.turn, chooseTcp, tcpTurn, udpTurn]
@@ -116,12 +116,12 @@ theorem bare_ip_loopback_egress_sends_one {im : IpMemory} (s next : ifaceOn! lm 
     have owes : StackEffect.owesNow next.stack = ok false :=
       (udp_step_sent_stays_or_owes_nothing send lower.owesNone lower.noNotices).resolve_left fun stays => nomatch stays.2
     have readTime : Stack.impl.last_now lm.mem im.mem s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
-    have exactTurn : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+    have exactTurn : iface.egress.InterfaceOf.turn true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn,
-      StackEffect.quiet_last (set := { sent with tcp := tcpAfter }) last
+      StackEffect.quiet_last (s := next) (set := { sent with tcp := tcpAfter }) last
       (StackEffect.goesOn_later (udp := udpMemory)
         owes rests (by decide))]
   have phase := (egress_until_blocked_idle lower.inside
@@ -137,7 +137,7 @@ theorem bare_ip_loopback_finish_sent {im : IpMemory} (s next : ifaceOn! lm im)
     (unswept : sent.udp.leaving = 0#usize)
     (due : ss.tcp.due_at = 0#u64)
     (egress : iface.egress.InterfaceOf.egress_with_udp true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      { s with local_turns := 0#u8 } stamp ⟨[], none⟩ ss false = ok (true, next, ⟨[frame], none⟩,
+      (loopBegun s) stamp ⟨[], none⟩ ss false = ok (true, next, ⟨[frame], none⟩,
         { sent with tcp := { ss.tcp with now := s.stack.last_now, input := false, touched := true } })) :
     iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false false = ok (.SocketStateChanged, next, ⟨[frame], none⟩,

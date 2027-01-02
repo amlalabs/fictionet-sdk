@@ -16,6 +16,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Send.Ctx
+import TcpLayer.Lemmas.Emit.Send.H.AckDataAnswered
+import TcpLayer.Lemmas.Emit.Send.IncTrace
 import TcpLayer.Lemmas.OwedHeadUnsentSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -217,9 +219,9 @@ theorem syn_ack_of_owed_ack
 /-- An `.ackData` owed is answered at SND.NXT of the log without SYN (`ReplyOk` `.ackData`).
 Owed, it means SND.NXT = SND.MAX = SND.UNA past ISS and no resend owed (`owed_sync`).
 The plan is no SYN: a SYN goes only at SND.NXT = ISS. A plan with
-text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed); any other asks for no answer,
-which goes only with no ACK owed (`askDue`), so it starts at or above SND.NXT and at or below
-SND.MAX (`seq_le_max`). Either way at SND.MAX, the log's SND.NXT (`snd_sync`). -/
+text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed). Any other asks for no answer: that goes only with no
+ACK owed (`askDue`), or after an ACK went, which paid the `.ackData` (`ackData_answered`). So it starts at or above
+SND.NXT and at or below SND.MAX (`seq_le_max`). Either way at SND.MAX, the log's SND.NXT (`snd_sync`). -/
 theorem ack_data_of_owed
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmem : Reply.ackData ∈ owedReplies inc.agreed inc.proto) (hns : row.state ≠ .SynSent)
@@ -263,9 +265,11 @@ theorem ack_data_of_owed
           change s'.built.plan.seq.val < row.send.next.val; omega
         have belowUna : s'.built.plan.seq.val < row.incarnation.send.una.val := by
           change s'.built.plan.seq.val < row.send.una.val; omega
-        have hk : row.ack_owed = false := TcpEffect.ack_not_owed_of_askDue
-          (C.ready.plan_facts.asks belowNext belowUna htext (and_fin_of_no_syn_fin hsf)).1
-        rw [hao] at hk; cases hk
+        obtain ⟨due, live⟩ := C.ready.plan_facts.asks belowNext belowUna htext (and_fin_of_no_syn_fin hsf)
+        refine absurd hao (Bool.eq_false_iff.mp (TcpEffect.ack_not_owed_of_askDue due fun next => ?_))
+        obtain ⟨x, _, went, syn, reset⟩ := C.hrm0.window_probe_sync.next C.hft live next
+        exact (ackData_answered (TcpLayerTopEmitSendIncTrace.inc_trace C).events_ok
+          ⟨x, List.mem_filterMap.mpr ⟨_, went, rfl⟩, syn, reset⟩).2 hmem
     refine ⟨hackF, hsynF, C.hno_rst, ?_, hRcv⟩
     rw [hnxt, C.hseq, hseqmax]
   · cases hs'

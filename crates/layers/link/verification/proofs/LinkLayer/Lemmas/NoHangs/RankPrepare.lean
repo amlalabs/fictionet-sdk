@@ -1,3 +1,4 @@
+import LinkLayer.Effect.PrepareClock
 import LinkLayer.Lemmas.NoHangs.RankArp
 import LinkLayer.Lemmas.NoHangs.RankTimers
 import LinkLayer.Lemmas.Nd.Core.PruneOwed
@@ -8,11 +9,11 @@ import LinkLayer.Inv.State.NewTick
 /-! # `prepare` does not raise `nhRank`
 
 Every answer of `prepare` runs the prefix: the clock (which the rank does
-not read), the timers and the prune (`settle_rank`). Then it answers the
-head owed frame or an ND frame and changes nothing more; or it stores
+not read), the timers and the prune (`settle_rank`). Then the host asks (`ask_rank`): with an ND
+frame, which changes nothing more, or it stores
 `next_due` (`with_next_due_rank`: the ND flag goes down) and answers the
-ARP step, which is nothing or `request_header` (`arp_step_rank`); or, with
-a deferral at the clock, nothing, maybe after storing `next_due`. So no
+ARP step, which is nothing or `request_header` (`arp_step_rank`). A frame owed is answered as it
+stands. With a deferral at the clock there is no answer, maybe after storing `next_due`. So no
 answer raises the rank (`prepare_rank`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -88,6 +89,21 @@ theorem arp_step_rank {c : _root_.Link.Calls.Config} {t s' : lm.State}
     exact ⟨request_header_rank inv.owed_up_start_lt inv.owed_up_len_le run, ⟨q4, post.inv⟩,
       by rw [post.frame]⟩
 
+/-- **What the host asks with does not raise the rank.** -/
+theorem ask_rank {c : _root_.Link.Calls.Config} {s t : lm.State} {q : _root_.Link.Calls.State}
+    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    (inv : StateInv c s q) (ask : LinkEffect.PrepareAsk lm.mem s o t) :
+    nhRank t ≤ nhRank s ∧ ∃ q', StateInv c t q' := by
+  cases ask with
+  | nd => exact ⟨le_refl _, q, inv⟩
+  | due _ _ _ next arp =>
+    obtain ⟨stored, inv1, -⟩ := with_next_due_rank inv next
+    obtain ⟨asked, inv2, -⟩ := arp_step_rank inv1 arp
+    exact ⟨asked.trans stored, inv2⟩
+  | idle _ arp =>
+    obtain ⟨asked, inv1, -⟩ := arp_step_rank inv arp
+    exact ⟨asked, inv1⟩
+
 /-- **`prepare` does not raise the rank**, keeps the invariant, and leaves
 the link at the call's clock. -/
 theorem prepare_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
@@ -96,33 +112,19 @@ theorem prepare_rank {c : _root_.Link.Calls.Config} {s s' : lm.State}
     (inv : StateInv c s q) (hprep : lm.takes.LayerInst.prepare s now = ok (o, s')) :
     nhRank s' ≤ nhRank s ∧ (∃ q', StateInv c s' q') ∧
       s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    lm.mem s now = _ at hprep
-  have run := (LinkEffect.prepare_effect lm.mem s now o s').mp hprep
-  cases run with
-  | owed settle _ _ _ _ _ =>
-    obtain ⟨r, i, n3, n1⟩ := settle_rank inv settle
-    exact ⟨r, i, n3 ▸ n1⟩
-  | nd settle _ _ _ _ _ =>
-    obtain ⟨r, i, n3, n1⟩ := settle_rank inv settle
-    exact ⟨r, i, n3 ▸ n1⟩
-  | due settle _ _ _ _ _ hnext arp =>
-    obtain ⟨r, ⟨q3, i3⟩, n3, n1⟩ := settle_rank inv settle
-    obtain ⟨rd, id, -⟩ := with_next_due_rank i3 hnext
-    obtain ⟨ra, ia, na⟩ := arp_step_rank id arp
-    exact ⟨by omega, ia, by rw [na]; exact n3 ▸ n1⟩
-  | idle settle _ _ _ arp =>
-    obtain ⟨r, ⟨q3, i3⟩, n3, n1⟩ := settle_rank inv settle
-    obtain ⟨ra, ia, na⟩ := arp_step_rank i3 arp
-    exact ⟨by omega, ia, by rw [na]; exact n3 ▸ n1⟩
+  change lm.layer.prepare s now = _ at hprep
+  suffices rank : nhRank s' ≤ nhRank s ∧ ∃ q', StateInv c s' q' from ⟨rank.1, rank.2, LinkLayerTop.prepare_now_eq hprep⟩
+  cases (LinkEffect.prepare_effect lm.mem s now o s').mp hprep with
+  | asks settle _ ask | owed settle _ ask | rest settle _ ask =>
+    obtain ⟨settled, ⟨_, inv3⟩, -⟩ := settle_rank inv settle
+    obtain ⟨asked, inv4⟩ := ask_rank inv3 ask
+    exact ⟨asked.trans settled, inv4⟩
   | held settle _ tail =>
-    obtain ⟨r, ⟨q3, i3⟩, n3, n1⟩ := settle_rank inv settle
+    obtain ⟨settled, ⟨q3, inv3⟩, -⟩ := settle_rank inv settle
     cases tail with
-    | owed _ => exact ⟨r, ⟨q3, i3⟩, n3 ▸ n1⟩
-    | nd _ _ _ _ => exact ⟨r, ⟨q3, i3⟩, n3 ▸ n1⟩
-    | idle _ _ => exact ⟨r, ⟨q3, i3⟩, n3 ▸ n1⟩
-    | due _ _ _ _ hnext =>
-      obtain ⟨rd, id, -⟩ := with_next_due_rank i3 hnext
-      exact ⟨by omega, ⟨q3, id⟩, n3 ▸ n1⟩
+    | nd | idle => exact ⟨settled, q3, inv3⟩
+    | due _ _ _ next =>
+      obtain ⟨stored, inv4, -⟩ := with_next_due_rank inv3 next
+      exact ⟨stored.trans settled, q3, inv4⟩
 
 end LinkNoHangs

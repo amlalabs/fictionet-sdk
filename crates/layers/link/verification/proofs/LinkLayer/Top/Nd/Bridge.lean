@@ -56,34 +56,22 @@ theorem prepare_none_cases {c : _root_.Link.Calls.Config} {s s' : lm.State}
     refine ⟨q3, post, post.capacity ?_⟩
     obtain rfl := Library.ok_inj ((advance_spec s now).symm.trans settle.advance)
     exact cap.frame rfl rfl le_rfl
-  have arp {s3 t : lm.State} {q3 : _root_.Link.Calls.State} (inv3 : StateInv c t q3) {clock : U64}
-      (due : t = { s3 with due := t.due }) (tail : LinkEffect.PrepareArp lm.mem clock t none s') :
-      s'.now = s3.now ∧ s'.nd = s3.nd ∧ s'.owed_len = s3.owed_len ∧ s'.deferred = s3.deferred := by
-    cases tail with
-    | quiet _ => rw [due]; exact ⟨rfl, rfl, rfl, rfl⟩
-    | request _ request =>
-      rw [(request_header_none_exact inv3 request).fields, due]
-      exact ⟨rfl, rfl, rfl, rfl⟩
   cases (LinkEffect.prepare_effect lm.mem s now none s').mp hprep with
   | held settle held tail =>
     obtain ⟨_, post, -⟩ := ring settle
     rw [tail.with_due]
     exact .inl ⟨LinkEffect.deferredAt_true.mp held, post.settled.of_nd rfl rfl le_rfl⟩
-  | @due _ _ _ _ len _ _ settle free owed _ idle none_ next tail =>
+  | rest settle free ask none_ =>
     obtain ⟨_, post, cap3⟩ := ring settle
-    obtain ⟨_, next', bound, -⟩ := next_due_spec _ post.inv.own_len_le
-    obtain rfl := Library.ok_inj (next.symm.trans next')
-    obtain ⟨now3, nd3, owed3, deferred3⟩ := arp (post.inv.with_due bound) rfl tail
-    obtain rfl : len = 0#usize := UScalar.eq_of_val_eq (by simpa using none_)
-    refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
-    exact (post.settled.rowsQuiet post.inv (fun _ => cap3.room_for_nd) (post.now_eq ▸ idle)).unread
-      (by simp [quietParts, now3, nd3])
-  | idle settle free owed early tail =>
-    obtain ⟨_, post, -⟩ := ring settle
-    obtain ⟨now3, nd3, owed3, deferred3⟩ := arp post.inv rfl tail
-    refine .inr ⟨by rw [deferred3, now3]; exact free, by rw [owed3, owed]; rfl, ?_⟩
-    exact (RowsQuiet.of_due post.inv (by rw [post.now_eq]; exact Nat.lt_of_not_ge early)).unread
-      (by simp [quietParts, now3, nd3])
+    have clock := congrArg (·.now) ask.frame
+    have nd := congrArg (·.nd) ask.frame
+    refine .inr ⟨by rw [ask.frame]; exact free, by rw [none_]; rfl, ?_⟩
+    cases ask with
+    | due _ idle none_ =>
+      obtain rfl := LinkEffect.zero_of_not_pos none_
+      exact (post.settled.rowsQuiet post.inv (fun _ => cap3.room_for_nd) idle).unread (by simp [quietParts, clock, nd])
+    | idle early =>
+      exact (RowsQuiet.of_due post.inv (Nat.lt_of_not_ge early)).unread (by simp [quietParts, clock, nd])
 
 /-- When `prepare lm.mem s now = ok (none, s')`, `q'.nd` is not overdue at `s'.now.val + 1`. -/
 theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : lm.State}

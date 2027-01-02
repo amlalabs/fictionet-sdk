@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollRefusedCalls
 import StackProofs.Top.Glue.PollAsksCalls
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
-import StackProofs.Top.Glue.LowerDrain
 
 /-! # A recorded run that keeps whether a step answered Full
 
@@ -89,58 +88,6 @@ theorem lower_step_answered {s s' : stackOn! lm im} {dev dev' : D} {went : iface
   obtain ⟨_, _, step, asked, all⟩ := lower_step_recorded returned
   exact step.answeredRun asked all
 
-/-- A drain: no step of it answered Full exactly when it says it may continue. -/
-theorem lower_drain_answered {s s' : stackOn! lm im} {dev dev' : D} {before continues changed : Bool}
-    (run : LowerDrain driver now s dev before s' dev' continues changed) :
-    PublicAnsweredRun driver now dev dev' (continues = true) fun a b =>
-      LowerDrain (recordingDevice driver) now s (dev, a) before s' (dev', b) continues changed := by
-  induction run with
-  | idle step none_ =>
-    exact (lower_step_answered step).imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩ fun _ _ again => .idle again none_
-  | retry step => exact (lower_step_answered step).imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩ fun _ _ => .retry
-  | blocked step =>
-    exact (lower_step_answered step).imp ⟨fun no => (no rfl).elim, fun h => (nomatch h)⟩ fun _ _ => .blocked
-  | sent step _ ih =>
-    exact (lower_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩ fun _ _ _ => .sent
-  | dropped step fewer _ ih =>
-    exact (lower_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩ fun _ _ _ again => .dropped again fewer
-
-/-- The native `lower_drain`: its run of steps, the interface it leaves, and its calls. -/
-theorem lower_drain_call_answered {state state' : ifaceOn! lm im} {dev dev' : D}
-    {before continues changed : Bool}
-    (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver state now dev before =
-      ok (continues, state', dev', changed)) :
-    LowerDrain driver now state.stack dev before state'.stack dev' continues changed ∧
-    state' = { state with stack := state'.stack } ∧
-    PublicAnsweredRun driver now dev dev' (continues = true) fun a b =>
-      iface.egress.InterfaceOf.lower_drain lm.mem im.mem (recordingDevice driver) state now (dev, a) before =
-        ok (continues, state', (dev', b), changed) := by
-  have run := lower_drain_to_run returned
-  have frame : { state with stack := state'.stack } = state' := by
-    have same := Library.ok_inj ((lower_drain_of_run run).symm.trans returned)
-    exact congrArg (fun result => result.2.1) same
-  exact ⟨run, frame.symm, (lower_drain_answered run).imp Iff.rfl fun _ _ again => by
-    rw [lower_drain_of_run again, frame]⟩
-
-/-- The last step of a drain that may continue answered Nothing or Retry, and left the
-stack and the device the drain leaves. -/
-theorem lower_drain_last_step {s next : stackOn! lm im} {dev nextDev : D} {before changed : Bool}
-    (run : LowerDrain driver now s dev before next nextDev true changed) :
-    ∃ (stack : stackOn! lm im) (from_ : D) (went : iface.Went),
-      iface.egress.InterfaceOf.lower_step lm.mem im.mem driver stack now from_ = ok (went, next, nextDev) ∧
-      (went = .Nothing ∨ went = .Retry) := by
-  obtain ⟨continued, continues, again⟩ : ∃ continued, true = continued ∧
-      LowerDrain driver now s dev before next nextDev continued changed := ⟨_, rfl, run⟩
-  clear run
-  induction again with
-  | idle step => exact ⟨_, _, _, step, .inl rfl⟩
-  | retry step => exact ⟨_, _, _, step, .inr rfl⟩
-  | blocked => cases continues
-  | sent _ _ ih | dropped _ _ _ ih => exact ih continues
-
 #print axioms PublicAnsweredRun.then
-#print axioms lower_drain_answered
-#print axioms lower_drain_call_answered
-#print axioms lower_drain_last_step
 
 end StackGlue.Poll

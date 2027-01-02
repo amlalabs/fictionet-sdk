@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Top.GlueSettleInv
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.Resolve4
@@ -867,62 +868,34 @@ theorem places_request_header_none_arp_due_gt {s s' : PLink} {ms : Nat}
           obtain rfl := Library.ok_inj hnext
           rw [LinkLayerState.u64_max_val]; omega
         · rw [ite_eq_right haddr0, Effect.Interface.places_neighbours_len_eq, Std.bind_ok] at hnext
-          have hwrun := (LinkEffect.wanted_effect Effect.Places.placesMem s s.now 8#usize).mp hwanted
-          have hall_skip : ∀ j : Usize, j.val < 8 →
-              LinkEffect.WantedSkip Effect.Places.placesMem s s.now j := by
-            cases hwrun with
-            | unaddressed _ h0 => exact absurd h0 haddr0
-            | scan hlen' _ hfirst =>
-              rw [Effect.Interface.places_neighbours_len_eq] at hlen'
-              obtain rfl := Library.ok_inj hlen'
-              cases hfirst with
-              | hit _ hbel _ hat =>
-                cases hat
-                exact absurd hbel (Nat.lt_irrefl _)
-              | none hall =>
-                intro j hj; exact hall j (Nat.zero_le _) (by scalar_tac)
+          have waits := ((Effect.Interface.places_wanted hwanted).resolve_right fun some_ =>
+            Nat.lt_irrefl _ some_.1).2.resolve_left haddr0
           refine places_next_arp_loop_gt_aux s ms hlt ?_ 8 core.num.U64.MAX next 0#usize rfl (by decide)
             (by rw [LinkLayerState.u64_max_val]; omega) hnext
           intro j hj n hnget hpend hwant
-          have hskip := hall_skip (UScalar.ofNatCore j (by scalar_tac)) hj
-          cases hskip with
-          | @skip _ n0 hasRef hidx hasks =>
-            change Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours = ok _ at hasRef
-            rw [LinkLayerState.array_as_ref_eq] at hasRef; obtain rfl := Library.ok_inj hasRef
-            have hidx_eq : n = n0 := by
-              have hlen8 : j < s.neighbours.to_slice.length := by
-                simp [Slice.length, Array.val_to_slice, s.neighbours.property]; scalar_tac
-              obtain ⟨m, hm, hmv⟩ := LinkStationSend.ok_of_spec
-                (Slice.index_usize_spec s.neighbours.to_slice (UScalar.ofNatCore j (by scalar_tac)) hlen8)
-              obtain rfl := Library.ok_inj (hidx.symm.trans hm)
-              have : s.neighbours.val[j]? = some n0 := by
-                have hlj : j < s.neighbours.val.length := by rw [s.neighbours.property]; scalar_tac
-                rw [List.getElem?_eq_getElem hlj]; simpa [Array.val_to_slice] using congrArg some hmv.symm
-              rw [hnget] at this; exact Option.some.inj this
-            subst hidx_eq
-            have hnot_asks : ¬ (LinkEffect.isPending n.kept ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
-                LinkEffect.spacedNow n.asked s.now = true) := by
-              rw [← LinkEffect.asksNow_eq_true, hasks]; decide
-            have hle3 := hextra.arp_sent_le j hj n hnget
-            by_cases hsp : LinkEffect.spacedNow n.asked s.now = true
-            · have hsent3 : n.sent = ARP_ATTEMPTS := by
-                apply UScalar.eq_of_val_eq
-                have h3v : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
-                have hge3 : ¬ n.sent.val < 3 := fun hlt3 => hnot_asks ⟨hpend, hwant, hlt3, hsp⟩
-                omega
-              have hltf := hno_fail j (Nat.zero_le _) hj n hnget hpend hsent3 hsp
-              exact Or.inr ⟨hsent3, by omega⟩
-            · left
-              have hsp_f : LinkEffect.spacedNow n.asked s.now = false :=
-                Bool.eq_false_iff.mpr hsp
-              have hwe : when_elapsed n.asked s.now RETRY_MS = ok false := by
-                have hs := LinkEffect.spaced_eq n.asked s.now
-                unfold spaced at hs
-                rw [hsp_f] at hs; exact hs
-              have hwr : when_ready_at n.asked RETRY_MS = ok (LinkEffect.readyTime n) :=
-                LinkLayerState.when_ready_at_eq n.asked RETRY_MS
-              have := when_ready_at_gt_of_not_elapsed (by omega : s.now.val < U64.max - 1) hwe hwr
+          have hnot_asks : ¬ (LinkEffect.isPending n.kept ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
+              LinkEffect.spacedNow n.asked s.now = true) := by
+            rw [← LinkEffect.asksNow_eq_true, waits n (List.mem_of_getElem? hnget)]; decide
+          have hle3 := hextra.arp_sent_le j hj n hnget
+          by_cases hsp : LinkEffect.spacedNow n.asked s.now = true
+          · have hsent3 : n.sent = ARP_ATTEMPTS := by
+              apply UScalar.eq_of_val_eq
+              have h3v : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
+              have hge3 : ¬ n.sent.val < 3 := fun hlt3 => hnot_asks ⟨hpend, hwant, hlt3, hsp⟩
               omega
+            have hltf := hno_fail j (Nat.zero_le _) hj n hnget hpend hsent3 hsp
+            exact Or.inr ⟨hsent3, by omega⟩
+          · left
+            have hsp_f : LinkEffect.spacedNow n.asked s.now = false :=
+              Bool.eq_false_iff.mpr hsp
+            have hwe : when_elapsed n.asked s.now RETRY_MS = ok false := by
+              have hs := LinkEffect.spaced_eq n.asked s.now
+              unfold spaced at hs
+              rw [hsp_f] at hs; exact hs
+            have hwr : when_ready_at n.asked RETRY_MS = ok (LinkEffect.readyTime n) :=
+              LinkLayerState.when_ready_at_eq n.asked RETRY_MS
+            have := when_ready_at_gt_of_not_elapsed (by omega : s.now.val < U64.max - 1) hwe hwr
+            omega
       exact hidle_gt
 
 end RouterProofs.Top

@@ -110,7 +110,7 @@ theorem request_header_clockParts {o : Option (fictionet_core.layer.Header ficti
   | scanned _ failed scan =>
     exact (congrArg clockParts scan.frame).trans (fail_due_arp_clockParts failed :)
 
-theorem write_request_clockParts {out out' : Slice U8} (ran : Link.write_request lm.mem a out = ok (b, out')) :
+theorem write_request_clockParts {out out' : Slice U8} (ran : Link.write_request lm.mem a out = ok (true, b, out')) :
     clockParts b = clockParts a := by
   obtain ⟨at_, count, _, _, same, other⟩ := write_request_effect lm.mem ran
   by_cases last : at_ = count

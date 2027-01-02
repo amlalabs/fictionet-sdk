@@ -224,7 +224,7 @@ structure LoopbackTcpFifthCloseReuse
   reuse : LoopbackTcpTerminalReuse start
   poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[packet], none⟩ ss =
-      ok (.SocketStateChanged, { ifc with local_turns := 0#u8 }, ⟨[], none⟩, reuse.swept)
+      ok (.SocketStateChanged, loopBegun ifc, ⟨[], none⟩, reuse.swept)
 
 /-- Assemble the fifth public poll from its exact native receive/pull,
 quiescent scheduler, and the same native terminal finish and allocation. -/

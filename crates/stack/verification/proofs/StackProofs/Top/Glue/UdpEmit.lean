@@ -25,10 +25,10 @@ theorem emit_udp_ip_eq
     (udp : fictionet_layer_udp.memory.Memory X U P D A)
     (s : stackOn! lm im) (t : fictionet_layer_tcp.Tcp T B G C O)
     (u next : fictionet_layer_udp.Udp X U P D A)
-    (holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
+    (turn offered holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (plan : tx.IpPlan) (input payload body packet : Slice U8)
     (putPayload putPacket : Slice U8 → Slice U8) (ip : _)
-    (udpTurn : s.turn = .Second)
+    (selected : offered = .Second)
     (head : plan.hdr_len ≤ plan.total) (room : plan.total ≤ input.len)
     (part : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) input
       { start := plan.hdr_len, «end» := plan.total } = ok (payload, putPayload))
@@ -45,10 +45,10 @@ theorem emit_udp_ip_eq
     tx.Stack.emit_udp_ip lm.mem im.mem udp s u plan input = ok ({ s with ip := ip, turn := .First }, next, putPacket wire) ∧
     ifaceEmit tcp udp lm im
       ⟨⟨s.link, s.ip, inner⟩,
-        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩,
+        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, offered, holder⟩,
         .Upper plan.hdr_len plan.request plan.total⟩ s.last_now input =
       ok (⟨⟨s.link, ip, inner⟩,
-        ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, holder⟩,
+        ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, offered, holder⟩,
         .Nothing⟩, putPacket wire) := by
   constructor
   · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
@@ -65,7 +65,7 @@ theorem emit_udp_ip_eq
       (StackDriven.Prepare.ipLayer im) lm.takes StackDriven.Prepare.linkTold
       (StackDriven.Prepare.ipLearns im) ⟨s.link, s.ip, inner⟩ s.last_now plan.request packet = _ at networkWrap
     have noPadding : ¬ plan.total < (putPacket wire).len := by rw [exactGrant]; exact lt_irrefl _
-    simp only [part, udpTurn, emitted, prefixPacket, networkWrap, noPadding, bind_ok,
+    simp only [part, selected, emitted, prefixPacket, networkWrap, noPadding, bind_ok,
       uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
 #print axioms emit_udp_ip_eq

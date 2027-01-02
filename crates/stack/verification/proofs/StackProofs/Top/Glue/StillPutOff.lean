@@ -140,20 +140,22 @@ theorem StillPutOff.now {n : PublicModel p} (waits : StillPutOff a who network) 
   · exact absurd told owes.ne'
   · exact put.kept held lower routes called
 
-/-- **While TCP is told nothing**, IP answers a reset `Later`, or `Now` for a hop that Link has no link address for. -/
+/-- **While TCP is told nothing**, IP answers a reset `Later`, or on Ethernet `Now` for a hop that Link has no link address for. -/
 theorem StillPutOff.lacks {n : PublicModel p} {owed} (waits : StillPutOff a (some owed) network)
-    (lower : LowerAt n (unlimitedStack a)) (routes : IpRoutesNow a) : ∃ request, TcpTop.OwedRequest owed request ∧
-      ((ipTakes p.ip).LayerInst.header a.ip request = ok (.Later, a.ip) ∨
+    (after : IpNativeUnifiedRel n.base.ipCfg [] [] [] publicInitialSix n.base.ipStart a.ip n.ipLog n.ipEvents)
+    (routes : IpRoutesNow a) :
+    ∃ request, TcpTop.OwedRequest owed request ∧ ((ipTakes p.ip).LayerInst.header a.ip request = ok (.Later, a.ip) ∨
         ∃ header, (ipTakes p.ip).LayerInst.header a.ip request = ok (.Now header, a.ip) ∧
-          LinkLayerTop.LacksHop a.link header.requested.next_hop) := by
+          a.link.medium = .Ethernet ∧ LinkLayerTop.LacksHop a.link header.requested.next_hop) := by
   obtain ⟨start, ⟨⟨m, before⟩, old, ⟨_, _, called⟩, -, waits⟩, untold, -⟩ := waits
   obtain ⟨request, asks, waits⟩ := waits owed rfl
   have again {answer} (first : (ipTakes p.ip).LayerInst.header start.ip request = ok (answer, start.ip)) :=
-    before.reoffer_short_reply lower old routes untold.clock untold.ip untold.six asks.short asks.plain first
-  refine ⟨request, asks, waits.imp (again · nofun) fun ⟨header, _, first, ethernet, _, later, _⟩ => ⟨header, again first nofun, ?_⟩⟩
-  have related : LinkRelated m.base (unlimitedStack start).link := ⟨_, _, before.link⟩
-  have medium := related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ethernet)
-  exact (LinkLayerTop.LacksHop.of_later (a := start.link) (.of_limited (related.ethernet medium)) called.ready.2.1 later).kept untold.link
+    reoffer_short_reply before.ip after old routes untold.clock untold.ip untold.six asks.short asks.plain first
+  refine ⟨request, asks, waits.imp (again · nofun) fun ⟨header, _, first, ethernet, _, later, _⟩ => ⟨header, again first nofun, ?_, ?_⟩⟩
+  · exact untold.link.medium.trans ethernet
+  · have related : LinkRelated m.base (unlimitedStack start).link := ⟨_, _, before.link⟩
+    have medium := related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ethernet)
+    exact (LinkLayerTop.LacksHop.of_later (a := start.link) (.of_limited (related.ethernet medium)) called.ready.2.1 later).kept untold.link
 
 /-- And the segment does not stay inside the host. -/
 theorem StillPutOff.out {c₀ e4₀ g4 g6 six₀ ctor l h} (waits : StillPutOff a who network)

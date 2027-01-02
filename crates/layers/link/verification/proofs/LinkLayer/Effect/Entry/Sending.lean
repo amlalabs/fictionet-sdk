@@ -1,8 +1,9 @@
 import LinkLayer.Effect.Discovery.ArpKeptRx
 import LinkLayer.Effect.EmitSteps
 import LinkLayer.Effect.Medium
-import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.PrepareClock
 import LinkLayer.Effect.Pull
+import LinkLayer.Effect.Unsent
 import LinkLayer.Effect.Wrap
 import LinkLayer.Top.Deps.NdReady
 import LinkLayer.Top.Deps.SolicitAtInv
@@ -71,7 +72,7 @@ inductive SendStepIf (looks : Prop) (s : lm.State) : lm.State → Prop
   | resolve4 {s' : lm.State} {address : U32} (run : Link.resolve4 lm.mem s s.now address = ok s') : SendStepIf looks s s'
   | requestHeader {s' : lm.State} {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
       (run : Link.request_header lm.mem s = ok (o, s')) : SendStepIf looks s s'
-  | writeRequest {s' : lm.State} {out out' : Slice U8} (run : Link.write_request lm.mem s out = ok (s', out')) :
+  | writeRequest {s' : lm.State} {out out' : Slice U8} (run : Link.write_request lm.mem s out = ok (true, s', out')) :
       SendStepIf looks s s'
   | failDueArp {s' : lm.State} {now : U64} (clock : now.val ≤ s.now.val) (due : s.arp_due.val ≤ now.val)
       (run : Link.fail_due_arp lm.mem s now = ok s') :
@@ -207,110 +208,72 @@ theorem want_v6_eq {s : lm.State} {now : U64} {request : fictionet_interface_pac
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
   simp [ethernet, to_, LinkEffect.advance_eq, LinkEffect.advancedLink, lift]
 
+/-- `prepare` at any time, once the link's clock is at the call's. -/
+private theorem prepare_advanced (K : SendKeeperIf looks now P) {s s' : lm.State} {at_ : U64}
+    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    (old : Advanced now P (LinkEffect.advancedLink s at_)) (h : lm.layer.prepare s at_ = ok (o, s')) : Advanced now P s' := by
+  have settled {s1 s2 s3 : lm.State} (settle : LinkEffect.PrepareSettle lm.mem s at_ s1 s2 s3) : Advanced now P s3 := by
+    obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem s at_).symm.trans settle.advance)
+    have timed : Advanced now P s2 ∧ (s2.owed_len > 0#usize → s2.now = (LinkEffect.advancedLink s at_).now) := by
+      cases settle.timers with
+      | due _ run => exact ⟨K.next old (.timers run), fun _ => (timers_now_solicit run).1⟩
+      | early _ => exact ⟨old, fun _ => rfl⟩
+    cases settle.prune with
+    | owed owed run => exact K.next timed.1 (.prune (by rw [timed.2 owed]; exact run))
+    | empty _ => exact timed.1
+  have asked {s3 : lm.State} {hd} (ready : Advanced now P s3) (ask : LinkEffect.PrepareAsk lm.mem s3 hd s') :
+      Advanced now P s' := by
+    refine ⟨ready.clock.trans (congrArg (·.now.val) ask.frame).ge, ?_⟩
+    have arp {t : lm.State} (ready : Advanced now P t) (tail : LinkEffect.PrepareArp lm.mem s3.now t hd s') : P s' := by
+      cases tail with
+      | quiet _ => exact ready.holds
+      | request _ run => exact K.step ready.clock ready.holds (.requestHeader run)
+    cases ask with
+    | nd => exact ready.holds
+    | due _ _ _ _ tail => exact arp (K.next ready (.due _)) tail
+    | idle _ tail => exact arp ready tail
+  cases (LinkEffect.prepare_effect lm.mem s at_ o s').mp h with
+  | asks settle _ ask | owed settle _ ask | rest settle _ ask => exact asked (settled settle) ask
+  | held settle _ held => rw [held.with_due]; exact K.next (settled settle) (.due _)
+
 theorem prepare_preserves (K : SendKeeperIf looks now P) {s s' : lm.State}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (old : P s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now =
-      ok (o, s')) : P s' := by
-  have settled {s1 s2 s3 : lm.State} (settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3) : Advanced now P s3 := by
-    have advanced := K.start old settle.advance
-    have timed : Advanced now P s2 ∧ (s2.owed_len > 0#usize → s2.now = s1.now) := by
-      cases settle.timers with
-      | due _ run => exact ⟨K.next advanced (.timers run), fun _ => (timers_now_solicit run).1⟩
-      | early _ => exact ⟨advanced, fun _ => rfl⟩
-    cases settle.prune with
-    | owed owed run => exact K.next timed.1 (.prune (by rw [timed.2 owed]; exact run))
-    | empty _ => exact timed.1
-  have arp {at_ : U64} {t s'' : lm.State} {hd : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-      (ready : Advanced now P t) (tail : LinkEffect.PrepareArp lm.mem at_ t hd s'') : P s'' := by
-    cases tail with
-    | quiet _ => exact ready.holds
-    | request _ run => exact K.step ready.clock ready.holds (.requestHeader run)
-  cases (LinkEffect.prepare_effect lm.mem s now o s').mp h with
-  | owed settle | nd settle => exact (settled settle).holds
-  | held settle _ held =>
-    cases held with
-    | owed | nd | idle => exact (settled settle).holds
-    | due => exact (K.next (settled settle) (.due _)).holds
-  | due settle _ _ _ _ _ _ tail => exact arp (K.next (settled settle) (.due _)) tail
-  | idle settle _ _ _ tail => exact arp (settled settle) tail
+      ok (o, s')) : P s' :=
+  (prepare_advanced K (K.start old (LinkEffect.advance_eq lm.mem s now)) h).holds
 
-/-- `emit` on a link whose clock already advanced. -/
+/-- `emit` at any time, once the link's clock is at the call's. -/
 private theorem emit_advanced (K : SendKeeperIf looks now P) {s s' : lm.State} {at_ : U64} {out out' : Slice U8}
-    (old : Advanced now P s) (stays : LinkEffect.advancedLink s at_ = s)
-    (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s at_ out = ok (s', out')) :
-    P s' := by
-  have steps := LinkEffect.emit_steps h
-  rw [stays] at steps
-  cases steps with
-  | owed _ run => exact (K.next old (.popOwed run)).holds
+    (old : Advanced now P (LinkEffect.advancedLink s at_)) (h : lm.layer.emit s at_ out = ok (s', out')) : P s' := by
+  cases LinkEffect.emit_steps lm.mem h with
   | nd _ run => exact (K.next old (.writeNd run)).holds
-  | arp _ idle run =>
-    have quiet := K.next old (.writeNd idle)
-    exact K.step quiet.clock quiet.holds (.writeRequest run)
+  | arp _ _ run => exact K.step old.clock old.holds (.writeRequest run)
+  | owed _ _ _ run => exact (K.next old (.popOwed run)).holds
+  | nothing => exact old.holds
 
 theorem emit_preserves (K : SendKeeperIf looks now P) {s s' : lm.State} {out out' : Slice U8}
     (old : P s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s now out =
-      ok (s', out')) : P s' := by
-  refine emit_advanced K (s := LinkEffect.advancedLink s now) (at_ := now) (out := out) (out' := out')
-    (K.start old (LinkEffect.advance_eq lm.mem s now)) (LinkEffect.advancedLink_at (LinkEffect.advancedLink_reaches s now)) ?_
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h ⊢
-  rwa [LinkEffect.advance_eq, LinkEffect.advancedLink_at (LinkEffect.advancedLink_reaches s now),
-    ← LinkEffect.advance_eq lm.mem s now]
-
-private theorem drop_unsent_preserves (K : SendKeeperIf looks now P) {s s' : lm.State}
-    (old : Advanced now P s) (h : Link.drop_unsent lm.mem s s.now = ok s') : P s' := by
-  unfold Link.drop_unsent at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      dsimp only at h
-      split at h
-      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨s1, _, hs1, h⟩ := bind_pair_ok_elim h
-        rw [ok.injEq] at h; rw [← h]
-        exact emit_advanced K old (LinkEffect.advancedLink_at (Nat.min_le_left _ _)) hs1
-      · rw [ok.injEq] at h; rw [← h]; exact old.holds
-    · obtain ⟨_, s1, hs1, h⟩ := bind_pair_ok_elim h
-      have clock := request_header_now_eq hs1
-      have looked : Advanced now P s1 := ⟨by rw [clock]; exact old.clock, K.step old.clock old.holds (.requestHeader hs1)⟩
-      dsimp only at h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-          obtain ⟨s2, _, hs2, h⟩ := bind_pair_ok_elim h
-          rw [ok.injEq] at h; rw [← h]
-          exact emit_advanced K looked (LinkEffect.advancedLink_at (clock ▸ Nat.min_le_left _ _)) hs2
-        · rw [ok.injEq] at h; rw [← h]; exact looked.holds
-      · rw [ok.injEq] at h; rw [← h]; exact looked.holds
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    dsimp only at h
-    split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨s1, _, hs1, h⟩ := bind_pair_ok_elim h
-      rw [ok.injEq] at h; rw [← h]
-      exact emit_advanced K old (LinkEffect.advancedLink_at (Nat.min_le_left _ _)) hs1
-    · rw [ok.injEq] at h; rw [← h]; exact old.holds
+      ok (s', out')) : P s' :=
+  emit_advanced K (K.start old (LinkEffect.advance_eq lm.mem s now)) h
 
 theorem unsent_preserves (K : SendKeeperIf looks now P) {s s' : lm.State}
     {why : fictionet_interface_datagrams.SendRefusal} (old : P s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now why =
       ok s') : P s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have advanced := K.start old hs1
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · exact (K.next advanced (.dadRefused h)).holds
-    · exact drop_unsent_preserves K advanced h
-  · exact drop_unsent_preserves K advanced h
+  have advanced := K.start old (LinkEffect.advance_eq lm.mem s now)
+  have still : LinkEffect.advancedLink (LinkEffect.advancedLink s now) (LinkEffect.advancedLink s now).now =
+    LinkEffect.advancedLink s now := LinkEffect.advancedLink_at (Nat.min_le_left _ _)
+  cases (LinkEffect.unsent_effect (why := why)).mp h with
+  | tested _ _ _ run => exact (K.next advanced (.dadRefused run)).holds
+  | dropped _ run =>
+    cases LinkEffect.drop_unsent_run run with
+    | kept prepared => exact (prepare_advanced K (still.symm ▸ advanced) prepared).holds
+    | written prepared _ emitted =>
+      have ready := prepare_advanced K (still.symm ▸ advanced) prepared
+      refine emit_advanced K ?_ emitted
+      rwa [LinkEffect.advancedLink_at (prepare_now_ge prepared)]
 
 /-- What `pull` does before it looks for a notice to hand up. -/
 theorem swept_advanced (K : SendKeeperIf looks now P) {s timed swept : lm.State} (old : P s)

@@ -148,7 +148,7 @@ theorem TimerStep.step_kept {now : U64} {s s' : lm.State} (step : TimerStep now 
   | dad _ _ _ run => exact dad_timer_step_kept run
   | neighbour _ _ timer run =>
     refine .trans ?_ (unsendable6_step_kept run)
-    rcases timer with rfl | timer
+    rcases timer with rfl | ⟨-, timer⟩
     · exact .refl _
     · exact neighbour_timer_step_kept timer
   | router _ _ _ _ drop run => exact (routers_changed_step_kept run).after (by rw [drop_router_frame lm.mem drop]; rfl)

@@ -141,6 +141,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
   let hostAfter : AppVecTcpHost := { chosen with
     rows := loopbackTcpRowsOf sent clientAfter extra
     turn := 1#usize
+    reply_last := false
     prepared := .Nothing }
   have serverAt : hostAfter.rows.slice.val[(0#usize).val]? = some sent := by cases extra <;> rfl
   have clientAt : hostAfter.rows.slice.val[(1#usize).val]? = some clientAfter := by cases extra <;> rfl
@@ -188,7 +189,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       (prepareEq.trans prepare) emit deferred planningReports quietAfter
       fun due => ⟨_, finish due⟩
   let after : ifaceOn! lm im :=
-    { second.ifcAfter with local_turns := 0#u8, stack := { second.ifcAfter.stack with ip, turn := .Second } }
+    { second.ifcAfter with local_turns := 0#u8, stack := { second.ifcAfter.stack with ip, turn := .Second, sent := true } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem second.ifcAfter
       (tableClocked release.released 0#u64) =
       ok (true, second.ifcAfter, tableClocked release.released 0#u64) := by

@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesNoSourceGuardTimers
 
 /-! # Preservation of `NoDueUnsendable6` across router link operations
@@ -501,9 +502,10 @@ theorem places_noDueUnsendable6_emit {ms : Nat} {s s' : PLink} {now : U64} {out 
       · rw [List.getElem?_set_ne (Ne.symm hja)] at hg'
         obtain rfl : o' = o := Option.some.inj (hg'.symm.trans hg); exact ⟨rfl, id, id⟩)
     (fun hns hns_lt hens => by
-      obtain ⟨hsrc_ne0, _⟩ := places_ready_ns_lt_eight_spec hns hns_lt
+      obtain ⟨⟨src, hsrc, hsrc_ne0⟩, _⟩ := Effect.Interface.places_ready_ns_row hns hns_lt
       obtain ⟨_, _, _, _, _, _, _, _, _, _, e9, e10, _, _⟩ := places_emit_ns_frame hens
-      intro _ hasrc'; rw [assigned_source_eq_of_own e9 e10] at hasrc'; exact absurd hasrc' hsrc_ne0)
+      intro _ hasrc'; rw [assigned_source_eq_of_own e9 e10] at hasrc'
+      exact absurd (Library.ok_inj (hsrc.symm.trans hasrc')) hsrc_ne0)
     (fun h2 _ hwr => by
       obtain ⟨at', count, _, _, hsame, hoth⟩ := LinkEffect.write_request_effect placesMem hwr
       by_cases heq : at' = count

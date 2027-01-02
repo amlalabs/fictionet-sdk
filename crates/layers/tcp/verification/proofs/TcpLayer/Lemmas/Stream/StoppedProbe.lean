@@ -64,10 +64,7 @@ theorem ProbesTimed.closed_before (timed : ProbesTimed row a log) (probing : Tcp
       rcases first.over with over | unowed | ⟨none_, -⟩
       · change _ ≤ 2 * (row.now.val - row.retrans.una_since.val) at over
         omega
-      · unfold TcpEffect.askDue at due
-        rw [ite_eq_left probing, show row.incarnation.retrans.probe_owed = .No from unowed] at due
-        simp only [Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at due
-        have come := due.1
+      · have come := (TcpEffect.probe_due_of_askDue due probing).resolve_left (not_not.mpr unowed)
         rw [TcpEffect.probeAt_of_unprobed unprobed, Library.u64_saturating_add_val, seq.FAR_val_max] at come
         change min _ (row.retrans.una_since.val + _) ≤ _ ∧ min _ (row.retrans.una_since.val + _) < _ at come
         omega
@@ -76,11 +73,11 @@ theorem ProbesTimed.closed_before (timed : ProbesTimed row a log) (probing : Tcp
     exact waits.later
 
 /-- A pull that finds the probe stopped keeps the clause: a persist timer that it stops had run out for the first probe. -/
-theorem ProbesTimed.stopped (timed : ProbesTimed row a log) (stopped : ProbeStopped row row.now)
+theorem ProbesTimed.stopped {owes : Bool} (timed : ProbesTimed row a log) (stopped : ProbeStopped row row.now)
     (timer : persist = row.timers.persist ∨ (persist = seq.FAR ∧ row.retrans.probe_ms = 0#u64)) :
-    ProbesTimed { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } a log := by
+    ProbesTimed { row with owes := owes, incarnation.timers := { row.timers with persist := persist, wake := wake } } a log := by
   have due (at_ : Nat) : ClosedDue
-      { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } at_ :=
+      { row with owes := owes, incarnation.timers := { row.timers with persist := persist, wake := wake } } at_ :=
     .inr (.inr (.inr ⟨stopped.1, stopped.2.frame rfl rfl rfl rfl⟩))
   rcases timer with rfl | ⟨rfl, unprobed⟩
   · exact
@@ -97,10 +94,10 @@ theorem ProbesTimed.stopped (timed : ProbesTimed row a log) (stopped : ProbeStop
         put_off := timed.put_off }
 
 /-- A pull that finds the probe stopped keeps the clause on what waits for the window. -/
-theorem WindowWaits.stopped (kept : WindowWaits row a log) (shut : Shut a log) (stopped : ProbeStopped row row.now)
+theorem WindowWaits.stopped {owes : Bool} (kept : WindowWaits row a log) (shut : Shut a log) (stopped : ProbeStopped row row.now)
     (timer : persist = row.timers.persist ∨ (persist = seq.FAR ∧ row.retrans.probe_ms = 0#u64))
     (opened : row.state ≠ .SynSent) :
-    WindowWaits { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } a log where
+    WindowWaits { row with owes := owes, incarnation.timers := { row.timers with persist := persist, wake := wake } } a log where
   since := kept.since
   counted := kept.counted
   closed open_ waits := (kept.closed open_ waits).stopped stopped timer

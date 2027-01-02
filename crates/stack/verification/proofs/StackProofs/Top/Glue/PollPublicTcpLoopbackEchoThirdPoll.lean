@@ -161,6 +161,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     omega
   let hostAfter : AppVecTcpHost := { hostPrep with
     rows := loopbackTcpRowsOf sent clientAcked extra
+    reply_last := false
     turn := 1#usize
     prepared := .Nothing }
   have writtenRows : alloc.vec.Vec.mk (hostRx.rows.slice.set_opt 0#usize (some sent)) = hostAfter.rows := by
@@ -178,6 +179,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     obtain ⟨out', run, len, body⟩ := nativeEmit out outLen
     let writeback (reached : alloc.vec.Vec LoopbackTcpRow) : AppVecTcpHost := { hostPrep with
       rows := reached
+      reply_last := false
       turn := if (1#usize : Usize) < reached.slice.len then 1#usize else 0#usize
       prepared := .Nothing }
     have finalWriteback : writeback hostAfter.rows = hostAfter := by unfold writeback; rw [writtenTurn]
@@ -230,7 +232,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit deferred reports postQuiet
       fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { prev.ifcAfter with local_turns := 0#u8, stack :=
-      { prev.ifcAfter.stack with ip := ip, turn := .Second } }
+      { prev.ifcAfter.stack with ip := ip, turn := .Second, sent := true } }
   have config : apps.consumed.config_gen = prev.ifcAfter.stack.config_gen := by
     rw [apps.consumedState]
     exact prev.readback.socketConfig.trans (synced.trans prev.readback.stackConfig.symm)

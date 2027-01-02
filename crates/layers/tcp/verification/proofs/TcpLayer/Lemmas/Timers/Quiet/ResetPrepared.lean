@@ -224,7 +224,7 @@ private theorem held_back_of_reset (rel : TcpTopRel mem laws config key cookieKe
     HeldBack (tcpTakes mem) s now := by
   by_cases empty : s.owed_len = 0#usize
   swap
-  · exact held_back_of_owed_pos mem now rel (Nat.pos_of_ne_zero fun zero => empty (UScalar.eq_of_val_eq zero))
+  · exact held_back_of_owed_pos mem now rel (Nat.pos_of_ne_zero fun zero => empty (UScalar.eq_of_val_eq zero)) total
   obtain ⟨s₁, unblocked, rel₁, clear, len, -, slots⟩ := unblocked_rows rel
   obtain ⟨marked, slot₁⟩ := slots i row slot
   obtain ⟨_, _, rows₀, -⟩ := rel.witness
@@ -262,7 +262,7 @@ private theorem held_back_of_gives_up (rel : TcpTopRel mem laws config key cooki
       (TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due (now := TcpLayerStepClock.effNow s now) inv (.inl due))
   by_cases empty : s.owed_len = 0#usize
   swap
-  · exact held_back_of_owed_pos mem now rel (Nat.pos_of_ne_zero fun zero => empty (UScalar.eq_of_val_eq zero))
+  · exact held_back_of_owed_pos mem now rel (Nat.pos_of_ne_zero fun zero => empty (UScalar.eq_of_val_eq zero)) total
   obtain ⟨s₁, unblocked, rel₁, clear, len, clock, slots⟩ := unblocked_rows rel
   obtain ⟨marked, slot₁⟩ := slots i row slot
   have eligible := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info row _ up.silent (prem rel slot due).2.2.2.2.2.2.2.2.2).2.2.1
@@ -295,7 +295,7 @@ theorem held_back_of_owes (rel : TcpTopRel mem laws config key cookieKey deviceM
     (total : ∀ s₁, (tcpTakes mem).LayerInst.unblocked s = ok s₁ → ∃ o s', (tcpTakes mem).LayerInst.prepare s₁ now = ok (o, s')) :
     HeldBack (tcpTakes mem) s now := by
   rcases owes with queued | ⟨_, _, slot, reset | up⟩
-  · exact held_back_of_owed_pos mem now rel queued
+  · exact held_back_of_owed_pos mem now rel queued total
   · exact held_back_of_reset rel slot reset total
   · exact held_back_of_gives_up rel slot up total
 

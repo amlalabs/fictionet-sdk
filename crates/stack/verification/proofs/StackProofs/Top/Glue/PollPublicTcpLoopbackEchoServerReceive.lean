@@ -183,7 +183,7 @@ theorem bare_ip_loopback_tcp_echo_first_to_server_with_server_name
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
         ok (.Ok (), bothSet) ∧
       LoopbackEchoServerName bothSet f.server server.generation ∧
-      ∃ first : LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
+      ∃ first : LoopbackTcpEchoFirstPoll (loopBegun p3.iface3) { before with tcp := bothSet } f.client
           server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64,
         Nonempty (LoopbackTcpEchoServerReceive first) := by
   obtain ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, ⟨first⟩⟩ :=

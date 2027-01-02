@@ -166,7 +166,6 @@ theorem tick_quiet_timers {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (row row1 : conn.Conn B E)
     (hwf : QuietRowWf lwE clk row) (hclk : clk.val ≤ now.val)
-    (runs : TcpEffect.TickRuns row now)
     (htick : output.Conn.tick iR iM eR eM row now = ok row1) :
     RowTickedQuiet iR iM eR eM now row1 := by
   have hwf_now := quietRowWf_mono hwf hclk
@@ -279,14 +278,6 @@ theorem tick_quiet_timers {B E : Type}
             | .owed .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
             | .owedAck .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
             | .restart .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
-      -- A marked row is ticked only at its user timeout, which closes it before this step.
-      have unmarked : (self1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-        obtain ⟨⟨notReached, _⟩, outcome⟩ := hcl_f rfl
-        have clear := runs.resolve_right notReached
-        rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
-        · exact clear
-        · subst same
-          rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact clear
       have idleBuffer : self1.send_buffer = row.send_buffer := by
         obtain ⟨_, outcome⟩ := hcl_f rfl
         rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
@@ -369,8 +360,6 @@ theorem tick_quiet_timers {B E : Type}
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.1, hidle_basic.2.2.2.2.2.2.2.2.2.2.2.1,
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2⟩
                 have idleBuffer : ready.send_buffer = row.send_buffer := idleBuffer
-                have unmarked : (ready.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 :=
-                  (TcpLayerTopTimersBurstRows.refresh_cold_mask_spec iR iM eR eM _ _ refreshed).2.trans unmarked
                 obtain ⟨_, _, _, _, _, una, _, valid, bounded, floor, _, _, _, _, _⟩ := hwf_now.burst.ft hft
                 obtain ⟨span, mss, cfg, cap⟩ := hwf_now.native_limits hft
                 have idleCong : ready.incarnation.congestion = row.incarnation.congestion := idleCong1
@@ -684,7 +673,8 @@ theorem tick_quiet_timers {B E : Type}
                               marked.incarnation.retrans.retransmissions = _
                             rw [markedCount]
                             exact TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next self1)
-                          (TcpEffect.resendLeft_false back (coldKept.trans (by split; rfl; exact unmarked)))
+                          (TcpEffect.resendLeft_false back (coldKept.trans
+                            (ite_eq_left (Eq.trans (by split <;> split <;> rfl) hho_arm))))
                           (fun _ => later deadline rtt deadlineValue rttFloor hnf)
                           (lt_of_le_of_lt (Nat.not_lt.mp passed) hnf)),
                       later deadline rtt deadlineValue rttFloor⟩

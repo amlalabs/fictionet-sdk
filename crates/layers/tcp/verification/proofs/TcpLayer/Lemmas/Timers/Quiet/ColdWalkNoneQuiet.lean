@@ -63,7 +63,7 @@ theorem cold_walk_none_quiet
       (effNow s now).val < seq.FAR.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →
       UnvisitedQuietWf mem lwE s count at_ seen →
-      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (none, s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) false count at_ seen = ok (none, s1) →
       (FullRing mem s → FullRing mem s1) ∧
       (∀ j, j.val < count.val → count.val - seen.val ≤ cycDist count.val at_.val j.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
@@ -86,32 +86,28 @@ theorem cold_walk_none_quiet
     exact ⟨id, fun _ _ _ => rfl, fun _ _ _ hd => by omega⟩
   | succ fuel ih =>
     intro s s1 count at_ seen hfuel hat hfar hcnt huv hloop
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     by_cases hlt : seen.val < count.val
     swap
-    · have hge : ¬ (seen < count) := hlt
+    · rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
+      have hge : ¬ (seen < count) := hlt
       simp only [hge, ↓reduceIte] at hloop
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hloop)
       exact ⟨id, fun _ _ _ => rfl, fun _ _ _ hd => by omega⟩
     have hlt' : seen < count := hlt
     have hat' : at_.val < count.val := hat hlt
-    simp only [hlt', ↓reduceIte] at hloop
+    replace hloop := ((TcpEffect.Tcp.cold_round hlt' hloop).resolve_left fun skips => nomatch skips.1.1).2
     obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop
     simp only [uncurry_apply_pair] at hloop
     have hfr2 := TcpLayerColdWalk.offer_frame mem s at_ _ _ _ hoff
     have heff2 : effNow s2 now = effNow s now := TcpLayerColdWalk.effNow_of_frame hfr2
     have hat0 : cycDist count.val at_.val at_.val = 0 := by unfold cycDist; simp
     -- After the round the walk goes on from `t`, one row further.
-    have cont : ∀ (t : Tcp M Bf Rn Rw Ow) (seen1 at1 : Usize),
-        seen1.val = seen.val + 1 → at1.val = at_.val + 1 →
+    have cont : ∀ (t : Tcp M Bf Rn Rw Ow),
         s.clock.val ≤ t.clock.val → effNow t now = effNow s now →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok count →
         (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-        (if at1 = count then
-            Tcp.choose_rows_cold_loop mem t (TcpLayerStepClock.clockAt now) count 0#usize seen1
-          else Tcp.choose_rows_cold_loop mem t (TcpLayerStepClock.clockAt now) count at1 seen1) =
-          ok (none, s1) →
+        TcpEffect.Tcp.coldNext mem t (TcpLayerStepClock.clockAt now) false count at_ seen = ok (none, s1) →
         (FullRing mem t → FullRing mem s1) ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows at_ ∧
@@ -126,28 +122,17 @@ theorem cold_walk_none_quiet
             ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
               (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
             ColdQuiet (effNow s now).val row)) := by
-      intro t seen1 at1 hseen1v hat1v hclk heff hcntT hothT hl
-      let nextAt : Usize := if at1 = count then 0#usize else at1
-      have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-        dsimp [nextAt]; split
-        · rename_i heq
-          have h1 : at_.val + 1 = count.val := by have := congrArg UScalar.val heq; omega
-          simp [h1]
-        · rename_i hne1
-          have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-          simp [h1, hat1v]
+      intro t hclk heff hcntT hothT hl
+      obtain ⟨seen1, nextAt, hseen1, hnext, hl⟩ := TcpEffect.Tcp.coldNext_run hl
       have hstep : ∀ j, j.val < count.val → j ≠ at_ →
           cycDist count.val nextAt.val j.val + 1 = cycDist count.val at_.val j.val :=
         fun j hj hne => (cycDist_step_q count.val at_.val nextAt.val j.val hat' hj
-          (fun hv => hne (UScalar.eq_of_val_eq hv)) hnv).2
+          (fun hv => hne (UScalar.eq_of_val_eq hv)) hnext).2
       have hat_far : cycDist count.val nextAt.val at_.val = count.val - 1 := by
-        unfold cycDist; rw [hnv]; split <;> (split <;> omega)
-      obtain ⟨hnext_lt, huvT⟩ := unvisitedQuietWf_step mem lwE hlt hat' hseen1v hat1v hclk hothT huv
-      have hl' : Tcp.choose_rows_cold_loop mem t (TcpLayerStepClock.clockAt now) count nextAt seen1 =
-          ok (none, s1) := by
-        dsimp [nextAt]; split at hl <;> (rename_i he; simp only [he, ↓reduceIte]; exact hl)
+        unfold cycDist; rw [hnext]; split <;> (split <;> omega)
+      obtain ⟨hnext_lt, huvT⟩ := unvisitedQuietWf_step mem lwE hlt hat' hseen1 hnext hclk hothT huv
       obtain ⟨hfull, hout, hin⟩ := ih t s1 count nextAt seen1 (by omega) (fun _ => hnext_lt)
-        (by rw [heff]; exact hfar) hcntT huvT hl'
+        (by rw [heff]; exact hfar) hcntT huvT hl
       refine ⟨hfull, hout at_ hat' (by omega), fun j hj hd => ?_, fun j row hj hne hd hr => ?_⟩
       · have hne : j ≠ at_ := fun he => by subst he; omega
         have := hstep j hj hne
@@ -160,9 +145,7 @@ theorem cold_walk_none_quiet
     | none =>
       obtain ⟨hclk_ge, _, howed_len, _, _, _, hcnt2, hother2, _⟩ := offer_none_facts mem hRows s s2 at_ now hoff
       have howed_eq : s2.owed = s.owed := offer_none_owed mem hRows s s2 at_ now hoff
-      obtain ⟨seen1, hs1, hloop⟩ := bind_ok_inv hloop
-      obtain ⟨at1, ha1, hloop⟩ := bind_ok_inv hloop
-      obtain ⟨hfull, hsame, hout, hin⟩ := cont s2 seen1 at1 (add_ok _ _ _ hs1) (add_ok _ _ _ ha1)
+      obtain ⟨hfull, hsame, hout, hin⟩ := cont s2
         hclk_ge heff2 (hcnt2.trans hcnt) hother2 hloop
       have hfull_s : FullRing mem s → FullRing mem s1 :=
         fun h => hfull (fullRing_of_owed mem howed_eq howed_len h)
@@ -234,9 +217,7 @@ theorem cold_walk_none_quiet
           rw [hoff3, bind_ok] at hloop; simp only [uncurry_apply_pair] at hloop
           let s3 : Tcp M Bf Rn Rw Ow :=
             { ({ s2 with prepared := Prepared.Nothing } : Tcp M Bf Rn Rw Ow) with rows := back3 (some r') }
-          obtain ⟨seen1, hs1, hloop⟩ := bind_ok_inv hloop
-          obtain ⟨at1, ha1, hloop⟩ := bind_ok_inv hloop
-          obtain ⟨_, hsame, hout, hin⟩ := cont s3 seen1 at1 (add_ok _ _ _ hs1) (add_ok _ _ _ ha1)
+          obtain ⟨_, hsame, hout, hin⟩ := cont s3
             hfr2.clock_ge heff2' (hc3.trans (hcnt'.trans hcnt))
             (fun j hj => (hread3 j).trans (hoth' j hj)) hloop
           refine ⟨fun ⟨sl, hsl, hle⟩ => ?_, hout, fun j row hj hd hr => ?_⟩

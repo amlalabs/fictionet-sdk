@@ -30,14 +30,9 @@ theorem shut_of_probe (probe : isWindowProbe a tr x.seg = true) : Shut a tr := b
 theorem owed_of_started (stall : ProbeStall row a tr) (four : HasFourTuple row.state) (open_ : row.state ≠ .TimeWait)
     (on : TcpEffect.probing row = true) (asks : TcpEffect.askDue row = true) (past : ProbePast clock row)
     (le : row.now.val ≤ clock.val) (started : (windowProbes a tr).2.2 ≠ none) :
-    row.retrans.probe_owed = .Owed ∨ row.retrans.first_handoff = .Deferred := by
-  unfold TcpEffect.askDue at asks
-  rw [ite_eq_left on] at asks
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at asks
-  rcases asks.1 with owed | ⟨come, finite⟩
-  · refine .inl ?_
-    change row.incarnation.retrans.probe_owed = _
-    cases is : row.incarnation.retrans.probe_owed <;> simp_all
+    row.retrans.probe_owed ≠ .No ∨ row.retrans.first_handoff = .Deferred := by
+  rcases TcpEffect.probe_due_of_askDue asks on with owed | ⟨come, finite⟩
+  · exact .inl owed
   · cases put : row.retrans.first_handoff
     · exact absurd (stall.unprobed put (past.unprobed_of_due four open_ on ⟨come.trans le, finite⟩)) started
     · exact .inr rfl

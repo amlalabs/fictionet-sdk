@@ -1,7 +1,6 @@
 import LinkLayer.Top.WaitsAnyLimit
 import LinkLayer.Top.OpenLookup
 import LinkLayer.Top.WaitsOnRecord6
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.Full6Keeps

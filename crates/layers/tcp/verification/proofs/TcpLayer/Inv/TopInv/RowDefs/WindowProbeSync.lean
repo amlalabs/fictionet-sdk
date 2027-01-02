@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Output.Probing
-import TcpLayer.Effect.Output.SentProbe
+import TcpLayer.Effect.Output.Sent.Persist
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowDefs.WindowProbeLog
 
@@ -45,7 +45,7 @@ def R1Told (a : Agreed) (log : List (Entry M)) : Prop :=
     reportsOn tcpEndpointConfig (log.take k) = true → R1Reported a log
 
 /-- A probe went, and the wait for the next one runs, or a probe is owed. -/
-def Probes (row : conn.Conn Bf Rn) : Prop := row.retrans.probe_ms ≠ 0#u64 ∨ row.retrans.probe_owed = .Owed
+def Probes (row : conn.Conn Bf Rn) : Prop := row.retrans.probe_ms ≠ 0#u64 ∨ row.retrans.probe_owed ≠ .No
 
 /-- A row that does not probe has no probe running and owes none. -/
 theorem no_probe {row : conn.Conn Bf Rn} (quiet : ¬ Probes row) :
@@ -53,7 +53,7 @@ theorem no_probe {row : conn.Conn Bf Rn} (quiet : ¬ Probes row) :
   refine ⟨not_not.mp fun probed => quiet (.inl probed), ?_⟩
   cases owed : row.retrans.probe_owed with
   | No => rfl
-  | Owed => exact absurd (.inr owed) quiet
+  | _ => exact absurd (.inr (by rw [owed]; exact nofun)) quiet
 
 /-- A row probes until the window opens or text goes, and once a probe went nothing waits for the layer below. -/
 structure Asks (row : conn.Conn Bf Rn) : Prop where
@@ -67,9 +67,19 @@ structure ProbeStall (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M))
   first : (windowProbes a log).2.2 =
     if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
   reported : row.retrans.r1_advised = true → reportsOn tcpEndpointConfig log = true → R1Reported a log
-  advised : row.retrans.probe_owed = .Owed ∨ row.retrans.first_handoff = .Deferred →
+  advised : row.retrans.probe_owed ≠ .No ∨ row.retrans.first_handoff = .Deferred →
     3 ≤ (windowProbes a log).2.1 → AdvisedSinceProbe a log
   waits : row.retrans.probe_since ≠ seq.FAR → TcpEffect.probing row = true
+
+variable {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry M)} {e : Entry M}
+
+/-- A segment that is no SYN and no reset went: it acknowledged what the peer had sent. -/
+def AckWent (log : List (Entry M)) : Prop :=
+  ∃ x m, .sent x m ∈ log ∧ x.seg.header.flags.syn = false ∧ x.seg.header.flags.rst = false
+
+theorem AckWent.append (went : AckWent log) (more : List (Entry M)) : AckWent (log ++ more) :=
+  have ⟨x, m, sent, flags⟩ := went
+  ⟨x, m, List.mem_append_left _ sent, flags⟩
 
 /-- The probes of a closed window on the row and in the log. In TIME-WAIT nothing is probed. -/
 structure WindowProbeSync (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entry M)) : Prop where
@@ -78,13 +88,12 @@ structure WindowProbeSync (row : conn.Conn Bf Rn) (a : Agreed) (log : List (Entr
     (windowProbesAnswer a log).isSome = true
   told : HasFourTuple row.state → row.state ≠ .TimeWait → R1Told a log
   stall : HasFourTuple row.state → row.state ≠ .TimeWait → Shut a log → ProbeStall row a log
+  next : HasFourTuple row.state → row.state ≠ .TimeWait → row.retrans.probe_owed = .Next → AckWent log
 
 /-- The row fields that `WindowProbeSync` reads, but the mark that R1 was advised, which may also end. -/
 @[simp] def probeFields (row : conn.Conn Bf Rn) :=
   (row.retrans.probe_ms, row.retrans.probe_since, row.retrans.retransmissions, row.retrans.first_handoff,
     row.retrans.probe_owed)
-
-variable {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry M)} {e : Entry M}
 
 /-- With no probe unanswered no run goes on. -/
 theorem R1Told.of_none (none_ : (windowProbes a log).2.2 = none) : R1Told a log := by
@@ -97,7 +106,7 @@ theorem R1Told.of_none (none_ : (windowProbes a log).2.2 = none) : R1Told a log 
 theorem WindowProbeSync.of_off (off : HasFourTuple after.state → ¬ after.state ≠ .TimeWait) :
     WindowProbeSync after a log :=
   ⟨fun four up => absurd up (off four), fun four up => absurd up (off four),
-    fun four up => absurd up (off four), fun four up => absurd up (off four)⟩
+    fun four up => absurd up (off four), fun four up => absurd up (off four), fun four up => absurd up (off four)⟩
 
 theorem WindowProbeSync.of_timeWait (timeWait : after.state = .TimeWait) : WindowProbeSync after a log :=
   .of_off fun _ up => up timeWait
@@ -123,14 +132,16 @@ theorem WindowProbeSync.row_frame (kept : WindowProbeSync before a log)
     obtain ⟨h1, h2, h3, h4, h5, h6⟩ := kept.stall (live four up).1 (live four up).2 shut
     constructor <;> try simp only [ms, since, count, handoff, owed, probing]
     exacts [h1, h2, h3, h4 ∘ advised, h5, h6]
+  · exact fun four up next => kept.next (live four up).1 (live four up).2 (owed ▸ next)
 
 /-- Until our SYN is acknowledged no window is probed. -/
 theorem WindowProbeSync.of_not_synAcked (waits : (sndState a (proj log)).synAcked = false)
     (unprobed : after.retrans.probe_ms = 0#u64) (unowed : after.retrans.probe_owed = .No) : WindowProbeSync after a log where
-  asks _ _ := ⟨(·.elim (absurd unprobed) (nomatch unowed.symm.trans ·)), absurd unprobed⟩
+  asks _ _ := ⟨(·.elim (absurd unprobed) (absurd unowed)), absurd unprobed⟩
   asked _ _ := absurd unprobed
   told _ _ := .of_none (windowProbes_of_not_synAcked waits)
   stall _ _ shut := by simp [Shut, zeroWindowRegime, waits] at shut
+  next _ _ next := nomatch unowed.symm.trans next
 
 theorem AdvisedSinceProbe.snoc (told : AdvisedSinceProbe a log)
     (other : ∀ x m, e = .sent x m → isWindowProbe a log x.seg = false) : AdvisedSinceProbe a (log ++ [e]) := by
@@ -214,6 +225,26 @@ theorem WindowProbeSync.quiet (kept : WindowProbeSync before a log) (quiet : Pro
     · exact fun told on => (old.reported (advised told) (reports (advised told) on)).snoc unanswered
     · exact fun is_ three => (old.advised is_ three).snoc other
     · exact fun begun => asks (.inr begun) (old.waits begun)
+  · exact fun four up next => (kept.next (live four up).1 (live four up).2 (owed ▸ next)).append _
+
+/-- An acknowledgment went, so a probe that is owed goes next. -/
+theorem WindowProbeSync.goes_next (kept : WindowProbeSync before a log) (went : AckWent log)
+    (live : after.state = before.state) (probing : TcpEffect.probing after = TcpEffect.probing before)
+    (fields : probeFields after = probeFields (TcpEffect.probeNext before))
+    (advised : after.retrans.r1_advised = before.retrans.r1_advised) : WindowProbeSync after a log := by
+  simp only [probeFields, Prod.mk.injEq] at fields
+  obtain ⟨ms, since, count, handoff, owed⟩ := fields
+  have none_ : after.retrans.probe_owed ≠ .No ↔ before.retrans.probe_owed ≠ .No := by
+    rw [owed]; cases before.retrans.probe_owed <;> simp
+  refine ⟨fun four up => ?_, ?_, live ▸ kept.told, fun four up shut => ?_, fun _ _ _ => went⟩
+  · rw [live] at four up
+    have asks := kept.asks four up
+    exact ⟨by rw [Probes, ms, none_, probing]; exact asks.probing, by rw [ms, handoff]; exact asks.handoff⟩
+  · rw [live, ms]; exact kept.asked
+  · rw [live] at four up
+    have old := kept.stall four up shut
+    constructor <;> simp only [ms, since, count, handoff, none_, advised, probing]
+    exacts [old.unprobed, old.count, old.first, old.reported, old.advised, old.waits]
 
 /-- After a processed ACK: with the window still closed the row's count starts again. -/
 theorem WindowProbeSync.acked {r : Rx} {m : RecvMore}
@@ -221,6 +252,7 @@ theorem WindowProbeSync.acked {r : Rx} {m : RecvMore}
     (asks : HasFourTuple after.state → after.state ≠ .TimeWait → Asks after)
     (asked : HasFourTuple after.state → after.state ≠ .TimeWait → after.retrans.probe_ms ≠ 0#u64 →
       (windowProbesAnswer a (log ++ [.received r m])).isSome = true)
+    (next : HasFourTuple after.state → after.state ≠ .TimeWait → after.retrans.probe_owed = .Next → AckWent log)
     (restarted : after.state ≠ .TimeWait → Shut a (log ++ [.received r m]) →
       after.retrans.retransmissions = 0#u8 ∧ after.retrans.probe_since = seq.FAR ∧ after.retrans.r1_advised = false) :
     WindowProbeSync after a (log ++ [.received r m]) := by
@@ -237,6 +269,7 @@ theorem WindowProbeSync.acked {r : Rx} {m : RecvMore}
     · rw [none_, since, ite_eq_left rfl]
     · exact fun told => by rw [r1] at told; cases told
     · exact fun _ three => by rw [none_] at three; exact absurd three (by decide)
+  · exact fun four up goes => (next four up goes).append _
 
 /-- After a probe. -/
 theorem WindowProbeSync.probed {x : Tx} {m : SendMore} {now : U64} (kept : WindowProbeSync before a log)
@@ -288,7 +321,8 @@ theorem WindowProbeSync.probed {x : Tx} {m : SendMore} {now : U64} (kept : Windo
       split at told
       · cases told
       · exact (old.reported told (reports.symm.trans on)).snoc fun _ _ same => nomatch same
-    · exact fun owed => owed.elim nofun fun put => nomatch (none_ four up).symm.trans put
+    · exact fun owed => owed.elim (absurd rfl) fun put => nomatch (none_ four up).symm.trans put
     · exact fun _ => asks
+  · exact fun _ _ next => nomatch owed.symm.trans next
 
 end TcpLayerTopInv

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceIpUnit
-import StackProofs.Top.Glue.PollNetTraceIpPoll
+import StackProofs.Top.Glue.PollNetTraceIpParts
 import StackProofs.Top.Glue.PollNetTraceIpLowerSent
 import StackProofs.Top.Glue.PollNetTraceIpOwnCalls
 import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
@@ -18,12 +18,6 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory}
-
-/-- The calls that ask nothing of IP and send nothing. -/
-def IpOp.plain : IpOp → Prop
-  | .refused _ | .release _ | .header .. | .want _ | .prepare _ | .unsent _ | .deferredFor _ | .takeFailed6 _
-  | .lowerProgress | .unblocked | .settles | .pathTooBig _ | .pathMtuClock | .acquiring _ | .configure .. => True
-  | _ => False
 
 /-- It sends no owed message. -/
 def IpCallAt.Still (call : IpCallAt im) : Prop := ∀ room written, call.op ≠ .emit room written

@@ -7,9 +7,9 @@ import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 
-/-! # What a lower drain that goes on leaves
+/-! # What a drain with nothing more to send leaves
 
-Its last step found nothing to send. That step brought Link to the time of the call and
+Link and IP gave no frame in its last step. That step brought Link to the time of the call and
 read IP's route cache at that time. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -157,35 +157,20 @@ private theorem ColdWildcardLowerPrepared.head_ready {im : IpMemory} {s mid : st
     exact (head offered).1.unsent (why := why) (head offered).2 offered given eased
   | deferred _ offered _ _ _ kept => rw [IpLayerTop.deferred_for_shape kept]; exact (head offered).1
 
-variable {p : PublicProfile} (laws : PublicPollStepLaws p) {now : fictionet_core.Time} {marked changed : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {out : p.State}
 
-include laws
+/-- The last step of a drain with nothing more to send: Link and IP gave no frame, at a public state with nothing owed to the
+host itself. -/
+def PublicDrained (p : PublicProfile) (now : fictionet_core.Time) (out : p.State) : Prop :=
+  ∃ before m, PublicPollAt p before m ∧ InsideSettled before.ifaceState.stack ∧
+    lowerFrame p.driver now before = ok (.Nothing, out) ∧ Eased out.ifaceState.stack
 
-/-- The last step of a drain that goes on starts at a state that the steps before it reached. -/
-theorem PublicPollStepLaws.drain_last {i : p.Iface} {set : p.Sockets} {s stack : stackOn! p.link p.ip} {d dev : p.D}
-    {continues : Bool} (run : LowerDrain p.driver now s d marked stack dev continues changed) (goes : continues = true)
-    {m : PublicModel p}
-    (at_ : PublicPollAt p ⟨{ i with stack := s }, d, set⟩ m) (settled : InsideSettled s) :
-    ∃ mid midDev last, PublicPollAt p ⟨{ i with stack := mid }, midDev, set⟩ last ∧ InsideSettled mid ∧
-      iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver mid now midDev = ok (.Nothing, stack, dev) ∧
-      Eased stack := by
-  induction run generalizing m with
-  | idle step eased => exact ⟨_, _, _, at_, settled, step, eased⟩
-  | retry step => exact absurd rfl (lower_step_ne_retry step)
-  | blocked => cases goes
-  | @sent s _ _ d _ _ _ _ _ step _ ih | @dropped s _ _ d _ _ _ _ _ step _ _ ih =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨{ i with stack := s }, d, set⟩)
-      step settled _ at_
-    exact ih goes there (laws.lower_settled (before := ⟨{ i with stack := s }, d, set⟩) step at_ settled)
-
-/-- **A drain that goes on leaves the state ready for a transport's turn**, whatever the sockets then are. -/
-theorem PublicPollStepLaws.drain_ready {before : p.State} {set : p.Sockets} {stack : stackOn! p.link p.ip} {dev : p.D}
-    (run : LowerDrain p.driver now before.ifaceState.stack before.dev marked stack dev true changed) {start m : PublicModel p}
-    (from_ : PublicPollAt p before start) (settled : InsideSettled before.ifaceState.stack)
-    (at_ : PublicPollAt p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
-    PublicTurnReady p ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
-  obtain ⟨mid, midDev, _, there, settled, last, eased⟩ := laws.drain_last (i := before.ifaceState) (set := before.sockets)
-    run rfl from_ settled
+/-- **A drain with nothing more to send leaves the state ready for a transport's turn.** -/
+theorem PublicDrained.ready (laws : PublicPollStepLaws p) (drained : PublicDrained p now out) {m : PublicModel p}
+    (at_ : PublicPollAt p out m) : PublicTurnReady p out m := by
+  obtain ⟨before, _, there, settled, step, eased⟩ := drained
+  obtain ⟨⟨_, stack, _⟩, last, same⟩ := Library.bind_ok_inv step
+  cases Library.ok_inj same
   obtain ⟨⟨_, _, _, _, _, _, atSt⟩, clock⟩ := there.ipRel
   have quiet := lower_step_nothing_prepared last
   obtain ⟨same, routes, fresh⟩ := lower_step_nothing_last6_fresh clock last
@@ -199,9 +184,9 @@ theorem PublicPollStepLaws.drain_ready {before : p.State} {set : p.Sockets} {sta
           (caught.trans_eq (congrArg UScalar.val (LinkReceiveLimit.limited_now ..).symm))))),
         staged.ip, staged.clock⟩
     · exact aligned
-  exact ⟨⟨⟨lower.clock, routes, fresh⟩, by rw [same]; exact prepared.head_ready rfl atSt.routedAt clock same eased⟩, lower,
-    laws.lower_settled (before := ⟨{ before.ifaceState with stack := mid }, midDev, before.sockets⟩) last there settled⟩
+  exact ⟨⟨lower.clock, routes, fresh⟩, lower, laws.lower_settled last there settled,
+    fun _ => by rw [same]; exact prepared.head_ready rfl atSt.routedAt clock same eased⟩
 
-#print axioms PublicPollStepLaws.drain_ready
+#print axioms PublicDrained.ready
 
 end StackGlue.Poll

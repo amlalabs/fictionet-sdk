@@ -87,7 +87,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The carried SYN-RECEIVED due RTO backoff route (`TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff`)
@@ -397,13 +397,13 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hr2 : ¬ RtoR2Hit row (effNow s now)) :
     QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
-    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
-      (prepareTotal now H)
+    TcpLayerTopRowsInvPlusPrepare.owes_reply_plus now H pos
+      (prepareTotal now)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h →
       0 < after.owed_len.val → OwesReply mem after (effNow s now) :=
-    fun H_after pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      (effNow s now) H_after.toRel pos (prepareTotal (effNow s now) H_after)
+    fun H_after pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus
+      (effNow s now) H_after pos (prepareTotal (effNow s now))
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, traffic, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,

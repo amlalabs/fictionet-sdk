@@ -128,7 +128,7 @@ theorem receive_loop_tcp_polled {isIp acquiring : Bool} {driver : device.Device 
   | stop _ => exact ⟨.refl _, rfl⟩
   | @step s _ _ _ _ before _ _ frame _ _ delivered _ _ ih =>
     rw [deliver_branch_eq isIp acquiring tcp udp s.stack before frame medium] at delivered
-    obtain ⟨sameClock, _, sameMedium⟩ := deliver_frame_keeps_fields (socketUpper tcp udp) delivered
+    obtain ⟨sameClock, _, _, sameMedium⟩ := deliver_frame_keeps_fields (socketUpper tcp udp) delivered
     obtain ⟨tail, clock⟩ := ih (sameMedium ▸ medium) (sameClock ▸ at_)
     exact ⟨(deliver_frame_tcp_polled tcpRows at_ delivered).trans tail, clock.trans sameClock⟩
 
@@ -207,7 +207,7 @@ theorem pull_phase_tcp_polled {s s' : ifaceOn! lm im} {ss after : Socks} {udpEmp
         unfold Stack.sync_link_due at due
         split at due <;> (cases Library.ok_inj due; rfl)
       · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hbr; exact ⟨.refl _, rfl⟩
-    have clock := (sync6_related (control := ⟨.First, .Nothing, .Nothing⟩) { s with stack := lower } m2 sync rfl).2.2.2.1
+    have clock := (sync6_related (control := ⟨.First, .First, .First, .Nothing, .Nothing⟩) { s with stack := lower } m2 sync rfl).2.2.2.1
     exact ⟨hm1.1.trans (pull_transports_tcp_polled tcpRows tcpEntries (by rw [hm1.2]; exact bound) hpull),
       clock.trans hm1.2⟩
   have native := run

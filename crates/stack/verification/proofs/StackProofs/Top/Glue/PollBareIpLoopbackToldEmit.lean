@@ -51,14 +51,14 @@ structure LoopbackEmitted {im : IpMemory} (s : ifaceOn! lm im) (queued emitted :
   row : sender = { rowA with tx := sender.tx }
   drained : sender.tx.len = 0#usize
 
-private theorem sync_link_due_after_ip {im : IpMemory} (s : stackOn! lm im) (ip : StackEffect.StackIp im)
-    (turn : layer.Turn) (fixed : Stack.sync_link_due lm.mem im.mem s = ok s) :
-    Stack.sync_link_due lm.mem im.mem { s with ip, turn } = ok { s with ip, turn } := by
+private theorem sync_link_due_after_send {im : IpMemory} (s : stackOn! lm im) (ip : StackEffect.StackIp im)
+    (turn : layer.Turn) (sent : Bool) (fixed : Stack.sync_link_due lm.mem im.mem s = ok s) :
+    Stack.sync_link_due lm.mem im.mem { s with ip, turn, sent } = ok { s with ip, turn, sent } := by
   rw [StackEffect.sync_link_due_eq] at fixed ⊢
   by_cases early : s.link.due < s.link.arp_due
   all_goals
     simp only [early, ↓reduceIte] at fixed ⊢
-    exact congrArg (fun st : stackOn! lm im => ok { st with ip, turn }) (Result.ok_injective fixed)
+    exact congrArg (fun st : stackOn! lm im => ok { st with ip, turn, sent }) (Result.ok_injective fixed)
 
 theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp : fictionet_core.Time}
     (ready : LoopbackReady s stamp) (ip : BareIpLoopbackIpv4Ready s.stack.ip.host) {bound told queued : AppVecSockets}
@@ -89,17 +89,17 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
     (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports)
     tcpIdle.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   obtain ⟨size, sized_, prepare⟩ := bare_ip_loopback_udp_prepare s.stack.last_now lone own sendable portA none .Want sent.entry sent.remote (by omega)
-  obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan s.stack queued.udp.udp ip ready.medium size (by omega) prepare
+  obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan (loopBegun s).stack queued.udp.udp ip ready.medium size (by omega) prepare
   obtain ⟨next, out, sender, frame, packet, step, rows, drained, row, entries, generation, leaving, udp, rfl, frameSize, framing,
     ihl, _, _, mf, offset, proto, src, dst, payload, _, wire, _⟩ :=
-    bare_ip_loopback_udp_step_sent { s with local_turns := 0#u8 } set stamp rowA rowB m met pay size total ip plan sent.rows lone
+    bare_ip_loopback_udp_step_sent (loopBegun s) set stamp rowA rowB m met pay size total ip plan sent.rows lone
         own portA
       sent.entry sent.remote sized_ (by omega) whole
   have waiting := bare_ip_loopback_udp_waiting set rowA rowB sent.rows count
     (by change 0 < rowA.tx.len.val; simp [sent.view.len])
   have loopback : s.stack.ip.host.config.loopback = true := by rw [ip.config]; rfl
-  have egress := bare_ip_loopback_egress_sends_one { s with local_turns := 0#u8 } _ set out stamp frame
-    ready.lower ready.turn (by exact ready.lower.lookups)
+  have egress := bare_ip_loopback_egress_sends_one (loopBegun s) _ set out stamp frame
+    { ready.lower with } ready.turn (by exact ready.lower.lookups)
     (StackEffect.Tx.turns_back_loopback loopback ready.medium)
     (by exact StackEffect.Tx.turns_back_loopback loopback ready.medium)
     { tcpIdle with }
@@ -123,7 +123,7 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
     simp only [Std.bind_ok, Std.uncurry_apply_pair]
     rfl
   · exact { ready with
-      turn := rfl, lower := { ready.lower with }, due := sync_link_due_after_ip s.stack _ .First ready.due }
+      turn := rfl, lower := { ready.lower with }, due := sync_link_due_after_send s.stack _ .First true ready.due }
   · rw [sent.octets, sent.toPort] at wire
     exact { length := (congrArg UScalar.val frameSize).trans (by omega), framing, ihl, mf, offset
             proto := proto.trans (by unfold PROTOCOL; rfl), src, dst, payload, udp := wire }

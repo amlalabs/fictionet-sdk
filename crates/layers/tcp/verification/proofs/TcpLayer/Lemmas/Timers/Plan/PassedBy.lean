@@ -19,7 +19,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 /-! # A plan that passes by what waits
 
 The planner tries new text and the FIN before it asks the peer (`plan_ask`). So an answer `Held`, and a probe below
-SND.UNA while no acknowledgment is owed, both say that nothing of what waits could go (`PassedBy`). With nothing in
+SND.UNA, both say that nothing of what waits could go (`PassedBy`). With nothing in
 flight such an answer comes from `plan_new` (`passed_of_new`). -/
 
 open Aeneas Aeneas.Std Result
@@ -41,7 +41,7 @@ inductive PassedBy (row : conn.Conn B E) : output.Planned → Prop
   | held : PassedBy row .Held
   | ask {plan : output.Plan} (below : plan.seq.val < row.incarnation.send.una.val)
       (ordered : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
-      (unowed : row.incarnation.ack_owed = false) : PassedBy row (.Segment plan)
+      (within : row.incarnation.send.una.val ≤ row.incarnation.send.max.val) : PassedBy row (.Segment plan)
 
 theorem PassedBy.not_from_una (passed : PassedBy row (.Segment plan))
     (le : row.incarnation.send.una.val ≤ plan.seq.val) : False := by
@@ -57,10 +57,13 @@ theorem PassedBy.not_ack (passed : PassedBy row out) {ack : Option output.Plan}
     (run : output.Conn.plan_ack iR iM eR eM row = ok ack) (seg : output.segment_or_nothing ack = ok out) : False := by
   cases passed with
   | held => exact TcpEffect.segment_or_nothing_not_held seg
-  | ask _ _ unowed =>
+  | ask below _ within =>
     obtain rfl := TcpEffect.segment_or_nothing_segment.mp seg
     cases (TcpEffect.plan_ack_effect iR iM eR eM row _).mp run with
-    | owed owed _ => rw [unowed] at owed; cases owed
+    | owed _ _ =>
+      rcases TcpEffect.emptySeqOf_cases row.incarnation.send with ⟨una, -⟩ | max_
+      · exact below.ne (congrArg UScalar.val una)
+      · exact (within.trans (congrArg UScalar.val max_).ge).not_gt below
 
 theorem PassedBy.not_syn (passed : PassedBy row out) {flags : U8} {syn : Option output.Plan}
     (run : output.Conn.plan_syn iR iM eR eM row flags = ok syn) (seg : output.segment_or_nothing syn = ok out) :
@@ -150,29 +153,41 @@ private theorem resend_empty (una : row.incarnation.send.una = row.incarnation.s
           omega
     exact go _ ((TcpEffect.plan_first_effect iR iM eR eM row _).mp first) rfl
 
+/-- With nothing in flight no retransmission is held back. -/
+theorem resend_not_held (una : row.incarnation.send.una = row.incarnation.send.max) (law : PoolProofs.Lawful eR eM)
+    (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535) {plan : output.Plan}
+    (run : output.Conn.plan_resend iR iM eR eM row = ok (some plan))
+    (held : output.Conn.stamp_held iR iM eR eM row plan = ok true) : False := by
+  have := TcpEffect.stamp_held_text_positive iR iM eR eM held
+  have := (resend_empty una law sack mss run).1
+  omega
+
+/-- With nothing in flight no segment that is sent again for a smaller path is held back. -/
+theorem path_retry_not_held (una : row.incarnation.send.una = row.incarnation.send.max)
+    (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val) {plan : output.Plan}
+    (run : output.Conn.plan_path_retry iR iM eR eM row = ok (some plan))
+    (held : output.Conn.stamp_held iR iM eR eM row plan = ok true) : False := by
+  have una := congrArg UScalar.val una
+  have positive := TcpEffect.stamp_held_text_positive iR iM eR eM held
+  obtain ⟨_, _, start, _, last, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds run positive
+  omega
+
 private theorem open_passed {P : Prop} {out : output.Planned} (una : row.incarnation.send.una = row.incarnation.send.max)
     (new_ : output.Conn.plan_no_resend iR iM eR eM row = ok out → P) (law : PoolProofs.Lawful eR eM)
     (sack : TcpLayerSackInv.SackBoardInv law row) (mss : row.incarnation.congestion.mss.val ≤ 65535)
     (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val) (passed : PassedBy row out)
     (run : output.Conn.plan_open iR iM eR eM row = ok out) : P := by
-  have una := congrArg UScalar.val una
   cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
   | syn _ syn seg => exact (passed.not_syn syn seg).elim
   | fresh _ _ _ run => exact new_ run
   | pathRetry _ _ _ retry _ => exact (passed.not_from_una (TcpLayerFlight.plan_path_retry_some_pure retry).2.1).elim
   | pathRetryAck _ _ _ _ _ ack => exact (passed.not_ack ack (TcpEffect.segment_or_nothing_segment.mpr rfl)).elim
-  | pathRetryHeld _ _ _ retry capped _ =>
-    have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
-    obtain ⟨_, _, start, _, last, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry positive
-    omega
+  | pathRetryHeld _ _ _ retry capped _ => exact (path_retry_not_held una retryEnd retry capped).elim
   | owed _ _ run =>
     cases (TcpEffect.plan_owed_effect iR iM eR eM row _).mp run with
     | none _ run => exact new_ run
-    | direct selected _ => exact (passed.not_from_una (resend_empty (UScalar.eq_of_val_eq una) law sack mss selected).2).elim
-    | held selected capped _ =>
-      have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
-      have := (resend_empty (UScalar.eq_of_val_eq una) law sack mss selected).1
-      omega
+    | direct selected _ => exact (passed.not_from_una (resend_empty una law sack mss selected).2).elim
+    | held selected capped _ => exact (resend_not_held una law sack mss selected capped).elim
     | held_ack _ _ ack => exact (passed.not_ack ack (TcpEffect.segment_or_nothing_segment.mpr rfl)).elim
 
 /-- With nothing in flight the planner passes by what waits only where `plan_new` does. -/

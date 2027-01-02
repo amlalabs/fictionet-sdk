@@ -1,7 +1,7 @@
 import TcpLayer.Top.Calls.PutOffOnlyKept
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Calls.SynGoesDown
-import TcpLayer.Top.Join.MovedApart
+import TcpLayer.Top.Join.MarkedFirst
 
 /-! # What a SYN passes in the queue of replies was put off by the layers below
 
@@ -75,21 +75,21 @@ private theorem put_off_of_waits {settled settled' : Nat → Nat → Prop} {log 
   have next := (put prepared.deferred_at.val).prepare laws run
   obtain ⟨_, _, _, offers, -⟩ := prepare_offers rel.1.toRel after.1.toRel next.plain run
   have fresh := (offers.fresh (mask_of_owed on)).2
-  obtain ⟨first, waited, path⟩ := put_off_on_path early ⟨places, read, at_⟩
+  obtain ⟨first, waited, path⟩ := put_off_on_path early ⟨places, read, by rw [at_]; rfl⟩
   have holds := (next.reset on ⟨mask_of_owed on, rfl, fresh ▸ le_rfl⟩).2 first waited
   obtain ⟨network, tos⟩ := Prod.mk.inj path
   exact ⟨_, first, holds, network ▸ tos ▸ same.way⟩
 
-/-- When `prepare` offers a connection's segment, each reply in the queue between its two sockets was put off. -/
+/-- When `prepare` offers a connection's segment, each marked reply between its two sockets was put off. -/
 private theorem pairWaits_of_prepare {settled : Nat → Nat → Prop} {log : List (CallsEv Msg)} {h : List LayerEv}
     (rel : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled start log h)
     (run : (tcpTakes mem).LayerInst.prepare start now = ok (some hd, prepared)) : PairWaits mem prepared := by
-  intro _ _ _ _ _ offers slot four read inside at_ same
+  intro _ _ _ _ _ offers slot four open_ read inside at_ same marked
   cases Library.ok_inj (((owedLaw laws).as_ref _).symm.trans read)
-  obtain ⟨_, -, rows, -⟩ := rel.1.witness
-  exact waits_of_pair (laws := laws) ⟨rows.1.count_ok.imp fun _ => And.left, rel.1.clock_inv.owed_ring,
-    rel.1.clock_inv.owed_cap_ok, rel.leads.free, rel.pairsOnce, fun _ _ _ _ late inside => absurd inside (not_lt.mpr late)⟩
-    run offers inside at_ slot four same
+  obtain ⟨_, chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem start now _ _).mp run).chosen_len
+  by_contra late
+  cases marked.symm.trans ((marked_first rel.1.clock_inv.owed_ring chosen offers slot four open_).unmarked
+    (not_lt.mp late) inside at_ same)
 
 private theorem SynsPass.of_base {log : List TcpSettleEv} {es : List (CallsEv Msg)}
     (each : EachAt (fun done => SynPasses (PutOffFrom mem start) (project log ++ done)) es) :
@@ -148,7 +148,8 @@ theorem prepare_emits {log : List TcpSettleEv} {h : List LayerEvSettle}
     refine .append (.of_noSyn (noSyn_of_down reads (nothing_down base.1 after.1 rfl))) fun done e later split => ?_
     change SynPasses _ (project log ++ (es ++ done)) e
     rw [← List.append_assoc]
-    exact (sent.passes (pairWaits_of_prepare base run) done e later split).imp fun _ _ _ _ => put_off_of_waits base after run
+    exact (sent.passes (pairWaits_of_prepare base run) after.leads.waits done e later split).imp fun _ _ _ _ =>
+      put_off_of_waits base after run
   rw [← logs, ← names, ← after_append_base config log es] at after last atTime onTime
   obtain ⟨last, atTime, onTime⟩ := step_timed rel'.1 after last atTime onTime
   exact ⟨next, out', _, emit, size, last, atTime, onTime, List.map_append ▸ .of_base passes⟩

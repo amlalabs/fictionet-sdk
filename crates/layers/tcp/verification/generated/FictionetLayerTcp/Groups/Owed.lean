@@ -36,6 +36,7 @@ structure Owed where
   ts_present : Bool
   ts_val : Std.U32
   ts_ecr : Std.U32
+  goes_first : Bool
 
 /-- Trait declaration: [fictionet_layer_tcp::memory::Memory]
     Source: 'crates/layers/tcp/src/memory.rs'

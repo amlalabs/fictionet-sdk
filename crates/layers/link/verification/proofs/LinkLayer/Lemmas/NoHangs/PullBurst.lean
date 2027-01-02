@@ -15,8 +15,7 @@ the call's clock.
 
 * `arp_scan_frame`: the ARP failure pass changes only the ARP rows and the
   owed-up ring.
-* `arp_scan_burst_le`: it does not raise `linkBurst` (a failed row had
-  sent its last request) and keeps `dadRetryRank`. -/
+* `arp_scan_no_more`: it raises no part of the measures. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerWakeProgress
@@ -36,35 +35,25 @@ theorem arp_scan_frame {now : U64} {k : Nat} {s f : lm.State} {failed : List U32
   | skip _ _ _ ih => exact ih
   | expire st _ ih => rw [ih, st.fields]
 
-/-- The ARP failure pass does not raise `linkBurst` and keeps `dadRetryRank`. -/
-theorem arp_scan_burst_le {now : U64} {k : Nat} {s f : lm.State} {failed : List U32}
-    (scan : ArpFailureScan now k s f failed) :
-    linkBurst f ≤ linkBurst s ∧ dadRetryRank f = dadRetryRank s := by
-  refine ⟨?_, by rw [arp_scan_frame scan]; rfl⟩
-  induction scan with
-  | done _ => exact le_refl _
-  | skip _ _ _ ih => exact ih
-  | @expire j sb su sf' rw0 _ st _ ih =>
-    have hcore : coreWakeRank su = coreWakeRank sb := by
-      unfold coreWakeRank knownNdCount
-      rw [st.fields]
-    have howed : su.owed_len = sb.owed_len := by rw [st.fields]
-    have hdad : dadUnsentCount su = dadUnsentCount sb := by
-      unfold dadUnsentCount; rw [st.fields]
-    have hrs : rsBurst su = rsBurst sb := by
-      unfold rsBurst; rw [st.fields]
-    have harp : arpBurst su ≤ arpBurst sb := by
+/-- The ARP failure pass raises no part of the measures: a failed row had sent its last request. -/
+theorem arp_scan_no_more {now : U64} {k : Nat} {s f : lm.State} {failed : List U32}
+    (scan : ArpFailureScan now k s f failed) : NoMore s f := by
+  have arp : arpBurst f ≤ arpBurst s := by
+    induction scan with
+    | done _ => exact le_rfl
+    | skip _ _ _ ih => exact ih
+    | @expire j sb su _ row _ st _ ih =>
+      refine ih.trans ?_
       unfold arpBurst
       rw [st.neighbours]
-      have hj : j < sb.neighbours.val.length := (List.getElem?_eq_some_iff.mp st.entry).1
-      have hset := sum_map_set_add arpSlotBurst sb.neighbours.val j
-        (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now sb.unreachable_ms)) hj
-      have h0 : arpSlotBurst
-          (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now sb.unreachable_ms)) = 0 := rfl
+      have changed := sum_map_set_add arpSlotBurst sb.neighbours.val j
+        (LinkEffect.failedRow row (core.num.U64.saturating_add now sb.unreachable_ms)) (List.getElem?_eq_some_iff.mp st.entry).1
+      have spent : arpSlotBurst (LinkEffect.failedRow row (core.num.U64.saturating_add now sb.unreachable_ms)) = 0 := rfl
       omega
-    have hle : linkBurst su ≤ linkBurst sb := by
-      unfold linkBurst; rw [hcore, howed, hdad, hrs]; omega
-    exact ih.trans hle
+  rw [arp_scan_frame scan] at arp ⊢
+  exact { NoMore.refl s with
+    burst_le := Nat.add_le_add_left arp _
+    arp_le := arp }
 
 /-- **A pull that hands a record up keeps the burst from rising**, keeps the
 deferral marks, and leaves the link at the call's clock. -/
@@ -90,12 +79,13 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : lm.State}
       obtain ⟨t, es, q', post⟩ := LinkLayerNdCore.timers_spec inva
       rw [post.run, ok.injEq] at h2
       subst h2
-      have b := linkBurst_timers_le inva post.run
-      exact ⟨ha ▸ b.1, hr ▸ (b.2.2.2 _ dadRetryWeight_tentOnly : dadRetryRank _ ≤ dadRetryRank _), post.deferred_eq, post.now_eq, q', post.inv⟩
+      have less := timers_no_more inva post.run
+      exact ⟨ha ▸ less.burst_le, hr ▸ (less.own_le _ dadRetryWeight_tentOnly : dadRetryRank _ ≤ dadRetryRank _),
+        post.deferred_eq, post.now_eq, q', post.inv⟩
     · rw [ok.injEq] at h2
       subst h2
       exact ⟨le_refl _, le_refl _, rfl, rfl, _, inva⟩
-  obtain ⟨b3, r3, d3, n3⟩ : linkBurst s3 ≤ linkBurst s2 ∧ dadRetryRank s3 = dadRetryRank s2 ∧
+  obtain ⟨b3, r3, d3, n3⟩ : linkBurst s3 ≤ linkBurst s2 ∧ dadRetryRank s3 ≤ dadRetryRank s2 ∧
       s3.deferred = s2.deferred ∧ s3.now = s2.now := by
     split_ifs at h3
     · obtain ⟨final, failed, read, scan⟩ :=
@@ -103,10 +93,11 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : lm.State}
       rw [read, ok.injEq] at h3
       subst h3
       have fr := arp_scan_frame scan
-      exact ⟨(arp_scan_burst_le scan).1, (arp_scan_burst_le scan).2, by rw [fr], by rw [fr]⟩
+      have less := arp_scan_no_more scan
+      exact ⟨less.burst_le, less.own_le _ dadRetryWeight_tentOnly, by rw [fr], by rw [fr]⟩
     · rw [ok.injEq] at h3
       subst h3
-      exact ⟨le_refl _, rfl, rfl, rfl⟩
+      exact ⟨le_refl _, le_refl _, rfl, rfl⟩
   have kept := LinkEffect.retryAfterPop_fields lm.mem (by rw [e]) retry
   have b' : linkBurst s' = linkBurst s3 := by rw [kept, e]; rfl
   have r' : dadRetryRank s' = dadRetryRank s3 := by rw [kept, e]; rfl

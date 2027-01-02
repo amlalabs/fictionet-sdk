@@ -268,7 +268,8 @@ theorem UdpTableSteady.occupied {before after : UdpSocks} (steady : UdpTableStea
       refine steady.names i row next readRow now (table.unbound old read i e was left row readRow) bound old e read was ?_
       cases state : e.state with
       | Named => exact absurd state left
-      | Leaving | Free => rw [state] at fact; exact fact.1
+      | Free => rw [state] at fact; exact fact.1
+      | Leaving => rw [state] at fact; exact fact.2.1
 
 /-- One entry was written, and no row but its own. -/
 structure UdpSlotWritten (udp : sockets.UdpMemory UM UE U P Rows Addr) (slot : Usize) (entry next : sockets.UdpEntry)
@@ -348,7 +349,7 @@ theorem UdpSplitEntryAt.named {before : UdpSocks} {handle : sockets.UdpHandle} {
   cases h : entry.state with
   | Named => rfl
   | Free => rw [h] at fact; exact absurd (selected.tag.symm.trans fact.1) minted
-  | Leaving => rw [h] at fact; exact absurd (selected.tag.symm.trans fact.1) minted
+  | Leaving => rw [h] at fact; exact absurd (selected.tag.symm.trans fact.2.1) minted
 
 /-- One entry written with its name and its reservation, and one row at most aged. -/
 theorem UdpSplitEntryWritten.steady {before after : UdpSocks} {slot : Usize} {entry next : sockets.UdpEntry}

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.DialPathReasons
 import StackProofs.Top.Accept.EcnHeldOfHold
@@ -49,7 +50,7 @@ theorem syn_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
   obtain ⟨_, _, _, named, reads, now_, _, begun, live, unsent⟩ := none_
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   obtain ⟨_, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
-  have put := TcpTop.nothing_left_syn stood.with_.reached.tcp.1 run later reads named now_ live begun unsent
+  have put := TcpTop.nothing_left_syn stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) later reads named now_ live begun unsent
   refine ⟨put, ?_⟩
   obtain ⟨csD, cD, logD, namedD, readsD, nowD, tookD, overD | ⟨endsD, _⟩⟩ := stood.with_.dial_now dialled
   · obtain ⟨-, i, row, ⟨_, _, _, read⟩, same, open_, -⟩ := put
@@ -89,7 +90,7 @@ theorem segment_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtRe
   obtain ⟨_, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   have rel := stood.with_.reached.tcp.1
   rcases mayGo with ⟨asked, unsent⟩ | ⟨open_, idle, _, base, window, on, unheld, offered, send⟩
-  · exact TcpTop.nothing_left_syn rel run later reads named now_ live (.inl (by simp [asked])) unsent
+  · exact TcpTop.nothing_left_syn rel (TcpTop.row_wakes rel run) later reads named now_ live (.inl (by simp [asked])) unsent
   have room : 0 < window := Nat.pos_of_ne_zero fun zero => unheld (.inl ⟨base, zero ▸ offered⟩)
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now_
   obtain ⟨wide, segment⟩ := TcpTop.open_window_sizes reads named member on offered room
@@ -99,7 +100,7 @@ theorem segment_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtRe
   case isTrue ahead =>
     cases send with
     | data waits rule =>
-      rcases TcpTop.nothing_left_data_but_text_left rel run (stood.tcp_clock.trans rest.clock) later reads named now_ live
+      rcases TcpTop.nothing_left_data_but_text_left rel (TcpTop.row_wakes rel run) (stood.tcp_clock.trans rest.clock) later reads named now_ live
         open_ idle on unheld offered waits codeOffsets.option (fun _ _ => rfl) took rule with
         put | ⟨highest, reached⟩ | hold | ⟨stamps, full⟩
       · exact put
@@ -109,7 +110,7 @@ theorem segment_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtRe
       · exact (noHold (ecnHeld_of_hold hold (by push_cast; linarith))).elim
       · exact (noTick ⟨waits, stamps, full⟩).elim
     | fin none_ _ asked unsent =>
-      exact (TcpTop.nothing_left_fin rel run later reads named now_ live open_ idle none_ (closeCall_eq ▸ asked) unsent
+      exact (TcpTop.nothing_left_fin rel (TcpTop.row_wakes rel run) later reads named now_ live open_ idle none_ (closeCall_eq ▸ asked) unsent
         (option := codeOffsets.option) (fun _ _ => rfl) (fun syn more is => (took syn more is).2) offered room ahead).resolve_right
         fun hold => noHold (ecnHeld_of_hold hold (by push_cast; linarith))
 

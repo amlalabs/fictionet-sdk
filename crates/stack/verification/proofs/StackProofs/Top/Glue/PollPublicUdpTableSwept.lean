@@ -31,7 +31,7 @@ theorem _root_.StackEffect.UdpSettled.occupied {before after : UdpSocks} {capaci
     rw [leaving] at fact
     have reused := settled.reused idle
     refine table.write_slot read was left reused.count (fun _ => settled.others) rfl ?_ ?_ (fun _ sock now => ?_)
-      ⟨fact.1, fun sock now => ?_⟩
+      ⟨fact.2.1, fun sock now => ?_⟩
     · simp [udpEntryOccupied, leaving, Library.usize_saturating_sub_val]
     · simp [udpEntryLeaving, leaving, Library.usize_saturating_sub_val]
     all_goals obtain ⟨old, readOld, one⟩ := reused.back rows now

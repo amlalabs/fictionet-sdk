@@ -79,6 +79,11 @@ def OwedAtOpening (log : List (CallsEv Message)) (nm : Nat) (pair : Lookup.Pair 
     owedState before = some owed ∧ (∀ reset ∈ owed.aborts, reset.2.pair ≠ pair) ∧ owedState log = some now ∧
     now.replies = old ++ later ∧ later.Sublist (queuedBy owed since)
 
+theorem OwedAtOpening.queued (opened : OwedAtOpening log nm pair old) :
+    ∃ now later, owedState log = some now ∧ now.replies = old ++ later :=
+  have ⟨_, _, _, _, now, later, _, _, _, _, _, state, queue, _⟩ := opened
+  ⟨now, later, state, queue⟩
+
 /-- What opens a connection queues no reply. -/
 private theorem owedFrom_opening {before : List (CallsEv Message)} {opening : CallsEv Message} (opened : opens nm opening = true)
     (start : owedState before = some owed) (now : owedState (before ++ opening :: since) = some st) :

@@ -140,7 +140,7 @@ theorem udpStep_aged {isIp : Bool}
       iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp i b plan = ok (w, i', b') → UdpTableAged udp b.udp b'.udp := by
     intro i i' b b' plan w turned
     cases StackEffect.Iface.TurnBackUdp.of_run turned with
-    | full => exact .refl _
+    | full | waits => exact .refl _
     | sent _ _ emitted delivered rest =>
       cases emitted with
       | wrote _ _ emitted _ =>
@@ -179,88 +179,5 @@ theorem udpStep_aged {isIp : Bool}
       obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       have hFr2 := hSendEth hs
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1.trans hFr2)
-
-/-- One turn of the scheduler. -/
-theorem udpTurn_aged {isIp : Bool}
-    {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
-    {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
-      ok (went, s', dev', set', marked)) :
-    UdpTableAged udp set.udp set'.udp := by
-  have hTcp : ∀ {start : UdpSocks} {may before after : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-      {set0 set1 : Socks} {w : iface.Went},
-      iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s0 ts dev0 set0 may before =
-        ok (w, s1, dev1, set1, after) → UdpTableAged udp start set0.udp → UdpTableAged udp start set1.udp :=
-    fun turn aged => tcp_turn_keeps_udp (Kept := UdpTableAged udp _)
-      (fun heard aged => aged.trans (udpReceiveUpper_aged storage entriesLaw heard)) turn aged
-  have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-      {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
-      UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
-      UdpTableAged udp set0.udp set1.udp := by
-    intro _ _ _ _ _ _ _ _ _ _ hr
-    induction hr with
-    | stop _ step | sentYield step _ => exact udpStep_aged storage entriesLaw step
-    | sentMore step _ _ ih =>
-      exact (udpStep_aged storage entriesLaw step).trans ih
-  unfold iface.egress.InterfaceOf.turn at hTurn
-  obtain ⟨firstTcp, -, hTurn⟩ := Library.bind_ok_inv hTurn
-  cases firstTcp with
-  | true =>
-    simp only [↓reduceIte] at hTurn
-    obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
-    simp only [Std.uncurry_apply_pair] at hTurn
-    have h1 : UdpTableAged udp set.udp set1.udp := by
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨-, -, rfl, -⟩ := hFirst; exact .refl _
-      | true =>
-        simp only [↓reduceIte] at hFirst
-        obtain ⟨⟨w', s2, dev2, set2, _⟩, hrun, hFirst⟩ := Library.bind_ok_inv hFirst
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨-, -, rfl, -⟩ := hFirst
-        exact hTcp hrun (.refl _)
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
-    | Nothing =>
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
-        obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
-      | true =>
-        simp only [↓reduceIte] at hTurn
-        obtain ⟨_, hRun, _⟩ := udp_turn_to_run hTurn
-        exact h1.trans (hUdpRun hRun)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hTurn
-    obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
-    simp only [Std.uncurry_apply_pair] at hTurn
-    have h1 : UdpTableAged udp set.udp set1.udp := by
-      cases udpMay with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨-, -, rfl, -⟩ := hFirst; exact .refl _
-      | true =>
-        simp only [↓reduceIte] at hFirst
-        obtain ⟨⟨w', s2, dev2, set2, _⟩, hrun, hFirst⟩ := Library.bind_ok_inv hFirst
-        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨-, -, rfl, -⟩ := hFirst
-        obtain ⟨_, hRun, _⟩ := udp_turn_to_run hrun
-        exact hUdpRun hRun
-    cases w1 with
-    | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
-    | Nothing =>
-      cases tcpDue with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
-        obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
-      | true =>
-        simp only [↓reduceIte] at hTurn
-        exact hTcp hTurn h1
 
 end StackGlue.Poll

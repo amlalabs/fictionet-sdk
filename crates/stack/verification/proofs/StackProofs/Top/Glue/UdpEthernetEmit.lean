@@ -27,13 +27,13 @@ theorem emit_udp_eth_eq
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A)
     (s : stackOn! lm im) (t : fictionet_layer_tcp.Tcp T B G C O)
-    (u next : fictionet_layer_udp.Udp X U P D A) (holder : layer.Turn)
+    (u next : fictionet_layer_udp.Udp X U P D A) (turn offered holder : layer.Turn)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
     (plan : tx.EthPlan) (headerLen least : Usize)
     (input payload udpBytes ipPacket ipWire packet frame output : Slice U8)
     (putUdp putIp putFrame : Slice U8 → Slice U8) (ip link : _)
     (medium : s.link.medium = .Ethernet)
-    (turn : s.turn = .Second)
+    (selected : offered = .Second)
     (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)
     (frameFits : plan.total ≤ plan.frame_len) (grant : plan.frame_len = input.len)
     (payloadPart : core.slice.index.Slice.index_mut
@@ -69,11 +69,12 @@ theorem emit_udp_eth_eq
       ok ({ s with link, ip, link_due := linkDue, turn := .First }, next, output) ∧
     ifaceEmit tcp udp lm im
       ⟨⟨s.link, s.ip, pending⟩,
-        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩,
+        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, offered, holder⟩,
         .Upper plan.hdr_len plan.ip_request plan.total⟩ s.last_now input =
       ok (⟨⟨link, ip, pending⟩,
-        ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, holder⟩,
+        ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, offered, holder⟩,
         .Nothing⟩, output) := by
+  subst selected
   have udpLen := (Counted.len_index_mut_range payloadPart).2.2 udpBytes
   have ipLen := (Counted.len_index_mut_range ipPart).2.2 ipWire
   have wireLen := (Counted.len_index_mut_range_to packetPrefix).2.2 frame
@@ -136,10 +137,10 @@ theorem emit_udp_eth_eq
     dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
       layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
     unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.emit
-    simp only [turn, payloadPart, emit, prefixRun, networkWrap, ← backEq, fullLen, bind_ok,
+    simp only [payloadPart, emit, prefixRun, networkWrap, ← backEq, fullLen, bind_ok,
       uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [padWith (fun bytes => (layer.Chain.mk link ip pending,
-      layer.Pair.mk t fictionet_layer_tcp.PROTOCOL next fictionet_layer_udp.PROTOCOL .First holder,
+      layer.Pair.mk t fictionet_layer_tcp.PROTOCOL next fictionet_layer_udp.PROTOCOL .First .Second holder,
       (layer.Pending.Nothing : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)), bytes)), bind_ok]
     rfl
 

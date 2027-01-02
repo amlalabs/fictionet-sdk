@@ -896,7 +896,9 @@ elab "count_step" : tactic => do
     ← `(tactic| with_reducible count_apply Counted.Up.bind_ite_right),
     ← `(tactic| with_reducible count_apply Counted.Down.bind_ite_right),
     ← `(tactic| count_cases),
-    ← `(tactic| count_ite)]
+    ← `(tactic| count_ite),
+    -- A split on a parameter writes its value into the goal, and a hypothesis still names the parameter.
+    ← `(tactic| (subst_vars; count_hyp))]
   for step in steps do
     let s ← saveState
     try

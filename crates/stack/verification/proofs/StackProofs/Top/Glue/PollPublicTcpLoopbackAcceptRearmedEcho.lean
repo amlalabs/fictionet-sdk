@@ -42,7 +42,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
         loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
       LoopbackEchoServerName bothSet handshake.fixture.server server.generation ∧
-      Nonempty (LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
+      Nonempty (LoopbackTcpEchoFirstPoll (loopBegun handshake.third.iface3) { after.sockets with tcp := bothSet }
         handshake.fixture.client server client (some listening) clientPort serverPort
         handshake.second.cliNext64 handshake.second.synAckTx.srvNext64) := by
   obtain ⟨after, fresh, listening, _, serverEntry, clientEntry, accepted, _, _, _, _, rows,
@@ -153,9 +153,9 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
   have cap : LoopbackRing client.send_buffer := by
     change LoopbackRing p3.ackTx.clientQuiet.send_buffer
     exact row.sendBufRing
-  have next := bare_ip_loopback_tcp_echo_first_poll p3.iface3
+  have next := bare_ip_loopback_tcp_echo_first_poll (loopBegun p3.iface3)
     { before with tcp := bothSet } fixture.client server client (some listening) clientPort serverPort
-    p2.cliNext64 p2.synAckTx.srvNext64 firstFields row.owned p3.quiet3 p3.iface3Now p3.iface3Changed
+    p2.cliNext64 p2.synAckTx.srvNext64 firstFields row.owned { p3.quiet3 with } p3.iface3Now p3.iface3Changed
     synced udpError noUdp (continuity.native.tcpPending.trans p4.polled.tcpPending)
     (continuity.native.tcpRoomGiven.trans p4.polled.tcpRoomGiven) rfl clientLookup
     (by change after.sockets.tcp.host.owed_len = _
@@ -202,7 +202,7 @@ theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
         loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
       LoopbackEchoServerName bothSet handshake.fixture.server server.generation ∧
-      ∃ first : LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
+      ∃ first : LoopbackTcpEchoFirstPoll (loopBegun handshake.third.iface3) { after.sockets with tcp := bothSet }
         handshake.fixture.client server client (some listening) clientPort serverPort
         handshake.second.cliNext64 handshake.second.synAckTx.srvNext64,
         Nonempty (LoopbackTcpEchoServerReceive first) := by

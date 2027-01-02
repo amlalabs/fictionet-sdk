@@ -1,4 +1,4 @@
-import LinkLayer.Step.DisabledV6Eth.Mtu
+import LinkLayer.Step.DisabledV6Eth.AnyMtu
 
 
 /-! # Disabled Ethernet proof: Output -/
@@ -110,255 +110,29 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
       lm.layer.prepare (shadowLink s) now = ok (o, shadowLink s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
-  intro o s' h
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now = _ at h
-  dsimp only [_root_.Link.Calls.LinkMemory.layer]
-  let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  obtain ⟨s1, hs1_def⟩ : ∃ s1 : lm.State, s1 = { s with now := now1 } := ⟨_, rfl⟩
-  have hlt_max : now1.val < U64.max := by
-    have hval := advance_now_val s now
-    have h1 := inv.now_lt_max
-    have h2 : min now.val (U64.max - 1) < U64.max := by have := u64_max_nat; omega
-    change now1.val = _ at hval; omega
-  have hnot_due : ¬ (s1.now >= s1.due) := by
-    rw [hs1_def]; change ¬ (now1 >= s.due)
-    rw [inv.nd_empty.due_max]
-    intro hge
-    have hge' : (core.num.U64.MAX).val ≤ now1.val := hge
-    rw [u64_max_val] at hge'; omega
-  have hpr : LinkEffect.PreparePrune lm.mem s1 s1.now s1 := by
-    by_cases hpos : s1.owed_len > 0#usize
-    · exact .owed hpos (prune_owed_noop hnot_due (by rw [hs1_def]; exact inv.shadow.owed_start_lt)
-        (by rw [hs1_def]; exact inv.shadow.owed_len_le) (by rw [hs1_def]; exact inv.nd_empty.owed_no_nd))
-    · exact .empty hpos
-  have hpr_sh : LinkEffect.PreparePrune lm.mem (shadowLink s1) (shadowLink s1).now (shadowLink s1) := by
-    by_cases hpos : s1.owed_len > 0#usize
-    · exact .owed hpos (prune_owed_noop hnot_due (by rw [hs1_def]; exact inv.shadow.owed_start_lt)
-        (by rw [hs1_def]; exact inv.shadow.owed_len_le) (by rw [hs1_def]; exact inv.nd_empty.owed_no_nd))
-    · exact .empty hpos
-  have hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1 :=
-    { advance := by rw [hs1_def]; exact advance_spec s now, timers := .early hnot_due, prune := hpr }
-  have hsettle_sh : LinkEffect.PrepareSettle lm.mem (shadowLink s) now (shadowLink s1) (shadowLink s1) (shadowLink s1) :=
-    { advance := by rw [hs1_def]; exact advance_spec (shadowLink s) now, timers := .early hnot_due, prune := hpr_sh }
-  have hrun := (LinkEffect.prepare_effect lm.mem s now o s').mp h
-  clear h
-  by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
-  · obtain ⟨rfl, held⟩ := hrun.held_of hsettle hheld
-    rw [held.eq_of_not_due hnot_due]
-    exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now none (shadowLink s1)).mpr
-        (.held hsettle_sh hheld (by
-          by_cases hz : (shadowLink s1).owed_len = 0#usize
-          · exact .idle hz hnot_due
-          · exact .owed hz)),
-      by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
-  have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
-  by_cases h0 : s1.owed_len = 0#usize
-  · have hreq_br := hrun.idle_of hsettle hdef h0 hnot_due
-    clear hrun
-    cases hreq_br with
-    | quiet hlt =>
-      exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now none (shadowLink s')).mpr
-          (.idle hsettle_sh hdef h0 hnot_due (.quiet hlt)),
-        by rw [hs1_def], by rw [hs1_def], by rw [hs1_def],
-        by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
-    | request hmed hreq =>
-      obtain ⟨hreq', hd', hnd', hdue', ho', hos', hol'⟩ :=
-        request_header_withMtu 1500#u32 s1 o s' hreq
-      exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now o (shadowLink s')).mpr
-          (.idle hsettle_sh hdef h0 hnot_due (.request hmed hreq')),
-        by rw [hd', hs1_def], by rw [hnd', hs1_def], by rw [hdue', hs1_def],
-        by rw [ho', hs1_def], by rw [hos', hs1_def], by rw [hol', hs1_def]⟩
-  · have start_lt : s1.owed_start.val < 8 := by rw [hs1_def]; exact inv.shadow.owed_start_lt
-    obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
-      (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
-        (by simpa [Slice.length, Array.val_to_slice, s1.owed.property] using start_lt))
-    obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
-    obtain ⟨ho_eq, hs'_eq⟩ := hrun.owed_of hsettle hdef h0 (mem_owed_ref s1.owed) hitem post_len.run
-    rw [← ho_eq, ← hs'_eq]
-    exact ⟨(LinkEffect.prepare_effect lm.mem (shadowLink s) now _ (shadowLink s1)).mpr
-        (.owed hsettle_sh hdef h0 (mem_owed_ref s1.owed) hitem post_len.run),
-      by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
-
-theorem emit_shadow_comm_raw {s : lm.State}
-    (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
-    (hown0 : s.nd.own_len = 0#usize)
-    (hce : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128)
-    (hsol : s.nd.solicit_at = core.num.U64.MAX)
-    (hno_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
-    (now : U64) (out : Slice U8) :
-    ∀ s' out', lm.layer.emit s now out = ok (s', out') →
-      lm.layer.emit (shadowLink s) now out = ok (shadowLink s', out') ∧
-      s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due := by
-  intro s' out' h
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem s now out = _ at h
-  dsimp only [_root_.Link.Calls.LinkMemory.layer]
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h ⊢
-  rw [advance_spec s now, Std.bind_ok] at h
-  rw [advance_spec (shadowLink s) now, Std.bind_ok]
-  let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : lm.State := { s with now := now1 }
-  have hsh_s1 : { shadowLink s with now := if callNow now > (shadowLink s).now then callNow now else (shadowLink s).now } = shadowLink s1 := rfl
-  rw [hsh_s1]
-  by_cases h0 : s.owed_len = 0#usize
-  · have h0_1 : s1.owed_len = 0#usize := h0
-    have h0_sh : (shadowLink s1).owed_len = 0#usize := h0
-    rw [ite_eq_left h0_1] at h
-    rw [ite_eq_left h0_sh]
-    have hnd_false : ∀ (st : lm.State), st.nd.own_len = 0#usize →
-        (∀ nb ∈ st.nd.cache.val, nb.address = 0#u128) →
-        st.nd.solicit_at = core.num.U64.MAX →
-        discovery.Link.write_nd_ready lm.mem st st.now out = ok (false, st, out) := by
-      intro st hown0' hce' hsol'
-      obtain ⟨hdad, hns, hrs, -⟩ := nd_ready_idle_raw (now := st.now) hown0' hce' hsol'
-      unfold discovery.Link.write_nd_ready
-      rw [hdad, Std.bind_ok, ite_eq_right (by rw [hown0']; decide), hns, Std.bind_ok]
-      have hcl : nd.Nd.cache_len lm.mem st.nd = ok st.nd.cache.to_slice.len := LinkLayerNdCore.cache_len_eq _
-      rw [hcl, Std.bind_ok, ite_eq_right (lt_irrefl _), hrs, Std.bind_ok]
-      rfl
-    rw [hnd_false s1 hown0 hce hsol, Std.bind_ok] at h
-    rw [hnd_false (shadowLink s1) hown0 hce hsol, Std.bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    obtain ⟨hwr', hd', hnd', hdue', -⟩ := write_request_withMtu 1500#u32 s1 out s' out' h
-    exact ⟨hwr', hd', hnd', hdue'⟩
-  · have h0_1 : ¬ (s1.owed_len = 0#usize) := h0
-    have h0_sh : ¬ ((shadowLink s1).owed_len = 0#usize) := h0
-    rw [ite_eq_right h0_1] at h
-    rw [ite_eq_right h0_sh]
-    obtain ⟨owed, s2, hpop, h⟩ := bind_pair_ok_elim h
-    obtain ⟨hpop', hd2, hnd2, hdue2⟩ := pop_owed_withMtu 1500#u32 s1 0#usize owed s2 hpop
-    rw [hpop', Std.bind_ok]
-    simp only [uncurry_apply_pair] at h ⊢
-    have hpos : 0 < s1.owed_len.val := by
-      have : s1.owed_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
-    obtain ⟨item0, s2_0, post_pop⟩ := pop_owed_spec s1 0#usize hst hlen hpos
-    cases owed with
-    | Nd out_nd =>
-      exfalso
-      have hmem : Owed.Nd out_nd ∈ ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8 := by
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok.injEq.mp (post_pop.run.symm.trans hpop))
-        rw [post_pop.split]; simp
-      exact hno_nd out_nd hmem
-    | Arp arp =>
-      dsimp only at h ⊢
-      obtain ⟨out1, hwa, h⟩ := bind_ok_elim h
-      rw [show Link.write_arp lm.mem (shadowLink s2) arp out = ok out1 from hwa, Std.bind_ok]
-      rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
-      exact ⟨rfl, hd2, hnd2, hdue2⟩
+  intro _ _ run
+  obtain ⟨alike, frame⟩ := inv.still.prepare_withMtu 1500#u32 run
+  exact ⟨alike, congrArg (·.device_mtu) frame, congrArg (·.nd) frame, congrArg (·.due) frame, congrArg (·.owed) frame,
+    congrArg (·.owed_start) frame, congrArg (·.owed_len) frame⟩
 
 theorem emit_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64) (out : Slice U8) :
     ∀ s' out', lm.layer.emit s now out = ok (s', out') →
       lm.layer.emit (shadowLink s) now out = ok (shadowLink s', out') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due :=
-  emit_shadow_comm_raw (s := s) inv.shadow.owed_start_lt inv.shadow.owed_len_le inv.nd_empty.own_len_zero
-    inv.nd_empty.cache_empty inv.nd_empty.solicit_at_max inv.nd_empty.owed_no_nd now out
+  fun _ _ run =>
+    have goes := inv.still.emit_goesOn run
+    ⟨inv.still.emit_withMtu 1500#u32 run, goes.device_mtu, goes.nd, goes.still.due_max.trans inv.nd_empty.due_max.symm⟩
 
 theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal) :
     ∀ s', lm.layer.unsent s now why = ok s' →
       lm.layer.unsent (shadowLink s) now why = ok (shadowLink s') ∧
-      s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due := by
-  intro s' h
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem s now why = _ at h
-  dsimp only [_root_.Link.Calls.LinkMemory.layer]
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h ⊢
-  rw [advance_spec s now, Std.bind_ok] at h
-  rw [advance_spec (shadowLink s) now, Std.bind_ok]
-  let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : lm.State := { s with now := now1 }
-  have hsh_s1 : { shadowLink s with now := if callNow now > (shadowLink s).now then callNow now else (shadowLink s).now } = shadowLink s1 := rfl
-  rw [hsh_s1]
-  by_cases h0 : s.owed_len = 0#usize
-  · have h0_1 : s1.owed_len = 0#usize := h0
-    have h0_sh : (shadowLink s1).owed_len = 0#usize := h0
-    rw [ite_eq_left h0_1] at h
-    rw [ite_eq_left h0_sh]
-    have hne1 : NdEmpty s1 q := { inv.nd_empty with }
-    have hne1_sh : NdEmpty (shadowLink s1) q :=
-      { due_max := inv.nd_empty.due_max, own_len_zero := inv.nd_empty.own_len_zero,
-        cache_empty := inv.nd_empty.cache_empty, routers_empty := inv.nd_empty.routers_empty,
-        router_told_zero := inv.nd_empty.router_told_zero,
-        router_next_zero := inv.nd_empty.router_next_zero,
-        enabled_no := inv.nd_empty.enabled_no, solicit_at_max := inv.nd_empty.solicit_at_max,
-        owed_no_nd := inv.nd_empty.owed_no_nd, q_own_nil := inv.nd_empty.q_own_nil,
-        q_dups_nil := inv.nd_empty.q_dups_nil, q_cache_none := inv.nd_empty.q_cache_none,
-        q_routers_none := inv.nd_empty.q_routers_none, q_owedNa_nil := inv.nd_empty.q_owedNa_nil,
-        q_owedNs_nil := inv.nd_empty.q_owedNs_nil, q_enabled_none := inv.nd_empty.q_enabled_none,
-        q_rs_nil := inv.nd_empty.q_rs_nil }
-    have hdad : discovery.Link.ready_dad lm.mem s1 s1.now = ok 0#usize := ready_dad_zero hne1
-    have hdad_sh : discovery.Link.ready_dad lm.mem (shadowLink s1) (shadowLink s1).now = ok 0#usize := ready_dad_zero hne1_sh
-    rw [hdad, Std.bind_ok] at h
-    rw [hdad_sh, Std.bind_ok]
-    have hndad : ¬ (0#usize < s1.nd.own_len) := by rw [inv.nd_empty.own_len_zero]; decide
-    have hndad_sh : ¬ (0#usize < (shadowLink s1).nd.own_len) := hndad
-    rw [ite_eq_right hndad] at h
-    rw [ite_eq_right hndad_sh]
-    unfold Link.drop_unsent at h ⊢
-    rw [ite_eq_left h0_1] at h
-    rw [ite_eq_left h0_sh]
-    have hnd0 : discovery.Link.nd_ready_len lm.mem s1 s1.now = ok 0#usize := nd_ready_len_zero hne1
-    have hnd0_sh : discovery.Link.nd_ready_len lm.mem (shadowLink s1) (shadowLink s1).now = ok 0#usize := nd_ready_len_zero hne1_sh
-    rw [hnd0, Std.bind_ok] at h
-    rw [hnd0_sh, Std.bind_ok]
-    simp only [show ¬ (0#usize > 0#usize) by decide, ↓reduceIte] at h ⊢
-    obtain ⟨o_rh, s2, hrh, h⟩ := bind_pair_ok_elim h
-    obtain ⟨hrh', hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
-      request_header_withMtu 1500#u32 s1 o_rh s2 hrh
-    rw [hrh', Std.bind_ok]
-    simp only [uncurry_apply_pair] at h ⊢
-    cases o_rh with
-    | none =>
-      simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h ⊢
-      subst h; exact ⟨rfl, hd2, hnd2, hdue2⟩
-    | some hd =>
-      simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte, lift, Std.bind_ok] at h ⊢
-      by_cases hle_buf : MIN_FRAME ≤ (Array.repeat 96#usize 0#u8).to_slice.len
-      · simp only [hle_buf, ↓reduceIte] at h ⊢
-        obtain ⟨⟨scr, bk⟩, hscr, h⟩ := bind_ok_elim h
-        rw [hscr, Std.bind_ok]; simp only [uncurry_apply_pair] at h ⊢
-        obtain ⟨s3, out3, hemit, h⟩ := bind_pair_ok_elim h
-        simp only [ok.injEq] at h; subst h
-        obtain ⟨hemit', hd3, hnd3, hdue3⟩ :=
-          emit_shadow_comm_raw (s := s2)
-            (by rw [hos2]; exact inv.shadow.owed_start_lt)
-            (by rw [hol2]; exact inv.shadow.owed_len_le)
-            (by rw [hnd2]; exact inv.nd_empty.own_len_zero)
-            (by rw [hnd2]; exact inv.nd_empty.cache_empty)
-            (by rw [hnd2]; exact inv.nd_empty.solicit_at_max)
-            (by rw [ho2, hos2, hol2]; exact inv.nd_empty.owed_no_nd)
-            s1.now scr s3 out3 hemit
-        have hemit'' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem (shadowLink s2) (shadowLink s1).now scr = ok (shadowLink s3, out3) := hemit'
-        rw [hemit'', Std.bind_ok]
-        exact ⟨rfl, hd3.trans hd2, hnd3.trans hnd2, hdue3.trans hdue2⟩
-      · simp only [hle_buf, ↓reduceIte, ok.injEq] at h ⊢; subst h; exact ⟨rfl, hd2, hnd2, hdue2⟩
-  · have h0_1 : ¬ (s1.owed_len = 0#usize) := h0
-    have h0_sh : ¬ ((shadowLink s1).owed_len = 0#usize) := h0
-    rw [ite_eq_right h0_1] at h
-    rw [ite_eq_right h0_sh]
-    unfold Link.drop_unsent at h ⊢
-    rw [ite_eq_right h0_1] at h
-    rw [ite_eq_right h0_sh]
-    simp only [link_places, Std.bind_ok, lift] at h ⊢
-    obtain ⟨it, hit, h⟩ := bind_ok_elim h
-    rw [show (shadowLink s1).owed.to_slice.index_usize (shadowLink s1).owed_start = ok it from hit, Std.bind_ok]
-    obtain ⟨len, hlen, h⟩ := bind_ok_elim h; rw [hlen, Std.bind_ok]
-    by_cases hle_buf : len ≤ (Array.repeat 96#usize 0#u8).to_slice.len
-    · simp only [hle_buf, ↓reduceIte] at h ⊢
-      obtain ⟨⟨scr, bk⟩, hscr, h⟩ := bind_ok_elim h
-      rw [hscr, Std.bind_ok]; simp only [uncurry_apply_pair] at h ⊢
-      obtain ⟨s2, out2, hemit, h⟩ := bind_pair_ok_elim h
-      simp only [ok.injEq] at h; subst h
-      obtain ⟨hemit', hd2, hnd2, hdue2⟩ :=
-        emit_shadow_comm_raw (s := s1)
-          inv.shadow.owed_start_lt inv.shadow.owed_len_le inv.nd_empty.own_len_zero
-          inv.nd_empty.cache_empty inv.nd_empty.solicit_at_max inv.nd_empty.owed_no_nd
-          s1.now scr s2 out2 hemit
-      have hemit'' : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem (shadowLink s1) (shadowLink s1).now scr = ok (shadowLink s2, out2) := hemit'
-      rw [hemit'', Std.bind_ok]
-      exact ⟨rfl, hd2, hnd2, hdue2⟩
-    · simp only [hle_buf, ↓reduceIte, ok.injEq] at h ⊢; subst h
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due :=
+  fun _ run =>
+    have goes := inv.still.unsent_goesOn inv.shadow.owed_up_start_lt inv.shadow.owed_up_len_le run
+    ⟨inv.still.unsent_withMtu 1500#u32 run, goes.device_mtu, goes.nd, goes.still.due_max.trans inv.nd_empty.due_max.symm⟩
 
 /-! ## Section 6: `MeetsRfc` obligations for `DisabledV6EthRel` -/
 
@@ -473,17 +247,6 @@ theorem disabled_refused {c : _root_.Link.Calls.Config} {s : lm.State}
     fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
     disabled_onTime hrun' inv _ _⟩
 
-private theorem arpFailureScan_ring {now : U64} {idx : Nat} {s final : lm.State} {failed : List U32}
-    (scan : ArpFailureScan now idx s final failed) :
-    ringElems final.owed_up.val final.owed_up_start.val final.owed_up_len.val final.owed_up.val.length =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++
-        failed.map OwedUp.Unreachable4 := by
-  induction scan with
-  | done _ => simp
-  | skip _ _ _ ih => exact ih
-  | expire step _ ih =>
-    rw [ih, step.queue, List.append_assoc]; rfl
-
 /-- `MeetsRfc.pull` for `DisabledV6EthRel`. -/
 theorem disabled_pull {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now : U64)
     (hrel : DisabledV6EthRel c s l h) :
@@ -536,7 +299,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now :
         have hs2_sh_eq : s2_sh = shadowLink s2 := ok.injEq.mp (hread_sh2.symm.trans hread_sh)
         subst hs2_sh_eq
         obtain ⟨es_sh, q_sh2, post_a⟩ := arp_failure_scan_runs trace_sh inv1.shadow rfl
-        have hring_sh := arpFailureScan_ring trace_sh
+        have hring_sh := trace_sh.ring
         have hou_v4 : ∀ u ∈ q_sh2.nd.owedUp.drop q1.nd.owedUp.length, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
           intro u hu
           have hq1_ou : q1.nd.owedUp = (ringElems (shadowLink s1).owed_up.val (shadowLink s1).owed_up_start.val (shadowLink s1).owed_up_len.val (shadowLink s1).owed_up.val.length).map readOwedUp :=

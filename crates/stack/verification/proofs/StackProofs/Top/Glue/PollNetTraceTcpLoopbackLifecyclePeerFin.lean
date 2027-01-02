@@ -142,7 +142,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     second.config second.hostMicros
         (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.noUdp)
     second.reports second.udpQuiet
-  refine ⟨{ second.ifcAfter with local_turns := 0#u8 }, last.socketsAfter, ⟨{
+  refine ⟨loopBegun second.ifcAfter, last.socketsAfter, ⟨{
     iface4 := first.ifcAfter
     iface5 := second.ifcAfter
     s₄ := first.socketsAfter
@@ -183,7 +183,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     clientEmpty := (congrArg (fun ring => ring.len) ack.recvRing).trans (by rw [frame.row]; exact a.clientEmpty) }⟩⟩
   have set_ := last.readback.tcpSet.trans (second.tcpSet.trans first.tcpSet)
   exact {
-    quiet := last.quiet
+    quiet := { last.quiet with }
     ifaceNow := second.now
     unchanged := second.changed
     config := last.readback.socketConfig.trans second.config

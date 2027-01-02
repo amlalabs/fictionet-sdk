@@ -42,6 +42,12 @@ theorem IpCallsRan.split {a b : List (IpCallAt im)} {ip after : StackEffect.Stac
     cases ran with
     | call one rest => exact have ⟨middle, first, second⟩ := ih rest; ⟨middle, .call one first, second⟩
 
+/-- The calls that ask nothing of IP and send nothing. -/
+def IpOp.plain : IpOp → Prop
+  | .refused _ | .release _ | .header .. | .want _ | .prepare _ | .unsent _ | .deferredFor _ | .takeFailed6 _
+  | .lowerProgress | .unblocked | .settles | .clocks | .pathTooBig _ | .pathMtuClock | .acquiring _ | .configure .. => True
+  | _ => False
+
 /-- The owed messages the calls sent: for each `emit` the message its ring offered, as written,
 with IP's clock after it. No other call sends one. -/
 def ipCallsSent (calls : List (IpCallAt im)) : List (Nat × StackBoundary.Frame) :=

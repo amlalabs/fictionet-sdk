@@ -31,7 +31,8 @@ inductive TcpAnswered (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (s : 
         | some hop => (tcpLayer mem).waiting_for_v6 ready hop) = ok told)
       (deferred : (tcpLayer mem).deferred told s.last_now = ok host')
 
-/-- **One step of TCP**: the segment it offers stays inside the host, or is answered in one of these ways. -/
+/-- **One step of TCP**: the segment it offers is answered in one of these ways, or stays inside the host. If that has no place for
+it, TCP goes on offering it. -/
 theorem tcp_step_answers {isIp : Bool} {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
@@ -40,13 +41,21 @@ theorem tcp_step_answers {isIp : Bool} {driver : device.Device D} {tcp : sockets
     TcpAnswered tcp.fictionet_layer_tcpmemoryMemoryInst s.stack set.tcp.host set'.tcp.host ∨
       ∃ unit ready header, (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok
           (some unit, ready) ∧
-        HeaderFound s.stack unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested) true (.Now header) := by
+        HeaderFound s.stack unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested) true (.Now header) ∧
+        (went ≠ .Sent → set'.tcp.host = ready) := by
+  have full {plan : tx.IpPlan} {s₁ s₂ : ifaceOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went}
+      (turned : iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp s₁ ss plan = ok (went, s₂, ss'))
+      (unsent : went ≠ .Sent) :
+      ss'.tcp.host = ss.tcp.host := by
+    cases StackEffect.Iface.TurnBackTcp.of_run turned with
+    | full => rfl
+    | sent => exact absurd rfl unsent
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>
     simp only [↓reduceIte] at step
     obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
-    have clock := prepare_tcp_ip_last_now _ prepared
+    have clock := (Prod.mk.inj (prepare_tcp_ip_leaves _ prepared)).1
     replace prepared := StackEffect.Tx.PrepareTcpIp.of_run prepared
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
@@ -62,8 +71,10 @@ theorem tcp_step_answers {isIp : Bool} {driver : device.Device D} {tcp : sockets
       | never offered refused unsent =>
         exact .refused offered (fun waits => by rcases waits.found refused with is | ⟨-, -, _, _, is, -⟩ <;> cases is) unsent
     | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, last⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj last
       cases prepared with
-      | inside offered found => exact .inr ⟨_, _, _, offered, found⟩
+      | inside offered found => exact .inr ⟨_, _, _, offered, found, full turned⟩
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, last⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at last
@@ -84,7 +95,7 @@ theorem tcp_step_answers {isIp : Bool} {driver : device.Device D} {tcp : sockets
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
-    have clock := prepare_tcp_eth_last_now _ prepared
+    have clock := (Prod.mk.inj (prepare_tcp_eth_leaves _ prepared)).1
     replace prepared := StackEffect.Tx.PrepareTcpEth.of_run prepared
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
@@ -107,8 +118,10 @@ theorem tcp_step_answers {isIp : Bool} {driver : device.Device D} {tcp : sockets
       | never offered denied unsent =>
         exact .refused offered (fun waits => by rcases waits.found denied with is | ⟨-, -, _, _, is, -⟩ <;> cases is) unsent
     | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, last⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj last
       cases prepared with
-      | inside offered found => exact .inr ⟨_, _, _, offered, found⟩
+      | inside offered found => exact .inr ⟨_, _, _, offered, found, full turned⟩
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, last⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at last

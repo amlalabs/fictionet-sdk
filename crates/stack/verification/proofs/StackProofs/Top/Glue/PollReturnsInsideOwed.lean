@@ -31,7 +31,7 @@ theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : Li
       ∃ r, tx.Stack.drain_local_icmp_loop p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack.last_now s.stack.link_due
           s.stack.config_gen
         s.stack.generation s.stack.sources s.stack.addresses s.stack.sizes s.stack.link ip.host ip.reasm
-        ip.deferred_at ip.retry ip.failed_v6 s.stack.turn s.stack.lookups set s.stack.last_now places steps = ok r by
+        ip.deferred_at ip.retry ip.failed_v6 s.stack.turn s.stack.own_last s.stack.lookups s.stack.lookup_at s.stack.sent set s.stack.last_now places steps = ok r by
     subst counted
     obtain ⟨_, run⟩ := loop _ 0#usize rfl here at_
     exact ⟨_, by unfold tx.Stack.drain_local_icmp; rw [run, bind_ok]; rfl⟩

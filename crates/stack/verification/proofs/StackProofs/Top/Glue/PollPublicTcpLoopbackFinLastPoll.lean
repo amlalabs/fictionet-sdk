@@ -51,7 +51,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
         ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
     iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ fourth.socketsAfter =
-        ok (.SocketStateChanged, { fourth.ifcAfter with local_turns := 0#u8 }, ⟨[], none⟩,
+        ok (.SocketStateChanged, loopBegun fourth.ifcAfter, ⟨[], none⟩,
           loopbackLastAckPolledSockets fourth.socketsAfter closed receiver extra flows) := by
   have pull := (bare_ip_loopback_tcp_last_ack_pull fourth closed flows entry entryAt fourth.hostClock
     report clientReports (fun row found => (spareQuiet row found).1) udpErr noUdp receive).2.1

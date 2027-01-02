@@ -52,7 +52,7 @@ def tx.Stack.lookups_next
   let next ←
     match self.lookups with
     | Lookups.Last => ok false
-    | Lookups.PutOff => ok true
+    | Lookups.PutOff _ => ok true
     | Lookups.Now => ok false
   if next
   then ok (next, { self with lookups := Lookups.Now })

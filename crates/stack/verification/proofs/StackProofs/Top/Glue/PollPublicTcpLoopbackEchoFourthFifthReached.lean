@@ -334,7 +334,7 @@ theorem LoopbackTcpEchoFourthFifth.firstClose
     {serverSent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientHandle : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     (result : LoopbackTcpEchoFourthFifth ifc ss packet serverSent extra clientHandle out serverEnd) :
-    Nonempty (LoopbackTcpFirstClosePoll result.fourth.ifcAfter result.fifth.socketsAfter
+    Nonempty (LoopbackTcpFirstClosePoll (loopBegun result.fourth.ifcAfter) result.fifth.socketsAfter
       clientHandle result.serverAcked (loopbackEchoClientDrained result.receiver) extra) := by
   have positive : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val

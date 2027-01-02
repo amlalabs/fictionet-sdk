@@ -140,6 +140,7 @@ def concreteTcpOwed : fictionet_layer_tcp.Owed :=
     ack := 0#u32
     flags := 0#u8
     syn_mss := 0#u16
+    goes_first := false
     tos := 0#u8
     hop_limit := none
     ts_present := false

@@ -2,6 +2,7 @@ import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.FirstUntimed
 import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Inv.TopInv.RowDefs.R2Blocked
 import TcpLayer.Lemmas.Timers.Settled.PlanQuietly
 
 /-! # A connection that starts no timer when its segment is put off
@@ -13,6 +14,7 @@ the timers and the marks keeps that (`TimerStep.keeps`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpEffect
+open TcpLayerTopStreamResendGate (R2Blocked)
 
 set_option autoImplicit false
 
@@ -54,6 +56,8 @@ structure BareGoes (row : conn.Conn B E) : Prop where
   waits : waitsWith row (unsentOf row) = true
   handoff : row.incarnation.retrans.first_handoff = .Deferred → row.incarnation.send.window = 0#u64
   answers : row.incarnation.ack_owed = true ∨ row.incarnation.send.window ≠ 0#u64
+  /-- A probe that would go before the acknowledgment is held back by R2. -/
+  probe_blocked : row.incarnation.retrans.probe_owed = .Next → row.incarnation.send.window = 0#u64 → R2Blocked row at_
   plans : ∃ plan, output.Conn.plan iR iM eR eM row = ok (.Segment plan) ∧ Bare plan
 
 /-- No segment of the connection that goes at `at_` starts a timer, whatever ran out by then. -/
@@ -78,6 +82,8 @@ structure TimerStep (old row : conn.Conn B E) : Prop where
   handoff : row.incarnation.retrans.first_handoff = old.incarnation.retrans.first_handoff := by rfl
   marks : row.incarnation.cold_mask &&& planNewColdMask = old.incarnation.cold_mask &&& planNewColdMask := by rfl
   ack : old.incarnation.ack_owed = true → row.incarnation.ack_owed = true := by exact id
+  next : row.incarnation.retrans.probe_owed = .Next → old.incarnation.retrans.probe_owed = .Next := by exact id
+  blocked : R2Blocked old at_ → R2Blocked row at_ := by exact id
   keepAlive : old.incarnation.keep_alive_owed = .Owed → row.incarnation.keep_alive_owed = .Owed := by exact id
   probe : ProbeAhead at_ old → (firstUntimed row = true → firstUntimed old = true) ∧ ProbeAhead at_ row := by
     exact fun ahead => ⟨id, ahead⟩
@@ -122,10 +128,12 @@ theorem TimerStep.keeps (step : TimerStep iR iM eR eM at_ old row) (stands : Sta
     obtain ⟨plan, rfl, isBare⟩ := goes
     have answers := bare.answers.imp_left step.ack
     have handoff := bare.handoff
+    have probe_blocked (next : row.incarnation.retrans.probe_owed = .Next) (shut : old.incarnation.send.window = 0#u64) :=
+      step.blocked (bare.probe_blocked (step.next next) shut)
     rw [← step.handoff] at handoff
     refine .inr ?_
-    rw [step.same] at answers handoff ⊢
-    exact { bare with handoff, answers, plans := ⟨plan, run, isBare⟩ }
+    rw [step.same] at answers handoff probe_blocked ⊢
+    exact { bare with handoff, answers, probe_blocked, plans := ⟨plan, run, isBare⟩ }
 
 /-- A connection that is not open has no segment that starts a timer. -/
 theorem Stands.of_dead (dead : liveState row.incarnation.state = false)

@@ -95,6 +95,7 @@ structure BareIpLoopbackSynAckTxOutcome
   hostAfterEq : hostAfter =
     { synTx.hostAfter with
       rows := loopbackTwoTcpRows serverAfter synTx.rowAfter
+      reply_last := false
       turn := 1#usize
       prepared := .Nothing
       built := synAckBuilt }
@@ -158,6 +159,7 @@ structure BareIpLoopbackNativeSynAckTxOutcome
   hostAfterEq : hostAfter =
     { host with
       rows := loopbackSynTable serverAfter clientRow extra
+      reply_last := false
       turn := 1#usize
       prepared := .Nothing
       built := synAckBuilt }
@@ -519,6 +521,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
   let hostAfter : AppVecTcpHost :=
     { host with
       rows := loopbackSynTable serverAfter clientRow extra
+      reply_last := false
       turn := 1#usize
       prepared := .Nothing
       built := synAckBuilt }

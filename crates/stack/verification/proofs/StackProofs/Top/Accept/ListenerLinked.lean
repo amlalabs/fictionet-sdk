@@ -62,7 +62,11 @@ theorem Stood.linked (stood : Stood o s n before m g r) (tagged : ∀ k, next = 
     tcp := { inTime := { stood.tcp.inTime with }, dials := stood.tcp.dials.same rfl }
     texts := { stood.texts with }
     link := { stood.link with }
-    messages := { stood.messages with changed := { stood.messages.changed with } }
+    messages := { stood.messages with
+      changed := { stood.messages.changed with }
+      since := fun polls some_ plain =>
+        have ⟨asked, gone, left, since, rest⟩ := stood.messages.since polls some_ { plain with }
+        ⟨asked, gone, left, since.mono (.refl _) rfl le_rfl, rest⟩ }
     cause := { stood.cause with ledger := { stood.cause.ledger with } }
     paths := { stood.paths with }
     datagramPaths := { stood.datagramPaths with }

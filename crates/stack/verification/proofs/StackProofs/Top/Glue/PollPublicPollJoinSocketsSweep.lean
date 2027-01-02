@@ -56,7 +56,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → told)
     (reports : TcpReportsKept before.sockets.tcp next (TcpTop.callEvents calls)) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ last.linkLog = model.linkLog) := by
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBelowStill model last) := by
   obtain ⟨steps, after, _, _, texts, listeners, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq callEvents_above quiet after (stamped _ (.refl _ _))
@@ -64,7 +64,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
       (.since top.clock_inv.device_mtu_eq (by rwa [synced.tcp_at_mtu]) (by rwa [synced.tcp_at_mtu]))
     listeners.micros).weaken
     (fun _ h => h)
-    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact top.clock_inv.device_mtu_eq, h.2.1, h.2.2.link⟩
+    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact top.clock_inv.device_mtu_eq, h.2.1⟩
 
 /-- The state after host calls on the TCP table at any times is reached, and TCP still has the device MTU. -/
 theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {next : p.TcpTable}
@@ -82,8 +82,7 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
 /-- TCP's reports. Link is not called. -/
 theorem public_tcp_reports_ran {p : PublicProfile} {before : p.State} {told : p.Sockets}
     (run : sockets.upper.SocketSet.pull_tcp p.tcp p.udp before.sockets before.ifaceState.stack.last_now = ok told) :
-    PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) before
-      (before.withSockets told) := by
+    PublicSyncedStep p PublicBelowStill before (before.withSockets told) := by
   obtain ⟨more, read, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
   intro m at_ synced
   obtain ⟨_, kept, some_, steps⟩ := tcp_pull_report_reads p.tcp reports
@@ -102,16 +101,15 @@ theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   intro before swept next run clocked
   have sweep {mid : p.State} (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
       (clocked : mid.sockets.tcp.now = mid.ifaceState.stack.last_now) :
-      PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) mid (mid.withSockets next)
-        (swept = true) :=
-    .then (fun a b => ⟨a.1.trans b.1, b.2.trans a.2⟩) (public_udp_swept (finish_egress_poll_ran 0#u32 run).2.1)
+      PublicSyncedStep p PublicBelowStill mid (mid.withSockets next) (swept = true) :=
+    .then .trans (public_udp_swept (finish_egress_poll_ran 0#u32 run).2.1)
       fun m at_ synced => by
         obtain ⟨frame, _, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
         rw [frame]
         rw [clocked] at ran
         exact (at_.tcpRan (next := next.tcp) synced ran quiet told reports).arrivalMark false
   obtain ⟨mid, (⟨_, tell⟩ | ⟨_, rfl⟩), run⟩ := StackEffect.socketSet_end_egress_poll_iff.mp run
-  · refine PublicSyncedStep.then (fun a b => ⟨a.1.trans b.1, b.2.trans a.2⟩) (public_tcp_reports_ran tell)
+  · refine PublicSyncedStep.then .trans (public_tcp_reports_ran tell)
       (sweep (mid := before.withSockets mid) run ?_)
     obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell
     exact (congrArg (·.now) (StackEffect.reports_taken_frame (StackEffect.tcpSockets_pull_reports_taken reports))).trans clocked
@@ -122,12 +120,11 @@ theorem public_clocked_sweep_ran {before : p.State} {swept : Bool} {next : p.Soc
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp { before.sockets with
       tcp := { before.sockets.tcp with now := before.ifaceState.stack.last_now } } = ok (swept, next)) :
     PublicSyncedStep p PublicBookStill before (before.withSockets next) (swept = true) := by
-  refine .then .trans (fun m at_ synced => (public_udp_swept (finish_egress_poll_ran 0#u32 run).2.1 m at_ synced).weaken
-    (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩) fun m at_ synced => ?_
+  refine .then .trans (public_udp_swept (finish_egress_poll_ran 0#u32 run).2.1).book fun m at_ synced => ?_
   obtain ⟨frame, _, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
   rw [frame]
   exact ((at_.tcpRan (next := next.tcp) synced ran quiet told reports).weaken (fun _ h => h)
-    fun _ _ _ h => ⟨h.1, h.2.1⟩).arrivalMark false
+    fun _ _ _ h => ⟨h.1, h.2.toPublicBookStill⟩).arrivalMark false
 
 /-- The sweep leaves a reached state where TCP has the device MTU, whatever the clock of the TCP table. -/
 theorem public_swept_reached {p : PublicProfile} {before : p.State} {swept : Bool} {next : p.Sockets}

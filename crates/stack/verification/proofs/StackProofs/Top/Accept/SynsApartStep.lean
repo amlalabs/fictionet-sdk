@@ -10,6 +10,7 @@ import StackProofs.Top.Accept.TurnTime
 import StackProofs.Top.Accept.WroteStep
 import StackProofs.Top.Glue.PathsWaitKept
 import StackProofs.Top.Glue.TcpStepsAt
+import TcpLayer.Top.Calls.OrderOnRecord
 
 /-! # Every call keeps that a SYN passes no reset of its pair that goes by the same next hop
 
@@ -30,13 +31,13 @@ variable {p : PublicProfile} {s : Settings} {r : Records}
 
 /-- Only a segment that IP took passes one. -/
 private theorem PassesApart.of_wrote {o : Offsets} {m : PublicModel p} {done : List TcpSettleEv} {e : CallsEv Msg}
-    (apart : Wrote m (.base e) → PassesApart o s r done e) : PassesApart o s r done e := by
+    (leads : SynLeads (project done) e) (apart : Wrote m (.base e) → PassesApart o s r done e) : PassesApart o s r done e := by
   unfold PassesApart SynPasses at *
   split
-  · exact fun syn pair owed its state reply inside same d handed =>
-      apart ⟨List.ne_nil_of_mem handed, rfl⟩ syn pair owed its state reply inside same d handed
-  · exact fun owed before after state split others earlier inside d handed =>
-      apart ⟨List.ne_nil_of_mem handed, rfl⟩ owed before after state split others earlier inside d handed
+  · intro syn
+    obtain ⟨_, _, rfl, -⟩ := leads syn
+    exact apart ⟨List.cons_ne_nil _ _, rfl⟩ syn
+  · exact apart ⟨List.cons_ne_nil _ _, rfl⟩
   · trivial
 
 /-- **A segment of a step of TCP** passed only what the layers below had put off where the step started. -/
@@ -51,7 +52,7 @@ private theorem step_apart {n : Nat} {state : p.State} {m : PublicModel p} {row 
     (opens : OpensLocal r) (commits : CommitsNonZero6 m) :
     PassesApart codeOffsets s r (row.before.tcpLog ++ inside) e := by
   obtain ⟨_, started⟩ := stands.starts turn (by rw [kind]; rfl)
-  obtain ⟨-, -, link, _, ended⟩ := stands.transport turn (by rw [kind]; rfl)
+  obtain ⟨-, -, -, _, ended⟩ := stands.transport turn (by rw [kind]; rfl)
   obtain ⟨some_, among⟩ := List.exists_mem_of_ne_nil _ gave
   obtain ⟨es, grown, syns⟩ := (stands.gave turn kind some_ among).syns
   obtain rfl := List.append_cancel_left (saw.tcpLog.symm.trans grown)
@@ -72,7 +73,8 @@ private theorem step_apart {n : Nat} {state : p.State} {m : PublicModel p} {row 
         · exact (TcpTop.PutOffOnly.at_mtu.mpr (held _ le_rfl)).past_clock p.storage.tcpLayer started.tcp.1 (clock.trans_lt late)
   obtain rfl := now since past
   obtain ⟨-, waits⟩ := waits rfl
-  obtain ⟨request, asks, lacks⟩ := waits.lacks ⟨link, started.ipRel.1, started.ipRel.2⟩ routes
+  obtain ⟨request, asks, lacks⟩ := waits.lacks started.ipRel.1 routes
+  replace lacks := lacks.imp_right (Exists.imp fun _ => And.imp_right And.right)
   obtain ⟨from_, to_, protocol, bare, tos⟩ := asks.fields
   -- It is a unit that TCP gave IP in the step.
   obtain ⟨unit, given, reads⟩ : ∃ unit ∈ ipCallsUnits row.step.calls, tcpReadingWithSettle.down (.unit unit.1 unit.2) d := by
@@ -124,7 +126,7 @@ theorem CallRan.synsApart {n : Nat} {before after : p.State} {call : PublicCall 
   have reached := stood.with_.reached
   rcases split_cons split with ⟨_, old⟩ | ⟨done, rfl, new⟩
   · exact (stood.synsApart _ _ _ old).imp fun _ _ _ _ apart d handed same => (apart d handed same).grows
-  refine .of_wrote (m := m) fun wrote => ?_
+  refine .of_wrote (m := m) (TcpTop.TcpRel.at_event c.there.tcp.1 (c.records.tcpLog.symm.trans split)).1 fun wrote => ?_
   obtain ⟨rows, listed, made⟩ := c.ordered.valid.ipSteps
   obtain ⟨row, inside, first, during, rest, found, last⟩ :=
     wrote_in_step made.models reached c.there (.refl m) rfl new wrote
@@ -132,9 +134,9 @@ theorem CallRan.synsApart {n : Nat} {before after : p.State} {call : PublicCall 
   obtain ⟨past, after_, cut, at_⟩ := found.at_
   obtain ⟨_, started⟩ := found.stands.starts turn (by rw [kind]; rfl)
   have member := List.mem_map_of_mem (f := (·.step)) inside
-  obtain ⟨_, _, stands⟩ := ((PathsWait.kept p).polls m.base.medium).tcp_steps listed reached rfl
+  obtain ⟨_, _, here, held⟩ := ((PathsWait.kept p).polls m.base.medium).tcp_steps listed reached rfl
     ((PathsWait.kept p).entered stood.paths reached.lower.ready (PathsWait.later reached stood.tcp_clock stood.paths))
-    _ member turn kind
+    _ member turn kind gave
   have clock : turn.sockets.tcp.host.clock.val ≤ turn.iface.stack.last_now.val := by
     have ended := c.there.tcp.1
     rw [last.base.trans found.follows.base, last.tcpLog, found.follows.tcpLog, List.append_assoc] at ended
@@ -144,7 +146,7 @@ theorem CallRan.synsApart {n : Nat} {before after : p.State} {call : PublicCall 
   rw [show r.tcpLog ++ done = row.before.tcpLog ++ past by
     rw [stood.with_.records.tcpLog, found.before.tcpLog, cut, List.append_assoc]]
   exact step_apart found.stands kind gave found.follows last at_ (wrote.of_base found.before.base)
-    stands.held.waits (stands.rests nofun).2.routesNow clock c.there
+    held.waits here.routes_now clock c.there
     c.holds c.records (.of_left_out c.there c.holds c.starts c.records) opens commits
 
 end StackAccept

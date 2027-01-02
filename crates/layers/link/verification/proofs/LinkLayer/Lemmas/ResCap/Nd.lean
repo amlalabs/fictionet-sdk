@@ -436,7 +436,7 @@ theorem timers_preserves_resCapInv {s s' : lm.State} {now : U64}
     cases step with
     | dad _ _ _ run => exact (dad_timer_preserves_resCapInv run kept).1
     | neighbour read held timer run =>
-      rcases timer with rfl | timer
+      rcases timer with rfl | ⟨-, timer⟩
       · exact unsendable6_preserves_resCapInv kept read (fun _ => held) run
       · obtain ⟨new, there, held'⟩ := LinkLayerNdCore.neighbour_timer_row kept.2.1 read held timer
         have inside := (List.getElem?_eq_some_iff.mp read).1

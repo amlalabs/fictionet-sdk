@@ -69,6 +69,7 @@ def linkStagedClockLaws_of_disabledV6Clock (lm : _root_.Link.Calls.LinkMemory) (
     ReachedClock.arrive rel.clock_le reached (disabledV6EthConfigRel_readback rel.at_target).1 below
   pull_bridge := fun rel reached => ReachedClock.pull rel.clock_le reached
   prepare_bridge := fun rel reached => ReachedClock.prepare rel.clock_le reached
+  advance_bridge := fun rel reached => ReachedClock.advance rel.clock_le reached
   prepare_lower_bridge := fun rel hreach =>
     stack_prepare_lower_eq_at_link_target _ rel.clock_le hreach
 

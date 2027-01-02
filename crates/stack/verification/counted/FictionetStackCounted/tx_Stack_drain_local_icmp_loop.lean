@@ -49,8 +49,9 @@ def tx.Stack.drain_local_icmp_loop
   Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
   Clause1_PathMtu6) (i3 : Std.U64)
   (o : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry))
-  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (l1 : Lookups) (upper : U)
-  (now1 : Std.U64) (places : Std.Usize) (steps : Std.Usize) :
+  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (b : Bool) (l1 : Lookups)
+  (i5 : Std.U64) (b1 : Bool) (upper : U) (now1 : Std.U64) (places : Std.Usize)
+  (steps : Std.Usize) :
   C ((fictionet_layer_ip.Host IM Clause1_Addresses4 Clause1_Addresses6
     Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
     Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
@@ -62,7 +63,7 @@ def tx.Stack.drain_local_icmp_loop
   if steps < places
   then
     _root_.Counted.tick.{0}
-    let i5 ←
+    let i6 ←
       tx.Stack.first_owed_inside fictionet_layer_linkmemoryMemoryInst
         fictionet_layer_ipmemoryMemoryInst
         {
@@ -83,14 +84,17 @@ def tx.Stack.drain_local_icmp_loop
               failed_v6 := i4
             },
           turn := t,
-          lookups := l1
+          own_last := b,
+          lookups := l1,
+          lookup_at := i5,
+          sent := b1
         }
-    if i5 = h.icmp.len
+    if i6 = h.icmp.len
     then _root_.Counted.C.pure (h, r, upper)
     else
       let s ←
         fictionet_layer_ip.Counted.icmp.Icmp.bytes_at
-          fictionet_layer_ipmemoryMemoryInst h.icmp i5
+          fictionet_layer_ipmemoryMemoryInst h.icmp i6
       let len := Slice.len s
       let o1 ←
         fictionet_layer_ip.Counted.reasm.Reassembly.local_scratch
@@ -101,14 +105,14 @@ def tx.Stack.drain_local_icmp_loop
         let (s1, as_mut_back) ←
           _root_.Counted.storage (fictionet_layer_ipmemoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
             r.memory)
-        let i6 ← _root_.Counted.lift («from» + len)
+        let i7 ← _root_.Counted.lift («from» + len)
         let (out, index_mut_back) ←
           _root_.Counted.lift (core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
-            { start := «from», «end» := i6 })
+            { start := «from», «end» := i7 })
         let (h1, out1) ←
           fictionet_layer_ip.Counted.Host.emit_icmp_at
-            fictionet_layer_ipmemoryMemoryInst h now1 i5 out
+            fictionet_layer_ipmemoryMemoryInst h now1 i6 out
         let s2 := index_mut_back out1
         let t1 := as_mut_back s2
         let s3 ←
@@ -117,14 +121,15 @@ def tx.Stack.drain_local_icmp_loop
         let packet ←
           _root_.Counted.lift (core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s3
-            { start := «from», «end» := i6 })
+            { start := «from», «end» := i7 })
         let (h2, upper1) ←
           tx.deliver_local_packet UpperInst fictionet_layer_ipmemoryMemoryInst
             h1 upper now1 packet
         let steps1 ← _root_.Counted.lift (steps + 1#usize)
         tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst
           fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h2
-          { r with memory := t1 } i3 o i4 t l1 upper1 now1 places steps1
+          { r with memory := t1 } i3 o i4 t b l1 i5 b1 upper1 now1 places
+          steps1
   else _root_.Counted.C.pure (h, r, upper)
 partial_fixpoint
 
@@ -161,8 +166,8 @@ def tx.Stack.drain_local_icmp
       fictionet_layer_ipmemoryMemoryInst UpperInst self.last_now self.link_due
       self.config_gen self.generation self.sources self.addresses self.sizes
       self.link self.ip.host self.ip.reasm self.ip.deferred_at self.ip.retry
-      self.ip.failed_v6 self.turn self.lookups upper self.last_now
-      self.ip.host.icmp.count 0#usize
+      self.ip.failed_v6 self.turn self.own_last self.lookups self.lookup_at
+      self.sent upper self.last_now self.ip.host.icmp.count 0#usize
   _root_.Counted.C.pure ({ self with ip := { self.ip with host := h, reasm := r } }, upper1)
 
 theorem tx.Stack.drain_local_icmp_loop.up
@@ -195,9 +200,10 @@ theorem tx.Stack.drain_local_icmp_loop.up
   Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
   Clause1_PathMtu6) (i3 : Std.U64)
   (o : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry))
-  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (l1 : Lookups) (upper : U)
-  (now1 : Std.U64) (places : Std.Usize) (steps : Std.Usize)  :
-    Up (fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) := by
+  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (b : Bool) (l1 : Lookups)
+  (i5 : Std.U64) (b1 : Bool) (upper : U) (now1 : Std.U64) (places : Std.Usize)
+  (steps : Std.Usize)  :
+    Up (fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) := by
   have := @fictionet_stack.Counted.tx.Stack.first_owed_inside.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.bytes_at.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.local_scratch.up
@@ -206,7 +212,7 @@ theorem tx.Stack.drain_local_icmp_loop.up
   apply (up_iff_okThen _ _).mpr
   revert h r upper steps
   apply fictionet_stack.tx.Stack.drain_local_icmp_loop.fixpoint_induct (motive := fun countedF => ∀ h r upper steps,
-    OkThen (countedF h r upper steps) (fun countedR => ∃ countedC, (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps).run = ok (countedR, countedC)))
+    OkThen (countedF h r upper steps) (fun countedR => ∃ countedC, (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps).run = ok (countedR, countedC)))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -247,9 +253,10 @@ theorem tx.Stack.drain_local_icmp_loop.down
   Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
   Clause1_PathMtu6) (i3 : Std.U64)
   (o : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry))
-  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (l1 : Lookups) (upper : U)
-  (now1 : Std.U64) (places : Std.Usize) (steps : Std.Usize)  :
-    Down (fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) := by
+  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (b : Bool) (l1 : Lookups)
+  (i5 : Std.U64) (b1 : Bool) (upper : U) (now1 : Std.U64) (places : Std.Usize)
+  (steps : Std.Usize)  :
+    Down (fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) := by
   have := @fictionet_stack.Counted.tx.Stack.first_owed_inside.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.bytes_at.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.local_scratch.down
@@ -258,7 +265,7 @@ theorem tx.Stack.drain_local_icmp_loop.down
   apply (down_iff_okThen _ _).mpr
   revert h r upper steps
   apply tx.Stack.drain_local_icmp_loop.fixpoint_induct (motive := fun countedG => ∀ h r upper steps,
-    OkThen (countedG h r upper steps).run (fun countedP => fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps = ok countedP.1))
+    OkThen (countedG h r upper steps).run (fun countedP => fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps = ok countedP.1))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -299,10 +306,11 @@ theorem tx.Stack.drain_local_icmp_loop.erase
   Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
   Clause1_PathMtu6) (i3 : Std.U64)
   (o : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry))
-  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (l1 : Lookups) (upper : U)
-  (now1 : Std.U64) (places : Std.Usize) (steps : Std.Usize)  :
-    Erases (fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) :=
-  Erases.of (tx.Stack.drain_local_icmp_loop.up fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop.down fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t l1 upper now1 places steps)
+  (i4 : Std.U128) (t : fictionet_core.layer.Turn) (b : Bool) (l1 : Lookups)
+  (i5 : Std.U64) (b1 : Bool) (upper : U) (now1 : Std.U64) (places : Std.Usize)
+  (steps : Std.Usize)  :
+    Erases (fictionet_stack.tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) :=
+  Erases.of (tx.Stack.drain_local_icmp_loop.up fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps) (tx.Stack.drain_local_icmp_loop.down fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst now i i1 i2 p a p1 l h r i3 o i4 t b l1 i5 b1 upper now1 places steps)
 
 theorem tx.Stack.drain_local_icmp.up
   {LM : Type _} {IM : Type _} {U : Type _} {Clause0_Addresses : Type _}

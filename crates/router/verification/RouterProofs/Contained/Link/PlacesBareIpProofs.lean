@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesLinkProofs
 import RouterProofs.Top.GlueNonPoll
 import LinkLayer.Top.BareArrive
@@ -112,19 +113,9 @@ private theorem places_fail_due_arp_id_of_empty {l : PLink}
 private theorem places_wanted_eq_8_of_empty {l : PLink} {now : U64} {idx : Usize}
     (hempty : ∀ n ∈ l.neighbours.val, n.kept = .Empty) (hw : Link.wanted Effect.Places.placesMem l now = ok idx) :
     idx = 8#usize := by
-  cases (LinkEffect.wanted_effect Effect.Places.placesMem l now idx).mp hw with
-  | unaddressed hlen _ => rw [Effect.Interface.places_neighbours_len_eq] at hlen; exact (Library.ok_inj hlen).symm
-  | scan hlen _ hfirst =>
-    rw [Effect.Interface.places_neighbours_len_eq] at hlen; obtain rfl := Library.ok_inj hlen
-    cases hfirst with
-    | none _ => rfl
-    | hit _ _ _ hhit =>
-      cases hhit with
-      | hit hasRef hread hasks =>
-        change Array.Insts.CoreConvertAsRefSlice.as_ref l.neighbours = ok _ at hasRef
-        rw [LinkLayerState.array_as_ref_eq] at hasRef; obtain rfl := Library.ok_inj hasRef
-        have hp := ((LinkEffect.asksNow_eq_true _ now).mp hasks).1
-        rw [hempty _ (List.mem_of_getElem? (places_slice_get_eq l.neighbours hread).2), LinkEffect.isPending_empty] at hp; cases hp
+  refine ((Effect.Interface.places_wanted hw).resolve_right fun ⟨_, _, n, row, asks⟩ => ?_).1
+  have hp := ((LinkEffect.asksNow_eq_true n now).mp asks).1
+  rw [hempty n (List.mem_of_getElem? row), LinkEffect.isPending_empty] at hp; cases hp
 
 private theorem places_next_due_max_of_bare_ip {l : PLink}
     (hinv : PlacesLinkInv l) (hextra : Top.ExtraSettleInv l) (hq : PlacesBareIpQuiet l) :
@@ -421,7 +412,7 @@ theorem places_prepare_bare_ip {R : Type} {p : Nat} {set : PortSet} {v : View R}
   have hq := h.bare_quiet hip
   obtain ⟨o, l', hprep, hl'inv, hl'extra, _, _⟩ := places_prepare_emit_bridge l now h.inv h.extra
   have hsettle : ∀ {s1 s2 s3 : PLink}, LinkEffect.PrepareSettle Effect.Places.placesMem l now s1 s2 s3 →
-      s1 = LinkEffect.advancedLink l now ∧ s3 = { s1 with due := s3.due } ∧ ¬ (s1.now >= s3.due) ∧ s3.owed_len = 0#usize := by
+      s1 = LinkEffect.advancedLink l now ∧ s3 = { s1 with due := s3.due } ∧ ¬ (s3.now >= s3.due) := by
     intro s1 s2 s3 ps
     have hs1 : s1 = LinkEffect.advancedLink l now := Library.ok_inj (ps.advance.symm.trans (LinkEffect.advance_eq Effect.Places.placesMem l now))
     subst hs1
@@ -439,19 +430,15 @@ theorem places_prepare_bare_ip {R : Type} {p : Nat} {set : PortSet} {v : View R}
       | owed hgt _ =>
         have h0 : s2.owed_len = 0#usize := by rw [hs2.1]; exact hq.owed_len_zero
         rw [h0] at hgt; exact absurd hgt (by scalar_tac)
-    subst hs3; exact ⟨rfl, hs2.1, hs2.2, (by rw [hs2.1]; exact hq.owed_len_zero)⟩
-  have hres : o = none ∧ l' = { l with now := l'.now, due := l'.due, arp_due := l'.arp_due } := by
-    cases (LinkEffect.prepare_effect Effect.Places.placesMem l now o l').mp hprep with
-    | owed ps _ hne _ _ _ => exact absurd (hsettle ps).2.2.2 hne
-    | nd ps _ _ hge _ _ | due ps _ _ hge _ _ _ _ => exact absurd hge (hsettle ps).2.2.1
-    | held ps _ hheld =>
-      obtain ⟨hs1, hs3, hndue, how0⟩ := hsettle ps
-      cases hheld with
-      | owed hne => exact absurd how0 hne
-      | nd _ hge _ _ | due _ hge _ _ _ => exact absurd hge hndue
-      | idle _ _ => exact ⟨rfl, (by rewrite [hs3, hs1]; rfl)⟩
-    | idle ps _ _ _ harp =>
-      obtain ⟨hs1, hs3, _, _⟩ := hsettle ps
+    subst hs3; exact ⟨rfl, hs2.1, by rw [hs2.1]; exact hs2.2⟩
+  have hask : ∀ {s1 s2 s3 o'}, LinkEffect.PrepareSettle Effect.Places.placesMem l now s1 s2 s3 →
+      LinkEffect.PrepareAsk Effect.Places.placesMem s3 o' l' →
+      o' = none ∧ l' = { l with now := l'.now, due := l'.due, arp_due := l'.arp_due } := by
+    intro s1 s2 s3 o' ps ask
+    obtain ⟨hs1, hs3, hndue⟩ := hsettle ps
+    cases ask with
+    | nd hge _ _ | due hge _ _ _ _ => exact absurd hge hndue
+    | idle _ harp =>
       cases harp with
       | quiet _ => exact ⟨rfl, (by rewrite [hs3, hs1]; rfl)⟩
       | request _ hreq =>
@@ -464,6 +451,15 @@ theorem places_prepare_bare_ip {R : Type} {p : Nat} {set : PortSet} {v : View R}
             have h8 := places_wanted_eq_8_of_empty (by rw [hs3, hs1]; exact hq.neighbours_empty) hw
             rw [Effect.Interface.places_neighbours_len_eq] at hlen; exact absurd (h8.trans (Library.ok_inj hlen)) hne
           | idle _ _ _ _ _ => exact ⟨rfl, (by rewrite [hs3, hs1]; rfl)⟩
+  have hres : o = none ∧ l' = { l with now := l'.now, due := l'.due, arp_due := l'.arp_due } := by
+    cases (LinkEffect.prepare_effect Effect.Places.placesMem l now o l').mp hprep with
+    | asks ps _ ask | rest ps _ ask _ => exact hask ps ask
+    | owed ps _ ask hne _ _ _ => exact absurd (by rw [(hask ps ask).2]; exact hq.owed_len_zero) hne
+    | held ps _ hheld =>
+      obtain ⟨hs1, hs3, hndue⟩ := hsettle ps
+      cases hheld with
+      | nd hge _ _ | due hge _ _ _ => exact absurd hge hndue
+      | idle _ => exact ⟨rfl, (by rewrite [hs3, hs1]; rfl)⟩
   exact ⟨o, l', hprep,
     places_bare_ip_timer_frame_preserves h hip hl'inv hl'extra
       (by unfold bareTimerLink; rewrite [hres.2]; rfl) (by rw [hres.2]; exact hq.owed_up_no_unreach),

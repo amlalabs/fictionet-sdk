@@ -35,20 +35,20 @@ private theorem pair_release_eq (pair : _) (now : U64) :
 
 private theorem held_record_join
     (s : stackOn! lm im) (u : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
+    (turn chosen holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (record answer pair : _)
     (held : (ipTakes im).held s.ip = ok (some record))
     (arrived : (transportsTakes tcp udp).arrive
-      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩
       s.last_now record = ok (answer, pair)) :
     layer.held_through (networkTakes lm im) (networkTold lm im)
       (transportsTakes tcp udp) (transportsLearns tcp udp)
       ⟨s.link, s.ip, inner⟩
-      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩
       s.last_now =
       Std.bind (deliver_ip_held (glueUpper tcp udp) im.mem s.ip u s.last_now) (fun (ip, transports) =>
         ok (⟨s.link, ip, inner⟩, { pair with first := transports.tcp, second := transports.udp })) := by
-  have upperRun := transport_arrive_eq tcp udp u turn holder s.last_now record
+  have upperRun := transport_arrive_eq tcp udp u turn chosen holder s.last_now record
   rw [arrived, bind_ok, uncurry_apply_pair] at upperRun
   change hosts.arrive tcp udp u s.last_now record = _ at upperRun
   have lowerHeld : (networkTakes lm im).held ⟨s.link, s.ip, inner⟩ = ok (some record) := held
@@ -74,7 +74,7 @@ the transports of a route that ends (`told`), release IP's held packet with
 the same refusal, then apply any path lesson. They return
 identical layer states and the same cached Link deadline. -/
 theorem deliver_ip_held_eq (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A)
-    (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
+    (turn chosen holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (frame : Slice U8) (packet record link ip answer pair : _)
     (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
@@ -82,10 +82,10 @@ theorem deliver_ip_held_eq (s : stackOn! lm im) (u told : StackDriven.Transports
     (held : (ipTakes im).held ip = ok (some record))
     (first : StackEffect.RouteTold (glueUpper tcp udp) s.ip s.last_now u told)
     (arrived : (transportsTakes tcp udp).arrive
-      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩
       s.last_now record = ok (answer, pair)) :
     Stack.deliver_frame lm.mem im.mem (glueUpper tcp udp) s u frame =
-      joinedDelivery tcp udp s told turn holder inner outer frame := by
+      joinedDelivery tcp udp s told turn chosen holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     lm.mem s.link s.last_now { bytes := frame } = _ at linkUp
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
@@ -99,7 +99,7 @@ theorem deliver_ip_held_eq (s : stackOn! lm im) (u told : StackDriven.Transports
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
   have forwards := held_record_join (im := im) tcp udp { s with link, ip }
-    told turn holder inner record answer pair held arrived
+    told turn chosen holder inner record answer pair held arrived
   unfold Stack.deliver_frame joinedDelivery ifaceArrive
   rw [linkUp, bind_ok]
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through

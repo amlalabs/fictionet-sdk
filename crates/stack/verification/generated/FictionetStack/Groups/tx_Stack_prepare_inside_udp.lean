@@ -85,8 +85,7 @@ def tx.Stack.prepare_inside_udp
     let udp1 ←
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         fictionet_layer_udpmemoryMemoryInst udp now
-    ok (none, { self with ip := i, turn := fictionet_core.layer.Turn.First },
-      udp1)
+    ok (none, { self with ip := i }, udp1)
   | fictionet_core.layer.Sending.Never why =>
     let udp1 ←
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent

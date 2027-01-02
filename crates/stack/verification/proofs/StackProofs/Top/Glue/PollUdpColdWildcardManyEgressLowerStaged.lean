@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerDrain
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerStep
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 
 /-! # The first lower step when Link's clock is still behind
@@ -87,48 +87,6 @@ theorem coldWildcardStaged_lower_step_of_run {laws : LinkStagedClockLaws lm im p
     crossed.of_link_prepare_eq (laws.prepare_bridge staged.link staged.targetTime),
     { returned with }⟩
 
-/-- Every returned lower drain from the staged Link state. -/
-theorem coldWildcardStaged_lower_drain_of_run {laws : LinkStagedClockLaws lm im pack.Rel₁}
-    {before after : stackOn! lm im} {dev dev' : D} {changed continues marked : Bool} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (staged : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before target ll lh il ih)
-    (ready : LowerStackReady before)
-    (run : LowerDrain driver now before dev changed after dev' continues marked) :
-    ∃ le lhe ie ihe frames,
-      ColdWildcardLowerSteps driver now before dev after dev' continues lhe ihe frames ∧
-      ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe ∧
-      marked = (changed || !frames.isEmpty) ∧
-      (continues = true → IpLast6FreshAtPollClock after) := by
-  cases run with
-  | idle step =>
-    obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardStaged_lower_step_of_run staged ready step
-    refine ⟨le, lhe, ie, ihe, frames, .nothing crossed, returned, ?_,
-      fun _ => (lower_step_nothing_last6_fresh staged.clock step).2⟩
-    cases crossed
-    simp
-  | retry step => exact (lower_step_ne_retry step rfl).elim
-  | blocked step =>
-    obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardStaged_lower_step_of_run staged ready step
-    refine ⟨le, lhe, ie, ihe, frames, .full crossed, returned, ?_, fun no => by cases no⟩
-    cases crossed
-    simp
-  | sent step rest =>
-    obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardStaged_lower_step_of_run staged ready step
-    obtain ⟨le', lhe', ie', ihe', frames', steps, after, marked, fresh⟩ :=
-      coldWildcardMany_lower_drain_of_run returned.lower returned.ready rest
-    refine ⟨_, _, _, _, _, .sent crossed steps, returned.trans after, ?_, fresh⟩
-    rw [marked]
-    cases crossed <;> simp
-  | dropped step _ rest =>
-    obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardStaged_lower_step_of_run staged ready step
-    obtain ⟨le', lhe', ie', ihe', frames', steps, after, marked, fresh⟩ :=
-      coldWildcardMany_lower_drain_of_run returned.lower returned.ready rest
-    refine ⟨_, _, _, _, _, .dropped crossed steps, returned.trans after, ?_, fresh⟩
-    rw [marked]
-    cases crossed
-    simp
-
 #print axioms coldWildcardStaged_lower_step_of_run
-#print axioms coldWildcardStaged_lower_drain_of_run
 
 end StackGlue.Poll

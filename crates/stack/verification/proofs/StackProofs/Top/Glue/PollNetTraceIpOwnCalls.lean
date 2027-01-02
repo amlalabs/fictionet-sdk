@@ -23,7 +23,7 @@ variable {im : IpMemory}
 
 /-- A call for a message of IP's own. -/
 def IpOp.own : IpOp → Prop
-  | .prepare _ | .emit .. | .unsent _ | .deferredFor _ | .lowerProgress | .pathMtuClock => True
+  | .prepare _ | .emit .. | .unsent _ | .deferredFor _ | .lowerProgress | .pathMtuClock | .clocks => True
   | _ => False
 
 /-- A call for a transport's unit that goes to the link. -/
@@ -67,7 +67,7 @@ theorem stack_prepare_ip_keeps_clock {a b : stackOn! lm im} {step : Option tx.Ip
       | Later =>
         obtain ⟨⟨_, _⟩, wait, branch⟩ := Library.bind_ok_inv branch
         cases Library.ok_inj branch
-        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
+        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> rfl
       | Never =>
         obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
         cases Library.ok_inj branch; rfl

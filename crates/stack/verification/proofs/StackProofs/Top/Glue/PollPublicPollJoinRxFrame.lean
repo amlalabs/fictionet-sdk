@@ -71,7 +71,12 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
       rw [addresses, (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run).anyIp]
       exact at_.lower.anyIpCopied
     sizesCopied := by change PayloadsAt _ stack.sizes; rw [sizes]; exact at_.lower.sizesCopied
-    medium := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.2
+    medium := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.2.2
+    bare := by
+      change stack.link.medium = _ → stack.lookups = _
+      rw [(deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.2.2,
+        (deliver_frame_keeps_config_gen (socketUpper p.tcp p.udp) run).2]
+      exact at_.lower.bare
     marked := by
       change StackConfigGenMarked stack.config_gen
       rw [(deliver_frame_keeps_config_gen (socketUpper p.tcp p.udp) run).1]; exact at_.lower.marked
@@ -127,7 +132,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       obtain ⟨_, heard, pair, _⟩ := (publicTransports_lawful (m := m) (T := before.ifaceState.stack.last_now)
         (public_udp_lawful_since p)).unblocked ⟨at_.transports synced initControl, fromBelow_nil (P := TcpHears False)⟩
       obtain rfl := Library.ok_inj (heard.symm.trans
-        (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told))
+        (pair_unblocked_socket_eq p.tcp p.udp initControl.turn initControl.chosen initControl.holder over.told))
       have old := at_.link_arp_at from_ rel
       obtain ⟨es, linkNext, linkNorm, linkStamped, keeps, places⟩ := over.linkWentWithArpRecord at_.lower.medium from_ rel
       have new : LinkArpAt m.base (unlimitedStack stack).link (m.linkLog ++ es) := fun eth =>
@@ -141,9 +146,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1
-      · have turn := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.1
-        change PairInv _ _ _ (⟨set.tcp.host, _, set.udp.udp, _, stack.turn, _⟩ : TransportPair _ _ _ _ _ _ _ _ _ _) _
-        rw [turn]; exact pair
+      · exact pair
     have limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
       rcases over.link with ⟨_, same_⟩ | ⟨_, same_⟩
       · rw [same_]

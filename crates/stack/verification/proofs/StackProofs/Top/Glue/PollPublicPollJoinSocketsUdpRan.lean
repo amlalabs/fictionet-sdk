@@ -26,7 +26,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items ∧ t ≠ .answer (.inl (.inr (.refitted true)))) → told)
     (errors : UdpErrorsKept before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
-      (fun last => PublicBookStill model last ∧ PublicTransportsLogged model last [] [] ordinary log) := by
+      (fun last => PublicBelowStill model last ∧ PublicTransportsLogged model last [] [] ordinary log) := by
   obtain ⟨_, logged, noSend, crossing, ledger, longTold, owes, written, lookups, st, ordinals, ledgerKept, noUdpCall⟩ := since
   have shown : PublicObservation.udps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = log := by
@@ -88,7 +88,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items ∧ t ≠ .answer (.inl (.inr (.refitted true)))) → told)
     (errors : UdpErrorsKept before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
-      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
+      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBelowStill model last ∧
         PublicTransportsLogged model last [] [] ordinary log) :=
   (at_.udpRan (.inl synced) above since ran table rooms heard errors).weaken (fun _ h => h) fun _ base _ h =>
     ⟨by unfold PublicSynced; rw [base]; exact synced, h⟩

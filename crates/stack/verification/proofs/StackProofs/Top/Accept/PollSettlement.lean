@@ -17,7 +17,7 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {timestamp : fictionet_core.Time}
 
-private theorem none_refused {D : Type} {calls : List (PublicDeviceCall D)} :
+theorem none_refused {D : Type} {calls : List (PublicDeviceCall D)} :
     refusedIn calls = [] ↔ PublicDeviceCall.NoneRefused calls := by
   refine List.filterMap_eq_nil_iff.trans ⟨fun none_ _ _ here => (nomatch none_ _ here), fun none_ call here => ?_⟩
   cases call with
@@ -84,28 +84,28 @@ private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {n
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed true)
     (left : mid.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
-    (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
+    (start_ : PublicLoopState p isIp start ∧ TcpBegins p start)
     {wake : U64} (read : tcpHostWake p.tcp next = ok wake) :
     mid.ifaceState.stack.last_now.val < wake.val := by
   have laws := public_poll_step_laws p
-  obtain ⟨here, covers⟩ := start_
-  obtain ⟨_, at_, synced, _⟩ := (loop.last_round laws rfl left here .nothing fun _ _ => trivial).1
-  exact swept_tcp_wakes_later at_ synced (egress_loop_tcp_rests laws loop rfl left here covers) sweep read
+  obtain ⟨here, begins⟩ := start_
+  obtain ⟨⟨_, at_, synced, _⟩, -⟩ := (loop.last_round laws rfl left here .nothing fun _ _ => trivial).1
+  exact swept_tcp_wakes_later at_ synced (egress_loop_tcp_rests laws loop rfl left here begins) sweep read
 
 private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : fictionet_core.Time}
     {isIp udpEmpty received changed swept noFull : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed noFull)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
-    (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
+    (start_ : PublicLoopState p isIp start ∧ TcpBegins p start)
     (time : next.tcp.now = mid.ifaceState.stack.last_now) :
     (∀ wake, tcpHostWake p.tcp next = ok wake → mid.ifaceState.stack.last_now.val < wake.val) ∨
       TcpTop.NoneOver p.tcp.fictionet_layer_tcpmemoryMemoryInst mid.ifaceState.stack.last_now next.tcp.host := by
   have laws := public_poll_step_laws p
-  obtain ⟨here, covers⟩ := start_
-  obtain ⟨⟨_, at_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
+  obtain ⟨here, begins⟩ := start_
+  obtain ⟨⟨⟨_, at_, synced, _⟩, -⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
   have same := (end_egress_poll_keeps p.storage.tcpMemory (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial) sweep trivial).2.2
-  rcases egress_loop_tcp_ends laws loop here covers (same.symm.trans time) with
-    rests | ⟨_, _, ⟨_, full, there, _⟩, waits, timers⟩
+  rcases egress_loop_tcp_ends laws loop here begins (same.symm.trans time) with
+    rests | ⟨_, _, ⟨⟨_, full, there, _⟩, -⟩, waits, timers⟩
   · exact .inl fun _ read => swept_tcp_wakes_later at_ synced rests sweep read
   · obtain ⟨_, rel⟩ := TcpTop.held_text_waits_keeps_rel ⟨_, full.tcp_rel there⟩ waits
     have none_ := TcpTop.run_timers_none_over rel (by have := at_.clock_early; omega) timers

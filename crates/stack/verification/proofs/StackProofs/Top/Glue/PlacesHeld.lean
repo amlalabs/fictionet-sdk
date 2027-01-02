@@ -1,6 +1,7 @@
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.ClockBound
 import LinkLayer.Top.PlacesKept
+import StackProofs.Top.Glue.LinkSettledSends
 import StackProofs.Top.Glue.LoopQuiet
 import StackProofs.Top.Glue.LookupsStayPutOff
 import StackProofs.Top.Glue.PollLowerCrossed
@@ -47,12 +48,12 @@ structure PlacesHeld (start : p.link.State) (clock : U64) (a : stackOn! p.link p
   ip : NonePutOff start a.ip
 
 /-- What a transport does to send. -/
-private theorem sends : LinkSendLeads True (fun now link => NoneDue link now ∧ now = clock ∧ PlacesKept now start link)
+private theorem sends : LinkSendLeads True (fun now link => (∃ first, LinkSettled now first link) ∧ now = clock ∧ PlacesKept now start link)
     (fun now link => now = clock ∧ PlacesKept now start link) where
   none := And.right
-  want before unknown ran := ⟨before.2.1, before.2.2.want before.1.early (unknown trivial) ran⟩
-  send_to before ran := ⟨before.1.send_to ran, before.2.1, before.2.2.send_to ran⟩
-  wrap_resolved before ran := ⟨before.1.wrap_resolved ran, before.2.1,
+  want before unknown ran := ⟨before.2.1, before.2.2.want before.1.choose_spec.timers_leave (unknown trivial) ran⟩
+  send_to before ran := ⟨before.1.imp fun _ kept => settled_sends.send_to kept ran, before.2.1, before.2.2.send_to ran⟩
+  wrap_resolved before ran := ⟨before.1.imp fun _ kept => settled_sends.wrap_resolved kept ran, before.2.1,
     LinkLayerArp.wrap_resolved_preserves PlacesKept.keeper before.2.2 ran⟩
 
 /-- Preparing the next frame of Link or IP. -/
@@ -81,9 +82,10 @@ private theorem prepared {s mid : stackOn! p.link p.ip} {plan : Option tx.LowerS
     rcases wanted with wanted | ⟨rfl, -⟩
     · rcases spares turn with rfl | unknown
       · exact headed
-      have due := related.none_due early (LinkLayerTop.ClockBound.prepare behind le_rfl link) (same ▸ link)
-        (called.prepare link).never_deferred
-      exact headed.want (due.header later).early unknown (want_of_want_retry _ wanted)
+      have due := (related.none_due early (LinkLayerTop.ClockBound.prepare behind le_rfl link) (same ▸ link)
+        (called.prepare link).never_deferred).header later
+      have still := LinkEffect.advancedLink_at ((Nat.min_le_left ..).trans due.1)
+      exact headed.want (still.symm ▸ .of_early due.2.2.1.2) unknown (want_of_want_retry _ wanted)
     · exact headed
 
 /-- **A step below the transports.** -/
@@ -115,13 +117,12 @@ private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link
 
 /-- What each part of a phase does. -/
 private theorem places_kept (medium : fictionet_layer_link.Medium) :
-    PhaseKept p medium LowerRest fun s => PlacesHeld start clock s.ifaceState.stack where
-  rest := lower_rest_kept
-  tcp _ rest held ran := ⟨(tcp_step_lookups_left ran).not_now held.turn,
-    tcp_step_leads_link sends (fun _ => held.turn) ran ⟨rest.1, held.link⟩,
+    PhaseKept p medium fun s => PlacesHeld start clock s.ifaceState.stack where
+  tcp here held ran := ⟨(tcp_step_lookups_left ran).not_now held.turn,
+    tcp_step_leads_link sends (fun _ => held.turn) ran ⟨⟨_, here.link_settled⟩, held.link⟩,
     (tcp_step_keeps_ip_property NonePutOff.keeper.toIpSendKeeper _ _ _ _ ran).1 held.ip⟩
-  udp _ rest held ran := ⟨(udp_step_lookups_left ran).not_now held.turn,
-    udp_step_leads_link sends (fun _ => held.turn) ran ⟨rest.1, held.link⟩,
+  udp here held ran := ⟨(udp_step_lookups_left ran).not_now held.turn,
+    udp_step_leads_link sends (fun _ => held.turn) ran ⟨⟨_, here.link_settled⟩, held.link⟩,
     (udp_step_keeps_ip_property NonePutOff.keeper.toIpSendKeeper _ _ _ _ ran).1 held.ip⟩
   withTcp held _ := held
   lower _ reached held ran := lower held reached ran
@@ -130,13 +131,16 @@ private theorem places_kept (medium : fictionet_layer_link.Medium) :
     have ip := NonePutOff.keeper.toIpQuietKeeper.settles settles held.ip
     rw [settles.beside]
     exact ⟨held.turn, held.link, ip⟩
-  pulled held _ := held
+  clocks _ held clocked := by
+    obtain ⟨linked, _, _⟩ := clocked
+    exact ⟨held.turn, ⟨held.link.1, (PlacesKept.keeper.start held.link.2 linked).holds⟩, held.ip.kept (.host _)⟩
+  gave held := ⟨held.turn, held.link, held.ip⟩
 
 /-- **The loop keeps the places** up to where it first has nothing more to send. -/
 theorem places_carried (medium : fictionet_layer_link.Medium) {isIp : Bool} {now : fictionet_core.Time}
     (kind : isIp = isIpMediumBool medium) :
     QuietCarries p isIp now (fun _ s => PlacesHeld start clock s.ifaceState.stack)
-      (fun _ s => PlacesHeld start clock s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where
+      (fun _ s => PlacesHeld start clock s.ifaceState.stack) where
   phase _ _ := (places_kept medium).loop kind
   whole _ := id
   again _ held pulled := ⟨pull_phase_keeps_lookups pulled ▸ held.turn,

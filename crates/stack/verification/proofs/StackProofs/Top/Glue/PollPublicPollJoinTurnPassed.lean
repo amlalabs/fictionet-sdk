@@ -291,13 +291,13 @@ theorem StepPassed.done {after : p.State} {m : PublicModel p} {host : fictionet_
       framesOf_wrote (by rw [came_unlesson, cameNet]; rfl), downs_unlesson, downLink]
 
 /-- Link before a step, with nothing passed. -/
-theorem link_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (ready : PublicTurnReady p state m)
-    {T : U64} : PublicLinkTurn m T (unlimitedStack state.ifaceState.stack).link [] :=
+theorem link_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) {finds : Prop}
+    (ready : PublicTurnReady p state m finds) {T : U64} : PublicLinkTurn m T (unlimitedStack state.ifaceState.stack).link [] :=
   ⟨LayerTimed.start ⟨⟨⟨ready.lower.link, .refl⟩, at_.linkLeft⟩, at_.link_arp_at (.inl rfl) ready.lower.link, False.elim⟩, nofun⟩
 
 /-- The four layers before a step, with nothing passed. -/
 theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    (synced : PublicSynced p state m) (ready : PublicTurnReady p state m) {T : U64}
+    (synced : PublicSynced p state m) {finds : Prop} (ready : PublicTurnReady p state m finds) {T : U64}
     (clock : IpEgressClockReadyAt T state.ifaceState.stack.ip) (control : Control) :
     Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpTurn m T))

@@ -41,40 +41,36 @@ def output.Conn.plan_ask
     output.Conn.probing coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let (s, owed) ←
+  let (s, goes) ←
     if b
     then
       do
-      let (p, b1) ←
+      let (probe, b1) ←
         match self.incarnation.retrans.probe_owed with
         | conn.Probe.No => ok (conn.Probe.No, false)
-        | conn.Probe.Owed => ok (conn.Probe.Owed, true)
+        | conn.Probe.Owed => ok (conn.Probe.Owed, false)
+        | conn.Probe.Next => ok (conn.Probe.Next, true)
+      let b2 ←
+        match probe with
+        | conn.Probe.No => ok false
+        | conn.Probe.Owed => ok true
+        | conn.Probe.Next => ok false
       let i ←
         output.Conn.probe_at coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    retrans :=
-                      { self.incarnation.retrans with probe_owed := p }
-                }
-          }
-      let b2 ← seq.reached i self.now
-      ok (self.incarnation.send, b1 || b2)
+          coreconvertAsMutESliceRunInst self
+      let b3 ← seq.reached i self.now
+      ok (self.incarnation.send, b1 || ((b2 || b3) && (¬
+        self.incarnation.ack_owed)))
     else
       do
       let b1 ←
         match self.incarnation.keep_alive_owed with
         | conn.KeepAlive.No => ok false
         | conn.KeepAlive.Owed => ok true
-      ok (self.incarnation.send, b1 && (self.incarnation.send.max =
-        self.incarnation.send.una))
-  if owed && (¬ self.incarnation.ack_owed)
+      ok (self.incarnation.send, (b1 && (self.incarnation.send.max =
+        self.incarnation.send.una)) && (¬ self.incarnation.ack_owed))
+  if goes
   then
     let i ← s.next - 1#u64
     ok (some { seq := i, text := 0#u64, flags := arrive.ACK })

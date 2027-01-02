@@ -68,9 +68,8 @@ private theorem ack (same : SameText row other) (owed : other.incarnation.ack_ow
 private theorem no_ack (quiet : row.incarnation.ack_owed = false) : output.Conn.plan_ack iR iM eR eM row = ok none :=
   (plan_ack_effect ..).mpr (.quiet fun owed => by simp [quiet] at owed)
 
-private theorem no_ask (owed : row.incarnation.ack_owed = true) : output.Conn.plan_ask iR iM eR eM row = ok none := by
-  rw [plan_ask_eq, ite_eq_right]
-  exact fun due => by simpa [owed] using ack_not_owed_of_askDue due
+private theorem no_ask (none_ : askDue row = false) : output.Conn.plan_ask iR iM eR eM row = ok none := by
+  rw [plan_ask_eq, ite_eq_right (by simp [none_])]
 
 private theorem not_sent {waits : Bool} (plan : output.Plan) :
     (if waits then output.Planned.Held else output.Planned.Nothing) ≠ .Segment plan := by
@@ -104,13 +103,15 @@ private theorem RestRun.bare {waits : Bool} (run : RestRun iR iM eR eM row waits
 
 private theorem RestRun.quietly (same : SameText row other) {waits : Bool} (run : RestRun iR iM eR eM row waits out) :
     ∃ next, RestRun iR iM eR eM (withTimersOf row other) waits next ∧ Quietly out next := by
-  rcases same.answers with owed | ⟨quiet, still, open_, kept⟩
-  · exact ⟨_, .ack (no_ask owed) (TcpEffect.ack same owed), .bare run.bare ⟨rfl, rfl⟩⟩
-  have probes : probing (withTimersOf row other) = false := open_
   obtain ⟨below, minus, -⟩ := Library.sub_ok row.incarnation.send.next 1#u64 same.started
   have ask (due : askDue (withTimersOf row other) = true) : output.Conn.plan_ask iR iM eR eM (withTimersOf row other) =
       ok (some { seq := below, text := 0#u64, flags := arrive.ACK }) := by
     rw [plan_ask_eq, ite_eq_left due, show (withTimersOf row other).incarnation.send.next - 1#u64 = ok below from minus, bind_ok]
+  rcases same.answers with owed | ⟨quiet, still, open_, kept⟩
+  · cases due : askDue (withTimersOf row other) with
+    | true => exact ⟨_, .ask (ask due), .bare run.bare ⟨rfl, rfl⟩⟩
+    | false => exact ⟨_, .ack (no_ask due) (TcpEffect.ack same owed), .bare run.bare ⟨rfl, rfl⟩⟩
+  have probes : probing (withTimersOf row other) = false := open_
   cases run with
   | ask ask' =>
     have due := plan_ask_due _ _ _ _ ask'
@@ -123,9 +124,7 @@ private theorem RestRun.quietly (same : SameText row other) {waits : Bool} (run 
   | none =>
     cases due : askDue (withTimersOf row other) with
     | true => exact ⟨_, .ask (ask due), .bare (fun _ is => absurd is (not_sent _)) ⟨rfl, rfl⟩⟩
-    | false =>
-      refine ⟨_, .none ?_ (no_ack still), .none not_sent not_sent⟩
-      rw [plan_ask_eq, ite_eq_right (by simp [due])]
+    | false => exact ⟨_, .none (no_ask due) (no_ack still), .none not_sent not_sent⟩
 
 /-- What goes when an acknowledgment is owed, and else nothing. -/
 private theorem ack_quietly (same : SameText row other) {owed : Option output.Plan}

@@ -3,6 +3,7 @@ import LinkLayer.Effect.Nd.MayTake
 import LinkLayer.Effect.Nd.PlaceAge
 import LinkLayer.Lemmas.Nd.Core.Query.Routers.Select
 import LinkLayer.Lemmas.Nd.Core.Query.Routers.Report
+import LinkLayer.Lemmas.ResCap.Helpers
 
 /-! # Neighbor Discovery cache-victim selection and destination-slot lookup proofs -/
 
@@ -201,8 +202,7 @@ theorem victim_spec (n : lm.NdState) (claim : nd.Claim) :
 
 /-- The neighbour cache has more rows than the Default Router List, so they
 are not all routers of the list. -/
-private theorem not_all_listed {c : _root_.Link.Calls.Config} {s : lm.State}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+theorem not_all_listed {s : lm.State} (nodup : LinkLayerResCap.CacheNodup s) (more : 2 < s.nd.cache.val.length)
     (all : ∀ nb ∈ s.nd.cache.val, nd.Nd.is_router lm.mem s.nd nb.address = ok true) : False := by
   have listed (nb : nd.Neighbour6) (member : nb ∈ s.nd.cache.val) :
       nb.address ≠ 0#u128 ∧ ∃ rt ∈ s.nd.routers.val, rt.address = nb.address := by
@@ -219,7 +219,7 @@ private theorem not_all_listed {c : _root_.Link.Calls.Config} {s : lm.State}
     have presentA : a ∈ s.nd.cache.val := List.getElem_mem hi'
     have presentB : b ∈ s.nd.cache.val := List.getElem_mem hj'
     by_contra different
-    apply inv.cache_nodup i j (hi') (hj') different a b
+    apply nodup i j (hi') (hj') different a b
       (List.getElem?_eq_getElem hi') (List.getElem?_eq_getElem hj')
       (listed a presentA).1 (listed b presentB).1
     simpa [peers, a, b] using equal
@@ -229,16 +229,15 @@ private theorem not_all_listed {c : _root_.Link.Calls.Config} {s : lm.State}
     obtain ⟨_, rt, hrt, eqAddr⟩ := listed nb hnb
     exact List.mem_map.mpr ⟨rt, hrt, eqAddr⟩
   have length := distinct.length_le_of_subset subset
-  have more := inv.notice_places.room.neighbour6
   simp [peers] at length
   omega
 
 /-- A listed router can take any row but a listed router's whose lookup has not failed. -/
-theorem victim_router_has_place {c : _root_.Link.Calls.Config} {s : lm.State}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {idx : Usize}
+theorem victim_router_has_place {s : lm.State} (nodup : LinkLayerResCap.CacheNodup s) (more : 2 < s.nd.cache.val.length)
+    {idx : Usize}
     (victim : VictimSpecPost s.nd .Router idx) : idx.val < s.nd.cache.val.length := by
   by_contra missing
-  exact not_all_listed inv fun nb member =>
+  exact not_all_listed nodup more fun nb member =>
     ((victim.full (by have := victim.idx_le; omega) nb member).2.resolve_right (by simp [LinkEffect.mayTake])).1
 
 /-- A packet to send finds no place only while a lookup is under way. -/
@@ -248,7 +247,7 @@ theorem lookup_of_no_place {c : _root_.Link.Calls.Config} {s : lm.State}
     0 < activeCount s.nd.cache.val := by
   by_contra idle
   have quiet := List.countP_eq_zero.mp (Nat.eq_zero_of_not_pos idle)
-  refine not_all_listed inv fun nb member => ?_
+  refine not_all_listed inv.cache_nodup inv.notice_places.room.neighbour6 fun nb member => ?_
   obtain ⟨nonzero, known | kept⟩ := victim.full none_ nb member
   · exact known.1
   · have still := quiet nb member

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
+public import FictionetLayerTcp.Groups.conn_Probe
 public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Fin
@@ -1224,14 +1225,33 @@ def output.Conn.sent
         ok (self9, true)
       else
         do
-        let (i24, b8) ←
+        let (p, b8) ←
+          match self7.incarnation.retrans.probe_owed with
+          | conn.Probe.No => ok (conn.Probe.No, false)
+          | conn.Probe.Owed => ok (conn.Probe.Owed, true)
+          | conn.Probe.Next => ok (conn.Probe.Next, false)
+        let p1 ← if b8
+                   then ok conn.Probe.Next
+                   else ok p
+        let (i24, b9) ←
           if self7.incarnation.timers.persist = seq.FAR
           then
             do
             let i25 ←
               output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self7
+                coreconvertAsMutESliceRunInst
+                {
+                  self7
+                    with
+                    incarnation :=
+                      {
+                        self7.incarnation
+                          with
+                          retrans :=
+                            { self7.incarnation.retrans with probe_owed := p1 }
+                      }
+                }
             let i26 ← lift (core.num.U64.saturating_add now i25)
             ok (i26, true)
           else ok (self7.incarnation.timers.persist, timer_changed1)
@@ -1243,9 +1263,11 @@ def output.Conn.sent
                  {
                    self7.incarnation
                      with
-                     timers := { self7.incarnation.timers with persist := i24 }
+                     timers := { self7.incarnation.timers with persist := i24 },
+                     retrans :=
+                       { self7.incarnation.retrans with probe_owed := p1 }
                  }
-           }, b8)
+           }, b9)
   let self9 ←
     if idle
     then

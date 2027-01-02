@@ -73,7 +73,7 @@ theorem settled_steps (below : at_.val < seq.FAR.val) : PrepareSteps mem at_ (Ke
   trans first second := ⟨second.1 ∘ first.1, second.2 ∘ first.2⟩
   walked marks row :=
     ⟨fun clear => (TcpLayerTopTimersDeferred.walkRow_of_clear marks row clear).symm ▸ clear, .walked marks⟩
-  ticked run := ⟨.of_tick run, .of_tick below run⟩
+  ticked _ _ run := ⟨.of_tick run, .of_tick below run⟩
   planned owes run :=
     ⟨(TcpLayerNoHangs.plan_row_cold_owes _ _ _ _ _ _ _ _ _ _ _ run).1.trans, .of_plan_row below run owes⟩
   reset row owes same := by

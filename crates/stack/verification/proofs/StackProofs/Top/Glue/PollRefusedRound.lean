@@ -1,13 +1,10 @@
 import StackProofs.Top.Glue.PollEgressRound
-import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.InsideNoPlace
 
 /-! # One round of the egress scheduler, by what its steps answered
 
-`EgressRoundAnswered` holds the native equations of a round: what it read, the answer of
-its turn, and after a Retry the answer of its lower step and of its drain, and the UDP pull
-that follows a lower step that sent or answered Full. Its last index is false exactly in the
-cases where the device refused one of them a frame. -/
+`EgressRoundAnswered` holds the native equations of a round: what it read and the answer of
+its turn. Its last index is false exactly where the device refused the turn a frame. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -53,7 +50,7 @@ inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.De
   | nothing {s : State} {set set' : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
+      (turn : iface.egress.InterfaceOf.turn isIp false lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
         ok (.Nothing, st, dev, set', marked)) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
         (.stop ⟨st, dev, set'⟩ marked (.quiet waits)) true
@@ -61,65 +58,23 @@ inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.De
   | full {s : State} {set set' : Socks} {due waits before marked noFull : Bool} {st : ifaceOn! lm im} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
+      (turn : iface.egress.InterfaceOf.turn isIp false lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
         ok (.Full, st, dev, set', marked)) (place : noFull = true → NoPlaceInside st) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
         (.stop ⟨st, dev, set'⟩ marked (.ofTurn st)) noFull
-  /-- The turn answered Sent: the loop goes on, with no lower step. -/
+  /-- The turn answered Sent: the loop goes on. -/
   | sent {s : State} {set set' : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
+      (turn : iface.egress.InterfaceOf.turn isIp false lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
         ok (.Sent, st, dev, set', marked)) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before (.next ⟨st, dev, set'⟩ true) true
-  /-- The turn answered Retry and the lower step had nothing to send: the phase is run again. -/
-  | retryIdle {s : State} {set set' : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im}
-      {dev nextDev : D} {lower : iface.Went} {stack : stackOn! lm im}
+  /-- The turn answered Retry: the phase is run again. -/
+  | retry {s : State} {set set' : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
-        ok (.Retry, st, dev, set', marked))
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver st.stack now dev = ok (lower, stack, nextDev))
-      (idle : lower = .Nothing ∨ lower = .Retry) :
-      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.stop ⟨{ st with stack }, nextDev, set'⟩ true .again) true
-  /-- The turn answered Retry and the lower step answered Full. Then the UDP pull, and the
-  loop stops. -/
-  | retryFull {s : State} {set set' ready : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im}
-      {dev nextDev : D} {stack : stackOn! lm im}
-      (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
-      (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
-        ok (.Retry, st, dev, set', marked))
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver st.stack now dev = ok (.Full, stack, nextDev))
-      (pulled : pullAfterRetry udp ⟨{ st with stack }, nextDev, set'⟩ = ok ready) :
-      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.stop ⟨{ st with stack }, nextDev, ready⟩ true .full) false
-  /-- The turn answered Retry, the lower step sent, and a step of the drain answered Full.
-  Then the UDP pull, and the loop stops. -/
-  | retryBlocked {s : State} {set set' ready : Socks} {due waits before marked changed : Bool}
-      {st : ifaceOn! lm im} {dev nextDev lastDev : D} {stack last : stackOn! lm im}
-      (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
-      (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
-        ok (.Retry, st, dev, set', marked))
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver st.stack now dev = ok (.Sent, stack, nextDev))
-      (drain : LowerDrain driver now stack nextDev true last lastDev false changed)
-      (pulled : pullAfterRetry udp ⟨{ st with stack := last }, lastDev, set'⟩ = ok ready) :
-      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.stop ⟨{ st with stack := last }, lastDev, ready⟩ changed .full) false
-  /-- The turn answered Retry, the lower step sent, and the drain ended with nothing more to
-  send. Then the UDP pull, and the loop goes on. -/
-  | retryDrained {s : State} {set set' ready : Socks} {due waits before marked changed : Bool}
-      {st : ifaceOn! lm im} {dev nextDev lastDev : D} {stack last : stackOn! lm im}
-      (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
-      (enabled : (due || waits) = true)
-      (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
-        ok (.Retry, st, dev, set', marked))
-      (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver st.stack now dev = ok (.Sent, stack, nextDev))
-      (drain : LowerDrain driver now stack nextDev true last lastDev true changed)
-      (pulled : pullAfterRetry udp ⟨{ st with stack := last }, lastDev, set'⟩ = ok ready) :
-      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
-        (.next ⟨{ st with stack := last }, lastDev, ready⟩ changed) true
+      (turn : iface.egress.InterfaceOf.turn isIp false lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
+        ok (.Retry, st, dev, set', marked)) :
+      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before (.stop ⟨st, dev, set'⟩ marked .again) true
 
 end StackGlue.Poll

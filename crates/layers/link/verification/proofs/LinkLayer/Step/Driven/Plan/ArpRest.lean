@@ -52,6 +52,18 @@ theorem _root_.LinkLayerState.ArpFailureScan.len_le {now : U64} {i : Nat} {s fin
   | skip _ _ _ ih => exact ih
   | expire step _ ih => rw [step.length] at ih; omega
 
+/-- The notices a scan queues are the addresses it fails, in order. -/
+theorem _root_.LinkLayerState.ArpFailureScan.ring {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
+    (scan : ArpFailureScan now i s final failed) :
+    ringElems final.owed_up.val final.owed_up_start.val final.owed_up_len.val final.owed_up.val.length =
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++
+        failed.map OwedUp.Unreachable4 := by
+  induction scan with
+  | done _ => simp
+  | skip _ _ _ ih => exact ih
+  | expire step _ ih =>
+    rw [ih, step.queue, List.append_assoc]; rfl
+
 /-- The scan from `i` leaves the rows before `i` as they are. -/
 theorem _root_.LinkLayerState.ArpFailureScan.rows_before {now : U64} {i : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now i s final failed) :

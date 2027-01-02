@@ -174,7 +174,7 @@ private theorem loop_frames {isIp acquiring marked : Bool} {now : fictionet_core
         cases Library.ok_inj (released.symm.trans rel')
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (delivered.symm.trans delivered')
         rw [deliver_branch_eq isIp acquiring p.tcp p.udp _ _ _ fits] at delivered
-        obtain ⟨-, -, same⟩ := deliver_frame_keeps_fields (socketUpper p.tcp p.udp) delivered
+        obtain ⟨-, -, -, same⟩ := deliver_frame_keeps_fields (socketUpper p.tcp p.udp) delivered
         obtain ⟨_, here', synced'⟩ := here.frame synced taken delivered released
         exact PollFrames.of_row here.keeps delivered listed made left fun _ _ _ listed made left at_ =>
           ih (by dsimp only; rw [same]; exact fits) trace then_ here' synced' ends listed made left fun _ => at_
@@ -198,9 +198,10 @@ private theorem poll_frames (reached : PublicReached p start m) {timestamp : fic
   have clock := reached.poll_entry_clock prepared
   obtain ⟨kept, medium, -⟩ := pollBeforeEgress_medium_and_isIp prepared
   obtain ⟨_, answered, _⟩ := egress_loop_answered egress
+  obtain ⟨_, _, _, _, -, pulled, -⟩ := public_poll_before_egress_ran laws prepared reached
   have ends : EndsAt input.state (mid.withSockets last) :=
     .last (fun _ reached synced =>
-        (egress_and_sweep laws (kept ▸ medium) egress answered id sweep clock reached synced).weaken (fun _ h => h)
+        (egress_and_sweep laws (kept ▸ medium) egress answered id sweep clock reached ⟨synced, pulled.2⟩).weaken (fun _ h => h)
           fun _ _ _ ends => ends.1)
       fun bound =>
         have loop := egress_loop_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries egress

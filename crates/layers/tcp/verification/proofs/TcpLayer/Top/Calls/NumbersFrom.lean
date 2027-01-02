@@ -173,7 +173,7 @@ theorem of_run_timers (counted : Counted mem s) (from_ : scope.start ≤ callTim
   have drained := TcpEffect.put_off_firsts_ran mem (P := NumbersKept mem scope s) putOff (.of_unblocked laws counted letGo)
     (fun _ held => held.trans (.of_rows rfl))
     (fun held offered put => (prepared held offered).trans (.of_deferred laws ((prepared held offered).counted counted) put)) prepared
-  exact (drained.trans (.of_unblocked laws (drained.counted counted) told)).trans (.of_kept kept)
+  exact (drained.trans (.of_unblocked laws (drained.counted counted) told)).trans (.of_kept (kept _))
 
 omit laws in
 private theorem taken {owed : Owed} (kept : NumbersKept mem scope s₁ s) (run : Tcp.take_owed mem s = ok (owed, s')) :

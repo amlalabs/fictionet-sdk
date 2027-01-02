@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEgressTx
-import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.PollBetween
 import StackProofs.Top.Glue.PollTurnDispatch
 
 /-! # A device that always answers
@@ -82,16 +82,6 @@ theorem lower_step_answering {s : stackOn! lm im} {dev : D} {r}
     obtain ⟨_, length, returned⟩ := Library.bind_ok_inv returned
     rw [length, Std.bind_ok]
     written_the_same returned ⟨_, _⟩
-
-theorem lower_drain_answering {s s' : stackOn! lm im} {dev dev' : D} {before continues changed : Bool}
-    (run : LowerDrain driver now s dev before s' dev' continues changed) :
-    LowerDrain (answering driver) now s dev before s' dev' continues changed := by
-  induction run with
-  | idle step eased => exact .idle (lower_step_answering step) eased
-  | retry step => exact .retry (lower_step_answering step)
-  | blocked step => exact .blocked (lower_step_answering step)
-  | sent step _ ih => exact .sent (lower_step_answering step) ih
-  | dropped step fewer _ ih => exact .dropped (lower_step_answering step) fewer ih
 
 section Transport
 
@@ -203,26 +193,56 @@ private theorem udp_leg_answering {state : ifaceOn! lm im} {dev : D} {set : Sock
     exact udp_turn_of_run (udp_turn_run_answering run)
 
 /-- One native transport turn, with any number of steps of both transports. -/
-theorem turn_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {tcpDue udpMay before : Bool} {r}
-    (returned : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp state now dev set (tcpDue, udpMay) before = ok r) :
-    iface.egress.InterfaceOf.turn isIp lm.mem im.mem (answering driver) tcp udp state now dev set (tcpDue, udpMay) before = ok r := by
+theorem turn_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {one tcpDue udpMay before : Bool} {r}
+    (returned : iface.egress.InterfaceOf.turn isIp one lm.mem im.mem driver tcp udp state now dev set (tcpDue, udpMay) before = ok r) :
+    iface.egress.InterfaceOf.turn isIp one lm.mem im.mem (answering driver) tcp udp state now dev set (tcpDue, udpMay) before = ok r := by
   cases turn : state.stack.turn with
   | First =>
-    rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned ⊢
+    rw [turn_tcp_first _ _ _ _ _ _ _ _ _ _ _ _ turn] at returned ⊢
     obtain ⟨⟨first, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv returned
     rw [tcp_leg_answering ran, Std.bind_ok]
     simp only [uncurry_apply_pair] at rest ⊢
     cases first with
     | Sent | Retry | Full => exact rest
-    | Nothing => exact udp_leg_answering (tcpDue := false) rest
+    | Nothing => exact udp_leg_answering rest
   | Second =>
-    rw [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned ⊢
+    rw [turn_udp_first _ _ _ _ _ _ _ _ _ _ _ _ turn] at returned ⊢
     obtain ⟨⟨first, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv returned
     rw [udp_leg_answering ran, Std.bind_ok]
     simp only [uncurry_apply_pair] at rest ⊢
     cases first with
     | Sent | Retry | Full => exact rest
-    | Nothing => exact tcp_leg_answering (udpMay := false) rest
+    | Nothing => exact tcp_leg_answering rest
+
+/-- One step of the drain, with the transports' turn before the frame of the layers below. -/
+private theorem drain_step_answering {s out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {went : iface.Went}
+    (returned : drainStep isIp driver now tcp udp s = ok (went, out)) :
+    drainStep isIp (answering driver) now tcp udp s = ok (went, out) := by
+  obtain ⟨⟨gave, mid⟩, first, returned⟩ := Library.bind_ok_inv returned
+  have first : transportsFirst isIp (answering driver) now tcp udp s = ok (gave, mid) := by
+    unfold transportsFirst at first ⊢
+    split at first
+    · refine (ite_eq_left ‹_›).trans (between_ran.mpr ?_)
+      cases between_ran.mp first with
+      | still asks none_ => exact .still asks none_
+      | turn asks some_ left clocked turned => exact .turn asks some_ left clocked (turn_answering turned)
+    · exact (ite_eq_right ‹_›).trans first
+  simp only [drainStep, first, Std.bind_ok, uncurry_apply_pair]
+  cases gave with
+  | Nothing =>
+    obtain ⟨⟨_, _, _⟩, step, same⟩ := Library.bind_ok_inv returned
+    simp only [lowerFrame, lower_step_answering step, Std.bind_ok]
+    exact same
+  | _ => exact returned
+
+theorem lower_drain_answering {s out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {before changed : Bool}
+    {went : iface.Went} (run : LowerDrain isIp driver now tcp udp s before went out changed) :
+    LowerDrain isIp (answering driver) now tcp udp s before went out changed := by
+  induction run with
+  | idle step eased => exact .idle (drain_step_answering step) eased
+  | stop step none_ some_ => exact .stop (drain_step_answering step) none_ some_
+  | dropped step pressed _ ih => exact .dropped (drain_step_answering step) pressed ih
+  | sent step _ ih => exact .sent (drain_step_answering step) ih
 
 end Transport
 

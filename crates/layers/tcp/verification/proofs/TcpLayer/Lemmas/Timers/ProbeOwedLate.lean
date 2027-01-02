@@ -51,7 +51,7 @@ private theorem probe_owed_late (matched : RowMatchesInc deviceMtu (bufLaw laws)
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey)) (member : inc ∈ cs nm)
     (waits : WindowWaits row inc.agreed (entries inc.log)) (rto : 1 ≤ row.rtt.rto.val)
-    (times : ∀ e ∈ entries inc.log, e.time ≤ row.now.val) (owed : row.retrans.probe_owed = .Owed) :
+    (times : ∀ e ∈ entries inc.log, e.time ≤ row.now.val) (owed : row.retrans.probe_owed ≠ .No) :
     0 < row.now.val := by
   obtain ⟨shut, flight, acked, -⟩ :=
     TcpEffect.probing_iff.mp ((matched.window_probe_sync.asks four notTw).probing (.inr owed))
@@ -59,7 +59,7 @@ private theorem probe_owed_late (matched : RowMatchesInc deviceMtu (bufLaw laws)
   have far : 60000 < seq.FAR.val := by rw [seq.FAR_val]; decide
   by_cases waiting : DataWaits inc.agreed (entries inc.log)
   swap
-  · exact nomatch (waits.calm notTw rested waiting).owed.symm.trans owed
+  · exact absurd (waits.calm notTw rested waiting).owed owed
   have timed := waits.closed notTw ⟨waiting, rested.2⟩
   by_cases first : row.retrans.probe_ms = 0#u64
   · have {last} (went : last ∈ (probesSince inc.agreed (entries inc.log)).head?) : 0 < row.now.val :=
@@ -69,7 +69,7 @@ private theorem probe_owed_late (matched : RowMatchesInc deviceMtu (bufLaw laws)
     | nil =>
       have over := (timed.first first).over
       rw [went, TcpEffect.rtoMs_val] at over
-      have over := over.resolve_right (·.elim (fun no => nomatch no.symm.trans owed) (·.1 rfl))
+      have over := over.resolve_right (·.elim (absurd · owed) (·.1 rfl))
       change min row.rtt.rto.val seq.FAR.val ≤ 2 * (_ - row.retrans.una_since.val) at over
       omega
   · obtain ⟨last, earlier, since, next⟩ := timed.next first
@@ -79,7 +79,7 @@ private theorem probe_owed_late (matched : RowMatchesInc deviceMtu (bufLaw laws)
     have some_ : 0 < row.retrans.probe_ms.val := Nat.pos_of_ne_zero fun zero => first (UScalar.eq_of_val_eq zero)
     have capped := next.capped
     by_cases ends : last + row.retrans.probe_ms.val < seq.FAR.val
-    · have over := (next.over ends).resolve_right fun no => nomatch no.1.symm.trans owed
+    · have over := (next.over ends).resolve_right fun no => absurd no.1 owed
       omega
     · omega
 
@@ -94,7 +94,7 @@ theorem probe_owed_late_of_slot {s : Tcp M Bf Rn Rw Ow} {i : Usize}
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (last : (cs (slotRecordId i row)).getLast? = some inc)
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (now : s.clock.val ≤ row.now.val) (owed : row.retrans.probe_owed = .Owed) : 0 < row.now.val := by
+    (now : s.clock.val ≤ row.now.val) (owed : row.retrans.probe_owed ≠ .No) : 0 < row.now.val := by
   obtain ⟨four, notTw, live⟩ : HasFourTuple row.state ∧ row.state ≠ .TimeWait ∧ row.state ≠ .Closed := by
     rcases state with e | e | e | e | e | e <;> rw [e] <;> exact ⟨trivial, nofun, nofun⟩
   exact probe_owed_late matched four notTw reads (List.mem_of_getLast? last)

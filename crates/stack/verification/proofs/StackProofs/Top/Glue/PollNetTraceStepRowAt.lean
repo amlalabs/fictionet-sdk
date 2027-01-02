@@ -58,7 +58,7 @@ theorem PublicStepRows.from_row {a b : List (PublicStepRow p)} {row : PublicStep
       refine placed.trans follows.base (LinkPlaced.trans ?_ made.base (placed' none_))
       cases kind : (‹PublicStepRow p›).step.kind with
       | frame => exact (one.took _ _ kind).2.2
-      | own | routes | acquiring | pull => rw [one.still (by rw [kind]; rfl)]; exact .same rfl
+      | own | routes | acquiring | pull | clocks => rw [one.still (by rw [kind]; rfl)]; exact .same rfl
       | _ => rw [kind] at still; cases still
 
 /-- **The messages that IP's log sent before a row** are those of the calls of the rows before it. -/

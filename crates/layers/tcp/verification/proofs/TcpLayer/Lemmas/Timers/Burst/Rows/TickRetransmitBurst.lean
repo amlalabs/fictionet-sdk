@@ -75,7 +75,7 @@ private theorem released_burst (ready : RetryReady now row) {deadline reduced : 
     ready.covered.released reached deadline _ mark, clear⟩, ⟨clear, ?_, .inr ⟨rfl, ready.floor, ready.sent⟩⟩, rfl⟩
   by_cases again : timerReached deadline now = 0
   · exact rowBurstLe_of_ticking_lt le_rfl (tickingCount_lt ready.clear clear rfl rfl rfl le_rfl le_rfl
-      (probeWork_le id id rfl rfl (.inr rfl) le_rfl fun _ => le_max_right _ _) (.inl ⟨again, one⟩))
+      (probeWork_le id id rfl .rfl (.inr rfl) le_rfl fun _ => le_max_right _ _) (.inl ⟨again, one⟩))
   · have same : timerReached deadline now = 1 := Nat.le_antisymm (timerReached_le _ _) (Nat.pos_of_ne_zero again)
     refine rowBurstLe_of_ticking_le now _ _ rfl ?_ rfl le_rfl
     obtain ⟨rest, before, counted⟩ := tickingCount_parts now (row := row)

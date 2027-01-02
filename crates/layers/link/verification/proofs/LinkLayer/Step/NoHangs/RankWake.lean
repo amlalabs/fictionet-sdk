@@ -67,11 +67,13 @@ theorem rank_wake {s s' : lm.State} {now w w' : U64} (g : NhGround s)
       ((LinkEffect.deferredAt s3.deferred s3.now = true ∧ p = { s3 with due := p.due }) ∨
         (LinkEffect.deferredAt s3.deferred s3.now = false ∧ s3.owed_len = 0#usize ∧
           ∃ t, (t = s3 ∨ ∃ d, discovery.Link.next_due lm.mem s3 = ok d ∧ t = { s3 with due := d }) ∧
-            LinkEffect.PrepareArp lm.mem a.now t none p)) := by
+            LinkEffect.PrepareArp lm.mem s3.now t none p)) := by
     cases (LinkEffect.prepare_effect lm.mem s now none p).mp hp' with
-    | due settle hdef howed _ _ _ hnext arp =>
-      exact ⟨_, _, _, settle, .inr ⟨hdef, howed, _, .inr ⟨_, hnext, rfl⟩, arp⟩⟩
-    | idle settle hdef howed _ arp => exact ⟨_, _, _, settle, .inr ⟨hdef, howed, _, .inl rfl, arp⟩⟩
+    | rest settle free ask none_ =>
+      have owed := (congrArg (·.owed_len) ask.frame).symm.trans none_
+      cases ask with
+      | due _ _ _ next arp => exact ⟨_, _, _, settle, .inr ⟨free, owed, _, .inr ⟨_, next, rfl⟩, arp⟩⟩
+      | idle _ arp => exact ⟨_, _, _, settle, .inr ⟨free, owed, _, .inl rfl, arp⟩⟩
     | held settle hdef held => exact ⟨_, _, _, settle, .inl ⟨hdef, held.with_due⟩⟩
   have sw := settle_wake inv settle
   obtain ⟨q3, inv3⟩ := sw.inv
@@ -109,7 +111,7 @@ theorem rank_wake {s s' : lm.State} {now w w' : U64} (g : NhGround s)
         exact ⟨q3, id, rd, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     -- The ARP step: nothing, or a header read that answers nothing.
     obtain ⟨rpt, pq⟩ : nhRank p ≤ nhRank t ∧ p = { t with arp_due := p.arp_due } := by
-      by_cases ha : a.now < t.arp_due
+      by_cases ha : s3.now < t.arp_due
       · have e := (arp.quiet_of ha).2
         exact ⟨by rw [← e], by rw [← e]⟩
       · have hreq := arp.request_of ha
@@ -154,8 +156,9 @@ theorem rank_wake {s s' : lm.State} {now w w' : U64} (g : NhGround s)
     · -- The ARP deadline was by `now`: the header read lowered the rank.
       have harp' : t.arp_due.val ≤ now.val := by rw [tarp, sw.arp_due]; exact harp
       have hnow_t : now.val ≤ t.now.val := by rw [tnow, sw.now3]; omega
-      have ha : ¬ (a.now < t.arp_due) := fun h => by
-        have : a.now.val < t.arp_due.val := h
+      have ha : ¬ (s3.now < t.arp_due) := fun h => by
+        have : s3.now.val < t.arp_due.val := h
+        rw [tnow] at hnow_t
         omega
       have strict := request_header_none_strict invt (arp.request_of ha) harp' hnow_t early upp'
       omega

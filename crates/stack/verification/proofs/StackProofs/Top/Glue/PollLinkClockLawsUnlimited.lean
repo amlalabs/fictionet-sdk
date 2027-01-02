@@ -35,6 +35,7 @@ def LinkStagedClockLaws.unlimited {im : IpMemory} {E : Type} {Rel : lm.State →
   arrive_bridge below stage := laws.arrive_bridge below stage.1
   pull_bridge stage := laws.pull_bridge stage.1
   prepare_bridge stage := laws.prepare_bridge stage.1
+  advance_bridge stage := laws.advance_bridge stage.1
   prepare_lower_bridge stage := laws.prepare_lower_bridge stage.1
 
 end StackGlue.Poll

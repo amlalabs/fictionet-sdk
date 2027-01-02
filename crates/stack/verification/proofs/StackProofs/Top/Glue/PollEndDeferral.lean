@@ -1,12 +1,14 @@
 import LinkLayer.Top.DeferralOnRecord
+import LinkLayer.Top.FrameOffered
+import LinkLayer.Top.RestsAt
 import StackProofs.Top.Glue.PollEndRefusedLink
 import StackProofs.Top.Glue.PollLinkRestsOnRecord
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 
 /-! # The device's "later" goes on Link's record
 
-Where the egress loop of a poll ends, the device may have refused a frame of Link's own. The code does not tell Link.
-The refusal is on Link's record all the same, at the clock of the stack, and the timers that wait for the device are not
+Where the egress loop of a poll ends, the device may have refused a frame, and one of Link's own may wait. The code does not
+tell Link. The refusal is on Link's record all the same, at the clock of the stack, and the timers that wait for the device are not
 late by it (`public_link_rested`). No native step is made: the state stays. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack LinkLayerForm
@@ -41,7 +43,7 @@ private theorem PublicLowerReached.link_at (at_ : PublicLowerReached p state.ifa
       (early.trans_eq (congrArg UScalar.val ((LinkReceiveLimit.limited_now ..).trans time).symm)))
   exact m.base.link_log_at staged.link
 
-/-- The device refused the frame Link offered: its "later" goes on Link's record. -/
+/-- The device refused a frame: its "later" goes on Link's record. -/
 private theorem public_deferral_ran (at_ : PublicPollAt p state m) (offered : FrameOffered state.ifaceState.stack.link)
     (time : state.ifaceState.stack.link.now = state.ifaceState.stack.last_now) (none_ : NoAnycast m.linkLog) :
     PublicPollRan p state state m (PublicNoDevice state state) fun next =>
@@ -91,10 +93,14 @@ theorem public_link_rested (laws : PublicPollStepLaws p) {start : p.State} {now 
         refused ∧
           next.linkLog = m.linkLog ++ [.normal (.deferred state.ifaceState.stack.last_now.val)]) := by
   by_cases none_ : NoAnycast m.linkLog
-  · obtain rests | ⟨isFull, rests | ⟨offered, time⟩⟩ := egress_loop_link_leaves laws run here
+  · obtain rests | ⟨isFull, time⟩ := egress_loop_link_leaves laws run here
     · exact .still at_ ⟨⟨synced, fun _ => .inl rests⟩, .inl rfl⟩
-    · exact .still at_ ⟨⟨synced, fun _ => .inl rests⟩, .inl rfl⟩
-    · exact PublicPollRan.madeNone at_ ((public_deferral_ran at_ offered time none_).weaken (fun _ h => h) fun _ base _ made =>
+    cases medium : state.ifaceState.stack.link.medium with
+    | Ip => exact .still at_ ⟨⟨synced, fun _ => .inl (.inl medium)⟩, .inl rfl⟩
+    | Ethernet =>
+      obtain ⟨_, settled⟩ := (run.keeps laws here .nothing fun _ _ => trivial).1.2.settled (time ▸ Nat.min_le_left ..)
+      have offered := FrameOffered.of_settled settled medium
+      exact PublicPollRan.madeNone at_ ((public_deferral_ran at_ offered time none_).weaken (fun _ h => h) fun _ base _ made =>
         ⟨⟨⟨by unfold PublicSynced; rwa [base], fun _ => .inr ⟨full isFull, ⟨_, made.1.2⟩, made.1.1⟩⟩,
           .inr ⟨full isFull, made.1.2⟩⟩, made.2⟩)
   · exact .still at_ ⟨⟨synced, fun no => absurd no none_⟩, .inl rfl⟩

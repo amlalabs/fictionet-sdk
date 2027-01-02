@@ -1,4 +1,5 @@
 import FictionetLayerLink
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Lemmas.U64
 import Library
 
@@ -152,5 +153,15 @@ theorem request_header_effect (s : Link M A N O N6 R6 D6 Ow OU)
       | idle wanted len missing nextArp free =>
         rw [wanted, Std.bind_ok, len, Std.bind_ok, ite_eq_left missing,
           nextArp, Std.bind_ok, max_sub_one, Std.bind_ok, free, Std.bind_ok, due_ite]
+
+/-- The look for a request changes only the places of the neighbours, what is owed upward and when to look again. -/
+theorem request_header_frame {s s' : Link M A N O N6 R6 D6 Ow OU}
+    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    (run : Link.request_header mem s = ok (o, s')) :
+    s' = { s with
+      neighbours := s'.neighbours, owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, arp_due := s'.arp_due } := by
+  cases (request_header_effect mem s o s').mp run with
+  | early => rfl
+  | scanned _ fail scan => rw [scan.frame, fail_due_arp_frame mem fail]
 
 end LinkEffect

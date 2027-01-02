@@ -3,6 +3,7 @@ import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Effect.Arrive.HandshakeWaiter
 import TcpLayer.Effect.Arrive.SynSentWaiter
 import TcpLayer.Effect.Arrive.AckWaiter
+import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! Timer entry and dispatch of a received segment to the row's TCP state. -/
 
@@ -16,6 +17,7 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- The row opens a connection only if it listens once its timers ran, and then it gives no reply. -/
 theorem arrive_row_with_mtu_waiter_of_states
     (synSent : ∀ {before after : conn.Conn B E} {mss scaling sack seg bytes shift reply},
       arrive.Conn.arrive_syn_sent iR iM eR eM before mss scaling sack seg bytes shift = ok (reply, after) →
@@ -24,7 +26,9 @@ theorem arrive_row_with_mtu_waiter_of_states
       arrive.Conn.arrive_open_with iR iM eR eM before decoded seg bytes ce tw = ok (reply, after) →
       Keeps after before)
     {row next : conn.Conn B E} {key micros decoded seg bytes network src dst ce tw now mtu reply}
-    {opens : conn.Ends → Prop} (listens : ∀ {ends}, ends_of network src dst = ok ends → AsksToOpen seg.flags → opens ends)
+    {opens : conn.Ends → Prop} (listens : ∀ {ticked ends},
+        (now ≠ seq.FAR → TcpLayerTickRowForTake.TickRun iR iM eR eM row now ticked) →
+      ticked.incarnation.state = .Listen → ends_of network src dst = ok ends → AsksToOpen seg.flags → reply = .None → opens ends)
     (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network src dst ce tw now mtu =
       ok (reply, next)) : Keeps next row opens := by
   rw [arrive_row_with_mtu_eq] at run
@@ -32,9 +36,18 @@ theorem arrive_row_with_mtu_waiter_of_states
   have widen {after before : conn.Conn B E} (kept : Keeps after before) : Keeps after before opens :=
     kept.mono fun _ => False.elim
   refine (widen (start_wait_waiter wait)).trans ?_
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, due, run⟩ := Library.bind_ok_inv run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
+  have ran (below : now ≠ seq.FAR) : TcpLayerTickRowForTake.TickRun iR iM eR eM row now ticked := by
+    rw [← apply_ite ok] at clock
+    cases Library.ok_inj clock
+    rw [TcpLayerTier1.seq_reached_eq] at due
+    cases Library.ok_inj due
+    simp only [TcpLayerTickRowForTake.TickRun, below, false_and, or_false]
+    split at tick
+    · rw [ite_eq_left (of_decide_eq_true ‹_›)]; exact tick
+    · rw [ite_eq_right (of_decide_eq_false (Bool.eq_false_iff.mpr ‹_›))]; exact (Library.ok_inj tick).symm
   have tickedWaiter : Keeps ticked row opens := widen <| by
     split at tick
     · have kept := tick_waiter tick
@@ -50,8 +63,8 @@ theorem arrive_row_with_mtu_waiter_of_states
   | Listen =>
     simp only [state] at run
     obtain ⟨ends, route, run⟩ := Library.bind_ok_inv run
-    have routed : ∀ at_, at_ = ends ∧ AsksToOpen seg.flags → opens at_ :=
-      fun _ is => is.1 ▸ listens route is.2
+    have routed : ∀ at_, at_ = ends ∧ AsksToOpen seg.flags ∧ reply = .None → opens at_ :=
+      fun _ is => is.1 ▸ listens ran state route is.2.1 is.2.2
     split at run
     · have keep := listen_with_mtu_waiter (mtu := 0#u32) (row := ticked)
         (iR := iR) (iM := iM) (eR := eR) (eM := eM)
@@ -70,7 +83,8 @@ theorem arrive_row_with_mtu_waiter_of_states
       split at seat
       · rename_i asked
         simp only [Bool.and_eq_true] at asked
-        exact ⟨seat_syn_iss_waiter seat ((synUnsent_true _).mp asked.1.1.1).1, seat_syn_iss_state seat⟩
+        obtain ⟨due, opening, -⟩ := (synUnsent_true _).mp asked.1.1.1
+        exact ⟨seat_syn_iss_waiter seat due opening, seat_syn_iss_state seat⟩
       · obtain rfl := Library.ok_inj seat
         exact ⟨.refl _, rfl⟩
     exact (widen ((synSent run (seatedWaiter.2.trans state)).trans seatedWaiter.1)).trans tickedWaiter

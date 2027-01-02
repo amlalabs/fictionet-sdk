@@ -63,7 +63,7 @@ theorem emit_no_more {out out' : Slice U8} (called : LinkCalled config defers s)
     (ran : lm.layer.emit s now out = ok (s', out')) : framesLeft now s' ≤ framesLeft now s :=
   (emit_preserves (boundedKeeper now _) (no_more called) ran).2
 
-theorem prepare_no_more {header} (called : LinkCalled config defers s)
+theorem prepare_frames_no_more {header} (called : LinkCalled config defers s)
     (ran : lm.layer.prepare s now = ok (header, s')) : framesLeft now s' ≤ framesLeft now s :=
   (prepare_preserves (boundedKeeper now _) (no_more called) ran).2
 
@@ -86,21 +86,19 @@ theorem emit_uses_up {header} {out out' : Slice U8} (called : LinkCalled config 
     framesLeft now s' < framesLeft now s := by
   obtain ⟨isReady, before⟩ := prepare_preserves (boundedKeeper now _) (no_more called) prepared
   refine lt_of_lt_of_le ?_ before
-  obtain ⟨clock, frame⟩ := prepared_ready prepared
+  obtain ⟨clock, goes⟩ := prepared_ready (out := out) prepared
   have at_ : advancedNow ready.now now = ready.now := by rw [clock, advancedNow_twice]
   have stays : advancedLink ready now = ready := by rw [advancedLink, at_]
   have less : framesAt ready.now s' < framesAt ready.now ready ∧ s'.now = ready.now := by
-    have steps := emit_steps ran
+    have steps := emit_steps lm.mem ran
     rw [stays] at steps
     cases steps with
-    | owed _ run => exact pop_owed_frames run
     | nd _ run => exact write_nd_ready_frames isReady run
-    | arp none_ idle run =>
-      cases write_nd_ready_steps idle with
-      | none quiet =>
-        obtain some_ | ⟨_, _, wanted, len, found⟩ := frame none_
-        · exact absurd quiet some_
-        · exact write_request_frames wanted len found run
+    | arp _ _ run =>
+      obtain ⟨_, _, wanted, len, found⟩ := write_request_found run
+      exact write_request_frames wanted len found run
+    | owed _ _ _ run => exact pop_owed_frames run
+    | nothing nd arp none_ => exact absurd arp (goes none_ nd)
   unfold framesLeft
   rw [less.2, at_]
   exact less.1

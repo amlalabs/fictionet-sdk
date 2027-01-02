@@ -63,6 +63,7 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
       (now_ : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws (config.after log) key cookieKey deviceMtu t (project log ++ es)
         (hBase ++ xs))
       (rows : RowsKept mem s t fun _ => True) (free : TcpLayerTopRowsInvPlus.PairsFree mem t)
+      (waits : OpeningWaits mem t (project log ++ es)) (known : HandshakesKnown mem t (project log ++ es))
       (retired : RetiresWaits mem s t es)
       (timed : (tcpHostForm (config.after log).receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm (config.after log).receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project log) now) es)
@@ -71,12 +72,16 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
     have none_ : ∀ a ∈ tookAbove tcpReading hBase xs, a = .call 0 .abort := by
       rcases plain with rfl | rfl | rfl <;> simp [tookAbove]
     refine base.of_silent now_
-      (base.named.of_quiet (·.toRel) (lasting_settledBefore log) now_ none_ rows.holders free timed).2.1 ?_ rows free retired ?_ ?_
+      (base.named.of_quiet (·.toRel) (lasting_settledBefore log) now_ none_ rows.holders free timed).2.1 ?_ rows free waits known
+        retired ?_ ?_
     all_goals rcases plain with rfl | rfl | rfl <;> simp [crossedResolution, downs]
   have rows := (RowsKept.refl s).of_arrive (laws := laws) run
   have last := next after rows
-    (base.leads.free.of_arrive base.1 TcpLayerTopAssemblyDischarges.tickDeferredReceiptPlus base.2.1.released run) retired timed
-    (by rcases how with rfl | ⟨rfl, -⟩ <;> simp)
+    (base.leads.free.of_arrive base.1 TcpLayerTopAssemblyDischarges.tickDeferredReceiptPlus base.2.1.released run)
+    (base.leads.waits.of_arrive base.leads.known TcpLayerTopAssemblyDischarges.tickDeferredReceiptPlus base.1 after
+      (how.imp_right And.left) timed run)
+    (base.leads.known.of_arrive TcpLayerTopAssemblyDischarges.tickDeferredReceiptPlus base.1 after (how.imp_right And.left) run)
+    retired timed (by rcases how with rfl | ⟨rfl, -⟩ <;> simp)
   refine ⟨s', es.map .base, liftEv ev, run, step_base kept base last, ?_, ?_, ?_⟩
   · rw [clock]
     exact settle_at_map_base (config' := config.after log) (settled := SettledBefore log) timed
@@ -89,9 +94,16 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
     rcases left.reached with rfl | ⟨_, _, _, ran⟩
     · exact .refl _
     · exact ArriveSteps.kept.resets_before_answer laws (RowsKept.refl s) ran
+  have host : TcpLayerNoHangs.HostKept mem .still s t := by
+    rcases left.reached with rfl | ⟨_, _, _, ran⟩
+    · exact .refl _
+    · exact TcpLayerNoHangs.resets_before_answer_kept laws ran (.refl _)
   have mid := step_base kept base (xs := [])
     (next ((List.append_nil hBase).symm ▸ left.rel)
     (rows.mono fun _ _ _ same => same.mono fun _ => False.elim) (base.leads.free.of_rows base.pairsOnce rows.pairs)
+    (base.leads.waits.quiet (xs := []) base.1 ((List.append_nil hBase).symm ▸ left.rel) (List.forall_mem_nil _)
+      (host.stays id) rows.connections)
+    (base.leads.known.kept (xs := []) base.1 ((List.append_nil hBase).symm ▸ left.rel) (NumbersKept.of_kept host).settled nofun)
     left.retired left.at_ (.inl rfl))
   rw [List.map_nil, List.append_nil] at mid
   have same : project (log ++ before.map .base) = project log ++ before := by rw [project_append, project_map_base]

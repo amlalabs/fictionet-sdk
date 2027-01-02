@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Effect.Discovery.Timers
-import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.PrepareClock
 import LinkLayer.Effect.Wrap
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Inv.State.Invariant
@@ -48,106 +48,6 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 variable {lm : _root_.Link.Calls.LinkMemory}
-
-/-- The clock after `prepare`'s timers and prune: the clock `advance` set. -/
-private theorem settle_now {s₀ s1 s2 s3 : lm.State} {now : U64}
-    (settle : LinkEffect.PrepareSettle lm.mem s₀ now s1 s2 s3) :
-    s3.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
-  have hadv := settle.advance
-  have hnow1 : s1.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
-    rw [advance_spec, ok.injEq] at hadv; rw [← hadv]
-    exact advance_now_val s₀ now
-  have h2 : s2.now = s1.now := by
-    have timers := settle.timers
-    cases timers with
-    | due _ run => exact (timers_now_solicit run).1
-    | early _ => rfl
-  have h3 : s3.now = s2.now := by
-    have prune := settle.prune
-    cases prune with
-    | owed _ run => exact (prune_owed_now_solicit run).1
-    | empty _ => rfl
-  rw [h3, h2]; exact hnow1
-
-theorem prepare_now_eq {s₀ s : lm.State} {now : U64}
-    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : lm.layer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s₀ now = ok (o, s) at h
-  cases (LinkEffect.prepare_effect lm.mem s₀ now o s).mp h with
-  | owed settle => exact settle_now settle
-  | nd settle => exact settle_now settle
-  | held settle _ held => cases held <;> (have h := settle_now settle; exact h)
-  | due settle _ _ _ _ _ _ tail =>
-    have clock := settle_now settle
-    cases tail with
-    | quiet _ => exact clock
-    | request _ header => rw [request_header_now_eq header]; exact clock
-  | idle settle _ _ _ tail =>
-    have clock := settle_now settle
-    cases tail with
-    | quiet _ => exact clock
-    | request _ header => rw [request_header_now_eq header]; exact clock
-
-/-- Preparing advances time, may prune owed frames and scan failed ARP requests.
-It can neither replace a live resolved row nor invent a remembered request. -/
-theorem prepare_keeps_arp_rows {before after : lm.State} {now : U64}
-    {offer : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    {q : _root_.Link.Calls.State} (ran : lm.layer.prepare before now = ok (offer, after)) :
-    (∀ entry, ArpEntryHasRow { before with now := after.now } entry → ArpEntryHasRow after entry) ∧
-      (ArpRequestsRecorded before q → ArpRequestsRecorded after q) := by
-  have rowsOfSettle {s1 s2 s3 : lm.State} (settle : LinkEffect.PrepareSettle lm.mem before now s1 s2 s3) :
-      s3.neighbours = before.neighbours := by
-    have first := (advance_arp_unchanged settle.advance).1
-    have second : s2.neighbours = s1.neighbours := by
-      cases settle.timers with
-      | early _ => rfl
-      | due _ turn => exact (timers_step_kept turn).unchanged.1
-    have third : s3.neighbours = s2.neighbours := by
-      cases settle.prune with
-      | empty _ => rfl
-      | owed _ run => exact (prune_owed_step_kept run).unchanged.1
-    exact third.trans (second.trans first)
-  have sameRows {out : lm.State} (rows : out.neighbours = before.neighbours) :
-      (∀ entry, ArpEntryHasRow { before with now := out.now } entry → ArpEntryHasRow out entry) ∧
-      (ArpRequestsRecorded before q → ArpRequestsRecorded out q) :=
-    ⟨fun entry held => by simpa only [ArpEntryHasRow, rows] using held,
-      fun requests => requests.same (congrArg (·.val) rows)⟩
-  have tailRows {a b : lm.State} {tick : U64} {o}
-      (tail : LinkEffect.PrepareArp lm.mem tick a o b) (rows : a.neighbours = before.neighbours) :
-      (∀ entry, ArpEntryHasRow { before with now := b.now } entry → ArpEntryHasRow b entry) ∧
-      (ArpRequestsRecorded before q → ArpRequestsRecorded b q) := by
-    cases tail with
-    | quiet _ => exact sameRows rows
-    | request _ request =>
-      have clock := request_header_now_eq request
-      obtain ⟨live, stamps⟩ := sameRows rows
-      cases (LinkEffect.request_header_effect lm.mem _ _ _).mp request with
-      | early _ => exact ⟨live, stamps⟩
-      | scanned _ fail scan =>
-        have saved := fail_due_arp_keeps_record (q := q) fail
-        constructor
-        · intro entry held
-          have liveNow := live entry (by rwa [clock] at held)
-          rw [scan.frame]
-          exact saved.1 entry liveNow
-        · intro requests
-          rw [scan.frame]
-          exact saved.2 (stamps requests)
-  cases (LinkEffect.prepare_effect lm.mem before now offer after).mp ran with
-  | owed settle => exact sameRows (rowsOfSettle settle)
-  | nd settle => exact sameRows (rowsOfSettle settle)
-  | held settle _ held =>
-    have rows := rowsOfSettle settle
-    cases held <;> exact sameRows rows
-  | due settle _ _ _ _ _ _ tail =>
-    have rows := rowsOfSettle settle
-    exact tailRows tail rows
-  | idle settle _ _ _ tail => exact tailRows tail (rowsOfSettle settle)
-
-theorem prepare_now_ge {s₀ s : lm.State} {now : U64}
-    {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : lm.layer.prepare s₀ now = ok (o, s)) : min now.val (U64.max - 1) ≤ s.now.val := by
-  rw [prepare_now_eq h]; exact le_max_right _ _
 
 theorem prepare_at_output_now {s₀ s : lm.State} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
@@ -546,82 +446,5 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     · exact plainFrame_of_silent (hsil_pre e first).below_nil (hsil_pre e first).down_nil
     · trivial
     · exact plainFrame_of_silent (hsil_post e last).below_nil (hsil_post e last).down_nil
-
-private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
-    {s s' : lm.State} {q' : _root_.Link.Calls.State} {now : U64}
-    (inv' : StateInv c s' q')
-    (ht : discovery.Link.timers lm.mem s now = ok s')
-    (hd : discovery.Link.next_due lm.mem s' = ok core.num.U64.MAX) :
-    s'.due = core.num.U64.MAX := by
-  obtain ⟨hsol_max, hno_tent, hall_stale, hno_rtr⟩ :=
-    (LinkLayerNdCore.next_due_eq_max_iff inv' hd).mp rfl
-  obtain ⟨_, _, r2, d, -, -, -, next, hs'⟩ := LinkEffect.timers_steps lm.mem ht
-  have hnd_eq : (LinkEffect.linkOfRow r2).nd = s'.nd := by rw [hs']
-  have hdue_eq : s'.due = d := by rw [hs']
-  have hown_le : (LinkEffect.linkOfRow r2).nd.own_len.val ≤ 4 := by rw [hnd_eq]; exact inv'.own_len_le
-  obtain ⟨d', hd', -, hwit⟩ := LinkLayerNdCore.next_due_spec _ hown_le
-  rw [next, ok.injEq] at hd'; subst hd'
-  rw [hdue_eq]
-  rcases hwit with h1 | ⟨i, hi, o, ho, htent, -⟩ | ⟨n, hn, hnz, hdl | ⟨hwn, -⟩⟩ | ⟨r, hr, hnz, -⟩
-  · rw [h1, hnd_eq]; exact hsol_max
-  · rw [hnd_eq] at hi ho; exact absurd htent (hno_tent i hi o ho)
-  · rw [hnd_eq] at hn
-    obtain ⟨hrc, -⟩ := hall_stale n hn hnz
-    have hcf := inv'.cache_fields n hn hnz
-    have hnf : n.failed = false := by
-      cases hfl : n.failed with
-      | false => rfl
-      | true =>
-        have hinc := (inv'.cache_failed n hn hnz hfl).1
-        rw [hinc] at hrc; cases hrc
-    have hdl_val : n.deadline.val = U64.max := by
-      rw [hcf.deadline_eq hnf]; simp [cacheDeadline, hrc]
-    rw [hdl]; exact UScalar.eq_of_val_eq (by rw [hdl_val, u64_max_val])
-  · rw [hnd_eq] at hn
-    exact absurd (hall_stale n hn hnz).2 hwn
-  · rw [hnd_eq] at hr; exact absurd (hno_rtr r hr) hnz
-
-theorem prune_owed_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
-    {s s' : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s')
-    (hge : s'.due.val ≤ s'.now.val)
-    (hd : discovery.Link.next_due lm.mem s' = ok core.num.U64.MAX) :
-    s'.due = core.num.U64.MAX := by
-  rw [LinkEffect.prune_owed_eq] at hpr
-  obtain ⟨s1, q1, hs1_exec, hnow1, inv1, htm_or_lt⟩ : ∃ s1 q1,
-      (if s.now >= s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
-      s1.now = s.now ∧ StateInv c s1 q1 ∧
-      (discovery.Link.timers lm.mem s s.now = ok s1 ∨ s1.now.val < s1.due.val) := by
-    by_cases hgd : s.now >= s.due
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hgd)]
-      obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv
-      have htm := timers_post.run
-      have hnow1 := timers_post.now_eq
-      have inv1 := timers_post.inv
-      exact ⟨s1, q1, htm, hnow1, inv1, Or.inl htm⟩
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hgd)]
-      have hlt : s.now.val < s.due.val := by have : ¬ (s.due.val ≤ s.now.val) := fun h => hgd h; omega
-      exact ⟨s, q, rfl, rfl, inv, Or.inr hlt⟩
-  rw [hs1_exec, Std.bind_ok] at hpr
-  obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
-  have hexp := expire_anycast_owed_post.run
-  have hs2_eq := expire_anycast_owed_post.frame
-  have inv2 := expire_anycast_owed_post.inv
-  rw [← hnow1, hexp] at hpr
-  rw [ok.injEq] at hpr
-  subst hpr
-  obtain ⟨hsol_max, hno_tent, hall_stale, hno_rtr⟩ :=
-    (LinkLayerNdCore.next_due_eq_max_iff inv2 hd).mp rfl
-  have hs'_nd1 : s2.nd = s1.nd := by rw [hs2_eq]
-  have hs'_due1 : s2.due = s1.due := by rw [hs2_eq]
-  have hs'_now1 : s2.now = s1.now := by rw [hs2_eq]
-  rcases htm_or_lt with htm | hlt
-  · obtain ⟨d1, hd1, -, -⟩ := LinkLayerNdCore.next_due_spec s1 inv1.own_len_le
-    have hd1_max : d1 = core.num.U64.MAX :=
-      (LinkLayerNdCore.next_due_eq_max_iff inv1 hd1).mpr
-        ⟨hs'_nd1 ▸ hsol_max, hs'_nd1 ▸ hno_tent, hs'_nd1 ▸ hall_stale, hs'_nd1 ▸ hno_rtr⟩
-    rw [hs'_due1]
-    exact timers_due_max_of_next_due_max inv1 htm (hd1_max ▸ hd1)
-  · rw [hs'_due1, hs'_now1] at hge; omega
 
 end LinkLayerTop

@@ -34,10 +34,11 @@ theorem flush_row_reset_keeps_aside {slot : Usize} (run : Tcp.flush_row_reset me
   | vacant | quiet => rfl
   | owed _ _ owe => rw [owe_with_ts_keeps_aside mem owe]
 
-theorem flush_resets_first_keeps_aside {slot : Usize} {ends : conn.Ends}
-    (run : Tcp.flush_resets_first mem s slot ends = ok t) : aside t = aside s :=
+theorem flush_resets_first_keeps_aside {slot : Usize} {ends : conn.Ends} {opens : Bool}
+    (run : Tcp.flush_resets_first mem s slot ends opens = ok t) : aside t = aside s :=
   flush_resets_first_induct (P := fun t => aside t = aside s) run
-    (fun one kept => (flush_row_reset_keeps_aside mem one).trans kept) rfl
+    (fun one kept => (flush_row_reset_keeps_aside mem one).trans kept)
+    (fun marked kept => by obtain ⟨_, rfl⟩ := owed_go_first_frame marked; exact kept) rfl
 
 theorem named_mut_keeps_aside {row : Option (conn.Conn B E)} {back : Option (conn.Conn B E) → Tcp M B E R O}
     (run : stream.Tcp.named_mut mem s who = ok (row, back)) (x : Option (conn.Conn B E)) :

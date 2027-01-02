@@ -42,7 +42,7 @@ variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty : Bool}
 def ReasmSettled {im : IpMemory} (s : stackOn! lm im) : Prop := ReasmLater (ipMem im) s.ip s.last_now.val
 
 theorem reasm_steps_keep :
-    EgressLoopKeep (fun (s : p.Iface) (_ : p.D) => ReasmSettled s.stack) isIp p.driver now p.tcp p.udp where
+    EgressLoopKeep (fun (s : p.Iface) (_ : p.D) => ReasmSettled s.stack) p.driver now p.tcp p.udp where
   lower_step ran later := by
     unfold ReasmSettled
     rw [lower_step_keeps_last_now ran]
@@ -50,12 +50,15 @@ theorem reasm_steps_keep :
       (fun _ _ _ _ _ put later => later.deferred_for put) ran later
   tcp_step ran later := by
     unfold ReasmSettled
-    rw [tcp_step_keeps_last_now (out := ⟨_, _, _⟩) isIp ran]
-    exact (tcp_step_keeps_ip_property (reasmKeeper _) isIp p.driver p.tcp p.udp ran).1 later
+    rw [tcp_step_keeps_last_now (out := ⟨_, _, _⟩) _ ran]
+    exact (tcp_step_keeps_ip_property (reasmKeeper _) _ p.driver p.tcp p.udp ran).1 later
   udp_step ran later := by
     unfold ReasmSettled
     rw [udp_step_keeps_clock ran]
-    exact (udp_step_keeps_ip_property (reasmKeeper _) isIp p.driver p.tcp p.udp ran).1 later
+    exact (udp_step_keeps_ip_property (reasmKeeper _) _ p.driver p.tcp p.udp ran).1 later
+  clocks clocked later := by cases clocked; exact later
+  between := id
+  place taken later := by rw [taken.frame]; exact later
   lookups := fun ⟨_, _, same, heard⟩ later => by
     subst same
     exact heard.elim (· ▸ later) fun ran => later.same (by rw [unblocked_shape ran])
@@ -67,7 +70,7 @@ theorem reasm_steps_keep :
 /-- Once what IP owes the host itself is settled, also when there was nothing to settle. -/
 theorem PublicLoopState.settled_reasm (laws : PublicPollStepLaws p) {s settled : p.State} (here : PublicLoopState p isIp s)
     (settles : PhaseSettles p.tcp p.udp s settled) : ReasmSettled settled.ifaceState.stack := by
-  obtain ⟨m, at_, synced, _⟩ := here
+  obtain ⟨⟨m, at_, synced, _⟩, _⟩ := here
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _, _, ⟨_, owes, _⟩, _⟩ := laws.inside settles m at_ synced
   obtain ⟨_, _, _, _, _, _, live⟩ := there.ipRel.1
   exact live.routedAt.reasm_later owes.later
@@ -76,22 +79,17 @@ theorem PublicLoopState.settled_reasm (laws : PublicPollStepLaws p) {s settled :
 theorem egress_loop_reasm_later (laws : PublicPollStepLaws p) {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (here : PublicLoopState p isIp start) : ReasmSettled out.ifaceState.stack :=
-  have steps := reasm_steps_keep (p := p) (isIp := isIp) (now := now)
+  have steps := reasm_steps_keep (p := p) (now := now)
   (run.settles laws here (Settled := fun s => ReasmSettled s.ifaceState.stack) (fun _ _ => {
     lower := fun _ later ran => steps.lower_step ran later
-    drained := fun _ later drain => steps.drain drain later
-    pull := fun later _ => later
-    pullTurn := fun later _ => later
+    last := fun _ later ran => steps.lower_step ran later
+    clocks := fun _ later clocked => steps.clocks clocked later
+    inner := fun _ later _ ran => steps.turn ran later
+    gave := fun later => later
     quiet := fun later _ => later
     turn := fun _ later _ ran => have kept := steps.turn ran later; ⟨kept, fun _ => kept⟩
     inside := fun here _ settles => here.settled_reasm laws settles })
-    { lookups := fun turned later => by
-        cases turned with
-        | turn => exact later
-        | told _ heard => exact later.same (by rw [unblocked_shape heard])
-      textWaits := fun _ later => later
-      runTimers := fun _ later => later }
-    fun here => here.settled_reasm laws).2
+    (fun _ later ran => EgressEnd.settle_keeps steps.ends ran later) fun here => here.settled_reasm laws).2
 
 theorem ipNativeUnifiedRel_none_due {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}

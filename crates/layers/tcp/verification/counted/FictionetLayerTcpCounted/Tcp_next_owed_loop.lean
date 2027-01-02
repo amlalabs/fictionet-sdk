@@ -24,7 +24,7 @@ def Tcp.next_owed_loop
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
   C ((Option Std.Usize) × Clause0_Rows × Clause0_Owed × Std.Usize ×
-    Std.Usize × Std.Usize × (Array Std.U8 32#usize) × (Option
+    Std.Usize × Std.Usize × Bool × (Array Std.U8 32#usize) × (Option
     cookie.CookieCodec) × (Option Std.U64) × Std.U64 × Std.Usize × Prepared
     × output.Built × Bool × Bool × (Option
     fictionet_interface_datagrams.TooBig) × Std.U32 × Std.U64 × Std.U8 ×
@@ -44,18 +44,18 @@ def Tcp.next_owed_loop
           nth
       let i1 ← Owed.wire_len o
       _root_.Counted.C.pure (some i1, self.rows, self.owed, self.owed_start, self.owed_len,
-        self.owed_behind, self.key, self.cookies, self.cookie_sent_at,
-        self.generation, self.turn, Prepared.Reset, self.built,
-        self.reports_owed, self.advice_owed, self.too_big, self.device_mtu,
-        self.micros, self.deferred_mask, self.deferred_at, self.text_untimed,
-        self.clock, self.flows)
+        self.owed_behind, self.reply_last, self.key, self.cookies,
+        self.cookie_sent_at, self.generation, self.turn, Prepared.Reset,
+        self.built, self.reports_owed, self.advice_owed, self.too_big,
+        self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
+        self.text_untimed, self.clock, self.flows)
   else
     _root_.Counted.C.pure (none, self.rows, self.owed, self.owed_start, self.owed_len,
-      self.owed_behind, self.key, self.cookies, self.cookie_sent_at,
-      self.generation, self.turn, Prepared.Nothing, self.built,
-      self.reports_owed, self.advice_owed, self.too_big, self.device_mtu,
-      self.micros, self.deferred_mask, self.deferred_at, self.text_untimed,
-      self.clock, self.flows)
+      self.owed_behind, self.reply_last, self.key, self.cookies,
+      self.cookie_sent_at, self.generation, self.turn, Prepared.Nothing,
+      self.built, self.reports_owed, self.advice_owed, self.too_big,
+      self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
+      self.text_untimed, self.clock, self.flows)
 partial_fixpoint
 
 def Tcp.next_owed
@@ -67,8 +67,8 @@ def Tcp.next_owed
     Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
-  let (o, t, t1, i, i1, i2, a, o1, o2, i3, i4, p, b, b1, b2, o3, i5, i6, i7,
-    i8, b3, i9, a1) ←
+  let (o, t, t1, i, i1, i2, b, a, o1, o2, i3, i4, p, b1, b2, b3, o3, i5, i6,
+    i7, i8, b4, i9, a1) ←
     Tcp.next_owed_loop memoryMemoryInst self
   _root_.Counted.C.pure (o,
     {
@@ -77,21 +77,22 @@ def Tcp.next_owed
       owed_start := i,
       owed_len := i1,
       owed_behind := i2,
+      reply_last := b,
       key := a,
       cookies := o1,
       cookie_sent_at := o2,
       generation := i3,
       turn := i4,
       prepared := p,
-      built := b,
-      reports_owed := b1,
-      advice_owed := b2,
+      built := b1,
+      reports_owed := b2,
+      advice_owed := b3,
       too_big := o3,
       device_mtu := i5,
       micros := i6,
       deferred_mask := i7,
       deferred_at := i8,
-      text_untimed := b3,
+      text_untimed := b4,
       clock := i9,
       flows := a1
     })

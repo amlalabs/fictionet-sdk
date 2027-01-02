@@ -58,8 +58,8 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     cases applied <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj made; exact kept)
   have polls := PutOffWaits.polls p m.base.medium
   obtain ⟨_, _, -, there⟩ := public_call_steps call reached
-  have over (off : after.ifaceState.stack.lookups = .PutOff) : False :=
-    nomatch (call.keeps_lookups_over reached over).symm.trans off
+  have over (off : StackEffect.Tx.putOff after.ifaceState.stack.lookups) : False := by
+    rw [call.keeps_lookups_over reached over] at off; cases off
   cases call
   case poll ran => exact (polls.poll (PutOffWaits.entered held · ·) there.udp.carrier.table rfl reached ran).mono over
   case pollEgress ran =>

@@ -31,7 +31,7 @@ inductive SendTcpEth (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B
       (emitted : tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer =
         ok (s', host, written))
       (sends : driver.send (back (some written)) = ok dev') :
-      SendTcpEth driver tcp udp s set plan now dev true s'
+      SendTcpEth driver tcp udp s set plan now dev true { s' with sent := true }
         { set with tcp := { set.tcp with host := host } } dev'
 
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
@@ -64,6 +64,7 @@ theorem SendTcpEth.run (case_ : SendTcpEth driver tcp udp s set plan now dev sen
 
 /-- A change of the stack that goes through the datagram's emission goes through the send. -/
 theorem send_tcp_eth_change (change : stackOn! lm im → stackOn! lm im)
+    (marks : ∀ next, change { next with sent := true } = { change next with sent := true })
     (emits : ∀ buffer, tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst (change s) set.tcp.host plan buffer =
       (tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer >>= fun r =>
         ok (change r.1, r.2))) :
@@ -78,6 +79,6 @@ theorem send_tcp_eth_change (change : stackOn! lm im → stackOn! lm im)
   | some buffer =>
     simp only [uncurry_apply_pair, Std.bind_assoc]
     refine congrArg (Std.bind _) (funext fun ⟨_, _, _⟩ => ?_)
-    simp only [uncurry_apply_pair, Std.bind_assoc, bind_ok]
+    simp only [uncurry_apply_pair, Std.bind_assoc, bind_ok, marks]
 
 end StackEffect.Tx

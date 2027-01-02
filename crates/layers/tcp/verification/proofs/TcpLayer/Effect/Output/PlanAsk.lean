@@ -9,7 +9,7 @@ import TcpLayer.Effect.Seq.Reached
 `plan_ask` plans an empty ACK at SND.NXT - 1 that asks the peer for an answer, or nothing. While the
 row probes a closed window that is the window's probe (RFC 9293 section 3.8.6.1), due when it is owed
 or its time has come (`probeAt`). Else it is a keep-alive (section 3.8.4), when one is owed with
-nothing outstanding. An acknowledgment owed goes first (`askDue`).
+nothing outstanding. An acknowledgment owed goes first, but only one before a probe (`askDue`).
 
 `plan_ask_eq` states the run, and is the only proof that unfolds `output.Conn.plan_ask`. -/
 
@@ -26,18 +26,35 @@ variable {B E : Type}
 
 /-- An empty segment that asks for an answer goes now. -/
 def askDue (self : conn.Conn B E) : Bool :=
-  (if probing self then
-      (match self.incarnation.retrans.probe_owed with | .No => false | .Owed => true) ||
-        decide ((probeAt self).val ≤ self.now.val ∧ (probeAt self).val < seq.FAR.val)
-    else
-      (match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
-        decide (self.incarnation.send.max = self.incarnation.send.una)) &&
-    !self.incarnation.ack_owed
+  if probing self then
+    match self.incarnation.retrans.probe_owed with
+    | .Next => true
+    | .Owed => !self.incarnation.ack_owed
+    | .No => decide ((probeAt self).val ≤ self.now.val ∧ (probeAt self).val < seq.FAR.val) &&
+        !self.incarnation.ack_owed
+  else
+    (match self.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
+      decide (self.incarnation.send.max = self.incarnation.send.una) && !self.incarnation.ack_owed
 
-/-- An acknowledgment owed goes first. -/
-theorem ack_not_owed_of_askDue {self : conn.Conn B E} (due : askDue self = true) :
-    self.incarnation.ack_owed = false := by
-  simpa using (Bool.and_eq_true_iff.mp due).2
+/-- An acknowledgment owed goes first, unless one went before the probe already. -/
+theorem ack_not_owed_of_askDue {self : conn.Conn B E} (due : askDue self = true)
+    (first : self.incarnation.retrans.probe_owed ≠ .Next) : self.incarnation.ack_owed = false := by
+  unfold askDue at due
+  cases owed : self.incarnation.retrans.probe_owed with
+  | Next => exact absurd owed first
+  | _ => split at due <;> simp_all
+
+/-- On a closed window the segment is a probe that is owed, or whose time has come. -/
+theorem probe_due_of_askDue {self : conn.Conn B E} (due : askDue self = true) (on : probing self = true) :
+    self.incarnation.retrans.probe_owed ≠ .No ∨
+      (probeAt self).val ≤ self.now.val ∧ (probeAt self).val < seq.FAR.val := by
+  unfold askDue at due
+  rw [ite_eq_left on] at due
+  cases owed : self.incarnation.retrans.probe_owed with
+  | No =>
+    simp only [owed, Bool.and_eq_true, decide_eq_true_eq] at due
+    exact .inr due.1
+  | Owed | Next => exact .inl nofun
 
 /-- Off a closed window the segment is a keep-alive, and one is owed. -/
 theorem keep_alive_owed_of_askDue {self : conn.Conn B E} (due : askDue self = true) (quiet : probing self = false) :
@@ -55,8 +72,10 @@ theorem askDue_later {self : conn.Conn B E} {now : U64} (later : self.now.val �
   rw [show probing { self with now := now } = probing self from probing_frame rfl rfl,
     show probeAt { self with now := now } = probeAt self from rfl]
   split at due
-  · simp only [↓reduceIte, *, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at due ⊢
-    exact ⟨due.1.imp_right fun reached => ⟨reached.1.trans later, reached.2⟩, due.2⟩
+  · cases owed : self.incarnation.retrans.probe_owed <;>
+      simp only [↓reduceIte, *, Bool.and_eq_true, decide_eq_true_eq] at due ⊢
+    · exact ⟨⟨due.1.1.trans later, due.1.2⟩, due.2⟩
+    · exact due
   · simp only [↓reduceIte, *, Bool.false_eq_true]
 
 /-- The effect lemma of `plan_ask`, the only proof that unfolds it. -/

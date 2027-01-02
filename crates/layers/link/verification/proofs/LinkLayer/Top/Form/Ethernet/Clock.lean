@@ -1,6 +1,6 @@
 import LinkLayer.Top.Form.StartTick
 import LinkLayer.Effect.Discovery.ArpKeptRx
-import LinkLayer.Lemmas.NoHangs.PrepareNone
+import LinkLayer.Top.Deps.PrepareRuns
 import LinkLayer.Top.Form.Ethernet.Pull
 import LinkLayer.Top.Form.Setters.Clock
 import LinkLayer.Top.Form.Setters.Keeps
@@ -500,38 +500,7 @@ theorem LinkClockRel.prepare_recovers_stateInv {c₀ : _root_.Link.Calls.Config}
   obtain ⟨-, ha2, -⟩ := link_advance_agrees_with_target body.clock_le hreach
   have hprep_t : lm.layer.prepare { s with now := targetClock } pollNow = ok (o, s') :=
     (ReachedClock.prepare body.clock_le hreach).symm.trans hprep
-  refine ⟨hprep_t, ?_⟩
-  cases o with
-  | none =>
-    obtain ⟨hinv', hnow', -⟩ := LinkNoHangs.prepare_none_read body.at_target.inv body.at_target.solicit_at hprep_t
-    have hnow_eq : LinkEffect.advancedNow targetClock pollNow = Machines.callNow pollNow := by
-      have := congrArg Link.now ha2; simpa [LinkEffect.advancedLink] using this
-    exact ⟨hnow'.trans hnow_eq, hinv'⟩
-  | some hd =>
-    have run := (LinkEffect.prepare_effect lm.mem { s with now := targetClock } pollNow (some hd) s').mp hprep_t
-    have read {s1 s2 s3 : lm.State} (settle : LinkEffect.PrepareSettle lm.mem { s with now := targetClock } pollNow s1 s2 s3) :
-        s3.now = Machines.callNow pollNow ∧ ∃ q3, StateInv (effectiveConfig c₀ cs) s3 q3 := by
-      obtain ⟨q3, post⟩ := LinkLayerWakeProgress.settle_post body.at_target.inv settle
-      obtain rfl := Library.ok_inj ((LinkEffect.advance_eq lm.mem _ pollNow).symm.trans settle.advance)
-      exact ⟨post.now_eq.trans (congrArg Link.now ha2), q3, post.inv⟩
-    cases run with
-    | owed settle => exact read settle
-    | nd settle => exact read settle
-    | due settle _ _ _ _ _ hdue harp =>
-      obtain ⟨hnow3, _, inv3⟩ := read settle
-      obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec _ inv3.own_len_le
-      cases Library.ok_inj (hdue.symm.trans hd')
-      cases harp with
-      | request _ hreq =>
-        obtain ⟨o', sr, _, qr, post⟩ := LinkLayerArp.request_header_spec (inv3.with_due hdb)
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj (hreq.symm.trans post.run)
-        exact ⟨by rw [post.frame]; exact hnow3, qr, post.inv⟩
-    | idle settle _ _ _ harp =>
-      obtain ⟨hnow3, _, inv3⟩ := read settle
-      cases harp with
-      | request _ hreq =>
-        obtain ⟨o', sr, _, qr, post⟩ := LinkLayerArp.request_header_spec inv3
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj (hreq.symm.trans post.run)
-        exact ⟨by rw [post.frame]; exact hnow3, qr, post.inv⟩
+  obtain ⟨clock, inv'⟩ := LinkLayerTop.prepare_ran body.at_target.inv hprep_t
+  exact ⟨hprep_t, clock.trans (congrArg Link.now ha2), inv'⟩
 
 end LinkLayerForm

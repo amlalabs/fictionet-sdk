@@ -41,6 +41,7 @@ theorem synAck_window_probe_sync {Bf Rn : Type} {before row : conn.Conn Bf Rn} {
   rw [estBurst_eq_cons, List.append_cons]
   exact TcpLayerTopFrame.windowProbes_append_silent _ (estTail_silent x.t rtt cg urg)
     (.acked ack taken (fun _ _ => asks) (fun _ _ probed => absurd (.inl (by rwa [retrans] at probed)) none_)
+      (fun _ _ next => by rw [retrans] at next; cases (no_probe none_).2.symm.trans next)
       fun _ _ => by rw [retrans]; exact ⟨rfl, rfl, rfl⟩)
 
 end TcpLayerTopHandshakeSynSentEstFields

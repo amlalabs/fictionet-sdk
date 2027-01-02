@@ -60,19 +60,6 @@ inductive RowTaken (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8
   | again {row ticked next now} (tick : TickRun bR bM eR eM row now ticked) (live : ticked.incarnation.state ≠ .Closed)
       (taken : RowTaken net bytes syns decoded ticked next) : RowTaken net bytes syns decoded row next
 
-/-- Only a row in LISTEN is confirmed by a cookie. -/
-private theorem confirm_other {s after : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
-    {net : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {syns : Syns} {now : U64} {mtu : U32} (read : (rowOps).row s.rows i = ok (some row))
-    (other : row.incarnation.state ≠ .Listen)
-    (run : cookie.Tcp.confirm_cookie mem s i net decoded sg syns now mtu = ok after) : after = s := by
-  have same : ∀ {x}, (rowOps).row s.rows i = ok (some x) → x = row :=
-    fun e => Option.some.inj (Library.ok_inj (e.symm.trans read))
-  cases (TcpEffect.open_cookie_listener_effect mem s i net decoded sg syns now mtu after).mp run with
-  | noKey | flags | noRow | notListen => rfl
-  | noCookie _ _ slot state | noRoute _ _ slot state | synIgnored _ _ slot state | vacant _ _ slot state
-  | seated _ _ slot state => exact absurd (same slot ▸ state) other
-
 /-- The timers of the row in the place `i` run, and say whether they closed it. -/
 theorem slot_ticked (laws : TcpStorageLaws mem) {h ticked : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (slot : SlotSome mem h i row)
@@ -123,7 +110,8 @@ private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw 
     have live : c.incarnation.state ≠ .Closed := fun gone => by
       rw [gone] at isClosed; cases isClosed
     obtain ⟨_, _, _, read⟩ := id there
-    obtain rfl : ticked' = confirmed := (confirm_other read notListen confirm).symm
+    obtain rfl : ticked' = confirmed := ((SegmentSteps.listens_of_confirm confirm).resolve_right fun ⟨_, seen, listens⟩ =>
+      notListen (Option.some.inj (Library.ok_inj (read.symm.trans seen)) ▸ listens)).symm
     have none_ {offers handed} (handoff : Tcp.time_wait_handoff mem ticked' i net decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss mtu = ok (offers, handed)) : handed = none :=
       (Prod.mk.inj (Library.ok_inj (handoff.symm.trans
@@ -179,11 +167,10 @@ theorem row_taken (laws : TcpStorageLaws mem)
     simp only [OneConnection, TcpLayerFindFor.Answers, SlotSome, count, reads]
     exact ⟨one, slot⟩
   cases segmentRoute_of_take laws run with
-  | @general host final _ _ _ _ start _ named run rows =>
+  | @general host _ _ _ _ start _ named run =>
     obtain ⟨one, slot⟩ := onHost start
     have look : lookOf mem host net _ _ _ = _ :=
       (named decoded decode one).trans (TcpLayerFlow.find_for_of_matched laws.rows one slot matched)
-    simp only [SlotSome, ← rows]
     cases looked_to_run mem run with
     | dropped bad => cases Library.ok_inj (decode.symm.trans bad)
     | ignored again seg ignore =>

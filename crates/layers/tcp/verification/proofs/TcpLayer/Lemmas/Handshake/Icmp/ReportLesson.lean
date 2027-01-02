@@ -2,11 +2,14 @@ import DatagramsInterface.Effect.TooBig
 import Library
 import TcpLayer.Effect.Icmp.SentUnacknowledged
 import TcpLayer.Effect.Tcp.Report
+import TcpLayer.Effect.Tcp.ArriveReady
+import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Quoted
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Errored
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Late.ClosedRow
 
 /-! # What `Tcp::report` keeps for the layer below
 
@@ -35,7 +38,8 @@ structure Quotes (e : fictionet_interface_datagrams.Errored (Slice U8)) (row : c
 
 /-- What `Tcp::report` finds: no open connection sent the segment that the error quotes, and it keeps no
 lesson; or the row of the connection that sent it, and it keeps the lesson if the segment is not
-acknowledged yet. -/
+acknowledged yet. A hard error for such a segment ends a connection
+that is being opened, and one for another segment changes nothing. -/
 inductive ReportFinds (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow)
     (e : fictionet_interface_datagrams.Errored (Slice U8)) : Prop
   | nothing (kept : s'.too_big = none)
@@ -46,6 +50,10 @@ inductive ReportFinds (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw
       (lift : seq.lift_seq row.send.una number = ok pos)
       (kept : s'.too_big = if row.send.una ≤ pos ∧ pos < row.send.max then
         DatagramsEffect.erroredTooBigOf e else none)
+      (ended : icmp.reading (DatagramsEffect.erroredMessageOf e) (tcpErroredOf e).ipv6 = ok .Hard →
+        row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
+        ∀ next, SlotSome mem s' i next → next.incarnation.state = .Closed ∨ next.incarnation.state = .Listen ∨
+          next = row ∧ ¬ (row.send.una ≤ pos ∧ pos < row.send.max))
 
 theorem report_finds (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {e : fictionet_interface_datagrams.Errored (Slice U8)}
@@ -169,22 +177,42 @@ theorem report_finds (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨message, isMessage, run⟩ := bind_ok_inv run
     rw [taken, bind_ok] at run
     simp only [uncurry_apply_pair] at run
+    rw [DatagramsEffect.errored_message_eq] at isMessage
+    obtain rfl := ok_inj isMessage
     rw [DatagramsEffect.icmp_message_too_big_eq, bind_ok, TcpEffect.sent_unacknowledged_eq] at run
     obtain ⟨unacknowledged, sent, run⟩ := bind_ok_inv run
     obtain ⟨pos, lift, sent⟩ := bind_ok_inv sent
     obtain rfl := ok_inj sent
     obtain ⟨lesson, learned, run⟩ := bind_ok_inv run
-    obtain ⟨⟨effect, row1⟩, _, run⟩ := bind_ok_inv run
+    obtain ⟨⟨effect, row1⟩, told, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
+    obtain ⟨_, aborts, run⟩ := bind_ok_inv run
+    obtain ⟨row2, closes, run⟩ := bind_ok_inv run
     obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨row2, _, run⟩ := bind_ok_inv run
     obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    have written {next} (there : SlotSome mem s' i next) : next = row2 := by
+      obtain ⟨_, -, -, there⟩ := there
+      have back := ((laws.rows.2.1 _ _ _ _ taken row2).2 i).trans (ite_eq_left rfl)
+      split at run <;> obtain rfl := ok_inj run <;> exact Option.some.inj (ok_inj (there.symm.trans back))
     have kept : s'.too_big = lesson := by
       split at run <;> obtain rfl := ok_inj run <;> rfl
     refine .row i row number pos slot four ⟨six, by rw [ends]; exact pair, sequence⟩ lift (kept.trans ?_)
-    rw [DatagramsEffect.errored_message_eq] at isMessage
-    obtain rfl := ok_inj isMessage
+      fun hard opening next there => ?ended
+    case ended =>
+      obtain rfl := written there
+      generalize answer : (effect, row1) = out at told
+      cases (TcpEffect.icmp_error_with_quote_effect ..).mp told with
+      | ordinary said =>
+        obtain rfl := ok_inj (said.symm.trans hard)
+        obtain ⟨rfl, -⟩ := Prod.mk.inj answer
+        rcases opening with is | is <;> simp only [is, ite_true] at aborts <;> obtain rfl := ok_inj aborts <;>
+          exact (TcpLayerLate.hard_closed closes).imp_right .inl
+      | outside _ _ position out =>
+        obtain rfl := ok_inj (position.symm.trans lift)
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj answer
+        obtain rfl := ok_inj aborts
+        exact .inr (.inr ⟨(ok_inj closes).symm, fun inside => out.elim (not_lt_of_ge inside.1) (not_le_of_gt inside.2)⟩)
+      | quench said | tooBig said | tooBigRetry said => cases ok_inj (said.symm.trans hard)
     rw [DatagramsEffect.errored_too_big_eq] at learned
     have v6 : (tcpErroredOf e).ipv6 = DatagramsEffect.erroredIsIpv6 e := by
       have := (errored_ipv6_spec e).symm.trans (DatagramsEffect.errored_ipv6_eq e)
@@ -210,5 +238,22 @@ theorem report_finds (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
           rw [show e.icmp = DatagramsEffect.erroredMessageOf e from rfl, quiet]
           exact Bool.false_ne_true)).symm
       next => rfl
+
+/-- The arrival of an ICMP error steps the clock and reports the error. -/
+theorem arrive_finds (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {proto : U8}
+    {e : fictionet_interface_datagrams.Errored (Slice U8)} {answer}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (answer, s')) : ReportFinds mem s s' e := by
+  replace run := (TcpEffect.Tcp.arrive_ready_mtu_eq mem s now (.Upward (.Error proto e))).symm.trans run
+  obtain ⟨⟨_, stepped⟩, clock, run⟩ := bind_ok_inv run
+  obtain ⟨reported, report, run⟩ := bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨-, is⟩ := TcpLayerStepClock.step_clock_ok mem clock
+  have rows : stepped.rows = s.rows := by rw [is]
+  have found := report_finds laws (rows ▸ counted) report
+  rw [is] at found
+  cases found with
+  | nothing kept unmatched => exact .nothing kept unmatched
+  | row i row number pos slot four quotes lift kept ended => exact .row i row number pos slot four quotes lift kept ended
 
 end TcpLayerTopHandshakeIcmpLesson

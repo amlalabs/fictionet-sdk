@@ -1,12 +1,11 @@
 import StackProofs.Top.Glue.PollRefusedRound
-import StackProofs.Top.Glue.PollRefusedRun
+import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollEgressPhase
 
 /-! # The egress loop, by what its steps answered
 
 The same shapes as `UntilRun`, `UntilBlockedRun`, `ResumeRun` and `EgressLoopRun`, over
-`EgressRoundAnswered`. The last index of each is true exactly when no lower step, no drain
-and no turn of the run answered Full. -/
+`EgressRoundAnswered`. The last index of each is true exactly when the device refused no frame of the run. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -43,7 +42,7 @@ theorem EgressRoundsAnswered.held {isIp udpEmpty tcpIdle : Bool} {driver : devic
     {before changed noFull : Bool} {ended : EgressEnd}
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed ended noFull)
     (held : ended = .full) (none_ : noFull = true) :
-    ¬ iface.egress.LOCAL_TURN_LIMIT ≤ out.ifaceState.local_turns ∧ NoPlaceInside out.ifaceState := by
+    HeldInside out.ifaceState := by
   induction run with
   | stop done =>
     cases done with
@@ -52,28 +51,30 @@ theorem EgressRoundsAnswered.held {isIp udpEmpty tcpIdle : Bool} {driver : devic
       split at held
       · cases held
       · exact ⟨‹_›, place none_⟩
-    | retryFull | retryBlocked => cases none_
     | _ => cases held
-  | next _ _ ih => exact ih held (noFull_and.mpr none_).2
+  | next _ _ ih => exact ih held (Bool.and_eq_true_iff.mp none_).2
 
 /-- One phase: what IP owes the host itself, the first drain, then the rounds when the drain may continue, and what its end
 asks for. -/
 inductive EgressPhaseAnswered (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) : State → Bool → State → Bool → Bool → Bool → Prop
-  /-- A step of the first drain answered Full. -/
-  | full {start begins out : State} {stack : stackOn! lm im} {dev : D} {before marked changed : Bool}
+  /-- The first drain answered Full: the device refused a frame, or a packet to the host itself had no place inside. -/
+  | full {start begins mid out : State} {before marked changed noFull : Bool}
       (inside : PhaseSettles tcp udp start begins)
-      (lower : LowerDrain driver now begins.ifaceState.stack begins.dev before stack dev false marked)
-      (settled : EgressEnd.full.settle tcp udp { begins with ifaceState := { begins.ifaceState with stack }, dev } marked =
-          ok ((changed, false), out)) :
-      EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed false false
-  | ready {start begins mid out : State} {stack : stackOn! lm im} {dev : D} {before after marked changed resume noFull : Bool}
-      {ended : EgressEnd} (inside : PhaseSettles tcp udp start begins)
-      (lower : LowerDrain driver now begins.ifaceState.stack begins.dev before stack dev true after)
-      (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp
-        { begins with ifaceState := { begins.ifaceState with stack }, dev } after mid marked ended noFull)
-      (settled : ended.settle tcp udp mid marked = ok ((changed, resume), out)) :
+      (lower : LowerDrain isIp driver now tcp udp begins before .Full mid marked)
+      (place : noFull = true → HeldInside mid.ifaceState)
+      (settled : EgressEnd.full.settle tcp udp mid marked = ok ((changed, false), out)) :
+      EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed false noFull
+  /-- A transport of the first drain asks IP again. -/
+  | again {start begins mid out : State} {before marked changed resume : Bool} (inside : PhaseSettles tcp udp start begins)
+      (lower : LowerDrain isIp driver now tcp udp begins before .Retry mid marked)
+      (settled : EgressEnd.again.settle tcp udp mid marked = ok ((changed, resume), out)) :
+      EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume true
+  | ready {start begins mid last out : State} {before after marked changed resume noFull : Bool} {ended : EgressEnd}
+      (inside : PhaseSettles tcp udp start begins) (lower : LowerDrain isIp driver now tcp udp begins before .Nothing mid after)
+      (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp mid after last marked ended noFull)
+      (settled : ended.settle tcp udp last marked = ok ((changed, resume), out)) :
       EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull
 
 /-- The phases that are taken again: each after a whole pull phase and over all queues, up to the first that

@@ -24,14 +24,15 @@ variable {B E : Type}
 
 theorem seat_syn_iss_waiter {row out : conn.Conn B E}
     {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
-    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) (due : row.incarnation.isn = .Due) : Keeps out row := by
+    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) (due : row.incarnation.isn = .Due)
+    (opening : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) : Keeps out row := by
   rw [seat_syn_iss_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
   cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;>
-    exact .of_same rfl rfl rfl id (fun _ => id) (le_refl _) (dial := .of_due rfl rfl due)
+    exact .of_opening rfl rfl rfl opening (dial := .of_due rfl rfl due)
 
 theorem seat_syn_iss_state {row out : conn.Conn B E}
     {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
@@ -65,24 +66,24 @@ theorem seat_syn_iss_marker {row out : conn.Conn B E}
   cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> rfl
 
 private def PlanKeeps (out row : conn.Conn B E) : Prop :=
-  Keeps out row ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6
+  Keeps out row ∧ out.incarnation.state = row.incarnation.state ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6
 
 private theorem PlanKeeps.trans {first mid last : conn.Conn B E}
     (late : PlanKeeps last mid) (early : PlanKeeps mid first) : PlanKeeps last first :=
-  ⟨late.1.trans early.1, late.2.trans early.2⟩
+  ⟨late.1.trans early.1, late.2.1.trans early.2.1, late.2.2.trans early.2.2⟩
 
 private theorem restart_after_idle_waiter {row out : conn.Conn B E} {now : U64} {reduced : Bool}
     (run : output.Conn.restart_after_idle iR iM eR eM row now = ok (reduced, out)) :
     PlanKeeps out row := by
   obtain ⟨_, _, _, rfl⟩ := restart_after_idle_shape iR iM eR eM run
-  exact ⟨by keeps_row, rfl⟩
+  exact ⟨by keeps_row, rfl, rfl⟩
 
 private theorem hold_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.hold iR iM eR eM row now = ok out) :
     PlanKeeps out row := by
   cases (hold_effect iR iM eR eM row now out).mp run with
   | mk arm _ _ =>
-    cases (arm_persist_effect iR iM eR eM row now _).mp arm <;> exact ⟨by keeps_row, rfl⟩
+    cases (arm_persist_effect iR iM eR eM row now _).mp arm <;> exact ⟨by keeps_row, rfl, rfl⟩
 
 open Lean Elab Tactic Meta in
 elab "plan_waiter_step " h:ident : tactic => withMainContext do
@@ -136,11 +137,12 @@ private theorem plan_row_keeps {row out : conn.Conn B E} {key : Array U8 32#usiz
     cases want
     · simp only [Bool.false_eq_true, ↓reduceIte] at seat
       obtain rfl := Library.ok_inj seat
-      exact ⟨by keeps_row, rfl⟩
+      exact ⟨by keeps_row, rfl, rfl⟩
     · simp only [↓reduceIte] at seat
-      have kept := seat_syn_iss_waiter seat ((synUnsent_true _).mp (Library.ok_inj ((syn_unsent_eq ..).symm.trans asked))).1
+      obtain ⟨due, opening, -⟩ := (synUnsent_true _).mp (Library.ok_inj ((syn_unsent_eq ..).symm.trans asked))
+      have kept := seat_syn_iss_waiter seat due opening
       have marker := seat_syn_iss_marker (row := { row with now := clock }) seat
-      exact ⟨kept.trans (by keeps_row), marker⟩
+      exact ⟨kept.trans (by keeps_row), seat_syn_iss_state (row := { row with now := clock }) seat, marker⟩
   obtain ⟨resumed, resume, choiceRun⟩ := Library.bind_ok_inv planRun
   clear planRun
   have resumedWaiter : PlanKeeps resumed row := by
@@ -176,7 +178,13 @@ theorem plan_row_marker {row out : conn.Conn B E} {key : Array U8 32#usize} {mic
     {built next : output.Built} {now : U64} {result : U8}
     (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
     out.incarnation.wait_v6 = row.incarnation.wait_v6 :=
-  (plan_row_keeps run).2
+  (plan_row_keeps run).2.2
+
+theorem plan_row_state {row out : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
+    {built next : output.Built} {now : U64} {result : U8}
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
+    out.incarnation.state = row.incarnation.state :=
+  (plan_row_keeps run).2.1
 
 #print axioms plan_row_waiter
 #print axioms plan_row_marker

@@ -116,7 +116,7 @@ theorem resolve4 {address : U32} (rests : ArpRests a b) (run : Link.resolve4 lm.
       rw [known] at pending
       cases pending
 
-theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.write_request lm.mem b out = ok (c, out')) :
+theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.write_request lm.mem b out = ok (true, c, out')) :
     ArpRests a c := by
   have table := neighbourReadyKeeper.writeRequest rests.table run
   obtain ⟨at_, count, wanted, len, none, some⟩ := write_request_effect lm.mem run
@@ -124,7 +124,7 @@ theorem write_request {out out' : Slice U8} (rests : ArpRests a b) (run : Link.w
   · rw [none same]; exact rests
   · have addressed : b.addresses_len ≠ 0#usize := fun none_ => same
       (Library.ok_inj (wanted.symm.trans ((wanted_effect lm.mem _ _ _).mpr (.unaddressed len none_))))
-    obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, kept⟩ := some same
+    obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, -, kept⟩ := some same
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
     obtain ⟨_, read, wrote⟩ := nb_index_mut_bounds _ _ _ _ index
     refine rests.written (new := { row with kept := .Unresolved, sent, asked := .At b.now }) table addressed read

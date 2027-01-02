@@ -311,7 +311,7 @@ reset record (`ack = 0`, `flags = RST`). -/
 def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32) : Owed :=
   { ends := ends, seq := seqNo, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16, tos := tos, hop_limit := hop,
-    ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
+    ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr, goes_first := false }
 
 /-- A row at either side of the handshake whose first SYN has yet to go. -/
 def FirstSynPending {B E : Type} (row : conn.Conn B E) : Prop :=

@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 
 /-! # Installed static-route preservation across egress steps
 
-`lower_step`, `LowerDrain`, `tcp_step` and `udp_step` make no configuration, so each keeps IP's settings (`SameSettled`):
+`lower_step`, `tcp_step` and `udp_step` make no configuration, so each keeps IP's settings (`SameSettled`):
 the routes of both families and how many there may be. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -32,14 +32,6 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : fict
     (fun _ _ _ _ _ ran kept => kept.trans (SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws ran)).settled)
     step (.refl _)
 
-theorem lower_drain_keeps_installed_routes {driver : device.Device D} {now : fictionet_core.Time}
-    {s out : stackOn! lm im} {dev outDev : D} {before continues marked : Bool}
-    (run : LowerDrain driver now s dev before out outDev continues marked) :
-    SameSettled s.ip out.ip := by
-  induction run with
-  | idle step | blocked step | retry step => exact lower_step_keeps_installed_routes step
-  | sent step _ ih | dropped step _ _ ih => exact (lower_step_keeps_installed_routes step).trans ih
-
 theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
@@ -59,7 +51,6 @@ theorem udp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
   (udp_step_keeps_ip_property (settledKeeper _).toIpSendKeeper isIp driver tcp udp step).imp_left (· (.refl _))
 
 #print axioms lower_step_keeps_installed_routes
-#print axioms lower_drain_keeps_installed_routes
 #print axioms tcp_step_keeps_installed_routes
 #print axioms udp_step_keeps_installed_routes
 

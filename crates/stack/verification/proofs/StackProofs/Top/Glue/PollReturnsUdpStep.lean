@@ -57,8 +57,7 @@ private theorem prepare_udp_ip_returns {s : stackOn! p.link p.ip} (at_ : LowerAt
   | some unit =>
     have sends := some_ unit rfl
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
-    obtain ⟨sending, header, which⟩ := carries.stack_header .Second
-    rw [StackEffect.Tx.tx_ip_header_turn] at header
+    obtain ⟨sending, header, which⟩ := carries.stack_header
     obtain ⟨home, answer, found⟩ := at_.header_found unit.requested (outside := sending)
     rw [← header] at found
     cases answer with
@@ -172,7 +171,7 @@ private theorem prepare_udp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
         obtain ⟨u', refuses⟩ := sends.unsent said
         exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpEth.refused run carries.header sendTo answers refuses away).run, nofun⟩
       | later sendTo wants =>
-        obtain ⟨_, asks⟩ := StackEffect.Tx.ask_returns (s := { s with link := link, turn := .Second })
+        obtain ⟨_, asks⟩ := StackEffect.Tx.ask_returns (s := { s with link := link })
           ((called.send_to sendTo).takes_known_returns hd.requested.next_hop) wants
         obtain ⟨after, u', defers⟩ := unresolved_returns sends asks fun _ six => by
           cases family : unit.requested.destination with
@@ -193,6 +192,18 @@ private theorem prepare_udp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
         split
         · rename_i less; exact low less
         · rename_i more; exact high more
+
+/-- On Ethernet the question of what UDP has to send returns. -/
+theorem PublicTurnReady.udp_prepare_returns {before : p.State} {finds : Prop} (ready : PublicTurnReady p before m finds)
+    (reached : PublicReached p before m) (eth : m.base.medium = .Ethernet) :
+    ∃ r, tx.Stack.prepare_udp_eth p.link.mem p.ip.mem UdpMem before.ifaceState.stack before.sockets.udp.udp = ok r := by
+  have own := TurnLimit.prepare_udp_eth_free UdpMem (unlimitedStack before.ifaceState.stack)
+    (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) before.sockets.udp.udp
+  obtain ⟨_, _, _, run, -⟩ := prepare_udp_eth_returns ready.lowerAt (ready.lowerAt.medium.trans eth)
+    (reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq p.link.mem _ _))
+    (reached.udp_prepares before.ifaceState.stack.last_now)
+  rw [run, bind_tc_eq, Std.bind_ok, TurnLimit.limited_back] at own
+  exact ⟨_, own⟩
 
 private theorem emit_udp_eth_returns {s s' : stackOn! p.link p.ip} {u : UdpState} {plan : tx.EthPlan}
     (planned : EthPlanned m s s' u plan) (out : Slice U8) (room : plan.frame_len.val ≤ out.length) :

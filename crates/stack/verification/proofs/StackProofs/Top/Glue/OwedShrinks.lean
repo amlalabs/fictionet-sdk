@@ -1,9 +1,11 @@
 import IpLayer.Top.Wrap
 import IpLayer.Top.Admission.TakesLocal
 import IpLayer.Top.FrameGone
+import IpLayer.Top.LocalCall
 import IpLayer.Top.PrepareOwes
 import IpLayer.Top.ReasmKept
 import IpLayer.Top.RoutesClock
+import IpLayer.Top.SendKeepsRouting
 import IpLayer.Top.WaitsInside
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
@@ -102,6 +104,13 @@ theorem OwesAt.call {op : IpOp} (sends : op.own ∨ op.asks) (ran : IpNativeCall
   | lowerProgress run =>
     rcases IpEffect.ip_lower_progress_effect (ipMem im) a with same | same <;>
       (cases Library.ok_inj (same.symm.trans run); exact still rfl rfl rfl rfl rfl)
+  | clocks ticks drops =>
+    have ticked := set_now_keeps_routing ticks
+    have kept := ticked.trans (settle_owed_keeps_routing drops)
+    have moves := (LocalCall.ticks ticks).kept.toClockMoves.trans (LocalCall.drops drops).kept.toClockMoves
+    obtain ⟨_, left, went, owes, -⟩ :=
+      IpLayerFrontFitting.settle_owed_drops_six (ticked.payload ▸ at_.payload) ((set_now_moves_clock ticks).ring ▸ at_.owes) drops
+    exact ⟨left, went.suffix, at_.next owes went.suffix kept.routing kept.payload moves.clock moves.late rfl, kept.routing⟩
   | pathMtuClock run =>
     have moves := path_mtu_clock_moves run
     have kept := path_mtu_clock_keeps_routing run

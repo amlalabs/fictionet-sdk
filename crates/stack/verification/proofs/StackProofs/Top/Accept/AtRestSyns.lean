@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Top.Accept.AgainDue
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.LimitPassed
@@ -48,7 +49,7 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
   · obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
     obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
     exact .inr (.unsent (put_off_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩
-      (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 run later reads' named' now' live begun unsent)))
+      (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 (TcpTop.row_wakes stood.with_.reached.tcp.1 run) later reads' named' now' live begun unsent)))
   refine or_iff_not_imp_left.mpr fun none_ => lost_unsent stood rest dialled
     ⟨cs, c, _, named, reads, now, took, live, ends, unsent, fun tx sent isSyn => ?_⟩
   obtain ⟨x, entry, more, is⟩ := stood.dial_sent dialled named reads now sent

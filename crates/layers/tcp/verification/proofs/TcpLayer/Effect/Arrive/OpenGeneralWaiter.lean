@@ -185,18 +185,6 @@ private theorem crossing_arrived_marker {row next : conn.Conn B E} {seg : arrive
     next.incarnation.state = row.incarnation.state ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
   cases (crossing_syn_ack_arrived_effect iR iM eR eM row seg next).mp run <;> exact ⟨rfl, rfl⟩
 
-private theorem reset_ends_handshake {row next : conn.Conn B E}
-    (run : arrive.Conn.reset iR iM eR eM row = ok next) :
-    next.incarnation.state = .Listen ∨ next.incarnation.state = .Closed := by
-  cases (TcpLayerReset.reset_effect iR iM eR eM row next).mp run with
-  | listen _ _ listen refresh =>
-    exact .inl ((TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ refresh).2.1.trans
-      (TcpLayerArrive.passive_back_to_listen_state iR iM eR eM _ _ listen))
-  | close _ _ close _ _ _ refresh =>
-    rw [close_row_eq] at close
-    obtain rfl := Library.ok_inj close
-    exact .inr (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ refresh).2.1
-
 private theorem acknowledge_syn_marker {row next : conn.Conn B E} {seq : U32} {offered ack : U64}
     (run : arrive.Conn.ack_of_syn iR iM eR eM row seq offered ack = ok next) :
     next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
@@ -269,7 +257,7 @@ theorem arrive_open_general_with_syn_received_marker {row next : conn.Conn B E} 
   cases (arrive_open_general_with_effect iR iM eR eM row seg bytes sack len ce reply next).mp run with
   | reset _ reset =>
     cases (arrive_reset_effect iR iM eR eM row seg.seq _).mp reset with
-    | reset _ endRow => exact .inr (reset_ends_handshake endRow)
+    | reset _ endRow => exact .inr ((reset_ended endRow).1)
     | challenge_not_owed _ _ _ _ owe _ | challenge_owed _ _ _ _ owe _ =>
       have kept := (owe_challenge_ack_frame owe).2
       exact .inl kept

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.TcpGiveUp
+import StackProofs.Effect.Sockets.TcpSettle
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 
 /-! # Translated TCP `listen`, `leave`, `remove_tcp`, and `release_tcp` handle proofs

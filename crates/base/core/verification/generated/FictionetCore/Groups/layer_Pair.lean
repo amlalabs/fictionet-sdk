@@ -38,6 +38,7 @@ structure layer.Pair (A : Type _) (B : Type _) (Clause0_Below : Type _)
   second : B
   second_number : Std.U8
   turn : layer.Turn
+  chosen : layer.Turn
   holder : layer.Turn
 
 /-- [fictionet_core::layer::{fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}::new]:
@@ -73,6 +74,7 @@ def layer.Pair.new
       second,
       second_number,
       turn := layer.Turn.First,
+      chosen := layer.Turn.First,
       holder := layer.Turn.First
     }
 

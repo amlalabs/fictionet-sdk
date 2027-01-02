@@ -119,12 +119,12 @@ theorem pair_unblocked_socket_eq
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    (turn holder : layer.Turn)
+    (turn chosen holder : layer.Turn)
     (h : (socketUpper tcp udp).unblocked ss = ok ss') :
     (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
-      ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
-      ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ := by
-  have hEq := StackGlue.socket_unblocked_eq tcp udp ss turn holder
+      ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ =
+      ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ := by
+  have hEq := StackGlue.socket_unblocked_eq tcp udp ss turn chosen holder
   have h' : sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp ss = ok ss' := h
   simp only [h', Std.bind_tc_eq, bind_ok] at hEq
   obtain ⟨pair, hpair, hok⟩ := Library.bind_ok_inv hEq.symm
@@ -132,7 +132,7 @@ theorem pair_unblocked_socket_eq
   have h1 : pair.first = ss'.tcp.host := congrArg StackDriven.Transports.tcp hst
   have h2 : pair.second = ss'.udp.udp := congrArg StackDriven.Transports.udp hst
   have hpair1 : (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
-      ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
+      ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ =
       ok pair := hpair
   dsimp only [transportsTakes,
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
@@ -170,14 +170,14 @@ theorem drain_link_up_replays
     (prior : Inv
       ⟨⟨st.link, st.ip, control.networkPending⟩,
        ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
-         st.turn, control.holder⟩,
+         control.turn, control.chosen, control.holder⟩,
        control.transportPending⟩)
     (hdrain : Stack.drain_link_up lm.mem im.mem (socketUpper tcp udp) st ss = ok (st', ss')) :
     ∃ lLast,
       Inv
         ⟨⟨lLast, st'.ip, control.networkPending⟩,
          ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
-           st'.turn, control.holder⟩,
+           control.turn, control.chosen, control.holder⟩,
          control.transportPending⟩ ∧
       StackEffect.linkPull lLast st.last_now = ok (.Nothing, st'.link) := by
   unfold Stack.drain_link_up at hdrain
@@ -198,13 +198,13 @@ theorem drain_link_up_replays
       Inv
         ⟨⟨l0, i0, control.networkPending⟩,
          ⟨u0.tcp.host, fictionet_layer_tcp.PROTOCOL, u0.udp.udp, fictionet_layer_udp.PROTOCOL,
-           st.turn, control.holder⟩,
+           control.turn, control.chosen, control.holder⟩,
          control.transportPending⟩ →
       ∃ lLast,
         Inv
           ⟨⟨lLast, iFin, control.networkPending⟩,
            ⟨ssFin.tcp.host, fictionet_layer_tcp.PROTOCOL, ssFin.udp.udp, fictionet_layer_udp.PROTOCOL,
-             st.turn, control.holder⟩,
+             control.turn, control.chosen, control.holder⟩,
            control.transportPending⟩ ∧
         StackEffect.linkPull lLast st.last_now = ok (.Nothing, lFin) by
     obtain ⟨lLast, hreach, hstop⟩ := this hrun rfl prior
@@ -232,14 +232,14 @@ theorem drain_link_up_replays
         ok (failure, ⟨l1, i2, control.networkPending⟩) :=
       chain_take_failed_v6 (ipTakes im) (ipTakes im).LayerInst lm.takes
         StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns im) hread
-    have hunbPair := pair_unblocked_socket_eq tcp udp st.turn control.holder htold
+    have hunbPair := pair_unblocked_socket_eq tcp udp control.turn control.chosen control.holder htold
     have hfail : (match (generalizing := false) failure with
-          | none => ok (socketPair u0 st.turn control.holder)
+          | none => ok (socketPair u0 control.turn control.chosen control.holder)
           | some hop => (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.failed_v6
-              (socketPair u0 st.turn control.holder) st.last_now hop) = ok (socketPair u1 st.turn control.holder) := by
+              (socketPair u0 control.turn control.chosen control.holder) st.last_now hop) = ok (socketPair u1 control.turn control.chosen control.holder) := by
       cases failure with
       | none => cases Library.ok_inj hhanded; rfl
-      | some hop => exact pair_failed_v6_socket_eq tcp udp st.turn control.holder hhanded
+      | some hop => exact pair_failed_v6_socket_eq tcp udp control.turn control.chosen control.holder hhanded
     have hstep := chain_pull_taken (transportsTakes (tcpMem tcp) (udpMem udp))
       (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
       (networkTakes lm im) (networkTold lm im) (transportsLearns (tcpMem tcp) (udpMem udp))

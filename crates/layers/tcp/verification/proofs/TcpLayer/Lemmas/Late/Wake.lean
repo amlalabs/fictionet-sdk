@@ -21,10 +21,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- An ACK is not 500 ms late before the wake, unless the layer below put the connection off at the
 host's clock. -/
 theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {i : Nat} {x : Rx} (owed : Unacked inc i x) :
     w.val ≤ x.t + ackDelayMs ∨ TcpTop.PutOff mem s nm := by
   obtain ⟨own, reads₀, rows, notBefore, due⟩ := rel.witness
@@ -34,7 +34,7 @@ theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey devi
   by_cases putOff : RowPutOff s row
   · exact .inr ⟨putOff.2, at_, row, active.1, rfl, open_, putOff.1⟩
   left
-  obtain ⟨timers, now⟩ := (wake_row rows rel.host_queue active.1 open_ run).1 putOff
+  obtain ⟨timers, now⟩ := wakes active.1 rfl open_ putOff
   rcases where_ with ⟨ack, owes⟩ | ⟨_, bit, _⟩ | ⟨_, inTime⟩
   · rw [now (.inl ⟨fun p plan => TcpLayerTopTimersPlan.ack_owed_plan_not_nothing mem row p plan ack
       open_ connected sent, owes⟩)]; exact Nat.zero_le _

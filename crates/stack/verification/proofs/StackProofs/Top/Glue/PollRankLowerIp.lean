@@ -44,7 +44,7 @@ def IpReached {im : IpMemory} (ip : StackDriven.IpState im) (now : U64) : Prop :
 /-- No call of a lower step gives Link more frames to send. -/
 theorem link_frames (n : Nat) : LinkDrains (lm := lm) fun now link => LinkCalled .DEFAULT False link ∧ framesLeft now link ≤ n where
   advance before ran := ⟨before.1.advance ran, (advance_no_more before.1 ran).trans before.2⟩
-  prepare before ran := ⟨before.1.prepare ran, (prepare_no_more before.1 ran).trans before.2⟩
+  prepare before ran := ⟨before.1.prepare ran, (prepare_frames_no_more before.1 ran).trans before.2⟩
   emit before ran := ⟨before.1.emit ran, (emit_no_more before.1 ran).trans before.2⟩
   want_retry before ran := ⟨before.1.want_retry ran, (want_retry_no_more before.1 ran).trans before.2⟩
   header before ran := ⟨before.1.header ran, (header_no_more before.1 ran).trans before.2⟩
@@ -163,7 +163,7 @@ theorem prepare_lower_ip_spec {im : IpMemory}
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hbranch
         obtain ⟨hAskKept, hAskIp, hAskNow⟩ : (∀ {Kept : U64 → lm.State → Prop}, LinkDrains Kept →
             Kept s.last_now s.link → Kept s.last_now asked.link) ∧ asked.ip = ip1 ∧ asked.last_now = s.last_now := by
-          rcases StackEffect.Tx.askRetry_ran hwr with ⟨_, want, rfl⟩ | ⟨rfl, _⟩
+          rcases StackEffect.Tx.askRetry_ran hwr with ⟨_, want, rfl⟩ | ⟨⟨_, rfl⟩, _⟩
           · exact ⟨fun K ready => K.want_retry (K.header ready hhdr) want, rfl, rfl⟩
           · exact ⟨fun K ready => K.header ready hhdr, rfl, rfl⟩
         obtain ⟨⟨next, s2⟩, hplink, h⟩ := Library.bind_ok_inv h

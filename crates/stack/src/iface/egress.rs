@@ -56,6 +56,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             return Went::Full;
         };
         stack.emit_lower(step, buf);
+        stack.own_last = true;
+        stack.sent = true;
         device.send();
         Went::Sent
     }
@@ -78,6 +80,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             return false;
         };
         stack.emit_tcp_ip(&mut socket_set.tcp.host, plan, buf);
+        stack.sent = true;
         device.send();
         true
     }
@@ -100,6 +103,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             return false;
         };
         stack.emit_tcp_eth(&mut socket_set.tcp.host, plan, buf);
+        stack.sent = true;
         device.send();
         true
     }
@@ -119,6 +123,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             return false;
         };
         stack.emit_udp_ip(&mut socket_set.udp.udp, plan, buf);
+        stack.sent = true;
         device.send();
         true
     }
@@ -138,6 +143,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             return false;
         };
         stack.emit_udp_eth(&mut socket_set.udp.udp, plan, buf);
+        stack.sent = true;
         device.send();
         true
     }
@@ -195,9 +201,9 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// TCP's turn: its segments until it has none (`Nothing`, which an
-    /// idle table tells without another prepare), one passes its turn
-    /// (`Retry`), the device takes no frame, or UDP may have output, whose
-    /// turn follows TCP's (`Sent`). A segment sent sets `changed`.
+    /// idle table tells without another prepare), one cannot go
+    /// (`Retry`), the device takes no frame, or another's turn follows after
+    /// one (`once`, `Sent`). A segment sent sets `changed`.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -208,7 +214,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
-        udp_may: bool,
+        once: bool,
         changed: &mut bool,
     ) -> Went {
         let mut sent = false;
@@ -222,7 +228,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             if socket_set.tcp.due_at > socket_set.tcp.now {
                 break Went::Nothing;
             }
-            if udp_may {
+            if once {
                 break Went::Sent;
             }
         };
@@ -275,9 +281,9 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// UDP's turn: its datagrams until it has none (`Nothing`), one
-    /// passes its turn (`Retry`), the device takes no frame, or TCP's
-    /// egress is due, whose turn follows UDP's (`Sent`). A datagram sent
-    /// sets `changed`. Out of line, with its sends in it, so the poll
+    /// cannot go (`Retry`), the device takes no frame, or another's
+    /// turn follows after one (`once`, `Sent`). A datagram sent sets
+    /// `changed`. Out of line, with its sends in it, so the poll
     /// stays small.
     #[inline(never)]
     pub(crate) fn udp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
@@ -285,7 +291,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
-        tcp_due: bool,
+        once: bool,
         changed: &mut bool,
     ) -> Went {
         let mut sent = false;
@@ -295,7 +301,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                 other => break other,
             }
             sent = true;
-            if tcp_due {
+            if once {
                 break Went::Sent;
             }
         };
@@ -303,10 +309,12 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         went
     }
 
-    /// The link's and IP's own output until they have none; `false` when
-    /// the device took no frame. Where IP gave up a message that can never go
-    /// and no reply has a place yet, the message behind it goes first: an error
-    /// about a datagram that a transport now sends to the host itself needs a place.
+    /// The link's and IP's own frames until they have none (`Nothing`) or the
+    /// device takes none (`Full`). A unit of the transports goes after each; one
+    /// that cannot go yet, or ever, ends it (`Retry`). Where IP gave up a message
+    /// that can never go and no reply has a place yet, the message behind it goes
+    /// first: an error about a datagram that a transport now sends to the host
+    /// itself needs a place.
     ///
     /// Inlined on 64-bit processors only, as `tcp_step` is.
     #[allow(
@@ -321,24 +329,75 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         all(not(feature = "small"), target_pointer_width = "32"),
         inline(never)
     )]
-    pub(crate) fn lower_drain<D: Device + ?Sized>(
+    fn lower_drain<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
         timestamp: Time,
         device: &mut D,
+        socket_set: &mut SocketSet<TM, UM>,
         changed: &mut bool,
-    ) -> bool {
+    ) -> Went {
         loop {
-            match Self::lower_step(&mut self.stack, timestamp, device) {
+            let other = if self.stack.own_last {
+                self.between::<D, TM, UM, IS_IP>(timestamp, device, socket_set)
+            } else {
+                Went::Nothing
+            };
+            let went = match other {
+                Went::Nothing => Self::lower_step(&mut self.stack, timestamp, device),
+                other => other,
+            };
+            match went {
                 Went::Sent => *changed = true,
-                Went::Full => return false,
                 Went::Nothing => {
-                    if !self.stack.ip.host.icmp.is_full() || !self.stack.ip_ready() {
-                        return true;
+                    if !self.stack.pressed() {
+                        return Went::Nothing;
                     }
                 }
-                Went::Retry => return true,
+                went => return went,
             }
         }
+    }
+
+    /// The transports' turn after a frame of the link or IP: one unit goes, and
+    /// the turn passes. It stays theirs while they have none, and a unit that
+    /// cannot go yet, or ever, leaves it to the next one (`Retry`).
+    #[cold]
+    #[inline(never)]
+    fn between<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+        &mut self,
+        timestamp: Time,
+        device: &mut D,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) -> Went {
+        let now = self.stack.last_now();
+        let due = (
+            socket_set.tcp.egress_due(now),
+            socket_set.udp.udp.send_error.is_none() && socket_set.udp.waiting(),
+        );
+        // Once what stays inside the host has had its turns, the device is not
+        // full, and the frames of the link and IP go on.
+        if !(due.0 | due.1) || self.local_turns >= LOCAL_TURN_LIMIT {
+            return Went::Nothing;
+        }
+        self.clock_below(socket_set);
+        let mut sent = false;
+        let went =
+            self.turn::<D, TM, UM, IS_IP, true>(timestamp, device, socket_set, due, &mut sent);
+        if sent {
+            self.stack.own_last = false;
+            return Went::Sent;
+        }
+        went
+    }
+
+    /// Tells the link, IP and TCP's table the time, where no frame of the layers
+    /// below was asked for since the last of the transports.
+    fn clock_below<TM: TcpMemory, UM: UdpMemory>(&mut self, socket_set: &mut SocketSet<TM, UM>) {
+        let now = self.stack.last_now();
+        self.stack.link.advance(now);
+        self.stack.ip.host.set_now(now);
+        self.stack.ip.host.settle_owed(now);
+        socket_set.tcp.now = now;
     }
 
     /// Delivers the TCP segment of `plan` to the host itself, while this egress has
@@ -366,7 +425,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// Delivers the UDP datagram of `plan` to the host itself, while this egress has
-    /// turns left.
+    /// turns left. An error about it needs a place, so while the replies have every
+    /// one and IP can send, IP goes first (`Nothing`).
     #[cold]
     #[inline(never)]
     fn turn_back_udp<TM: TcpMemory, UM: UdpMemory>(
@@ -376,6 +436,9 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     ) -> Went {
         if self.local_turns >= LOCAL_TURN_LIMIT {
             return Went::Full;
+        }
+        if self.stack.pressed() {
+            return Went::Nothing;
         }
         let Some(from) = self
             .stack
@@ -391,9 +454,11 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
 
     /// The egress of one poll, in the order core's
     /// `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames: the
-    /// link's and IP's own output first, then the transport whose turn it
-    /// is (`Stack::tcp_first`), the other when it has none. A unit the
-    /// layers below cannot send yet, or ever (`Retry`), passes the turn.
+    /// link's and IP's own output first, but for a unit of the transports
+    /// after each frame of it, then the transport whose turn it
+    /// is (`Stack::tcp_first`), the other when it has none. A unit that went,
+    /// or that the layers below never can send, passes the turn; one they
+    /// cannot send yet leaves it as it was.
     /// A transport is asked only when it may have output: TCP when its
     /// egress is due, UDP when a socket has a datagram queued and no send
     /// error waits for its pull.
@@ -416,6 +481,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         udp_tx_empty: bool,
     ) -> bool {
         self.local_turns = 0;
+        self.stack.sent = false;
         // Ingress and maintenance are complete. Egress cannot enqueue a UDP
         // datagram. A quiet TCP layer can hear only an ICMP error of the
         // host's own in it; the poll's end takes up what TCP reports of it.
@@ -457,9 +523,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// The egress until the device or the transports stop, resumed after a
-    /// refused unit that left the lower layers nothing to send, or one of
-    /// IP's own that left another message to send, and when UDP's next
-    /// datagram waits for its pull.
+    /// unit that cannot go yet or ever, when one of IP's own left another
+    /// message to send, and when UDP's next datagram waits for its pull.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -492,13 +557,20 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// Which transport may have output this poll: whether the first turn
-    /// goes to TCP or to UDP, and the other's.
+    /// goes to TCP or to UDP, and the other's. With `ONE` a single unit goes,
+    /// and `changed` comes in as `false`.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
+    fn turn<
+        D: Device + ?Sized,
+        TM: TcpMemory,
+        UM: UdpMemory,
+        const IS_IP: bool,
+        const ONE: bool,
+    >(
         &mut self,
         timestamp: Time,
         device: &mut D,
@@ -508,25 +580,27 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     ) -> Went {
         if self.stack.tcp_first() {
             let first = if tcp_due {
-                self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, udp_may, changed)
+                let once = udp_may | ONE;
+                self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, once, changed)
             } else {
                 Went::Nothing
             };
             match first {
-                Went::Nothing if udp_may => {
-                    self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, false, changed)
+                Went::Nothing if udp_may && !(ONE && *changed) => {
+                    self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, ONE, changed)
                 }
                 went => went,
             }
         } else {
             let first = if udp_may {
-                self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, tcp_due, changed)
+                let once = tcp_due | ONE;
+                self.udp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, once, changed)
             } else {
                 Went::Nothing
             };
             match first {
                 Went::Nothing if tcp_due => {
-                    self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, false, changed)
+                    self.tcp_turn::<D, TM, UM, IS_IP>(timestamp, device, socket_set, ONE, changed)
                 }
                 went => went,
             }
@@ -534,10 +608,11 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// Delivers what IP owes this host itself, so that none of it is offered to
-    /// the device, and then sends until the device or the transports stop.
-    /// Whether anything changed, and whether egress is to be resumed: after
-    /// a retry when the lower layers had no frame to send, and at the end
-    /// when IP or UDP can go on ([`Self::quiet`]).
+    /// the device. Then the link and IP send, with a unit of the transports
+    /// after each frame, until they have none, and the transports until they or
+    /// the device stop. Whether anything changed, and whether egress is to be
+    /// resumed: after a retry, and at the end when IP or UDP can go on
+    /// ([`Self::quiet`]).
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -561,8 +636,10 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             self.stack.settle_inside(socket_set);
         }
         let mut changed = already_changed;
-        if !self.lower_drain(timestamp, device, &mut changed) {
-            return self.full(socket_set, changed);
+        match self.lower_drain::<D, TM, UM, IS_IP>(timestamp, device, socket_set, &mut changed) {
+            Went::Nothing => {}
+            Went::Retry => return (true, true),
+            Went::Sent | Went::Full => return self.full(socket_set, changed),
         }
         loop {
             let now = self.stack.last_now();
@@ -573,7 +650,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             if !tcp_due && !udp_may {
                 return self.quiet(socket_set, false, changed);
             }
-            let went = self.turn::<D, TM, UM, IS_IP>(
+            let went = self.turn::<D, TM, UM, IS_IP, false>(
                 timestamp,
                 device,
                 socket_set,
@@ -582,22 +659,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             );
             match went {
                 Went::Sent => changed = true,
-                Went::Retry => {
-                    changed = true;
-                    let more = match Self::lower_step(&mut self.stack, timestamp, device) {
-                        Went::Sent => self.lower_drain(timestamp, device, &mut changed),
-                        Went::Full => false,
-                        Went::Nothing | Went::Retry => return (true, true),
-                    };
-                    // The unit refused may be UDP's: its socket has the
-                    // refusal when the poll returns, frame or no frame.
-                    if self.stack.tcp_first() {
-                        let _ = socket_set.udp.pull_all(self.stack.last_now());
-                    }
-                    if !more {
-                        return self.full(socket_set, changed);
-                    }
-                }
+                Went::Retry => return (true, true),
                 Went::Nothing => return self.quiet(socket_set, udp_may, changed),
                 Went::Full => return self.turn_full(socket_set, changed),
             }

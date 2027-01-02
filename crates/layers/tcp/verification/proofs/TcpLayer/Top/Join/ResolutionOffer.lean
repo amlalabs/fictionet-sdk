@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 /-! # What each offer of a row keeps
 
 An offer reads and writes one row, and moves a reset that the row owes to the queue. What holds over each of these
-(`OfferSteps`) holds over the offer (`OfferSteps.offer`). A relation of rows is such a fact (`PrepareSteps.offer`). -/
+(`OfferSteps`) holds over the offer (`OfferSteps.offer`). A relation of rows is such a fact (`OfferRowSteps.offer`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -21,7 +21,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
-  {P : Tcp M Bf Rn Rw Ow → Prop}
+  {at_ : Usize} {P : Tcp M Bf Rn Rw Ow → Prop}
 
 /-- The queue of `after` is that of `before`. -/
 structure SameQueue (before after : Tcp M Bf Rn Rw Ow) : Prop where
@@ -45,8 +45,7 @@ structure OfferSteps (mem : memory.Memory M Bf Rn Rw Ow) (R : conn.Conn Bf Rn �
 
 include laws in
 theorem OfferSteps.offer_reset {t : U64} (walk : OfferSteps mem R P) (steps : OfferPlanSteps mem t R)
-    {before after : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {now : U64} {length : Option Usize}
+    {before after : Tcp M Bf Rn Rw Ow} {now : U64} {length : Option Usize}
     (held : P before)
     (run : Tcp.offer_reset mem before at_ now = ok (length, after)) :
     P after := by
@@ -94,7 +93,7 @@ theorem OfferSteps.offer_reset {t : U64} (walk : OfferSteps mem R P) (steps : Of
 
 include laws in
 private theorem OfferSteps.offer_plan (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {now : U64} {length : Option Usize} (steps : OfferPlanSteps mem (offerTime before now) R)
+    {now : U64} {length : Option Usize} (steps : OfferPlanSteps mem (offerTime before now) R)
     {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (held : P before)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
@@ -145,7 +144,9 @@ private theorem OfferSteps.offer_plan (walk : OfferSteps mem R P) {before after 
 
 include laws in
 private theorem OfferSteps.offer_after_tick (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {now eff : U64} {length : Option Usize} (steps : PrepareSteps mem eff R) (below : now.val ≤ eff.val)
+    {now eff : U64} {length : Option Usize} (steps : OfferRowSteps mem eff R) (below : now.val ≤ eff.val)
+    (due : ∀ {row back}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some row, back) →
+      row.incarnation.timers.wake.val ≤ eff.val)
     (held : P before)
     (run : Tcp.offer_after_tick mem before at_ now eff = ok (length, after)) :
     P after := by
@@ -162,9 +163,10 @@ private theorem OfferSteps.offer_after_tick (walk : OfferSteps mem R P) {before 
     have moved : R row ticked := by
       rw [TcpEffect.tick_if_not_deferred_eq] at tick
       split at tick
-      · obtain ⟨_, step, result⟩ := Library.bind_ok_inv tick
+      · rename_i runs
+        obtain ⟨_, step, result⟩ := Library.bind_ok_inv tick
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-        exact steps.ticked step
+        exact steps.ticked runs (due read) step
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
         exact steps.refl at_ row
     obtain ⟨⟨table, reports⟩, written, run⟩ := Library.bind_ok_inv run
@@ -188,7 +190,7 @@ private theorem OfferSteps.offer_after_tick (walk : OfferSteps mem R P) {before 
 
 include laws in
 theorem OfferSteps.offer (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {now : U64} {length : Option Usize} (steps : PrepareSteps mem (offerTime before now) R)
+    {now : U64} {length : Option Usize} (steps : OfferRowSteps mem (offerTime before now) R)
     (held : P before)
     (run : Tcp.offer mem before at_ now = ok (length, after)) :
     P after := by
@@ -207,8 +209,13 @@ theorem OfferSteps.offer (walk : OfferSteps mem R P) {before after : Tcp M Bf Rn
         (apply_ite ok ..).symm
       rw [time, bind_ok] at run
       split at run
-      · exact walk.offer_after_tick (laws := laws) steps (offerTime_val before now ▸ Nat.le_max_right _ _)
+      · rename_i due
+        refine walk.offer_after_tick (laws := laws) steps (offerTime_val before now ▸ Nat.le_max_right _ _) (fun again => ?_)
           (walk.write held read rfl (steps.refl at_ row) {}) run
+        obtain ⟨_, _, there, same⟩ := laws.rows.1 (back (some row)) at_
+        cases Library.ok_inj (same.symm.trans again)
+        cases Library.ok_inj (there.symm.trans (((laws.rows.2.1 _ _ _ _ read row).2 at_).trans (ite_eq_left rfl)))
+        exact due
       · exact walk.offer_plan (laws := laws) steps.toOfferPlanSteps held read run
     · exact walk.offer_plan (laws := laws) steps.toOfferPlanSteps held read run
 
@@ -223,7 +230,7 @@ theorem OfferPlanSteps.offerSteps {t : U64} (steps : OfferPlanSteps mem t R) (or
     exact steps.write laws held read rfl (steps.reset _ owes kept)
 
 include laws in
-theorem OfferPlanSteps.offer_plan {before after origin : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64}
+theorem OfferPlanSteps.offer_plan {before after origin : Tcp M Bf Rn Rw Ow} {now : U64}
     {length : Option Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (steps : OfferPlanSteps mem (offerTime before now) R)
     (held : RowsRel mem (fun _ => R) origin before)
@@ -233,11 +240,11 @@ theorem OfferPlanSteps.offer_plan {before after origin : Tcp M Bf Rn Rw Ow} {at_
   (steps.offerSteps (laws := laws) origin).offer_plan (laws := laws) steps held read run
 
 include laws in
-theorem PrepareSteps.offer {before after origin : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64}
-    {length : Option Usize} (steps : PrepareSteps mem (offerTime before now) R) (held : RowsRel mem (fun _ => R) origin before)
+theorem OfferRowSteps.offer {before after origin : Tcp M Bf Rn Rw Ow} {now : U64}
+    {length : Option Usize} (steps : OfferRowSteps mem (offerTime before now) R) (held : RowsRel mem (fun _ => R) origin before)
     (run : Tcp.offer mem before at_ now = ok (length, after)) : RowsRel mem (fun _ => R) origin after :=
   (steps.offerSteps (laws := laws) origin).offer (laws := laws) steps held run
 
-#print axioms PrepareSteps.offer
+#print axioms OfferRowSteps.offer
 
 end TcpLayerTopJoin

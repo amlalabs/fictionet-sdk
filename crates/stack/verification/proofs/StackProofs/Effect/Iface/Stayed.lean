@@ -33,11 +33,12 @@ inductive TcpStayed (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMe
       (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok (.Now header))
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (size : header.len + unit.len = ok total)
-      (back : TurnBackTcp tcp udp { self with stack := { self.stack with turn := .First } }
+      (back : TurnBackTcp tcp udp self
         { set with tcp := { set.tcp with host := host } } ⟨header.len, total, unit.requested⟩ went self' set') :
       TcpStayed tcp udp self set went self' set'
 
-/-- The step of Udp took in the datagram it had ready (`.Sent`), or left it for the next poll (`.Full`). -/
+/-- The step of Udp took in the datagram it had ready (`.Sent`), or left it for the next poll (`.Full`) or
+until IP has sent (`.Nothing`). -/
 inductive UdpStayed (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (self : ifaceOn! lm im) (set : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses)
     (went : iface.Went) (self' : ifaceOn! lm im) (set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses) :
@@ -48,7 +49,7 @@ inductive UdpStayed (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMe
       (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) self.stack.ip unit.requested = ok (.Now header))
       (home : tx.Stack.turns_back lm.mem im.mem self.stack unit.requested.destination = ok true)
       (size : header.len + unit.len = ok total)
-      (back : TurnBackUdp tcp udp { self with stack := { self.stack with turn := .Second } }
+      (back : TurnBackUdp tcp udp self
         { set with udp := { set.udp with udp := host } } ⟨header.len, total, unit.requested⟩ went self' set') :
       UdpStayed tcp udp self set went self' set'
 
@@ -66,7 +67,7 @@ inductive TcpUnheaded (tcp : sockets.TcpMemory TM TE B G C O)
         self.stack.ip self.stack.last_now unit.requested = ok ip)
       (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         tcp.fictionet_layer_tcpmemoryMemoryInst host self.stack.last_now = ok kept) :
-      TcpUnheaded tcp self set { self with stack := { self.stack with ip := ip, turn := .Second } }
+      TcpUnheaded tcp self set { self with stack := { self.stack with ip := ip } }
         { set with tcp := { set.tcp with host := kept } }
   | refused {unit} {host told : fictionet_layer_tcp.Tcp TM B G C O} {why}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
@@ -92,7 +93,7 @@ inductive UdpUnheaded (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addres
         self.stack.ip self.stack.last_now unit.requested = ok ip)
       (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         udp.fictionet_layer_udpmemoryMemoryInst host self.stack.last_now = ok kept) :
-      UdpUnheaded udp self set { self with stack := { self.stack with ip := ip, turn := .First } }
+      UdpUnheaded udp self set { self with stack := { self.stack with ip := ip } }
         { set with udp := { set.udp with udp := kept } }
   | refused {unit} {host told : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {why}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
@@ -123,22 +124,8 @@ theorem UdpStayed.link (stayed : UdpStayed tcp udp self set went self' set') :
       self'.stack.last_now = self.stack.last_now := by
   obtain ⟨-, -, -, -, back⟩ := stayed
   cases back with
-  | full => exact ⟨rfl, rfl, rfl⟩
+  | full | waits => exact ⟨rfl, rfl, rfl⟩
   | sent _ _ emitted => cases emitted; exact ⟨rfl, rfl, rfl⟩
-
-/-- A segment stays inside whoever's turn it was. -/
-theorem TcpStayed.turn {turn : fictionet_core.layer.Turn}
-    (stayed : TcpStayed tcp udp { self with stack := { self.stack with turn := turn } } set went self' set') :
-    TcpStayed tcp udp self set went self' set' := by
-  obtain ⟨offered, headed, home, size, back⟩ := stayed
-  exact ⟨offered, headed, (turns_back_turn self.stack turn _).symm.trans home, size, back⟩
-
-/-- A datagram stays inside whoever's turn it was. -/
-theorem UdpStayed.turn {turn : fictionet_core.layer.Turn}
-    (stayed : UdpStayed tcp udp { self with stack := { self.stack with turn := turn } } set went self' set') :
-    UdpStayed tcp udp self set went self' set' := by
-  obtain ⟨offered, headed, home, size, back⟩ := stayed
-  exact ⟨offered, headed, (turns_back_turn self.stack turn _).symm.trans home, size, back⟩
 
 /-- What the step does over bare IP with a segment for the host itself. -/
 theorem TcpStayed.of_prepare_ip {plan : tx.IpPlan} {stack : stackOn! lm im} {host : fictionet_layer_tcp.Tcp TM B G C O}

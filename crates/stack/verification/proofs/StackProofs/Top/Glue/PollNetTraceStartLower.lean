@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLookups
 import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Constants
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -160,6 +161,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             rw [← congrArg Stack.sizes fresh] at copied
             exact copied
           medium := mediumEq
+          bare := fun _ => by
+            rw [congrArg Stack.lookups fresh]; exact (StackEffect.iface_new_turns start.ifaceNew).1
           marked := by
             have read := congrArg Stack.config_gen fresh
             have marked := iface_new_config_gen_marked start.ifaceNew

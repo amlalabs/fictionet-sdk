@@ -20,10 +20,10 @@ theorem LoopQuiet.told {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now :
     obtain ⟨call⟩ := inside
     exact (heard_told (StackEffect.Tx.SettlesInside.of_due call).heard).trans told
   induction run with
-  | here inside _ turns stops _ =>
-    have told := settled inside told
+  | here inside lower turns stops _ =>
+    have told := (lower_drain_told lower (settled inside told)).told nofun
     exact (rounds_told turns.ran told).resolve_right (by rcases stops with rfl | rfl <;> nofun)
-  | later _ _ _ _ pulled _ ih => exact ih (pull_phase_told pulled)
+  | asked _ _ pulled _ ih | later _ _ _ _ pulled _ ih => exact ih (pull_phase_told pulled)
 
 #print axioms LoopQuiet.told
 

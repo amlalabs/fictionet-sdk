@@ -147,12 +147,6 @@ theorem places_extra_of_nd_eq {s s' : PLink} (hex : PlacesPollWorkExtra s)
     (hnd : s'.nd = s.nd) : PlacesPollWorkExtra s' :=
   ⟨by rw [hnd]; exact hex.reachable_pos, by rw [hnd]; exact hex.cache_nodup⟩
 
-theorem places_advancedNow_idem (a b : U64) :
-    LinkEffect.advancedNow (LinkEffect.advancedNow a b) b = LinkEffect.advancedNow a b := by
-  apply UScalar.eq_of_val_eq
-  rw [LinkEffect.advancedNow_val, LinkEffect.advancedNow_val]
-  omega
-
 /-- Under `cache_nodup`, `nd::Nd::place` locates any nonzero cache slot at its exact index. -/
 theorem places_timers_nd_place_spec (s : PLink) (hex : PlacesPollWorkExtra s)
     {place : Usize} {n : nd.Neighbour6} (hplt : place.val < 8)

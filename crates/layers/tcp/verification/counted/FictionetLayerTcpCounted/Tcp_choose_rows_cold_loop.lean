@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 import all FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 public import FictionetLayerTcpCounted.Tcp_offer
+public import FictionetLayerTcpCounted.Tcp_row_waits_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,66 +21,142 @@ def Tcp.choose_rows_cold_loop
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize) :
+  (now : Std.U64) (reply : Bool) (count : Std.Usize) («at» : Std.Usize)
+  (seen : Std.Usize) :
   C ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := counted_do
   if seen < count
   then
     _root_.Counted.tick.{0}
-    let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
-    match o with
-    | none =>
-      let seen1 ← _root_.Counted.lift (seen + 1#usize)
-      let at1 ← _root_.Counted.lift («at» + 1#usize)
-      if at1 = count
+    if reply
+    then
+      let b ← Tcp.row_waits memoryMemoryInst self «at»
+      if b
       then
-        Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count 0#usize
-          seen1
-      else Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count at1 seen1
-    | some len =>
-      match self1.prepared with
-      | Prepared.Nothing => _root_.Counted.C.pure (none, self1)
-      | Prepared.Reset =>
-        let (o1, self2) ←
-          Tcp.offer memoryMemoryInst
-            { self1 with prepared := Prepared.Nothing } «at» now
-        match o1 with
+        let seen1 ← _root_.Counted.lift (seen + 1#usize)
+        let at1 ← _root_.Counted.lift («at» + 1#usize)
+        if at1 = count
+        then
+          Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count
+            0#usize seen1
+        else
+          Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count at1
+            seen1
+      else
+        let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
+        match o with
         | none =>
           let seen1 ← _root_.Counted.lift (seen + 1#usize)
           let at1 ← _root_.Counted.lift («at» + 1#usize)
           if at1 = count
           then
-            Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count 0#usize
-              seen1
+            Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count
+              0#usize seen1
           else
-            Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count at1
-              seen1
-        | some len1 =>
-          match self2.prepared with
-          | Prepared.Nothing =>
+            Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count
+              at1 seen1
+        | some len =>
+          match self1.prepared with
+          | Prepared.Nothing => _root_.Counted.C.pure (none, self1)
+          | Prepared.Reset =>
+            let (o1, self2) ←
+              Tcp.offer memoryMemoryInst
+                { self1 with prepared := Prepared.Nothing } «at» now
+            match o1 with
+            | none =>
+              let seen1 ← _root_.Counted.lift (seen + 1#usize)
+              let at1 ← _root_.Counted.lift («at» + 1#usize)
+              if at1 = count
+              then
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count 0#usize seen1
+              else
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count at1 seen1
+            | some len1 =>
+              match self2.prepared with
+              | Prepared.Nothing =>
+                let seen1 ← _root_.Counted.lift (seen + 1#usize)
+                let at1 ← _root_.Counted.lift («at» + 1#usize)
+                if at1 = count
+                then
+                  Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                    count 0#usize seen1
+                else
+                  Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                    count at1 seen1
+              | Prepared.Reset =>
+                let seen1 ← _root_.Counted.lift (seen + 1#usize)
+                let at1 ← _root_.Counted.lift («at» + 1#usize)
+                if at1 = count
+                then
+                  Tcp.choose_rows_cold_loop memoryMemoryInst
+                    { self2 with prepared := Prepared.Nothing } now reply count
+                    0#usize seen1
+                else
+                  Tcp.choose_rows_cold_loop memoryMemoryInst
+                    { self2 with prepared := Prepared.Nothing } now reply count
+                    at1 seen1
+              | Prepared.Row row => _root_.Counted.C.pure (some (row, len1), self2)
+          | Prepared.Row row => _root_.Counted.C.pure (some (row, len), self1)
+    else
+      let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
+      match o with
+      | none =>
+        let seen1 ← _root_.Counted.lift (seen + 1#usize)
+        let at1 ← _root_.Counted.lift («at» + 1#usize)
+        if at1 = count
+        then
+          Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count
+            0#usize seen1
+        else
+          Tcp.choose_rows_cold_loop memoryMemoryInst self1 now reply count at1
+            seen1
+      | some len =>
+        match self1.prepared with
+        | Prepared.Nothing => _root_.Counted.C.pure (none, self1)
+        | Prepared.Reset =>
+          let (o1, self2) ←
+            Tcp.offer memoryMemoryInst
+              { self1 with prepared := Prepared.Nothing } «at» now
+          match o1 with
+          | none =>
             let seen1 ← _root_.Counted.lift (seen + 1#usize)
             let at1 ← _root_.Counted.lift («at» + 1#usize)
             if at1 = count
             then
-              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count
+              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply count
                 0#usize seen1
             else
-              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count at1
-                seen1
-          | Prepared.Reset =>
-            let seen1 ← _root_.Counted.lift (seen + 1#usize)
-            let at1 ← _root_.Counted.lift («at» + 1#usize)
-            if at1 = count
-            then
-              Tcp.choose_rows_cold_loop memoryMemoryInst
-                { self2 with prepared := Prepared.Nothing } now count 0#usize
-                seen1
-            else
-              Tcp.choose_rows_cold_loop memoryMemoryInst
-                { self2 with prepared := Prepared.Nothing } now count at1 seen1
-          | Prepared.Row row => _root_.Counted.C.pure (some (row, len1), self2)
-      | Prepared.Row row => _root_.Counted.C.pure (some (row, len), self1)
+              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply count
+                at1 seen1
+          | some len1 =>
+            match self2.prepared with
+            | Prepared.Nothing =>
+              let seen1 ← _root_.Counted.lift (seen + 1#usize)
+              let at1 ← _root_.Counted.lift («at» + 1#usize)
+              if at1 = count
+              then
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count 0#usize seen1
+              else
+                Tcp.choose_rows_cold_loop memoryMemoryInst self2 now reply
+                  count at1 seen1
+            | Prepared.Reset =>
+              let seen1 ← _root_.Counted.lift (seen + 1#usize)
+              let at1 ← _root_.Counted.lift («at» + 1#usize)
+              if at1 = count
+              then
+                Tcp.choose_rows_cold_loop memoryMemoryInst
+                  { self2 with prepared := Prepared.Nothing } now reply count
+                  0#usize seen1
+              else
+                Tcp.choose_rows_cold_loop memoryMemoryInst
+                  { self2 with prepared := Prepared.Nothing } now reply count
+                  at1 seen1
+            | Prepared.Row row => _root_.Counted.C.pure (some (row, len1), self2)
+        | Prepared.Row row => _root_.Counted.C.pure (some (row, len), self1)
   else _root_.Counted.C.pure (none, self)
 partial_fixpoint
 
@@ -88,7 +165,7 @@ def Tcp.choose_rows_cold
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
+  (now : Std.U64) (reply : Bool) :
   C ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := counted_do
@@ -99,20 +176,23 @@ def Tcp.choose_rows_cold
   let «at» ← if self.turn < count
                  then _root_.Counted.C.pure self.turn
                  else _root_.Counted.C.pure 0#usize
-  Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» 0#usize
+  Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at»
+    0#usize
 
 theorem Tcp.choose_rows_cold_loop.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize)  :
-    Up (fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen) (Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen) := by
+  (now : Std.U64) (reply : Bool) (count : Std.Usize) («at» : Std.Usize)
+  (seen : Std.Usize)  :
+    Up (fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen) (Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen) := by
+  have := @fictionet_layer_tcp.Counted.Tcp.row_waits.up
   have := @fictionet_layer_tcp.Counted.Tcp.offer.up
   apply (up_iff_okThen _ _).mpr
   revert self «at» seen
   apply fictionet_layer_tcp.Tcp.choose_rows_cold_loop.fixpoint_induct (motive := fun countedF => ∀ self «at» seen,
-    OkThen (countedF self «at» seen) (fun countedR => ∃ countedC, (Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen).run = ok (countedR, countedC)))
+    OkThen (countedF self «at» seen) (fun countedR => ∃ countedC, (Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen).run = ok (countedR, countedC)))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -128,13 +208,15 @@ theorem Tcp.choose_rows_cold_loop.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize)  :
-    Down (fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen) (Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen) := by
+  (now : Std.U64) (reply : Bool) (count : Std.Usize) («at» : Std.Usize)
+  (seen : Std.Usize)  :
+    Down (fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen) (Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen) := by
+  have := @fictionet_layer_tcp.Counted.Tcp.row_waits.down
   have := @fictionet_layer_tcp.Counted.Tcp.offer.down
   apply (down_iff_okThen _ _).mpr
   revert self «at» seen
   apply Tcp.choose_rows_cold_loop.fixpoint_induct (motive := fun countedG => ∀ self «at» seen,
-    OkThen (countedG self «at» seen).run (fun countedP => fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen = ok countedP.1))
+    OkThen (countedG self «at» seen).run (fun countedP => fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen = ok countedP.1))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -150,17 +232,18 @@ theorem Tcp.choose_rows_cold_loop.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) (seen : Std.Usize)  :
-    Erases (fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen) (Tcp.choose_rows_cold_loop memoryMemoryInst self now count «at» seen) :=
-  Erases.of (Tcp.choose_rows_cold_loop.up memoryMemoryInst self now count «at» seen) (Tcp.choose_rows_cold_loop.down memoryMemoryInst self now count «at» seen)
+  (now : Std.U64) (reply : Bool) (count : Std.Usize) («at» : Std.Usize)
+  (seen : Std.Usize)  :
+    Erases (fictionet_layer_tcp.Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen) (Tcp.choose_rows_cold_loop memoryMemoryInst self now reply count «at» seen) :=
+  Erases.of (Tcp.choose_rows_cold_loop.up memoryMemoryInst self now reply count «at» seen) (Tcp.choose_rows_cold_loop.down memoryMemoryInst self now reply count «at» seen)
 
 theorem Tcp.choose_rows_cold.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64)  :
-    Up (fictionet_layer_tcp.Tcp.choose_rows_cold memoryMemoryInst self now) (Tcp.choose_rows_cold memoryMemoryInst self now) := by
+  (now : Std.U64) (reply : Bool)  :
+    Up (fictionet_layer_tcp.Tcp.choose_rows_cold memoryMemoryInst self now reply) (Tcp.choose_rows_cold memoryMemoryInst self now reply) := by
   have := @fictionet_layer_tcp.Counted.Tcp.choose_rows_cold_loop.up
   unfold fictionet_layer_tcp.Tcp.choose_rows_cold Tcp.choose_rows_cold
   count_walk
@@ -170,8 +253,8 @@ theorem Tcp.choose_rows_cold.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64)  :
-    Down (fictionet_layer_tcp.Tcp.choose_rows_cold memoryMemoryInst self now) (Tcp.choose_rows_cold memoryMemoryInst self now) := by
+  (now : Std.U64) (reply : Bool)  :
+    Down (fictionet_layer_tcp.Tcp.choose_rows_cold memoryMemoryInst self now reply) (Tcp.choose_rows_cold memoryMemoryInst self now reply) := by
   have := @fictionet_layer_tcp.Counted.Tcp.choose_rows_cold_loop.down
   unfold fictionet_layer_tcp.Tcp.choose_rows_cold Tcp.choose_rows_cold
   count_walk
@@ -181,8 +264,8 @@ theorem Tcp.choose_rows_cold.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.Tcp.choose_rows_cold memoryMemoryInst self now) (Tcp.choose_rows_cold memoryMemoryInst self now) :=
-  Erases.of (Tcp.choose_rows_cold.up memoryMemoryInst self now) (Tcp.choose_rows_cold.down memoryMemoryInst self now)
+  (now : Std.U64) (reply : Bool)  :
+    Erases (fictionet_layer_tcp.Tcp.choose_rows_cold memoryMemoryInst self now reply) (Tcp.choose_rows_cold memoryMemoryInst self now reply) :=
+  Erases.of (Tcp.choose_rows_cold.up memoryMemoryInst self now reply) (Tcp.choose_rows_cold.down memoryMemoryInst self now reply)
 
 end fictionet_layer_tcp.Counted

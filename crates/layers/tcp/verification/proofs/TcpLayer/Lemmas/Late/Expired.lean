@@ -100,10 +100,10 @@ theorem owes_or_stopped
 /-- With an expiry no segment answered the wake is at once, unless R2 stopped the segment that waits or the layer below
 put the connection off. -/
 theorem wake_at_expiry (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w)
+    {nm : Nat} (wakes : RowWakes mem s nm w)
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (late : ¬ RetransmittedOnExpiry inc.agreed (entries inc.log)) {y : UInt32}
     (waits : earliestRtoPosition inc.agreed (entries inc.log) = some y)
     {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
@@ -127,7 +127,7 @@ theorem wake_at_expiry (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws conf
         (List.mem_of_getLast? active.2.2.1)) later
       (fun answered => late (log₂ ▸ answered_alike two (fun n => (along n).1) events (log₁ ▸ answered)))
       ((whole.2.position whole.1).trans waits) with owes | stopped
-  · exact .inl (((wake_row rows.rows rel.host_queue active.1 active.2.1 run).1 putOff).2 owes)
+  · exact .inl ((wakes active.1 rfl active.2.1 putOff).2 owes)
   · have ⟨set, timed⟩ := settings_of_row rel reads₀ reads active named member live tcb₀ tcb
     rw [log₁, log₂] at set
     rw [log₁] at stopped timed

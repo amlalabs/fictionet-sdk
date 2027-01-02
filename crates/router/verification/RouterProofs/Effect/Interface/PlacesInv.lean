@@ -341,21 +341,23 @@ theorem places_prepare_inv {s s' : PlacesLink} {now : U64}
     cases hs.prune with
     | empty => exact h2
     | owed _ hp => exact hprune s2 s1.now s3 h2 hp
-  cases LinkEffect.prepare_to_run Places.placesMem s now o s' h with
-  | owed hs _ _ _ _ _ => exact hsettle hs
-  | nd hs _ _ _ _ _ => exact hsettle hs
-  | due hs _ _ _ _ _ _ harp =>
-    have h3 := hsettle hs
-    cases harp with
-    | quiet => exact { h3 with device_mtu_min := h3.device_mtu_min }
-    | request _ hreq =>
-      refine places_request_header_inv ?_ hreq
-      exact { h3 with device_mtu_min := h3.device_mtu_min }
-  | idle hs _ _ _ harp =>
-    have h3 := hsettle hs
-    cases harp with
+  have harp : ∀ {t : U64} {l l' : PlacesLink} {header}, LinkEffect.PrepareArp Places.placesMem t l header l' →
+      PlacesLinkInv l → PlacesLinkInv l' := by
+    intro _ _ _ _ arp h3
+    cases arp with
     | quiet => exact h3
     | request _ hreq => exact places_request_header_inv h3 hreq
+  have hask : ∀ {l l' : PlacesLink} {header}, LinkEffect.PrepareAsk Places.placesMem l header l' →
+      PlacesLinkInv l → PlacesLinkInv l' := by
+    intro _ _ _ ask h3
+    cases ask with
+    | nd => exact h3
+    | due _ _ _ _ arp => exact harp arp { h3 with device_mtu_min := h3.device_mtu_min }
+    | idle _ arp => exact harp arp h3
+  cases LinkEffect.prepare_to_run Places.placesMem s now o s' h with
+  | asks hs _ ask => exact hask ask (hsettle hs)
+  | owed hs _ ask => exact hask ask (hsettle hs)
+  | rest hs _ ask => exact hask ask (hsettle hs)
   | held hs _ hheld =>
     have h3 := hsettle hs
     cases hheld <;> exact { h3 with device_mtu_min := h3.device_mtu_min }

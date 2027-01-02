@@ -225,7 +225,7 @@ mod measure {
     fn ask_waits(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>, clk: u64) -> bool {
         let i = &c.incarnation;
         if c.probing() {
-            matches!(i.retrans.probe_owed, Probe::Owed) || reached(probe_at(c), clk) == 1
+            !matches!(i.retrans.probe_owed, Probe::No) || reached(probe_at(c), clk) == 1
         } else {
             i.send.max == i.send.una && matches!(i.keep_alive_owed, KeepAlive::Owed)
         }
@@ -240,7 +240,7 @@ mod measure {
             let due = match i.retrans.probe_owed {
                 _ if i.retrans.probe_ms != 0 => reached(i.timers.persist, clk),
                 Probe::No => reached(probe_at(c).min(i.timers.persist), clk),
-                Probe::Owed => 0,
+                Probe::Owed | Probe::Next => 0,
             };
             due + u128::from(i.timers.ack != seq::FAR)
         }
@@ -307,7 +307,7 @@ mod measure {
         syn_unsent_bit(c) * ((LIMIT + 1) * (8 * (LIMIT + 4)))
             + u128::from(seq::LIMIT - i.send.next.min(seq::LIMIT)) * (8 * (LIMIT + 4))
             + resend_rank(c) * 8
-            + 4 * u128::from(matches!(i.retrans.probe_owed, Probe::Owed))
+            + 4 * u128::from(!matches!(i.retrans.probe_owed, Probe::No))
             + if matches!(i.keep_alive_owed, KeepAlive::Owed) {
                 2
             } else {

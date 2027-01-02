@@ -35,9 +35,9 @@ theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
     s'.stack.link = s.stack.link ∧
       s'.stack.link_due = s.stack.link_due ∧
       s'.stack.last_now = s.stack.last_now := by
-  obtain ⟨stayed, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, emitted, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
+  obtain ⟨stayed, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, ⟨out, emitted, left⟩, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
   · exact stayed.link
-  generalize s'.stack = out at emitted ⊢
+  rw [left]
   unfold tx.Stack.emit_tcp_ip at emitted
   dsimp only at emitted
   split at emitted
@@ -66,11 +66,11 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
           Link.wrap_resolved lm.mem l1 s.stack.last_now plan.link_request plan.mac buf =
             ok (s'.stack.link, out') ∧
           s'.stack.link_due.val = min s'.stack.link.due.val s'.stack.link.arp_due.val) := by
-  obtain stayed | ⟨unit, header, link, mac, offset, total, _, _, _, _, _, _, sentTo, _, _, _, emitted, _⟩ :=
+  obtain stayed | ⟨unit, header, link, mac, offset, total, _, _, _, _, _, _, sentTo, _, _, _, ⟨out, emitted, left⟩, _⟩ :=
     tcp_eth_step_sent_operations driver tcp udp step
   · exact .inl stayed
   refine .inr ?_
-  generalize s'.stack = out at emitted ⊢
+  rw [left]
   generalize (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total) = long
     at emitted
   let plan : tx.EthPlan := ⟨offset, total, long, mac, unit.requested, header.requested⟩

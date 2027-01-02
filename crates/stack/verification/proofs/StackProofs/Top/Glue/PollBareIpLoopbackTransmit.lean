@@ -61,7 +61,7 @@ theorem bare_ip_loopback_udp_step_sent
     (ready : BareIpLoopbackIpv4Ready s.stack.ip.host)
     (plan : tx.Stack.prepare_udp_ip lm.mem im.mem mem s.stack ss.udp.udp =
       ok (.Emit ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩,
-        { s.stack with turn := .Second }, { ss.udp.udp with chosen := 0#usize }))
+        s.stack, { ss.udp.udp with chosen := 0#usize }))
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (lone : UdpLayerTop.OnlySend mem ss.udp.udp 2#usize 0#usize a m met pay)
     (src : resolved m.local ss.udp.udp.source4 ss.udp.udp.source6 = ok localIp)
     (srcPort : U16) (entry : m.entry = .Outbound srcPort .Held 0#u8 none .Want .NONE)
@@ -74,7 +74,7 @@ theorem bare_ip_loopback_udp_step_sent
       out.udp.entries = ss.udp.entries ∧ out.config_gen = ss.config_gen ∧
       out.udp.leaving = ss.udp.leaving ∧
       out.udp.udp = { ss.udp.udp with rows := out.udp.udp.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
-      next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
+      next = { s with stack := { s.stack with turn := .First, sent := true, ip := { s.stack.ip with
           host := { s.stack.ip.host with
             now := max (Machines.callNow s.stack.last_now) s.stack.ip.host.now
             last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address)
@@ -133,7 +133,7 @@ theorem bare_ip_loopback_udp_step_sent
   have putFrame : mid.setSlice! 0 frame.val = frame := whole_writeback mid frame packetSize
   let txPlan : tx.IpPlan := ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩
   let stack' : stackOn! lm im := { s.stack with ip := ip', turn := .First }
-  have serialized : tx.Stack.emit_udp_ip lm.mem im.mem mem { s.stack with turn := .Second } pre txPlan buf =
+  have serialized : tx.Stack.emit_udp_ip lm.mem im.mem mem s.stack pre txPlan buf =
       ok (stack', afterUdp, frame) := by
     unfold tx.Stack.emit_udp_ip
     simp only [txPlan, headerFits, grantLen, le_refl, decide_true, Bool.and_self, ↓reduceIte]
@@ -144,11 +144,11 @@ theorem bare_ip_loopback_udp_step_sent
   let txSockets : AppVecSockets := { ss with udp := { ss.udp with udp := pre } }
   let out : AppVecSockets := { ss with udp := { ss.udp with udp := afterUdp } }
   have sent : iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      { s.stack with turn := .Second } txSockets txPlan stamp ⟨[], none⟩ =
-      ok (true, stack', out, ⟨[frame], none⟩) :=
+      s.stack txSockets txPlan stamp ⟨[], none⟩ =
+      ok (true, { stack' with sent := true }, out, ⟨[frame], none⟩) :=
     StackEffect.Tx.SendUdpIp.run (.sent lent serialized (send frame))
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
-  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, socketFrame, rfl, rfl, rfl, udpFrame, ?_,
+  refine ⟨{ s with stack := { stack' with sent := true } }, out, a', frame, packet, ?_, afterRows, empty, socketFrame, rfl, rfl, rfl, udpFrame, ?_,
     ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_,
     payload, udpWire, room.trans length, emit, frameBody.symm⟩
   · unfold iface.egress.InterfaceOf.udp_step

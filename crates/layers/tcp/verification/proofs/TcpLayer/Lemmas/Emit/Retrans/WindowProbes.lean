@@ -115,7 +115,8 @@ theorem windowProbeSync_of_ctx
       omega
     have ended := sent_ends_probes C.hsent fun same => flight.ne (congrArg UScalar.val same).symm
     refine ⟨fun _ _ => ⟨(absurd · ended), fun counts => absurd (.inl counts) ended⟩,
-      fun _ _ counts => absurd (.inl counts) ended, fun _ _ => ?_, fun four _ shut => ?_⟩
+      fun _ _ counts => absurd (.inl counts) ended, fun _ _ => ?_, fun four _ shut => ?_,
+      fun _ _ next => absurd (.inr (by rw [next]; exact nofun)) ended⟩
     · exact (old.told C.hft timeWait).snoc (fun _ _ same => nomatch same)
         fun _ timeout => by simp [expiry_iff, Expiry] at timeout
     · obtain ⟨iss', una', nxt', -⟩ := after (by rw [iss]; rw [una] at flight; omega)
@@ -149,10 +150,16 @@ theorem windowProbeSync_of_ctx
     · refine C.hpost.state_eq.trans (ite_eq_right ?_)
       simp [flags]
   | kept _ other retrans =>
-    refine quiet (Bool.eq_false_iff.mpr fun went => ?_) (by simp only [probeFields, conn.Conn.retrans, retrans])
-      (congrArg (·.r1_advised) retrans)
-    have ⟨is, on⟩ := probe.mp went
-    exact other ⟨(TcpEffect.probing_iff_waits.mp on).1, is.1⟩
+    have none_ : isWindowProbe inc.agreed (entries inc.log) seg = false := Bool.eq_false_iff.mpr fun went =>
+      have ⟨is, on⟩ := probe.mp went
+      other ⟨(TcpEffect.probing_iff_waits.mp on).1, is.1⟩
+    have syn := TcpLayerTopTimersRowEmitResidual.syn_bit_of_no_syn_fin flags
+    refine WindowProbeSync.goes_next (before := row) ?_ ⟨_, _, List.mem_append_right _ (.head _), C.hsyn.trans syn, C.hno_rst⟩
+      ?_ asks (by simp only [probeFields, conn.Conn.retrans, retrans]) (congrArg (·.r1_advised) retrans)
+    · exact old.quiet none_ (shut_before C send (by simp [Segment.isSyn, C.hsyn, syn]) after)
+        (fun _ on => (reports_kept _ _).symm.trans on) (fun four up => ⟨four, up⟩) fun _ on => on
+    · refine C.hpost.state_eq.trans (ite_eq_right ?_)
+      simp [flags]
   | over rests _ retrans =>
     have still : TcpEffect.probing row ≠ true := fun on =>
       have ⟨_, flat, _, waits⟩ := TcpEffect.probing_iff_waits.mp on

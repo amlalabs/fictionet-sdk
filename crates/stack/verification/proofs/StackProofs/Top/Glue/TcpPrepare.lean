@@ -45,14 +45,14 @@ variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
 /-- The ready TCP offer selects TCP and retains UDP's idle writeback when UDP went first. -/
 theorem pair_prepare_tcp_ready (t next : fictionet_layer_tcp.Tcp T B G C O)
-    (u uIdle : fictionet_layer_udp.Udp X U P D A) (turn holder : layer.Turn) (now : U64)
+    (u uIdle : fictionet_layer_udp.Udp X U P D A) (turn chosen holder : layer.Turn) (now : U64)
     (offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
     (tcpReady : (tcpLayer tcp).prepare t now = ok (some offer, next))
     (udpIdle : turn = .Second → (udpLayer udp).prepare u now = ok (none, uIdle)) :
     (transportsTakes tcp udp).LayerInst.prepare
-      ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now =
+      ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩ now =
       ok (some offer, ⟨next, fictionet_layer_tcp.PROTOCOL,
-        (udp_after_preference turn u uIdle), fictionet_layer_udp.PROTOCOL, .First, holder⟩) := by
+        (udp_after_preference turn u uIdle), fictionet_layer_udp.PROTOCOL, turn, .First, holder⟩) := by
   unfold transportsTakes
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
@@ -71,7 +71,7 @@ theorem tx_ip_header_from_ready (s : stackOn! lm im) (request : IpSend U32 ficti
     (header : layer.Header (Frame U32)) (supported : Bool)
     (carried : Link.supports_family lm.mem s.link request.destination = ok supported)
     (ipReady : (ipLayer im).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.tx_ip_header lm.mem im.mem { s with turn := .First } request =
+    tx.Stack.tx_ip_header lm.mem im.mem s request =
       ok (if supported then .Now header else .Never .LocalNetwork) := by
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     (ipMem im) s.ip request = _ at ipReady
@@ -86,7 +86,7 @@ theorem tx_ip_header_now (s : stackOn! lm im) (request : IpSend U32 fictionet_in
     (header : layer.Header (Frame U32))
     (carried : Link.supports_family lm.mem s.link request.destination = ok true)
     (ipReady : (ipLayer im).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.tx_ip_header lm.mem im.mem { s with turn := .First } request = ok (.Now header) := by
+    tx.Stack.tx_ip_header lm.mem im.mem s request = ok (.Now header) := by
   exact tx_ip_header_from_ready s request header true carried ipReady
 
 /-- The ready Ethernet and IP headers determine the joined header and the

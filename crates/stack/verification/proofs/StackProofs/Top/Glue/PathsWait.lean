@@ -112,27 +112,28 @@ private theorem SegmentWaits.foreign {m : PublicModel p} (at_ : LowerAt m (unlim
     cases unheld
 
 /-- What TCP offers at a reached state, and what it asks IP for. -/
-theorem PublicTurnState.tcp_offers {s : p.State} {isIp : Bool} (here : PublicTurnState p isIp s) {header host}
+theorem PublicTurnState.tcp_offers {s : p.State} {isIp : Bool} {finds : Prop} (here : PublicTurnState p isIp s finds) {header host}
     (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
     {t Q} (putOff : TcpTop.PutOffOnly tcpMem t Q host) :
     (∃ config key cookieKey mtu, TcpLive tcpMem p.storage.tcpLayer config key cookieKey mtu host) ∧
       ∃ who network tos, TcpTop.Offers tcpMem s.ifaceState.stack.last_now who network tos host ∧ TcpTop.AsksFor who network tos
           header.requested := by
-  obtain ⟨_, there, turn⟩ := here
+  obtain ⟨⟨_, there, turn⟩, -⟩ := here
   obtain ⟨_, _, top, _⟩ := (there.tcpLive turn.synced).1
   obtain ⟨_, _, next⟩ := (tcp_prepare_some_egressWork_le ⟨_, _, top⟩ prepare).2
   exact ⟨⟨_, _, _, _, _, _, next⟩, TcpTop.prepare_offers top.toRel next.toRel putOff.plain prepare⟩
 
-/-- **One step of TCP**, where Link and IP have nothing more to send and the segment does not stay inside. -/
+/-- **One step of TCP**, whose segment does not stay inside. -/
 theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
-    (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
-    (routes : IpRoutesNow s.ifaceState.stack) (waits : PathsWait p s.ifaceState.stack s.sockets)
+    (here : PublicTurnState p isIp s) (waits : PathsWait p s.ifaceState.stack s.sockets)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple))
     (away : ¬(went = .Sent ∧ StackEffect.Iface.TcpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets)) :
     PathsWait p after.ifaceState.stack after.sockets := by
   intro t past
-  obtain ⟨m, there, turn⟩ := id here
+  have settled := here.link_settled
+  have routes := here.routes_now
+  obtain ⟨⟨m, there, turn⟩, -⟩ := id here
   have laws := p.storage.tcpLayer
   have untold : Untold s.ifaceState.stack after.ifaceState.stack :=
     (Untold.tcp_step there.lower.ready ran).resolve_right away
@@ -156,7 +157,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_co
       (waits : ∀ owed ∈ who, ∃ request, TcpTop.OwedRequest owed request ∧ ReplyWaitsBelow s.ifaceState.stack request) :
       StillPutOff after.ifaceState.stack who network :=
     .untold ⟨_, ⟨⟨m, turn.ready.lowerAt⟩, routes, ⟨_, _, there.lower.called⟩, (stays_out_iff asks).mpr apart, waits⟩, .refl _,
-      (Nat.eq_zero_or_pos _).symm.imp_right (.start there.lower none_)⟩ untold
+      (Nat.eq_zero_or_pos _).symm.imp_right fun _ => .start settled⟩ untold
   -- IP does not carry it.
   have ip_refused {header host why last ip}
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
@@ -226,11 +227,11 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_co
         exact TcpTop.PutOffOnly.emit laws (prepared prepare) offers wrote
     cases isIp with
     | true =>
-      obtain ⟨_, _, _, _, _, _, _, prepare, -, -, -, emit, -⟩ :=
+      obtain ⟨_, _, _, _, _, _, _, prepare, -, -, -, ⟨_, emit, -⟩, -⟩ :=
         (tcp_ip_step_sent_operations p.driver p.tcp p.udp ran).resolve_left fun stays => away ⟨rfl, stays.1⟩
       exact sent prepare (emit_tcp_ip_host emit)
     | false =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, prepare, -, -, -, -, -, emit, -⟩ :=
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, prepare, -, -, -, -, -, ⟨_, emit, -⟩, -⟩ :=
         (tcp_eth_step_sent_operations p.driver p.tcp p.udp ran).resolve_left fun stays => away ⟨rfl, stays.1⟩
       exact sent prepare (emit_tcp_eth_host emit)
   | Nothing =>
@@ -282,17 +283,17 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_co
         | Ip => rw [is] at medium; cases medium
       refine put_off prepare told deferred same (.inr ⟨_, _, ready, ethernet, carried, hop, away⟩) away fun {_ network _} asks => ?_
       rw [stack]
-      obtain ⟨_, want, rfl⟩ | rfl := StackEffect.Tx.ask_ran asked
+      obtain ⟨_, want, rfl⟩ | ⟨_, rfl⟩ := StackEffect.Tx.ask_ran asked
       · cases network with
         | V4 =>
-          exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving ⟨rfl, rfl⟩
+          exact fun _ => .refused there.lower turn.ready.lowerAt settled routes (asks4 asks) ready hop want resolving ⟨rfl, rfl⟩
         | V6 =>
-          exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks6 asks) ready hop (.inl want) resolving
+          exact fun _ => .refused there.lower turn.ready.lowerAt settled routes (asks6 asks) ready hop (.inl want) resolving
             ⟨rfl, rfl, rfl⟩
       · cases network with
         | V4 => exact fun _ _ _ _ _ _ => .inr rfl
         | V6 =>
-          exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks6 asks) ready hop (.inr ⟨rfl, rfl⟩) resolving
+          exact fun _ => .refused there.lower turn.ready.lowerAt settled routes (asks6 asks) ready hop (.inr ⟨rfl, rfl⟩) resolving
             ⟨rfl, rfl, rfl⟩
 
 #print axioms PathsWait.tcp_step

@@ -306,6 +306,13 @@ theorem DynamicClockInv.to_clockInv {config : TcpHostConfig} {curMtu : U32} {s :
     ClockInv mem laws config key cookieKey curMtu s l :=
   { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep config.receive_bytes 0#u32 curMtu key _ l) }
 
+/-- It reads no mark of an owed reply. -/
+theorem DynamicClockInv.with_marks {config : TcpHostConfig} {curMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    (inv : DynamicClockInv mem laws config key cookieKey curMtu s l) {owed : Ow}
+    (same : TcpEffect.SameButMarks ((owedLaw laws).view owed) ((owedLaw laws).view s.owed)) :
+    DynamicClockInv mem laws config key cookieKey curMtu { s with owed } l :=
+  { inv.to_clockInv.with_marks same with clock_eq := inv.clock_eq, device_mtu_range := inv.device_mtu_range }
+
 /-- `DynamicClockInv` is preserved unconditionally across `Tcp.set_device_mtu`
 for any `ValidDeviceMtu newMtu` (including `oldMtu ≠ newMtu`). -/
 theorem DynamicClockInv.set_device_mtu {config : TcpHostConfig} {oldMtu newMtu : U32} {s s' : Tcp M Bf Rn Rw Ow}

@@ -19,13 +19,6 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-/-- What an event of the log puts on the host's record is there. -/
-theorem toHostLog_mem {Message : Type} {log : List (CallsEv Message)} {e : CallsEv Message} {x : HostEv Message}
-    (there : e ∈ log) (gives : x ∈ toHostLog [e]) : x ∈ toHostLog log := by
-  obtain ⟨before, after, rfl⟩ := List.append_of_mem there
-  rw [← List.singleton_append, toHostLog_append, toHostLog_append]
-  exact List.mem_append_right _ (List.mem_append_left _ gives)
-
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}

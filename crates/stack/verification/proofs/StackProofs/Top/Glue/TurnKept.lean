@@ -1,11 +1,11 @@
-import StackProofs.Top.Glue.PollEndRest
+import StackProofs.Top.Glue.PollTurnDispatch
+import StackProofs.Top.Glue.PublicPollStates
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 
 /-! # What a turn of the transports keeps
 
 A turn is any number of steps of TCP and UDP, and between two steps TCP's table takes its next wake. One walk through
-it, for a fact `Held` of the state. The turn starts where the layers below have nothing more to send
-(`Rest`). Each step but the last one sent, so `Rest` holds before every step. -/
+it, for a fact `Held` of the state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -14,14 +14,11 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- What each part of a turn does to a fact. -/
-structure TurnKept (p : PublicProfile) (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) : Prop where
-  rest : ∀ {isIp now}, RestKept p isIp now Rest
-  tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Rest s.ifaceState.stack →
-    Held s →
+structure TurnKept (p : PublicProfile) (Held : p.State → Prop) : Prop where
+  tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Held s →
     iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple) → Held after
-  udp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Rest s.ifaceState.stack →
-    Held s →
+  udp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Held s →
     iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple) → Held after
   /-- The table around TCP may change. -/
@@ -29,102 +26,72 @@ structure TurnKept (p : PublicProfile) (Rest : stackOn! p.link p.ip → Prop) (H
 
 namespace TurnKept
 
-variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : p.State → Prop} {isIp : Bool}
-  {now : fictionet_core.Time} {went w : iface.Went}
+variable {p : PublicProfile} {Held : p.State → Prop} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
 
-/-- What holds after a step that answered `went`. -/
-structure At (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) (isIp : Bool)
-    (went : iface.Went) (s : p.State) : Prop where
+/-- What holds between two steps. -/
+structure At (Held : p.State → Prop) (isIp : Bool) (s : p.State) : Prop where
   here : PublicTurnState p isIp s
   held : Held s
-  rests : went ≠ .Retry → Rest s.ifaceState.stack
 
-theorem At.sent {s : p.State} (at_ : At Rest Held isIp .Sent s) : At Rest Held isIp w s :=
-  { at_ with rests := fun _ => at_.rests nofun }
-
-variable (kept : TurnKept p Rest Held)
+variable (kept : TurnKept p Held)
 
 include kept
 
-theorem around {s : p.State} {next : p.TcpTable} (at_ : At Rest Held isIp went s)
-    (host : next.host = s.sockets.tcp.host) : At Rest Held isIp went (s.withTcp next) :=
-  ⟨at_.here.table host, kept.withTcp at_.held host, at_.rests⟩
+theorem around {s : p.State} {next : p.TcpTable} (at_ : At Held isIp s) (host : next.host = s.sockets.tcp.host) :
+    At Held isIp (s.withTcp next) :=
+  ⟨at_.here.table host, kept.withTcp at_.held host⟩
 
-theorem tcp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
+theorem tcp_one {s after : p.State} (at_ : At Held isIp s)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple)) : At Rest Held isIp went after :=
-  have rests := at_.rests nofun
-  ⟨at_.here.tcp_step (public_poll_step_laws p) ran, kept.tcp at_.here rests at_.held ran,
-    tcp_step_rests kept.rest rests ran⟩
+      ok (went, after.toTuple)) : At Held isIp after :=
+  ⟨at_.here.tcp_step (public_poll_step_laws p) ran, kept.tcp at_.here at_.held ran⟩
 
-private theorem udp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
+private theorem udp_one {s after : p.State} (at_ : At Held isIp s)
     (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple)) : At Rest Held isIp went after :=
-  have rests := at_.rests nofun
-  ⟨at_.here.udp_step (public_poll_step_laws p) ran, kept.udp at_.here rests at_.held ran,
-    udp_step_rests kept.rest rests ran⟩
+      ok (went, after.toTuple)) : At Held isIp after :=
+  ⟨at_.here.udp_step (public_poll_step_laws p) ran, kept.udp at_.here at_.held ran⟩
 
 variable {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {before marked : Bool}
 
 private theorem tcp_run {udpMay : Bool}
     (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set before s' dev' set' marked went) :
-    At Rest Held isIp .Nothing ⟨s, dev, set⟩ → At Rest Held isIp went ⟨s', dev', set'⟩ := by
-  have due {s : p.Iface} {dev : p.D} {set : p.Sockets} {wake} (at_ : At Rest Held isIp .Sent ⟨s, dev, set⟩) :
-      At Rest Held isIp .Sent ⟨s, dev, { set with tcp := { set.tcp with due_at := wake } }⟩ :=
+    At Held isIp ⟨s, dev, set⟩ → At Held isIp ⟨s', dev', set'⟩ := by
+  have due {s : p.Iface} {dev : p.D} {set : p.Sockets} {wake} (at_ : At Held isIp ⟨s, dev, set⟩) :
+      At Held isIp ⟨s, dev, { set with tcp := { set.tcp with due_at := wake } }⟩ :=
     kept.around (next := { set.tcp with due_at := wake }) at_ rfl
   induction run with
   | stop _ step => exact fun at_ => kept.tcp_one (after := ⟨_, _, _⟩) at_ step
-  | sentIdle step | sentYield step => exact fun at_ => (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)).sent
-  | sentMore step _ _ _ _ ih => exact fun at_ => ih (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)).sent
+  | sentIdle step | sentYield step => exact fun at_ => due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)
+  | sentMore step _ _ _ _ ih => exact fun at_ => ih (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step))
 
 private theorem udp_run {tcpDue : Bool}
     (run : UdpTurnRun isIp p.driver p.tcp p.udp now tcpDue s dev set before s' dev' set' marked went) :
-    At Rest Held isIp .Nothing ⟨s, dev, set⟩ → At Rest Held isIp went ⟨s', dev', set'⟩ := by
+    At Held isIp ⟨s, dev, set⟩ → At Held isIp ⟨s', dev', set'⟩ := by
   induction run with
   | stop _ step | sentYield step => exact fun at_ => kept.udp_one (after := ⟨_, _, _⟩) at_ step
-  | sentMore step _ _ ih => exact fun at_ => ih (kept.udp_one (after := ⟨_, _, _⟩) at_ step).sent
+  | sentMore step _ _ ih => exact fun at_ => ih (kept.udp_one (after := ⟨_, _, _⟩) at_ step)
 
-private theorem tcp_leg {due udpMay : Bool} (at_ : At Rest Held isIp .Nothing ⟨s, dev, set⟩)
-    (ran : (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set udpMay before
-      else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) :
-    At Rest Held isIp went ⟨s', dev', set'⟩ := by
-  cases due with
-  | false => cases Library.ok_inj ran; exact at_
-  | true =>
-    obtain ⟨_, _, _, run, done, rfl, -⟩ := tcp_turn_to_run ran
-    exact kept.around (kept.tcp_run run at_) (public_egress_done done).1
+/-- The part of a turn that is TCP's. -/
+theorem tcp_turn {start after : p.State} {may : Bool} (at_ : At Held isIp start)
+    (ran : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev
+      start.sockets may before = ok (went, after.ifaceState, after.dev, after.sockets, marked)) : At Held isIp after := by
+  obtain ⟨_, _, _⟩ := after
+  obtain ⟨_, _, _, run, done, rfl, -⟩ := tcp_turn_to_run ran
+  exact kept.around (kept.tcp_run run at_) (public_egress_done done).1
 
-theorem udp_leg {may tcpDue : Bool} (at_ : At Rest Held isIp .Nothing ⟨s, dev, set⟩)
-    (ran : (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set tcpDue before
-      else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) :
-    At Rest Held isIp went ⟨s', dev', set'⟩ := by
-  cases may with
-  | false => cases Library.ok_inj ran; exact at_
-  | true =>
-    obtain ⟨_, run, -⟩ := udp_turn_to_run ran
-    exact kept.udp_run run at_
+/-- The part that is UDP's. -/
+theorem udp_turn {start after : p.State} {due : Bool} (at_ : At Held isIp start)
+    (ran : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev
+      start.sockets due before = ok (went, after.ifaceState, after.dev, after.sockets, marked)) : At Held isIp after := by
+  obtain ⟨_, _, _⟩ := after
+  obtain ⟨_, run, _⟩ := udp_turn_to_run ran
+  exact kept.udp_run run at_
 
-/-- **One turn.** Where it sent, the layers below still have nothing more to send. -/
-theorem turn {due may : Bool} (here : PublicTurnState p isIp ⟨s, dev, set⟩) (rests : Rest s.stack) (held : Held ⟨s, dev, set⟩)
-    (ran : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set (due, may) before =
-      ok (went, s', dev', set', marked)) : Held ⟨s', dev', set'⟩ ∧ (went = .Sent → Rest s'.stack) := by
-  have start : At Rest Held isIp .Nothing ⟨s, dev, set⟩ := ⟨here, held, fun _ => rests⟩
-  suffices last : At Rest Held isIp went ⟨s', dev', set'⟩ from ⟨last.held, fun sent => last.rests (by simp [sent])⟩
-  cases order : s.stack.turn with
-  | First =>
-    rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ order] at ran
-    obtain ⟨⟨first, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv ran
-    have leg := kept.tcp_leg start ran
-    cases first with
-    | Sent | Retry | Full => cases Library.ok_inj rest; exact leg
-    | Nothing => exact kept.udp_leg (tcpDue := false) leg rest
-  | Second =>
-    rw [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ order] at ran
-    obtain ⟨⟨first, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv ran
-    have leg := kept.udp_leg start ran
-    cases first with
-    | Sent | Retry | Full => cases Library.ok_inj rest; exact leg
-    | Nothing => exact kept.tcp_leg (udpMay := false) leg rest
+/-- **One turn**, of one packet or more. -/
+theorem turn {start after : p.State} {one due may : Bool} (here : PublicTurnState p isIp start) (held : Held start)
+    (ran : iface.egress.InterfaceOf.turn isIp one p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev
+      start.sockets (due, may) before = ok (went, after.ifaceState, after.dev, after.sockets, marked)) : Held after :=
+  (turn_keeps (Holds := At Held isIp) kept.tcp_turn kept.udp_turn ⟨here, held⟩ ran).held
 
 #print axioms turn
 

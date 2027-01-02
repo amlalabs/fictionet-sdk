@@ -49,10 +49,10 @@ def putStep {α β : Type} (d : Usize × U64) (r : α × ifaceOn! lm im × β) :
 /-- Stated on the fields, so that it rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (lookups : Lookups) (lim : Usize)
-    (gen : U64) :
-    Stack.sync_link_due lm.mem im.mem (Stack.mk a b gen e f g h (LinkLayerTop.limited lim link) ip turn lookups) =
-      (Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited (lim, gen) r)) := by
+    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (own : Bool) (lookups : Lookups) (lookup_at : U64) (sent : Bool)
+    (lim : Usize) (gen : U64) :
+    Stack.sync_link_due lm.mem im.mem (Stack.mk a b gen e f g h (LinkLayerTop.limited lim link) ip turn own lookups lookup_at sent) =
+      (Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h link ip turn own lookups lookup_at sent) >>= fun r => ok (limited (lim, gen) r)) := by
   unfold Stack.sync_link_due
   by_cases due : link.due < link.arp_due <;>
     simp only [due, ↓reduceIte, bind_tc_eq, Std.bind_ok, limited, limited_due, limited_arp_due]
@@ -86,7 +86,7 @@ theorem prepare_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fict
       (tx.Stack.prepare_tcp_eth lm.mem im.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
   refine StackEffect.Tx.prepare_tcp_eth_link (LinkLayerTop.limited d.1) d.2 (limited_medium ..) (fun request => ?_)
     (fun _ => send_to_any_limit ..)
-    fun link host request => defer_tcp_eth_free mem { s with link := link, turn := .First } d host s.last_now request
+    fun link host request => defer_tcp_eth_free mem { s with link := link } d host s.last_now request
   unfold tx.Stack.tx_ip_header
   turn_free [supports_family_any_limit]
 
@@ -128,7 +128,7 @@ theorem prepare_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (udp : fict
       (tx.Stack.prepare_udp_eth lm.mem im.mem mem s udp >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.prepare_udp_eth_link (LinkLayerTop.limited d.1) d.2 (limited_medium ..) (fun _ => send_to_any_limit ..)
     fun link ip host request =>
-      prepare_udp_unresolved_eth_free mem { s with link := link, ip := ip, turn := .Second } d host s.last_now request
+      prepare_udp_unresolved_eth_free mem { s with link := link, ip := ip } d host s.last_now request
 
 theorem prepare_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_ip lm.mem im.mem mem (limited d s) udp =
@@ -171,25 +171,26 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 theorem send_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  exact StackEffect.Tx.send_tcp_eth_change (limited d) fun _ => emit_tcp_eth_free ..
+  exact StackEffect.Tx.send_tcp_eth_change (limited d) (fun _ => rfl) fun _ => emit_tcp_eth_free ..
 
 theorem send_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  exact StackEffect.Tx.send_tcp_ip_change (limited d) fun _ => emit_tcp_ip_free ..
+  exact StackEffect.Tx.send_tcp_ip_change (limited d) (fun _ => rfl) fun _ => emit_tcp_ip_free ..
 
 theorem send_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  exact StackEffect.Tx.send_udp_eth_change (limited d) fun _ => emit_udp_eth_free ..
+  exact StackEffect.Tx.send_udp_eth_change (limited d) (fun _ => rfl) fun _ => emit_udp_eth_free ..
 
 theorem send_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  exact StackEffect.Tx.send_udp_ip_change (limited d) fun _ => emit_udp_ip_free ..
+  exact StackEffect.Tx.send_udp_ip_change (limited d) (fun _ => rfl) fun _ => emit_udp_ip_free ..
 
 /-- Stated on the fields, so that it rewrites the call in any body. -/
-theorem turn_back_tcp_free (at_ : fictionet_core.Time) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
+theorem turn_back_tcp_free (at_ : fictionet_core.Time) (cx : iface.context.Context) (changed : Bool) (turns : U8)
+    (s : stackOn! lm im)
     (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) :
     iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, limited d s⟩ set plan =
       (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, s⟩ set plan >>= fun r =>
@@ -197,7 +198,8 @@ theorem turn_back_tcp_free (at_ : fictionet_core.Time) (cx : iface.context.Conte
   StackEffect.Iface.turn_back_tcp_link (self := ⟨at_, cx, changed, turns, s⟩) (LinkLayerTop.limited d.1) d.2 fun _ =>
     limited_medium ..
 
-theorem turn_back_udp_free (at_ : fictionet_core.Time) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
+theorem turn_back_udp_free (at_ : fictionet_core.Time) (cx : iface.context.Context) (changed : Bool) (turns : U8)
+    (s : stackOn! lm im)
     (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) :
     iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, limited d s⟩ set plan =
       (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, s⟩ set plan >>= fun r =>

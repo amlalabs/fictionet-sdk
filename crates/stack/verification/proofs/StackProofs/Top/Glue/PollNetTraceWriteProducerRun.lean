@@ -72,37 +72,6 @@ theorem lower_step_walked {s : p.State} {after : stackOn! p.link p.ip} {dev' : p
   obtain ⟨entries, device, order, all, wrote⟩ := lower_step_produced ran made
   exact ⟨entries, device, .one (.lower ran order wrote), all⟩
 
-theorem lower_drain_walked {i : p.Iface} {set : p.Sockets} {s s' : stackOn! p.link p.ip} {dev dev' : p.D}
-    {before continues changed : Bool} {steps : Steps} (run : LowerDrain p.driver now s dev before s' dev' continues changed)
-    (made : LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps) :
-    ProducedRun p now steps dev dev' fun a b =>
-      LowerDrain (recordingDevice p.driver) now s (dev, a) before s' (dev', b) continues changed := by
-  have last {s after : stackOn! p.link p.ip} {dev dev' : p.D} {went : iface.Went} {steps : Steps}
-      (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s now dev = ok (went, after, dev'))
-      (ends : ¬ GoesOn went after)
-      (made : LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps) : ProducedRun p now steps dev dev' fun a b =>
-        iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem (recordingDevice p.driver) s now (dev, a) = ok (went, after, dev', b) := by
-    cases made with
-    | last ran _ made => cases Library.ok_inj (step.symm.trans ran); exact lower_step_walked ran made
-    | next ran goes => cases Library.ok_inj (step.symm.trans ran); exact (ends goes).elim
-  induction run generalizing steps with
-  | idle step eased =>
-    exact (last step (by simp [GoesOn, eased.not_pressed]) made).imp fun _ _ again => .idle again eased
-  | retry step => exact (last step (by simp [GoesOn]) made).imp fun _ _ => .retry
-  | blocked step => exact (last step (by simp [GoesOn]) made).imp fun _ _ => .blocked
-  | sent step _ ih =>
-    cases made with
-    | last ran ends => cases Library.ok_inj (step.symm.trans ran); exact (ends (.inl rfl)).elim
-    | next ran _ made then_ =>
-      cases Library.ok_inj (step.symm.trans ran)
-      exact (lower_step_walked ran made).then (ih then_) fun _ _ _ => .sent
-  | dropped step fewer _ ih =>
-    cases made with
-    | last ran ends => cases Library.ok_inj (step.symm.trans ran); exact (ends (.inr ⟨rfl, fewer⟩)).elim
-    | next ran _ made then_ =>
-      cases Library.ok_inj (step.symm.trans ran)
-      exact (lower_step_walked ran made).then (ih then_) fun _ _ _ again => .dropped again fewer
-
 variable {isIp : Bool}
 
 theorem tcp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
@@ -113,8 +82,8 @@ theorem tcp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.
     ProducedRun p now [⟨.tcp ⟨state, set, state', set'⟩, calls⟩] dev dev' (fun a b =>
       iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set =
         ok (went, state', (dev', b), set')) ∧ Walked isIp [⟨.tcp ⟨state, set, state', set'⟩, calls⟩] state state' := by
-  obtain ⟨entries, device, order, all, host, wrote⟩ := tcp_step_produced medium ran made
-  exact ⟨⟨entries, device, .one (.transport (.tcp medium ran order wrote)), all⟩,
+  obtain ⟨entries, device, order, all, host, wrote⟩ := tcp_step_produced (fun _ => medium) ran made
+  exact ⟨⟨entries, device, .one (.transport (.tcp (fun _ => medium) ran order wrote)), all⟩,
     .tcp medium ran made⟩
 
 theorem udp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
@@ -125,8 +94,8 @@ theorem udp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.
     ProducedRun p now [⟨.udp ⟨state, set, state', set'⟩, calls⟩] dev dev' (fun a b =>
       iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set =
         ok (went, state', (dev', b), set')) ∧ Walked isIp [⟨.udp ⟨state, set, state', set'⟩, calls⟩] state state' := by
-  obtain ⟨entries, device, order, all, host, wrote⟩ := udp_step_produced medium ran made
-  exact ⟨⟨entries, device, .one (.transport (.udp medium ran order wrote)), all⟩,
+  obtain ⟨entries, device, order, all, host, wrote⟩ := udp_step_produced (fun _ => medium) ran made
+  exact ⟨⟨entries, device, .one (.transport (.udp (fun _ => medium) ran order wrote)), all⟩,
     .udp medium ran made⟩
 
 private theorem tcp_turn_run_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
@@ -230,7 +199,7 @@ private theorem tcp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set se
   | true =>
     obtain ⟨_, _, _, run, done, rfl, rfl⟩ := tcp_turn_to_run returned
     have walked := tcp_turn_run_walked run medium (made.1 rfl)
-    exact ⟨walked.1.imp fun _ _ again => tcp_turn_of_run again done, walked.2⟩
+    exact ⟨walked.1.imp fun _ _ again => tcp_turn_of_run again done, ⟨walked.2.medium, walked.2.turns⟩⟩
 
 private theorem udp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {eligible tcpDue before after : Bool} {went : iface.Went} {steps : Steps}
@@ -248,26 +217,26 @@ private theorem udp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set se
   | true =>
     obtain ⟨_, run, rfl⟩ := udp_turn_to_run returned
     have walked := udp_turn_run_walked run medium (made.1 rfl)
-    exact ⟨walked.1.imp fun _ _ again => udp_turn_of_run again, walked.2⟩
+    exact ⟨walked.1.imp fun _ _ again => udp_turn_of_run again, ⟨walked.2.medium, walked.2.turns⟩⟩
 
 /-- One turn, with any number of steps of both transports. -/
-theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {tcpDue udpMay before after : Bool}
+theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {one tcpDue udpMay before after : Bool}
     {went : iface.Went} {steps : Steps}
-    (returned : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp state now dev set (tcpDue, udpMay) before =
+    (returned : iface.egress.InterfaceOf.turn isIp one p.link.mem p.ip.mem p.driver p.tcp p.udp state now dev set (tcpDue, udpMay) before =
       ok (went, state', dev', set', after)) (medium : isIp = isIpMediumBool state.stack.link.medium)
-    (made : TurnSteps p isIp now tcpDue udpMay before ⟨state, dev, set⟩ steps) :
+    (made : TurnSteps p isIp one now tcpDue udpMay before ⟨state, dev, set⟩ steps) :
     ProducedRun p now steps dev dev' (fun a b =>
-      iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set (tcpDue, udpMay)
+      iface.egress.InterfaceOf.turn isIp one p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set (tcpDue, udpMay)
         before = ok (went, state', (dev', b), set', after)) ∧ Walked isIp steps state state' := by
   have when {asked : Prop} {made : Steps → Prop} {steps : Steps} {w : iface.Went} (here : w = .Nothing)
       (x : StepsWhen (w = .Nothing ∧ asked) made steps) : StepsWhen asked made steps :=
     ⟨fun h => x.1 ⟨here, h⟩, fun h => x.2 fun both => h both.2⟩
   cases turn : state.stack.turn with
   | First =>
-    rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned
-    simp only [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn]
+    rw [turn_tcp_first _ _ _ _ _ _ _ _ _ _ _ _ turn] at returned
+    simp only [turn_tcp_first _ _ _ _ _ _ _ _ _ _ _ _ turn]
     cases made with
-    | udpFirst order => simp [StackEffect.Tx.tcp_first_eq, turn] at order
+    | udpFirst order => cases turn.symm.trans order
     | @tcpFirst _ first _ _ _ _ ran' tcp udp =>
       obtain ⟨⟨_, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj (ran.symm.trans ran')
@@ -280,13 +249,13 @@ theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sock
         rw [List.append_nil]
         exact ⟨leg.1.imp fun _ _ again => by rw [again, Std.bind_ok]; rfl, leg.2⟩
       | Nothing =>
-        have next := udp_leg_walked (tcpDue := false) rest leg.2.medium (when rfl udp)
+        have next := udp_leg_walked rest leg.2.medium (when rfl udp)
         exact ⟨leg.1.then next.1 fun _ _ _ again more => by rw [again, Std.bind_ok]; exact more, leg.2.then next.2⟩
   | Second =>
-    rw [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned
-    simp only [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn]
+    rw [turn_udp_first _ _ _ _ _ _ _ _ _ _ _ _ turn] at returned
+    simp only [turn_udp_first _ _ _ _ _ _ _ _ _ _ _ _ turn]
     cases made with
-    | tcpFirst order => simp [StackEffect.Tx.tcp_first_eq, turn] at order
+    | tcpFirst order => cases turn.symm.trans order
     | @udpFirst _ first _ _ _ _ ran' udp tcp =>
       obtain ⟨⟨_, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj (ran.symm.trans ran')
@@ -299,10 +268,9 @@ theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sock
         rw [List.append_nil]
         exact ⟨leg.1.imp fun _ _ again => by rw [again, Std.bind_ok]; rfl, leg.2⟩
       | Nothing =>
-        have next := tcp_leg_walked (udpMay := false) rest leg.2.medium (when rfl tcp)
+        have next := tcp_leg_walked rest leg.2.medium (when rfl tcp)
         exact ⟨leg.1.then next.1 fun _ _ _ again more => by rw [again, Std.bind_ok]; exact more, leg.2.then next.2⟩
 
-#print axioms lower_drain_walked
 #print axioms turn_walked
 
 end StackGlue.Poll

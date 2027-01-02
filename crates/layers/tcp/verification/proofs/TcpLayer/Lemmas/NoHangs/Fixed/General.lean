@@ -79,8 +79,8 @@ theorem open_cookie_listener_kept (laws : TcpStorageLaws mem) (takes : scope.tak
     · show s₁.cookies ≠ none
       rw [← hq.choice.cookies, key]
       nofun
-    · obtain ⟨-, -, -, opened, due⟩ := TcpEffect.accept_syn_with_mtu_named accept
-      exact (TcpEffect.seat_iss_waiter seats due).dial.opened.trans (opened.trans (passive listens))
+    · obtain ⟨-, opening, -, opened, due⟩ := TcpEffect.accept_syn_with_mtu_named accept
+      exact (TcpEffect.seat_iss_waiter seats due (.inr opening)).dial.opened.trans (opened.trans (passive listens))
   | _ => exact hq
 
 /-- The row's arrival in a `takeGeneral` run keeps the arena counts. -/

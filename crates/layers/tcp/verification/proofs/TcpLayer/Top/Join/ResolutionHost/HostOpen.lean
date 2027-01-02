@@ -43,7 +43,7 @@ theorem rowsKept_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn
   ⟨frame.1, frame.2.1, frame.2.2.1⟩
 
 theorem flush_resets_first_frame (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
-    (flush : Tcp.flush_resets_first mem s at_ ends = ok s1) :
+    {opens : Bool} (flush : Tcp.flush_resets_first mem s at_ ends opens = ok s1) :
     RowsKept mem s s1 ∧ s1.generation = s.generation ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧ StableWaiters mem s s1 :=
@@ -54,10 +54,13 @@ theorem flush_resets_first_frame (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn
       have ⟨kept', generation', count', stable'⟩ := flush_row_reset_frame laws one
       ⟨kept.trans kept', generation'.trans generation, count'.trans count,
         StableWaiters.trans stable stable'⟩)
+    (fun marked ⟨kept, generation, count, stable⟩ => by
+      obtain ⟨_, rfl⟩ := TcpEffect.owed_go_first_frame marked
+      exact ⟨{ kept with }, generation, count, stable.trans (.of_rows (fun _ _ => rfl) rfl)⟩)
     ⟨.refl s, rfl, rfl, .of_rows (fun _ _ => rfl) rfl⟩
 
 theorem rowsKept_flush_resets_first (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
-    (flush : Tcp.flush_resets_first mem s at_ ends = ok s1) :
+    {opens : Bool} (flush : Tcp.flush_resets_first mem s at_ ends opens = ok s1) :
     RowsKept mem s s1 ∧ s1.generation = s.generation ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows :=
@@ -92,6 +95,8 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
     (listening : TcpEffect.ListenEmpty row) (front : row.recv_buffer.start = 0#usize)
     (owes : OwesNone mem s1 at_) (same : row.reset = old.reset)
     (alone : HasFourTuple row.state → ∀ {i owing}, SlotSome mem s1 i owing → TcpEffect.resetEnds owing.reset ≠ some row.ends)
+    (marked : HasFourTuple row.state → ∃ mid marked, Tcp.owed_go_first mem mid row.ends = ok marked ∧
+      (after.owed, after.owed_start, after.owed_len) = (marked.owed, marked.owed_start, marked.owed_len))
     (answered : answer = .Named { row := at_, generation := g })
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     CallRows mem s after call answer := by
@@ -101,7 +106,7 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
   have mid := slotSome_of_read laws (counted.imp fun _ => count.trans) read
   have none_ : TcpEffect.resetEnds row.reset = none := by rw [same, owes _ read]; rfl
   refine .opened answered ?_ ((kept.but at_).trans (.of_write laws select written))
-    ((slot_write laws select written).2.2 _ mid).2 holder listening front none_ fun four i owing slot => ?_
+    ((slot_write laws select written).2.2 _ mid).2 holder listening front none_ (fun four i owing slot => ?_) marked
   · have grown := TcpLayerScoreboard.add_ok _ _ _ next
     rw [generation] at grown
     exact grown
@@ -145,7 +150,7 @@ theorem callRows_host_open_passive_with_markers (laws : TcpStorageLaws mem) {s s
     have ⟨listening, front, state⟩ := TcpEffect.open_passive_listening opened
     exact ⟨.of_open laws ⟨kept, gen, count⟩ next slot rfl holder listening front
       (TcpLayerTier1.resetsTaken_of_flush laws flush).2 same (fun four => by rw [conn.Conn.state, state] at four; exact four.elim)
-      rfl counted,
+      (fun four => by rw [conn.Conn.state, state] at four; exact four.elim) rfl counted,
       CallWaitersKept.of_open laws stable gen next slot rfl holder⟩
   | failed _ _ _ _ flush _ slot _ failed _ =>
     obtain ⟨kept, gen, _, stable⟩ := flush_row_reset_frame laws flush

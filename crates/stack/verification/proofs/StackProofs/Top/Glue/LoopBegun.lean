@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicUdpRefusalTold
+import StackProofs.Top.Glue.TcpClockKept
 
 /-! # Where a poll that sends starts its egress loop
 
@@ -47,20 +48,32 @@ private theorem at_ (begun : LoopBegun p before timestamp isIp udpEmpty received
 /-- The loop starts at a public state, on the medium of the model. -/
 theorem public_ (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
     isIp = isIpMediumBool m.base.medium ∧ PublicLoopState p isIp start := by
-  obtain ⟨_, base, there, ⟨synced, _⟩, kind⟩ := begun.at_ reached
+  obtain ⟨_, base, there, ⟨synced, pulled⟩, kind⟩ := begun.at_ reached
   rw [there.lower.medium] at kind
-  exact ⟨base ▸ kind, _, there, synced, kind⟩
+  exact ⟨base ▸ kind, ⟨_, there, synced, kind⟩, _, pulled.1⟩
 
 /-- No wait of Link's is over there. -/
 theorem pulled (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
     LinkPulled start.ifaceState :=
   have ⟨_, _, _, pulled, _⟩ := begun.at_ reached
-  pulled.2.1
+  pulled.2
 
-theorem calm (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
-    PublicCalm m.base start.ifaceState :=
-  have ⟨_, base, _, pulled, _⟩ := begun.at_ reached
-  base ▸ pulled.2.2
+/-- TCP's clock is not past the stack's there, if it was not before and the stack's did not go back. -/
+theorem tcp_clock (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m)
+    (early : before.sockets.tcp.host.clock.val ≤ before.ifaceState.stack.last_now.val)
+    (later : before.ifaceState.stack.last_now.val ≤ start.ifaceState.stack.last_now.val) :
+    start.sockets.tcp.host.clock.val ≤ start.ifaceState.stack.last_now.val := by
+  have laws := public_poll_step_laws p
+  have within {next : PublicModel p} {seen T} (follows : m.Follows seen next) (timed : PublicOnClock start m next T)
+      (there : PublicPollAt p start next) := PublicTcpClock.step (PublicPollAt.tcp_clock reached) there.tcp_clock follows timed
+    (early.trans later) (timed.time ▸ Nat.min_le_left ..)
+  cases begun with
+  | poll entry =>
+    obtain ⟨_, _, _, _, saw, _⟩ := public_poll_before_egress_ran laws entry reached
+    exact within saw.follows saw.timed saw.there
+  | egress run =>
+    obtain ⟨_, _, _, _, saw, _⟩ := public_standalone_egress_entered laws reached run
+    exact within saw.follows saw.timed saw.there
 
 /-- UDP owes no refusal to a socket there. -/
 theorem told (begun : LoopBegun p before timestamp isIp udpEmpty received now start) :

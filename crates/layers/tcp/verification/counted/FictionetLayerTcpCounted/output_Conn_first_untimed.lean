@@ -45,12 +45,13 @@ def output.Conn.first_untimed
     else
       match self.incarnation.retrans.first_handoff with
       | conn.FirstHandoff.None =>
-        let owed ←
+        let b1 ←
           match self.incarnation.retrans.probe_owed with
-          | conn.Probe.No => _root_.Counted.C.pure false
-          | conn.Probe.Owed => _root_.Counted.C.pure true
+          | conn.Probe.No => _root_.Counted.C.pure true
+          | conn.Probe.Owed => _root_.Counted.C.pure false
+          | conn.Probe.Next => _root_.Counted.C.pure false
         _root_.Counted.C.pure ((self.incarnation.timers.retransmit = seq.FAR) &&
-          ((self.incarnation.retrans.probe_ms = 0#u64) || (owed &&
+          ((self.incarnation.retrans.probe_ms = 0#u64) || ((¬ b1) &&
           (self.incarnation.retrans.probe_since = seq.FAR))))
       | conn.FirstHandoff.Deferred =>
         let b1 ←

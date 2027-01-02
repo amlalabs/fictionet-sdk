@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import TcpLayer.Lemmas.Late.UserTimeoutWake
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Wake.ByClock
@@ -61,7 +62,7 @@ theorem wake_set_by_user_timeout (rel : TcpRel mem laws config key cookieKey dev
       rw [List.length_eq_zero_iff.mp none_] at closed; exact absurd closed.1.1 Bool.false_ne_true
   have stood : StoodFrom (WaitsClosed c.agreed) (entries log) (k + 1) :=
     ⟨long.ge, fun j low high => by rwa [List.take_of_length_le (by omega)]⟩
-  exact (wake_set_by_probe rel run early reads named now_ live first took stood
+  exact (wake_set_by_probe rel (row_wakes rel run) early reads named now_ live first took stood
     (List.getElem?_eq_getElem (by omega))).elim id (wake_set_by_put_off rel run)
 
 end TcpTop

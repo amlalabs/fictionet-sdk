@@ -86,17 +86,17 @@ theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p}
   | lower => cases kind
   | transport made =>
     cases made with
-    | tcp medium _ _ made =>
+    | tcp medium _ order made =>
       cases kind
-      subst medium
+      obtain rfl := medium (by cases order; rfl)
       refine TurnProduced.frame made writes reached fun unit asked => ?_
       obtain ⟨_, _, ran, sends⟩ := tcp
       cases Library.ok_inj (ran.symm.trans asked)
       exact ⟨(sends unit rfl).size, fun _ is => (by cases is),
           .inl (by simpa only [fictionet_layer_tcp.PROTOCOL] using (tcp_unit_request asked).2)⟩
-    | udp medium _ _ made =>
+    | udp medium _ order made =>
       cases kind
-      subst medium
+      obtain rfl := medium (by cases order; rfl)
       refine TurnProduced.frame made writes reached fun unit asked => ?_
       obtain ⟨_, _, ran, sends⟩ := udp
       cases Library.ok_inj (ran.symm.trans asked)

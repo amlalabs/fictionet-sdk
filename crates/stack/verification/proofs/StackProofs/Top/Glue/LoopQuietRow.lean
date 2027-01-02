@@ -42,7 +42,7 @@ private theorem left_before {start out : p.State} (run : ResumeRun p.driver now 
     (left : out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT) :
     start.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT :=
   Nat.lt_of_not_le fun spent => Nat.not_lt.mpr
-    ((turns_grow _ isIp).resume (fun ran held => by obtain ⟨_, rfl⟩ := pull_phase_beside ran; exact held) run spent) left
+    ((turns_grow _).resume (fun ran held => by obtain ⟨_, rfl⟩ := pull_phase_beside ran; exact held) run spent) left
 
 include laws
 
@@ -58,6 +58,13 @@ private theorem phase_row {s out : p.State} {before changed resume : Bool} {step
         LoopQuiet p isIp now last false false ⟨face, out.dev, set⟩ mid → LoopQuiet p isIp now last udpEmpty tcpIdle s mid := by
   obtain ⟨_, _, _, _, _, _, _, _, ⟨call⟩, run, -, -, -, rfl⟩ := made
   cases phase with
+  | full inside lower place =>
+    have ⟨⟨there, _⟩, _⟩ := (LoopCarries.nothing.phase udpEmpty tcpIdle).drain laws lower (here.inside laws inside) trivial
+    have ⟨left, held⟩ := place rfl
+    exact (left (there.no_place held)).elim
+  | again inside lower settled =>
+    cases Library.ok_inj settled
+    exact .inr ⟨rfl, .asked inside lower⟩
   | ready inside lower turns settled =>
     obtain ⟨call'⟩ := id inside
     cases Library.ok_inj (call.symm.trans call')
@@ -71,9 +78,8 @@ private theorem phase_row {s out : p.State} {before changed resume : Bool} {step
         exact .inr ⟨rfl, .later inside lower turns settled⟩
       · exact .inl ⟨_, _, .here inside lower turns (.inl rfl) off, ⟨_ :: _, _, _, _, _, rfl⟩, fun _ => ⟨_, _, rfl, settled⟩⟩
     · have first (off : StackEffect.goesOn p.udp _ _ false = ok false) := LoopQuiet.here inside lower turns (.inr rfl) off
-      obtain ⟨_, _, told, -⟩ := EgressEnd.settle_iface settled
       have none_ (left : out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT) : False :=
-        Nat.not_lt.mpr spent (by rw [told] at left; exact left)
+        Nat.not_lt.mpr spent ((EgressEnd.settle_beside settled).2 ▸ left)
       obtain ⟨same, goes⟩ | ⟨_, _, stopped, -⟩ := EgressEnd.spent_ran settled
       · obtain ⟨-, rfl⟩ | off := EgressEnd.quiet_goes goes
         · cases same

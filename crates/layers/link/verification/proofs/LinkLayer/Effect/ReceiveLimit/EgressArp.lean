@@ -1,3 +1,4 @@
+import LinkLayer.Effect.LoopCongr
 import LinkLayer.Effect.ReceiveLimit.TimersBase
 import LinkLayer.Effect.ReceiveLimit.TimersNotices
 
@@ -131,6 +132,27 @@ theorem failDueArpLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memor
     Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot >>= fun r => ok (limited d r)) := by
   exact failDueArpLoop_limit_meas mem now _ slot f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d (le_refl _)
 
+/-- `Link.wanted` on the link: it reads no receive limit. -/
+def wantedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result Usize :=
+  Link.wanted mem self now
+
+/-- `Link.wanted` reads no receive limit. -/
+theorem wanted_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) :
+    Link.wanted mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now = wantedN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now := by
+  unfold wantedN Link.wanted
+  refine bind_congr' fun count => ite_congr' (fun _ => rfl) fun _ => ?_
+  refine LinkEffect.loop_congr count
+    (f := fun place next => Link.wanted_loop mem f0 d _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ now count next place)
+    (g := fun place next => Link.wanted_loop mem f0 0#usize _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ now count next place)
+    ?_ ?_ 0#usize count
+  · intro place next past
+    conv_lhs => rw [Link.wanted_loop, ite_eq_right past]
+    conv_rhs => rw [Link.wanted_loop, ite_eq_right past]
+  · intro place place1 next _ inc rest
+    conv_lhs => rw [Link.wanted_loop]
+    conv_rhs => rw [Link.wanted_loop]
+    limit_free [Link.ready_at, inc, rest]
+
 /-- `Link.request_header` with the receive limit zero in what it returns. -/
 def requestHeaderN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) : Result (Option (fictionet_core.layer.Header fictionet_interface_frames.Device) × Link M A N O N6 R6 D6 Ow OU) :=
   Link.request_header mem self >>= fun r => ok (limitSnd 0#usize r)
@@ -139,7 +161,7 @@ def requestHeaderN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O 
 theorem requestHeader_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) :
     Link.request_header mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) = (requestHeaderN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) >>= fun r => ok (limitSnd d r)) := by
   unfold requestHeaderN
-  limit_free [Link.request_header, Link.fail_due_arp, Link.wanted, Link.neighbours_len, failDueArpLoop_limit,
+  limit_free [Link.request_header, Link.fail_due_arp, wanted_limit, Link.neighbours_len, failDueArpLoop_limit,
     nextArp_limit, freePlace_limit]
 
 end LinkReceiveLimit

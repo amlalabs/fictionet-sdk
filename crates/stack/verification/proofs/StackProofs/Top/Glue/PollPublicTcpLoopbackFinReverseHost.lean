@@ -89,7 +89,7 @@ theorem loopback_native_reverse_fin_host_with_readback
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with rows := loopbackTcpRowsOf sent client extra,
-                            turn := 1#usize, prepared := .Nothing }, out') ∧
+                            turn := 1#usize, reply_last := false, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf server.incarnation.ends.network)
           (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow server sequence acknowledgment window) [] []) := by

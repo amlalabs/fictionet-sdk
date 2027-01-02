@@ -94,7 +94,8 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
     simp [callTime]
   have named := base.named.of_quiet (·.toRel) (lasting_settledBefore l) after quiet
     (RowsKept.refl (opens := fun _ => False) s).holders base.leads.free timed
-  have done := step_base kept base (base.of_rowsKept named.1 named.2.1 (by cases aside <;> rfl) (.refl s) (.of_rows rfl))
+  have done := step_base kept base (base.of_rowsKept named.1 named.2.1 (by cases aside <;> rfl) (.refl s)
+    (.stays (.of_same rfl rfl rfl)) (.of_rows rfl) (.of_rows rfl))
   simp only [List.map_cons, List.map_nil, List.append_nil] at done
   exact done
 

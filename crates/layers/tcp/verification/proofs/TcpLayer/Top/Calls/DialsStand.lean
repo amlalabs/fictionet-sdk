@@ -48,7 +48,7 @@ theorem DialsStand.of_run_timers (stand : DialsStand mem laws config key cookieK
     (marks.unblocked rel stand.marked letGo) id (fun rel marked => marks.prepare rel marked) marks.deferred
   have aside := (TcpEffect.PathLesson.unblocked_keeps_aside mem told).trans
     ((put_off_firsts_keeps_aside putOff).trans (TcpEffect.PathLesson.unblocked_keeps_aside mem letGo))
-  exact stand.same rel ((marks.unblocked drained marked told).of_kept kept
+  exact stand.same rel ((marks.unblocked drained marked told).of_kept (kept _)
     (congrArg Prod.snd ((run_timers_keeps_aside run).trans aside.symm))) fun _ _ =>
     .of_holders (RowsKept.of_run_timers laws run).fronts.holders
 

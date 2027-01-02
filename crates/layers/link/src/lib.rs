@@ -1542,30 +1542,32 @@ impl<M: Memory> Link<M> {
         spaced_from(self.neighbours.as_ref()[at].asked)
     }
 
-    /// The place whose ARP request goes at `now`: the first that wants one
-    /// and is ready; `neighbours_len()` for none, or when the link has no
-    /// IPv4 address to send one from.
+    /// The place whose ARP request goes at `now`: of those that want one and
+    /// are ready, the one asked longest ago, so that each has its turn;
+    /// `neighbours_len()` for none, or when the link has no IPv4 address to
+    /// send one from.
     #[must_use]
     pub fn wanted(&self, now: u64) -> usize {
         let count = self.neighbours_len();
         if self.addresses_len == 0 {
             return count;
         }
+        let mut next = count;
         let mut at = 0;
         while at < count {
             let n = self.neighbours.as_ref()[at];
             let kept = n.kept;
             let want = n.want;
-            if pending(kept)
+            let ready = pending(kept)
                 & matches!(want, Want::Yes)
                 & (n.sent < ARP_ATTEMPTS)
-                & spaced(n.asked, now)
-            {
-                return at;
+                & spaced(n.asked, now);
+            if ready && ((next == count) || (self.ready_at(at) < self.ready_at(next))) {
+                next = at;
             }
             at += 1;
         }
-        count
+        next
     }
 
     /// The earliest time a wanted request is ready; `u64::MAX` for none.
@@ -2276,6 +2278,33 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// The header of the frame that the host itself asks something with, if
+    /// one is ready at the link's time: the test of an address, a solicitation
+    /// or an ARP request. It goes before the answers owed to others, which the
+    /// network can ask for at any rate; these have their own times.
+    #[inline]
+    fn prepare_ask(&mut self) -> Option<Header<Device>> {
+        let now = self.now;
+        if now >= self.due {
+            let len = self.nd_ready_len(now);
+            if len > 0 {
+                if self.deferred_now() {
+                    return None;
+                }
+                return Some(Header {
+                    len,
+                    requested: Device,
+                    least: 0,
+                });
+            }
+            self.due = self.next_due();
+        }
+        if (now < self.arp_due) || self.deferred_now() {
+            return None;
+        }
+        self.request_header()
+    }
+
     /// The header of the ARP request that goes next, if one is ready at the
     /// link's time.
     #[cold]
@@ -2306,12 +2335,13 @@ impl<M: Memory> Link<M> {
 
     /// Writes the ARP request that goes next into `out` (RFC 826, "Packet
     /// Generation"), broadcast and padded to the minimum frame, and notes
-    /// when it went (RFC 1122 section 2.3.2.1).
-    fn write_request(&mut self, out: &mut [u8]) {
+    /// when it went (RFC 1122 section 2.3.2.1); answers whether one was
+    /// written.
+    fn write_request(&mut self, out: &mut [u8]) -> bool {
         let now = self.now;
         let at = self.wanted(now);
         if at == self.neighbours_len() {
-            return;
+            return false;
         }
         let target = self.neighbours.as_ref()[at].address;
         let n = &mut self.neighbours.as_mut()[at];
@@ -2326,6 +2356,7 @@ impl<M: Memory> Link<M> {
         };
         self.write_arp(&request, out);
         self.rearm_arp();
+        true
     }
 
     /// Tells IP of each lookup that had no answer for a second after its
@@ -2357,21 +2388,12 @@ impl<M: Memory> Link<M> {
     /// Drops the frame `prepare` offered: it is written to a scratch buffer
     /// as `emit` writes it, so its state moves on as if it went.
     fn drop_unsent(&mut self, now: u64) {
-        let len = if self.owed_len == 0 {
-            let nd_len = self.nd_ready_len(now);
-            if nd_len > 0 {
-                nd_len
-            } else if self.request_header().is_some() {
-                MIN_FRAME
-            } else {
-                return;
-            }
-        } else {
-            Self::owed_len_of(&self.owed.as_ref()[self.owed_start])
+        let Some(offered) = self.prepare(now) else {
+            return;
         };
         let mut scratch = [0u8; 96];
-        if len <= scratch.len() {
-            self.emit(now, &mut scratch[..len]);
+        if offered.len <= scratch.len() {
+            self.emit(now, &mut scratch[..offered.len]);
         }
     }
 }
@@ -2742,28 +2764,9 @@ impl<M: Memory> Layer for Link<M> {
         if self.owed_len > 0 {
             self.prune_owed(now);
         }
-        if self.owed_len == 0 {
-            if now >= self.due {
-                let len = self.nd_ready_len(now);
-                if len > 0 {
-                    if self.deferred_now() {
-                        return None;
-                    }
-                    return Some(Header {
-                        len,
-                        requested: Device,
-                        least: 0,
-                    });
-                }
-                self.due = self.next_due();
-            }
-            if (now < self.arp_due) || self.deferred_now() {
-                return None;
-            }
-            return self.request_header();
-        }
-        if self.deferred_now() {
-            return None;
+        let asks = self.prepare_ask();
+        if asks.is_some() || self.owed_len == 0 || self.deferred_now() {
+            return asks;
         }
         Some(Header {
             len: Self::owed_len_of(&self.owed.as_ref()[self.owed_start]),
@@ -2777,11 +2780,10 @@ impl<M: Memory> Layer for Link<M> {
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
         let now = self.now;
-        if self.owed_len == 0 {
-            if self.write_nd_ready(now, out) {
-                return;
-            }
-            self.write_request(out);
+        if ((now >= self.due) && self.write_nd_ready(now, out))
+            || ((now >= self.arp_due) && self.write_request(out))
+            || (self.owed_len == 0)
+        {
             return;
         }
         let owed = self.pop_owed(0);
@@ -2803,7 +2805,7 @@ impl<M: Memory> Layer for Link<M> {
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.advance(now);
         let now = self.now;
-        if self.owed_len == 0 {
+        if now >= self.due {
             let dad = self.ready_dad(now);
             if dad < self.nd.own_len {
                 self.dad_refused(now, dad);

@@ -70,7 +70,7 @@ theorem deliver_local_packet_returns (udpLaws : PublicUdpLawfulSince p)
       ⟨hands.unlessoned _ _ _ handed (by simp [crossed]), fun _ => hears⟩ transport
     have settled := transports_arrive_ne_held PTcp PUdp run
     obtain ⟨mid, gave, same⟩ := sockets.arrive
-      ((StackGlue.transport_arrive_eq PTcp PUdp (socketTransports before) s.stack.turn control.holder _ x).trans
+      ((StackGlue.transport_arrive_eq PTcp PUdp (socketTransports before) control.turn control.chosen control.holder _ x).trans
         ((congrArg (Std.bind · _) run).trans (Std.bind_ok _ _)))
     obtain ⟨_, transport⟩ : ∃ h, PublicTransportsWith m host s.stack.last_now heard pair h := by
       rcases took with ⟨_, kept, -⟩ | ⟨-, kept⟩

@@ -1,8 +1,6 @@
 import LayerRfc.Restrict
-import TcpLayer.Top.Calls.MadeDown
-import TcpLayer.Top.Calls.SegmentOnRecord
-import TcpLayer.Top.Calls.SynNoReset
-import TcpLayer.Top.Join.SynOnRecord
+import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.SynMadeDown
 
 /-! # A SYN gets on record only with a segment that goes down -/
 
@@ -56,18 +54,10 @@ theorem no_syn_of_quiet_call (kept : Kept (tcpForm config key cookieKey deviceMt
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (quiet : NoneDown xs) {id : Nat}
     {y : Tagged Msg} {more : SendMore} (there : .conn id y ∈ toHostLog (project es)) (is : y.ev = .entry (.sent tx more)) :
     tx.seg.header.flags.syn = false := by
-  by_contra syn
-  replace syn := Bool.of_not_eq_false syn
   have down := no_down_of_quiet_call kept rel'.1 quiet
   obtain ⟨-, _, base, -⟩ := rel'
-  obtain ⟨_, reads, -⟩ := base.witness
-  have inside : .conn id y ∈ toHostLog (project (l ++ es)) := by
-    rw [project_append, toHostLog_append]; exact List.mem_append_right _ there
-  obtain ⟨_, _, ends, -⟩ := sent_between reads inside is
-  obtain ⟨e, among, _, _, _, _, _, _, gives⟩ := sent_made_down
-    (fun e here => base.clock_inv.log_owes.resets e (project_append .. ▸ List.mem_append_right _ here)) there is
-    (syn_no_reset reads (mem_subLog_of_entry inside) is syn) ends
-  exact List.ne_nil_of_mem gives (List.flatMap_eq_nil_iff.mp down e among)
+  rw [project_append] at base
+  exact no_syn_of_no_down base (List.flatMap_eq_nil_iff.mp down) there is
 
 theorem no_syn_of_quiet (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (quiet : NoneDown xs) : ¬ SynOn es nm tx :=

@@ -18,9 +18,20 @@ namespace TcpEffect
 
 variable {B E : Type}
 
+/-- An acknowledgment went: a probe that is owed goes next. -/
+abbrev probeNext (row : conn.Conn B E) : conn.Conn B E :=
+  { row with
+    incarnation.retrans.probe_owed := match row.incarnation.retrans.probe_owed with
+      | .Owed => .Next
+      | owed => owed }
+
+theorem probeNext_no {row : conn.Conn B E} :
+    (probeNext row).incarnation.retrans.probe_owed = .No ↔ row.incarnation.retrans.probe_owed = .No := by
+  cases owed : row.incarnation.retrans.probe_owed <;> simp [owed]
+
 /-- The persist timer after a segment went, and whether a timer moved. When nothing waits, or something
 is outstanding, the timer stops and the window's probes end. A segment before SND.UNA into a closed
-window was its probe (`sentProbeRow`). Else the timer runs. -/
+window was its probe (`sentProbeRow`). Else the timer runs, and a probe that is owed goes next (`probeNext`). -/
 def sentPersist (row : conn.Conn B E) (plan : output.Plan) (unsent now : U64) (changed : Bool) :
     conn.Conn B E × Bool :=
   if !waitsWith row unsent || (row.incarnation.send.max != row.incarnation.send.una) then
@@ -28,18 +39,18 @@ def sentPersist (row : conn.Conn B E) (plan : output.Plan) (unsent now : U64) (c
   else if (row.incarnation.send.window = 0#u64) && (plan.seq < row.incarnation.send.una) then
     (sentProbeRow row now, true)
   else if row.incarnation.timers.persist = seq.FAR then
-    (withPersist row (core.num.U64.saturating_add now (persistMsOf row (rtoMs row))), true)
-  else (row, changed)
+    (withPersist (probeNext row) (core.num.U64.saturating_add now (persistMsOf row (rtoMs row))), true)
+  else (probeNext row, changed)
 
-/-- The step ends the window's probes, records a probe, or only sets the persist timer: it keeps a running one and
-starts a stopped one. -/
+/-- The step ends the window's probes, records a probe, or lets a probe that is owed go next and sets the persist
+timer: it keeps a running one and starts a stopped one. -/
 theorem sentPersist_cases (row : conn.Conn B E) (plan : output.Plan) (unsent now : U64) (changed : Bool) :
     ((sentPersist row plan unsent now changed).1 = probesEnded (withPersist row seq.FAR) ∧
         (waitsWith row unsent = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una)) ∨
       ((sentPersist row plan unsent now changed).1 = sentProbeRow row now ∧ waitsWith row unsent = true ∧
         row.incarnation.send.max = row.incarnation.send.una ∧ row.incarnation.send.window = 0#u64 ∧
         plan.seq < row.incarnation.send.una) ∨
-      ∃ time, (sentPersist row plan unsent now changed).1 = withPersist row time ∧
+      ∃ time, (sentPersist row plan unsent now changed).1 = withPersist (probeNext row) time ∧
         (time = row.incarnation.timers.persist ∨
           time = core.num.U64.saturating_add now (persistMsOf row (rtoMs row))) ∧
         ¬ (waitsWith row unsent = true ∧ row.incarnation.send.max = row.incarnation.send.una ∧
@@ -130,7 +141,8 @@ macro "sent_persist_step" row:term:max plan:term:max unsent:term:max : tactic =>
       by_cases off : ($row).incarnation.timers.persist = seq.FAR <;>
       cases (decide (($row).incarnation.send.window = 0#u64) &&
         decide (($plan).seq < ($row).incarnation.send.una)) <;>
-      simp only [off, bne_self_eq_false, bne_iff_ne, ne_eq, not_false_eq_true, Bool.false_eq_true,
+      cases asked : ($row).incarnation.retrans.probe_owed <;>
+      simp only [off, asked, probeNext, bne_self_eq_false, bne_iff_ne, ne_eq, not_false_eq_true, Bool.false_eq_true,
         not_true_eq_false, Bool.true_or, Bool.false_or, ↓reduceIte, bind_ok, uncurry_apply_pair,
         end_probes_eq, probesEnded_persist, sent_probe_eq, persist_ms_eq, lift] <;>
       first | rfl | (rw [← off]; rfl) | (rw [bne_iff_ne.mpr off]; rfl)))

@@ -42,7 +42,7 @@ def zwpAckedBeforeSyn (row : conn.Conn B E) : conn.Conn B E :=
 a timer that ran for the next probe stops. -/
 def persistOpened (row : conn.Conn B E) : U64 :=
   match row.incarnation.retrans.probe_owed with
-  | .Owed => row.now
+  | .Owed | .Next => row.now
   | .No => if row.incarnation.retrans.probe_ms != 0#u64 then seq.FAR else row.incarnation.timers.persist
 
 /-- The row `refresh_cold_mask` gets after the local SYN is acknowledged. -/

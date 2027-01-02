@@ -105,7 +105,7 @@ theorem TimersTaken.of_eq (same : after.timers = before.timers) : TimersTaken be
 probes end with the window open. Then the timer stops, or what waited behind an owed probe goes at once. -/
 def PersistAcked (before after : conn.Conn B E) : Prop :=
   PersistTaken before after ∨ after.timers.persist = seq.FAR ∨
-    (before.retrans.probe_owed = .Owed ∧ after.timers.persist = after.now)
+    (before.retrans.probe_owed ≠ .No ∧ after.timers.persist = after.now)
 
 /-- The fields the relation reads, unchanged on either side. -/
 theorem PersistAcked.frame {before' after' : conn.Conn B E} (acked : PersistAcked before after)
@@ -123,7 +123,7 @@ theorem PersistAcked.frame {before' after' : conn.Conn B E} (acked : PersistAcke
 /-- The floor of the persist timer (`NotBeforeInv.persist_floor`). A probe is owed only after its timer ran out
 (`late`). -/
 theorem PersistAcked.floor (acked : PersistAcked before after) (now : before.now.val ≤ after.now.val)
-    (rto : 1 ≤ after.rtt.rto.val) (late : before.retrans.probe_owed = .Owed → 0 < before.now.val)
+    (rto : 1 ≤ after.rtt.rto.val) (late : before.retrans.probe_owed ≠ .No → 0 < before.now.val)
     (floor : before.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ before.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ before.timers.persist.val)
     (armed : after.timers.persist ≠ seq.FAR) :
@@ -150,11 +150,16 @@ theorem TimersTaken.acked {row : conn.Conn B E} (taken : TimersTaken before row)
     have persist : (TcpEffect.zwpAckedAfterSyn row).timers.persist = TcpEffect.persistOpened row :=
       congrArg conn.Timers.persist moved
     unfold TcpEffect.persistOpened at persist
-    split at persist
-    · next is_ => exact .inr (.inr ⟨owed.symm.trans is_, persist⟩)
-    · split at persist
+    cases is_ : row.incarnation.retrans.probe_owed with
+    | No =>
+      rw [is_] at persist
+      dsimp only at persist
+      split at persist
       · exact .inr (.inl persist)
       · exact .inl (taken.persist.frame rfl persist rfl rfl rfl rfl rfl rfl)
+    | Owed | Next =>
+      rw [is_] at persist
+      exact .inr (.inr ⟨fun none_ => (nomatch is_.symm.trans (owed.trans none_)), persist⟩)
   · have same : (TcpEffect.zwpAckedAfterSyn row).timers = row.timers := ite_eq_right opened
     exact ⟨taken.toOnlyPersist.frame rfl same,
       .inl (taken.persist.frame rfl (congrArg conn.Timers.persist same) rfl rfl rfl rfl rfl rfl)⟩

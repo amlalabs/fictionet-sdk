@@ -158,14 +158,14 @@ theorem connected_synSent_of_process
       FreeToTick mem s (TcpLayerStepClock.effNow s now) (.Upward (.Transport proto dg)) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now :=
-    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      now H.toRel pos (prepareTotal now H.toRel)
+    fun pos => TcpLayerTopTimersProgressWrap.owes_reply_of_rel mem
+      now H.toRel pos (prepareTotal now)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopRel mem laws config key cookieKey deviceMtu after l' h →
       0 < after.owed_len.val → OwesReply mem after (effNow s now) :=
     fun {after _} hRel hpos =>
-      TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-        (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
+      TcpLayerTopTimersProgressWrap.owes_reply_of_rel mem
+        (effNow s now) hRel hpos (prepareTotal (effNow s now))
   exact connected_synSent_of_remainder H.toRel prepare
     (TcpLayerTopHandshakeSynSentProcess.synSentRemainder_of H prepare unsent tickInputs
       prepareAfter afterTick pathRoom crossingOk facts react text stampsOff)

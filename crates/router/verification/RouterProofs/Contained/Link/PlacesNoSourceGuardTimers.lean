@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Contained.Link.PlacesNoSourceGuard
 
 /-! # Preservation of `NoDueForgetNoSource` and `NoSourceNotInCache` across `timers` -/
@@ -335,56 +336,6 @@ theorem places_sendGuard_prepare {mode : NoSourceMode} {ms : Nat} {s s' : PLink}
     exact ⟨places_noSourceNotInCache_prepare hinv hextra h.1 hprep,
       places_noDueForgetNoSource_prepare hinv hextra h.2 hnow_le hms hprep⟩
 
-theorem places_ready_ns_lt_eight_spec {s : PLink} {now : U64} {place : Usize}
-    (hns : discovery.Link.ready_ns placesMem s now = ok place) (hlt : place < 8#usize) :
-    nd.Nd.assigned_source placesMem s.nd ≠ ok 0#u128 ∧
-    ∃ n, s.nd.cache.val[place.val]? = some n ∧ n.want_ns ≠ .Nothing := by
-  unfold discovery.Link.ready_ns at hns
-  rw [Effect.Interface.places_cache_len_eq, Std.bind_ok] at hns
-  obtain ⟨src, hsrc, hns⟩ := Library.bind_ok_inv hns
-  by_cases h0 : src = 0#u128
-  · rw [ite_eq_left h0] at hns; obtain rfl := Library.ok_inj hns; exact absurd hlt (by scalar_tac)
-  · rw [ite_eq_right h0] at hns
-    obtain ⟨cache, hcache, hns⟩ := Library.bind_ok_inv hns
-    change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok cache at hcache
-    rw [LinkLayerState.array_as_ref_eq] at hcache; obtain rfl := Library.ok_inj hcache
-    refine ⟨fun h => h0 (Library.ok_inj (hsrc.symm.trans h)), ?_⟩
-    have hloop : ∀ (k : Nat) (idx : Usize), 8 - idx.val = k → idx.val ≤ 8 →
-        discovery.Link.ready_ns_loop placesMem s.medium s.receive_limit s.device_mtu s.address
-          s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len
-          s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms
-          s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms
-          s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations
-          s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation s.nd.router_told s.nd.router_next
-          s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld
-          s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len
-          s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
-          now 8#usize s.nd.cache.to_slice idx = ok place →
-        ∃ n, s.nd.cache.val[place.val]? = some n ∧ n.want_ns ≠ .Nothing := by
-      intro k; induction k with
-      | zero =>
-        intro idx _ _ hr
-        rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-        obtain rfl := Library.ok_inj hr; exact absurd hlt (by scalar_tac)
-      | succ k ih =>
-        intro idx _ _ hr
-        rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-        obtain ⟨n, hn, hr⟩ := Library.bind_ok_inv hr
-        obtain ⟨_, hget⟩ := places_slice_get_eq s.nd.cache hn
-        obtain ⟨b, hb, hr⟩ := Library.bind_ok_inv hr
-        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-        split at hr
-        · rename_i hcond; obtain rfl := Library.ok_inj hr
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-          have hbf : b = false := Bool.eq_false_iff.mpr hcond.1.2
-          have hwn : n.want_ns ≠ .Nothing := by
-            intro h0; rw [h0] at hb; rw [← Library.ok_inj hb] at hbf; cases hbf
-          exact ⟨n, hget, hwn⟩
-        · obtain ⟨idx1, hidx1, hr⟩ := Library.bind_ok_inv hr
-          have hidx1v : idx1.val = idx.val + 1 := by rw [Library.add_val hidx1]; rfl
-          exact ih idx1 (by omega) (by omega) hr
-    exact hloop 8 0#usize rfl (by decide) hns
-
 theorem places_assigned_source_zero_of_own_step {n1 n2 : Effect.Places.PNd}
     (hlen : n1.own_len.val ≤ 8) (heq : n2.own_len = n1.own_len)
     (hstep : ∀ j < n1.own_len.val, ∀ o1 o2,
@@ -487,11 +438,11 @@ theorem places_noDueForgetNoSource_emit {ms : Nat} {s s' : PLink} {now : U64} {o
           right; right; have := hinv.retrans_pos; dsimp only [LinkEffect.advancedLink] at hadv_ge ⊢; omega
         · rw [List.getElem?_set_ne (Ne.symm hja)] at hg'; exact hdad j hj o' hg' hst')
     (fun hns hns_lt hens => by
-      obtain ⟨hsrc_ne0, _⟩ := places_ready_ns_lt_eight_spec hns hns_lt
+      obtain ⟨⟨src, hsrc, hsrc_ne0⟩, _⟩ := Effect.Interface.places_ready_ns_row hns hns_lt
       obtain ⟨_, _, e1, e2, e3, _, _, _, _, _, e9, e10, _, _⟩ := places_emit_ns_frame hens
       intro k hk addr hg; rw [e1, e2] at hg; rw [e3] at hk
       have h0 := (h k hk addr hg).2.1
-      rw [e9, e10]; exact absurd h0 hsrc_ne0)
+      rw [e9, e10]; exact absurd (Library.ok_inj (hsrc.symm.trans h0)) hsrc_ne0)
     (fun h2 _ hwr => by
       obtain ⟨at', count, _, _, hsame, hoth⟩ := LinkEffect.write_request_effect placesMem hwr
       by_cases heq : at' = count

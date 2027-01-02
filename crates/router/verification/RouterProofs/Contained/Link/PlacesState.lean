@@ -963,8 +963,7 @@ theorem places_prepare_emit_bridge (l : PLink) (ms : U64)
             Effect.Places.placesMem l' ms buf = ok (l2, buf') ∧
           PlacesLinkInv l2 ∧ Top.ExtraSettleInv l2 ∧ l2.now.val ≤ max l'.now.val ms.val := by
   obtain ⟨o, l', hprep, hl'inv, hl'now, hemitFn⟩ :=
-    Top.places_prepare_emit_ok_inv_now l ms hinv (fun x t ⟨_, hp0⟩ hxinv hge hlt =>
-      Top.places_due_sound_of_le_now hxinv (Top.places_prepare_extra_inv hinv hextra hp0) hge hlt)
+    Top.places_prepare_emit_ok_inv_now l ms hinv
   have hl'extra := Top.places_prepare_extra_inv hinv hextra hprep
   refine ⟨o, l', hprep, hl'inv, hl'extra, hl'now, fun own hown buf hlen => ?_⟩
   obtain ⟨l2, buf', hemit, hl2inv, hl2now⟩ := hemitFn own hown buf hlen

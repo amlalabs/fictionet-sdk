@@ -491,11 +491,13 @@ impl Layers {
 
     /// A transport's unit `unit` through IP's `header`, then the link's:
     /// the plan, or `Retry` after the layers' calls on a wait (`want`,
-    /// then the transport's `deferred`) or a refusal (its `unsent`).
+    /// then the transport's `deferred`) or a refusal (its `unsent`, and the
+    /// turn passes: `tcp_next` says whether to TCP).
     fn plan<L: Layer<Requested = fictionet_layer_ip::Send, Unsendable = SendRefusal>>(
         &mut self,
         transport: &mut L,
         unit: fictionet_core::layer::Header<fictionet_layer_ip::Send>,
+        tcp_next: bool,
     ) -> Result<Plan, Step> {
         let now = self.last_now;
         let iph = match Layer::header(&mut self.ip, &unit.requested) {
@@ -507,6 +509,7 @@ impl Layers {
             }
             Sending::Never(why) => {
                 Layer::unsent(transport, now, why);
+                self.tcp_first = tcp_next;
                 return Err(Step::Retry);
             }
         };
@@ -533,6 +536,7 @@ impl Layers {
             }
             Sending::Never(why) => {
                 Layer::unsent(transport, now, why);
+                self.tcp_first = tcp_next;
                 Err(Step::Retry)
             }
         }
@@ -543,12 +547,7 @@ impl Layers {
         let Some(unit) = Layer::prepare(tcp, self.last_now) else {
             return Err(Step::None);
         };
-        self.tcp_first = true;
-        let planned = self.plan(tcp, unit);
-        if planned.is_err() {
-            self.tcp_first = false;
-        }
-        planned
+        self.plan(tcp, unit, false)
     }
 
     /// UDP's next datagram; the turn as core's `Pair` keeps it.
@@ -556,12 +555,7 @@ impl Layers {
         let Some(unit) = Layer::prepare(udp, self.last_now) else {
             return Err(Step::None);
         };
-        self.tcp_first = false;
-        let planned = self.plan(udp, unit);
-        if planned.is_err() {
-            self.tcp_first = true;
-        }
-        planned
+        self.plan(udp, unit, true)
     }
 
     fn wrap_out<L: Layer<Requested = fictionet_layer_ip::Send>>(

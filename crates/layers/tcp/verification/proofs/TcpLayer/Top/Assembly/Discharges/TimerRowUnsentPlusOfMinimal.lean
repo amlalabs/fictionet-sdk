@@ -309,7 +309,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     let plainRow := TcpLayerTopTimersBurst.unsentAfterSent
       (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
     let ordinary : Tcp M Bf Rn Rw Ow :=
-      { s' with rows := back (some plainRow), turn := turn, prepared := .Nothing }
+      { s' with rows := back (some plainRow), reply_last := false, turn := turn, prepared := .Nothing }
     let marked := TcpEffect.failedResolutionRow plainRow
     have oldReports : plainRow.reports = row.reports := plain.core.reports_eq
     have oldSettings : plainRow.settings = row.settings := plain.core.settings_eq
@@ -402,7 +402,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       fun _ here => by
         obtain rfl := List.mem_singleton.mp here
         exact ⟨by simp only [reason]; split <;> simp, fun _ is => (by simp only [reason] at is; split at is <;> cases is), plain.plain⟩,
-      .of_slot step hR plain.reads rows' plain.skips, fun _ => .of_noSyn, fun _ => .of_noSyn⟩
+      .of_slot step hR plain.reads rows' plain.skips, fun _ => .of_noSyn, fun _ _ => .of_noSyn⟩
     have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
         (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
       ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,

@@ -1,6 +1,7 @@
 import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.LoopBegun
+import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
@@ -12,8 +13,7 @@ import StackProofs.Top.Glue.TurnKept
 
 One walk through the polls, for a fact of the stack and its sockets. `Entered` holds once the clock and the routes
 are set; the sockets may still lack the stack's latest configuration. `Synced` holds once they have it, and `Held` from
-the first pull to the end of the poll. A turn of the transports starts where the layers below have nothing more to send
-(`Rest`). -/
+the first pull to the end of the poll. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -56,8 +56,8 @@ structure IntakeKept (p : PublicProfile) (Entered Synced Held : stackOn! p.link 
 
 /-- What each part of a phase of the egress loop does to a fact. A step below the transports is made at a state that public
 calls reach. -/
-structure PhaseKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (Rest : stackOn! p.link p.ip → Prop)
-    (Held : p.State → Prop) : Prop extends TurnKept p Rest Held where
+structure PhaseKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (Held : p.State → Prop) : Prop
+    extends TurnKept p Held where
   lower : ∀ {s : p.Iface} {m : PublicModel p} {ss stack dev dev' went now}, m.base.medium = medium → PublicLowerReached p s m →
     Held ⟨s, dev, ss⟩ →
     iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev') → Held
@@ -65,15 +65,20 @@ structure PhaseKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (
   /-- What IP owes the host itself is settled. -/
   inside : ∀ {isIp} {before after : p.State}, PublicLoopState p isIp before → Held before →
     PhaseSettles p.tcp p.udp before after → Held after
-  /-- UDP hands up its reports. -/
-  pulled : ∀ {s : p.State} {set}, Held s → udpPulled p.udp s = ok set → Held (s.withSockets set)
+  /-- Between two frames of the layers below, before the transports' turn, Link and IP are told the time. -/
+  clocks : ∀ {isIp} {before after : p.State}, PublicLowerState p isIp before → Held before → BetweenClocked before after → Held after
+  gave : ∀ {s : p.State}, Held s → Held s.gaveBetween
 
 /-- What each part of a poll does to a fact. -/
-structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (Rest : stackOn! p.link p.ip → Prop)
+structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium)
     (Entered Synced Held : stackOn! p.link p.ip → p.Sockets → Prop) : Prop
-    extends IntakeKept p Entered Synced Held, PhaseKept p medium Rest fun s => Held s.ifaceState.stack s.sockets where
+    extends IntakeKept p Entered Synced Held, PhaseKept p medium fun s => Held s.ifaceState.stack s.sockets where
   withTcp := fun held same => table held same
-  /-- At the end of a phase the lookups have their turn. -/
+  /-- The counts of an egress start anew. -/
+  begun : ∀ {s : p.State}, Held s.ifaceState.stack s.sockets → Held s.begun.ifaceState.stack s.sockets
+  /-- At the end of a phase a lookup put off may take its place, -/
+  place : ∀ {a stack ss}, StackEffect.Tx.PlaceTaken a stack → Held a ss → Held stack ss
+  /-- and the lookups have their turn. -/
   lookups : ∀ {s next : p.State}, LookupsTurn p.tcp p.udp s next → Held s.ifaceState.stack s.sockets →
     Held next.ifaceState.stack next.sockets
   /-- At a full device TCP's timers run, at a state that public calls reach. -/
@@ -85,7 +90,7 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   reported : ∀ {a ss after}, Held a ss → sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss a.last_now = ok after →
     Held a after
 
-private theorem PrepareKept.prepare {p : PublicProfile} {Before After : stackOn! p.link p.ip → p.Sockets → Prop}
+theorem PrepareKept.prepare {p : PublicProfile} {Before After : stackOn! p.link p.ip → p.Sockets → Prop}
     (kept : PrepareKept p Before After) {s : p.Iface} {ss after : p.Sockets} {active : Bool} (before : Before s.stack ss)
     (run : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp s ss = ok (active, after)) : After s.stack after := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
@@ -125,7 +130,7 @@ private theorem received {isIp acquiring received : Bool} {s s' : p.Iface} {now 
       intro kind held
       rw [deliver_branch_eq _ _ _ _ _ _ _ fun plain =>
         have is := medium_of_isIpMediumBool (kind plain); ⟨is.1, is.2.1⟩] at delivered
-      exact ih (by rwa [(deliver_frame_keeps_fields _ delivered).2.2]) (kept.frame held delivered)
+      exact ih (by rwa [(deliver_frame_keeps_fields _ delivered).2.2.2]) (kept.frame held delivered)
   exact loop ((receive_frames_loop_iff isIp acquiring p.driver p.tcp p.udp now s dev ss false _).mp ran) kind held
 
 /-- **`tell_ip_addrs`.** -/
@@ -213,51 +218,48 @@ end IntakeKept
 private theorem isIpMediumBool_inj {a b : fictionet_layer_link.Medium} (same : isIpMediumBool a = isIpMediumBool b) : a = b := by
   cases a <;> cases b <;> first | rfl | cases same
 
-/-- **A phase of the loop** keeps the fact, and `Rest` holds where a turn of the transports starts. -/
-theorem PhaseKept.loop {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : p.State → Prop}
-    {medium : fictionet_layer_link.Medium} (kept : PhaseKept p medium Rest Held) {isIp udpEmpty tcpIdle : Bool}
-    {now : fictionet_core.Time} (kind : isIp = isIpMediumBool medium) :
-    LoopKept p isIp udpEmpty tcpIdle now Held (fun s => Held s ∧ Rest s.ifaceState.stack) := by
+/-- **A phase of the loop** keeps the fact. -/
+theorem PhaseKept.loop {p : PublicProfile} {Held : p.State → Prop} {medium : fictionet_layer_link.Medium}
+    (kept : PhaseKept p medium Held) {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} (kind : isIp = isIpMediumBool medium) :
+    LoopKept p isIp udpEmpty tcpIdle now Held Held := by
   have lower {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went}
       (here : PublicLowerState p isIp ⟨s, dev, set⟩) (held : Held ⟨s, dev, set⟩)
       (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev')) :
       Held ⟨{ s with stack }, dev', set⟩ :=
-    have ⟨⟨_, at_, _, same⟩, _⟩ := here
+    have ⟨⟨⟨_, at_, _, same⟩, _⟩, _⟩ := here
     kept.lower (isIpMediumBool_inj (same.symm.trans kind)) at_.lower held step
-  have laws := public_poll_step_laws p
   exact {
-    lower := lower
-    drained := fun {s _ _ _ _} here held drain =>
-      ⟨LowerDrain.keeps laws (Between := Held) lower drain here held,
-        drained_rests kept.rest laws (s := s.ifaceState) drain rfl here⟩
-    pull := kept.pulled
-    pullTurn := fun {s _} held run => ⟨kept.pulled (s := s) held.1 run, held.2⟩
-    quiet := fun held reads => egress_round_reads_sockets reads ▸ kept.withTcp held.1 rfl
+    lower
+    last := lower
+    clocks := kept.clocks
+    inner := fun here held _ => kept.turn here held
+    gave := kept.gave
+    quiet := fun held reads => egress_round_reads_sockets reads ▸ kept.withTcp held rfl
     turn := fun here held reads turn =>
-      have got := kept.turn here held.2 (egress_round_reads_sockets reads ▸ kept.withTcp held.1 rfl) turn
-      ⟨got.1, fun sent => ⟨got.1, got.2 sent⟩⟩
+      have held := kept.turn here (egress_round_reads_sockets reads ▸ kept.withTcp held rfl) turn
+      ⟨held, fun _ => held⟩
     inside := kept.inside }
 
 namespace PollKept
 
-variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Entered Synced Held : stackOn! p.link p.ip → p.Sockets → Prop}
-  {medium : fictionet_layer_link.Medium} (kept : PollKept p medium Rest Entered Synced Held)
+variable {p : PublicProfile} {Entered Synced Held : stackOn! p.link p.ip → p.Sockets → Prop}
+  {medium : fictionet_layer_link.Medium} (kept : PollKept p medium Entered Synced Held)
 
 include kept
+
+/-- The end of a phase keeps it. -/
+theorem ends {isIp : Bool} :
+    SettleKeeps p.tcp p.udp fun s => PublicLoopState p isIp s ∧ Held s.ifaceState.stack s.sockets :=
+  public_settle_keeps (public_poll_step_laws p) kept.place kept.lookups (fun waits held => kept.textWaits held waits)
+    fun {s host} here timers held =>
+      kept.table (ss := { s.sockets with tcp := { s.sockets.tcp with host } }) (kept.runTimers here held timers) rfl
 
 /-- **The egress loop** keeps the fact. -/
 theorem carries {isIp : Bool} {now : fictionet_core.Time} (kind : isIp = isIpMediumBool medium) :
     LoopCarries p isIp now (fun _ s => Held s.ifaceState.stack s.sockets)
-      (fun _ s => Held s.ifaceState.stack s.sockets ∧ Rest s.ifaceState.stack) where
+      (fun _ s => Held s.ifaceState.stack s.sockets) where
   again := fun _ held pull => kept.pull (kept.synced held) pull
-  ended := fun here held run =>
-    have laws := public_poll_step_laws p
-    (EgressEnd.settle_keeps (Holds := fun s => PublicLoopState p isIp s ∧ Held s.ifaceState.stack s.sockets) {
-      lookups := fun turned held => ⟨held.1.step (laws.lookups turned), kept.lookups turned held.2⟩
-      textWaits := fun waits held => ⟨held.1.step (laws.textWaits waits), kept.textWaits held.2 waits⟩
-      runTimers := fun {s host} timers held => ⟨held.1.step (laws.runTimers timers),
-        kept.table (ss := { s.sockets with tcp := { s.sockets.tcp with host } }) (kept.runTimers held.1 held.2 timers) rfl⟩ }
-      run ⟨here, held⟩).2
+  ended := fun here held run => (EgressEnd.settle_keeps kept.ends run ⟨here, held⟩).2
   phase := fun _ _ => kept.toPhaseKept.loop kind
 
 private theorem looped {isIp udpEmpty before changed swept : Bool} {now : fictionet_core.Time} {start mid : p.State}
@@ -266,7 +268,7 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : fictio
     (finish : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now =
       ok (swept, after)) {n : Usize} (table : UdpSocketOccupiedTable p.udp after.udp n) : Held mid.ifaceState.stack after := by
   have ⟨_, answered, _⟩ := egress_loop_answered run
-  have held := (answered.keeps (public_poll_step_laws p) here (kept.carries kind) fun _ _ => held).2
+  have held := (answered.keeps (public_poll_step_laws p) here (kept.carries kind) fun _ _ => kept.begun held).2
   obtain ⟨_, held, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps finish held (kept.reported held)
   exact kept.finish held table sweep
 

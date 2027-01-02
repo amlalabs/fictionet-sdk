@@ -30,10 +30,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The wake is 0, or no later than a time that ends the hold of an echo, lies within the timeout after `e`, is that of
 the next probe or ends the wait of probes that R2 stopped, unless the connection is put off. That time is no later than the longest timeout after the host's clock. -/
 private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) (early : s.clock.val < U64.max / 2) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) (early : s.clock.val < U64.max / 2) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) {k : Nat} {e : Entry Msg}
@@ -52,7 +52,7 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
   by_cases putOff : RowPutOff s row
   · exact .inr ⟨putOff.2, i, row, active.1, rfl, active.2.1, putOff.1⟩
   left
-  obtain ⟨timers, now⟩ := (wake_row rows.rows host.host_queue active.1 active.2.1 run).1 putOff
+  obtain ⟨timers, now⟩ := wakes active.1 rfl active.2.1 putOff
   rw [notBefore.timers_wake_eq i row active.1] at timers
   have clock := host.clock_inv.row_now_le i row active.1
   have clause := due.window_waits i row inc active
@@ -81,11 +81,11 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
       (List.mem_of_getLast? active.2.2.1)
 
 theorem wake_by_probe (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w)
+    {nm : Nat} (wakes : RowWakes mem s nm w)
     (early : (tcpForm config key cookieKey deviceMtu).clock l 0#u64 < U64.max / 2) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) {k : Nat} {e : Entry Msg}
@@ -96,7 +96,7 @@ theorem wake_by_probe (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     (may : ¬ ProbeStoppedByR2 c.agreed (entries log) t)
     (free : ¬ EchoHoldsUntil tcpEndpointConfig.rto c.agreed (entries log) t) : w.val ≤ t ∨ PutOff mem s nm := by
   rw [clock_of_rel rel, show callTime 0#u64 = 0 from rfl, Nat.max_zero] at early passed
-  refine (wake_or_put_off rel run early reads named now_ live first took stood from_).imp_left ?_
+  refine (wake_or_put_off rel wakes early reads named now_ live first took stood from_).imp_left ?_
   rintro (zero | ⟨due, by_, -, ⟨i, x, m, came, echo, ends, quiet⟩ | soon | soon | stops⟩)
   · omega
   · refine by_.trans (Nat.le_of_not_lt fun past => free ⟨i, x, m, came, echo, le_trans ?_ ends, quiet⟩)
@@ -107,11 +107,11 @@ theorem wake_by_probe (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
 
 /-- There is such a wake, whatever the time. -/
 theorem wake_set_by_probe (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    {nm : Nat} (wakes : RowWakes mem s nm w) {cs : Nat → List (Inc Msg)}
     (early : (tcpForm config key cookieKey deviceMtu).clock l 0#u64 < U64.max / 2)
     (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) {k : Nat} {e : Entry Msg}
@@ -119,7 +119,7 @@ theorem wake_set_by_probe (rel : TcpRel mem laws config key cookieKey deviceMtu 
     w.val ≠ U64.max ∨ PutOff mem s nm := by
   rw [clock_of_rel rel, show callTime 0#u64 = 0 from rfl, Nat.max_zero] at early
   have := U64.max_eq
-  refine (wake_or_put_off rel run early reads named now_ live first took stood from_).imp_left ?_
+  refine (wake_or_put_off rel wakes early reads named now_ live first took stood from_).imp_left ?_
   rintro (zero | ⟨due, by_, most, -⟩) <;> omega
 
 end TcpTop

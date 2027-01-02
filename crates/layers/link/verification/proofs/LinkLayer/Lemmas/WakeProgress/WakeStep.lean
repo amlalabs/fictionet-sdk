@@ -1,4 +1,5 @@
-import LinkLayer.Lemmas.WakeProgress.SettlePost
+import LinkLayer.Lemmas.NoHangs.PrepareNone
+import LinkLayer.Lemmas.WakeProgress.WakeAfter
 
 /-! # Wake-step progress for a host's link
 
@@ -59,7 +60,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : lm.State}
     obtain ⟨-, tail⟩ := run.held_of settle hheld
     have hs'_eq : s' = { s3 with due := s'.due } := tail.with_due
     have hinv' : ∃ qP, StateInv c s' qP := by
-      rcases tail.eq_or_due with h | ⟨len, d, -, -, -, -, hd, h⟩
+      rcases tail.eq_or_due with h | ⟨len, d, -, -, -, hd, h⟩
       · exact ⟨q3, by rw [h]; exact inv3⟩
       · obtain ⟨d', hd', hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
         rw [hd, ok.injEq] at hd'
@@ -107,101 +108,18 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : lm.State}
           · exact Or.inl (le_refl _)
           · exact Or.inr (Or.inl (le_refl _))
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
-  have hreq_len : s3.owed_len = 0#usize := by
-    by_contra hne
-    obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
-        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
-    obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    cases (run.owed_of settle hdef hne (mem_owed_ref s3.owed) ho holen).1
-  -- Step A4: Finish `prepare lm.mem s now` to get `inv'`, `hsol'`, `s'.now < s'.arp_due`, `s'.now < s'.due`
-  have hfin_a : ∃ qPrepared, StateInv c s' qPrepared ∧
-      s' = { s3 with
-        neighbours := s'.neighbours
-        owed_up := s'.owed_up
-        owed_up_len := s'.owed_up_len
-        due := s'.due
-        arp_due := s'.arp_due } ∧
-      (s'.owed_up_len.val = 0 → s'.now.val < s'.arp_due.val ∧ s3.owed_up_len.val = 0) ∧
-      (s3.now.val < s3.due.val → s'.due = s3.due) ∧
-      (s3.due.val ≤ s3.now.val → discovery.Link.nd_ready_len lm.mem s3 s1.now = ok 0#usize ∧ s'.due.val = pureNextDue s3) := by
-    have hreq_branch : ∀ (t : lm.State) (invt : StateInv c t q3),
-        t = { s3 with due := t.due } →
-        LinkEffect.PrepareArp lm.mem s1.now t none s' →
-        ∃ qPrepared, StateInv c s' qPrepared ∧
-          s' = { s3 with
-            neighbours := s'.neighbours
-            owed_up := s'.owed_up
-            owed_up_len := s'.owed_up_len
-            due := t.due
-            arp_due := s'.arp_due } ∧
-          (s'.owed_up_len.val = 0 → s'.now.val < s'.arp_due.val ∧ s3.owed_up_len.val = 0) := by
-      intro t invt ht tail
-      have ht_now : t.now = s1.now := by rw [ht, hs3_now]
-      by_cases ha : s1.now < s3.arp_due
-      · have hs'_t : s' = t := (tail.quiet_of (by rw [show t.arp_due = s3.arp_due by rw [ht]]; exact ha)).2.symm
-        subst hs'_t
-        refine ⟨q3, invt, by rw [ht], ?_⟩
-        intro empty
-        have arpDue : s'.arp_due = s3.arp_due := congrArg (·.arp_due) ht
-        exact ⟨by rw [ht_now, arpDue]; exact ha, by rw [ht] at empty; exact empty⟩
-      · have hbr := tail.request_of (by rw [show t.arp_due = s3.arp_due by rw [ht]]; exact ha)
-        obtain ⟨o, s_r, _, qPrepared, request_header_post⟩ := request_header_spec invt
-        have run := request_header_post.run
-        have fields := request_header_post.frame
-        have valid := request_header_post.inv
-        rw [run, ok.injEq, Prod.mk.injEq] at hbr
-        have hs'_r : s' = s_r := hbr.2.symm
-        rw [hs'_r]
-        have noneRun : Link.request_header lm.mem t = ok (none, s_r) := by
-          simpa only [hbr.1] using run
-        have dueNow : t.arp_due.val ≤ t.now.val := by
-          rw [ht_now, congrArg (·.arp_due) ht]
-          exact Nat.le_of_not_lt ha
-        have clock : s_r.now = t.now := congrArg (·.now) fields
-        have half : t.now.val < U64.max / 2 := by rw [ht_now]; exact hhalf1
-        refine ⟨qPrepared, valid, by rw [fields, ht], ?_⟩
-        intro empty
-        have future := lt_pureExactArpDue_of_request_header_none invt noneRun dueNow half empty
-        have actual := (linkRank_request_header_none_strict invt noneRun half dueNow empty).1
-        have quiet := (request_header_none_exact invt noneRun).quiet empty
-        exact ⟨by rw [clock, actual]; exact future, by rw [quiet, ht] at empty; exact empty⟩
-    by_cases hge3 : s1.now >= s3.due
-    · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
-      have hlen_ok := nd_ready_len_post.len_run
-      by_cases hpos_l : len > 0#usize
-      · cases (run.nd_of settle hdef hreq_len hge3 hlen_ok hpos_l).1
-      · have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
-        obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
-        have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
-        obtain ⟨qPrepared, inv', hs'_eq, hlt_a⟩ := hreq_branch { s3 with due := d } inv3d rfl
-          (run.due_of settle hdef hreq_len hge3 hlen_ok hpos_l hd)
-        have hdue_d : s'.due = d := by rw [hs'_eq]
-        refine ⟨qPrepared, inv', by rw [← hdue_d] at hs'_eq; exact hs'_eq, hlt_a,
-          fun hlt => absurd (show s3.now ≥ s3.due by rw [hs3_now]; exact hge3) (Nat.not_le.mpr hlt),
-          fun _ => ⟨hlen0 ▸ hlen_ok, by rw [hdue_d]; exact next_due_eq_pureNextDue s3 inv3.own_len_le hd⟩⟩
-    · obtain ⟨qPrepared, inv', hs'_eq, hlt_a⟩ := hreq_branch s3 inv3 rfl (run.idle_of settle hdef hreq_len hge3)
-      have hdue_3 : s'.due = s3.due := by rw [hs'_eq]
-      exact ⟨qPrepared, inv', by rw [← hdue_3] at hs'_eq; exact hs'_eq, hlt_a, fun _ => hdue_3,
-        fun hle => by exfalso; apply hge3; rw [← hs3_now]; exact hle⟩
-  obtain ⟨qPrepared, inv', hs'_eq3, hquietArp, hs'_due_lt, hs'_due_ge⟩ := hfin_a
-  have hs'_now : s'.now = s1.now := by rw [hs'_eq3, hs3_now]
-  have hs'_now_val : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by rw [hs'_now]; exact hnow1_val
-  have hsol' : SolicitAtInv s' := by unfold SolicitAtInv; rw [hs'_eq3]; exact hsol3
-  obtain ⟨hs'_lt_arp, quiet_s3⟩ := hquietArp (by rw [hup0']; rfl)
-  have hs'_lt_due : s'.now.val < s'.due.val := by
-    by_cases hlt3 : s3.now.val < s3.due.val
-    · rw [hs'_due_lt hlt3, hs'_now, ← hs3_now]; exact hlt3
-    · obtain ⟨hnd0, hdue_eq⟩ := hs'_due_ge (by omega)
-      have ahead := next_due_ahead inv3 hsol3 settled3 (fun _ _ _ => by have := inv3.notice_places.room.notice; omega) (hs3_now ▸ hnd0)
-      have same : s3.now.val = s1.now.val := by rw [hs3_now]
-      rw [hdue_eq, hs'_now]
-      omega
+  -- Step A4: `prepare` asked nothing and owes nothing, so both timers are after the clock.
+  obtain ⟨ask, howed0'⟩ := run.rest_of settle hdef
+  have hdef' : LinkEffect.deferredAt s'.deferred s'.now = false := by rw [ask.frame]; exact hdef
+  have hs'_now_val : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by rw [ask.frame, hs3_now]; exact hnow1_val
+  have hsol' : SolicitAtInv s' := by unfold SolicitAtInv; rw [ask.frame]; exact hsol3
+  obtain ⟨⟨qPrepared, inv'⟩, -, free⟩ := LinkNoHangs.prepare_none_read inv hsol hprep
+  obtain ⟨-, -, ahead⟩ := (free.resolve_left (by simp [hdef'])).2 (by rw [hup0']; rfl)
+  obtain ⟨hs'_lt_arp, hs'_lt_due⟩ := ahead (hs'_now_val ▸ hhalf)
   -- Evaluate `wake lm.mem s' = ok w`
-  have hwake' := wake_eval s' (by rw [hs'_eq3]; exact hdef)
+  have hwake' := wake_eval s' hdef'
   change lm.layer.wake s' = ok w at hwake
   rw [hwake, ok.injEq] at hwake'
-  have howed0' : s'.owed_len = 0#usize := by rw [show s'.owed_len = s3.owed_len by rw [hs'_eq3]]; exact hreq_len
   have hw_min : w = (if s'.arp_due < s'.due then s'.arp_due else s'.due) := by
     rw [hwake', howed0', hup0']
     simp

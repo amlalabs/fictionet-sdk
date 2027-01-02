@@ -51,7 +51,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # Carried SYN-RECEIVED arrival, SYN,ACK sent, no timer due, crossing SYN,ACK awaited
@@ -320,8 +320,8 @@ theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨sent, wake, awaited⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesReply mem s now :=
-    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      now rel pos (prepareTotal now H)
+    fun pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus
+      now H pos (prepareTotal now)
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, traffic, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h

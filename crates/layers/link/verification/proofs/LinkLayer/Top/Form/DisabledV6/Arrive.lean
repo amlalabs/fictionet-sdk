@@ -396,21 +396,8 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                       rw [harr_client]; unfold Link.client
                       rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]
                       simp only [Bool.false_eq_true, hka, ↓reduceIte, LinkEffect.arp_frame_unread settle unread, Std.bind_ok]
-                    have howes : Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now := by
-                      have startBelowCapacity : s1.owed_start.val < 8 := inv1.shadow.owed_start_lt
-                      obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
-                        (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
-                          (by simpa [Slice.length, Array.val_to_slice, s1.owed.property] using startBelowCapacity))
-                      obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec (lm := lm) item
-                      have hsettle : LinkEffect.PrepareSettle lm.mem s now s1 s1 s1 :=
-                        { advance := hadv, timers := .early hnot_due, prune := .owed hpos_o hpr }
-                      have notEmpty : s1.owed_len ≠ 0#usize := by rw [queueFull]; decide
-                      by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
-                      · exact Or.inr (LinkLayerNdBridge.heldBack_of_settle hsettle (by omega) startBelowCapacity)
-                      have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
-                      exact Or.inl ⟨{ len := n_len, requested := (), least := 0#usize }, s1,
-                        (LinkEffect.prepare_effect lm.mem s now _ s1).mpr
-                          (.owed hsettle hdef notEmpty (mem_owed_ref s1.owed) hitem post_len.run)⟩
+                    have howes : Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now :=
+                      inv.owes now hpos_o
                     have hctrl : (linkConfigRfc c₀).controlOnly l
                         (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) :=
                       Or.inl ⟨f, hf_rec, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag0, hf_pay_arp]⟩

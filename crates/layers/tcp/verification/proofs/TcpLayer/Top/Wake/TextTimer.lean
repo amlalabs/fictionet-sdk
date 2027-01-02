@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Top.Calls.AnswerTimer
 import TcpLayer.Top.Wake.InTime
@@ -52,11 +53,11 @@ theorem wake_by_text (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       exact (congrArg (∀ y ∈ ourSyns ·, y.data = []) same).mp active.2.2.2.our_syns_ws.2.2.2
     obtain ⟨before, x, more, after, split, text, quiet, starts⟩ := answers.last_text_starts trace.1 trace.2.1
       trace.events_ok trace.send_data trace.2.2.2.2.2.2.2.2.1 answered live bare some_
-    refine (wake_by_resend rel run reads named now_ live waits first took).imp
+    refine (wake_by_resend rel (row_wakes rel run) reads named now_ live waits first took).imp
       (fun ⟨k, e, at_, is_, on, by_⟩ => ?_) (.inr ∘ .inl)
     obtain ⟨time, timeout⟩ := starts k e at_ is_ on
     exact ⟨before, x, more, after, split, text, quiet, by_.trans (add_le_add (by exact_mod_cast time) timeout)⟩
-  · exact .inr ((wake_by_expired rel run reads named now_ live answered waits first took later).imp_right
+  · exact .inr ((wake_by_expired rel (row_wakes rel run) reads named now_ live answered waits first took later).imp_right
       (.imp_right fun stopped => ⟨_, waits, stopped⟩))
 
 end TcpTop

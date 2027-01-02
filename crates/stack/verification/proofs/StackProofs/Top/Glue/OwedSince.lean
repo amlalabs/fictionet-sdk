@@ -1,12 +1,9 @@
-import StackProofs.Effect.Sockets.FailedV6
-import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.AfterQuiet
+import StackProofs.Top.Glue.OwedKept
 import StackProofs.Top.Glue.PathsWaitKept
 import StackProofs.Top.Glue.QuietTcpRows
 import StackProofs.Top.Glue.TcpAnswered
-import TcpLayer.Top.Calls.EmptyOwedKept
 import TcpLayer.Top.Calls.OfferedSince
-import TcpLayer.Top.Calls.OwedAtError
 
 /-! # What TCP owes after a quiet point
 
@@ -44,136 +41,111 @@ namespace OwedSince
 
 variable {a : stackOn! p.link p.ip} {ss : p.Sockets}
 
-private theorem by_now (held : OwedSince mid P a ss) : Machines.callTime a.last_now ≤ mid.ifaceState.stack.last_now.val :=
-  (Nat.min_le_left _ _).trans_eq (congrArg UScalar.val held.settled.clock)
+/-- What `host` owes since `mid`. -/
+local notation "Owed" => TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host
+
+private theorem by_now (settled : Settles mid.ifaceState.stack a) :
+    Machines.callTime a.last_now ≤ mid.ifaceState.stack.last_now.val :=
+  (Nat.min_le_left _ _).trans_eq (congrArg UScalar.val settled.clock)
 
 /-- **One step of TCP.** What it offers does not stay inside the host. A reset that goes, or is refused, stands behind all those
 that were put off at `mid`. -/
 private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
-    (here : PublicTurnState p isIp s) (rest : LowerRest s.ifaceState.stack) (held : OwedSince mid P s.ifaceState.stack s.sockets)
+    {finds : Prop} {t : Nat} {Q : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (here : PublicTurnState p isIp s finds) (settled : Settles mid.ifaceState.stack s.ifaceState.stack)
+    (put : SegmentsPutOff p t Q s.sockets) (owed : Owed s.sockets.tcp.host)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) :
-    TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host after.sockets.tcp.host := by
+    Owed after.sockets.tcp.host := by
+  have by_ := by_now settled
   have laws := p.storage.tcpLayer
   have offered {unit ready} (prepare : (tcpLayer Mem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok
       (some unit, ready)) :
       ∃ who network tos, TcpTop.AsksFor who network tos unit.requested ∧ StaysOut s.ifaceState.stack network ∧
         (¬ ReplyWaitsBelow s.ifaceState.stack unit.requested → ready.prepared = .Reset →
           mid.sockets.tcp.host.owed_len.val ≤ (TcpEffect.chosenOwed ready).val) := by
-    obtain ⟨kept, idle⟩ := held.owed.of_prepare laws held.by_now prepare
+    obtain ⟨kept, idle⟩ := owed.of_prepare laws by_ prepare
     obtain ⟨⟨_, _, _, _, _, _, rel⟩, who, network, tos, offers, asks⟩ := here.tcp_offers prepare
-      (TcpTop.PutOffOnly.prepare laws (held.paths.waits _ le_rfl) prepare)
-    obtain ⟨_, there, turn⟩ := id here
-    have called := there.lower.called
+      (TcpTop.PutOffOnly.prepare laws put prepare)
+    obtain ⟨⟨_, there, turn⟩, -⟩ := id here
     refine ⟨who, network, tos, asks, ?_⟩
     obtain ⟨past, _, put⟩ | ⟨owed, is, rfl, put⟩ := kept.offered idle rel.toRel start.offered offers
-    · exact ⟨((start.segments put).kept held.settled turn.ready.lowerAt rest.2.routesNow ⟨_, _, called⟩).out, fun _ => past⟩
-    · have below := (start.resets put).kept held.settled turn.ready.lowerAt rest.2.routesNow ⟨_, _, called⟩
+    · exact ⟨((start.segments put).kept settled turn.ready.lowerAt here.routes_now ⟨_, _, there.lower.called⟩).out, fun _ => past⟩
+    · have below := (start.resets put).kept settled turn.ready.lowerAt here.routes_now ⟨_, _, there.lower.called⟩
       obtain ⟨_, again, waits⟩ := below.waits owed rfl
       exact ⟨below.out, fun free => absurd ((asks.reset owed is).unique again ▸ waits) free⟩
-  obtain ⟨_, _, turn⟩ := id here
-  obtain answered | ⟨_, _, _, prepare, found⟩ := tcp_step_answers (fun ip => by
+  obtain ⟨⟨_, there, turn⟩, -⟩ := id here
+  obtain answered | ⟨_, _, _, prepare, found, -⟩ := tcp_step_answers (fun ip => by
     have medium := turn.medium
-    rw [← turn.ready.medium, ip] at medium
+    rw [← there.lower.medium, ip] at medium
     cases is : s.ifaceState.stack.link.medium with
     | Ip => rfl
     | Ethernet => rw [is] at medium; cases medium) ran
   · cases answered with
-    | offered prepare => exact (held.owed.of_prepare laws held.by_now prepare).1
+    | offered prepare => exact (owed.of_prepare laws by_ prepare).1
     | wrote prepare free emit =>
-      obtain ⟨kept, idle⟩ := held.owed.of_prepare laws held.by_now prepare
+      obtain ⟨kept, idle⟩ := owed.of_prepare laws by_ prepare
       obtain ⟨_, _, _, _, _, past⟩ := offered prepare
-      exact kept.of_emit laws idle (past free) held.by_now emit
+      exact kept.of_emit laws idle (past free) by_ emit
     | refused prepare free unsent =>
-      obtain ⟨kept, idle⟩ := held.owed.of_prepare laws held.by_now prepare
+      obtain ⟨kept, idle⟩ := owed.of_prepare laws by_ prepare
       obtain ⟨_, _, _, _, _, past⟩ := offered prepare
-      exact kept.of_unsent laws idle (past free) held.by_now unsent
+      exact kept.of_unsent laws idle (past free) by_ unsent
     | @putOff _ _ _ hop prepare named deferred =>
-      obtain ⟨kept, idle⟩ := held.owed.of_prepare laws held.by_now prepare
+      obtain ⟨kept, idle⟩ := owed.of_prepare laws by_ prepare
       cases hop with
-      | none => cases Library.ok_inj named; exact kept.of_deferred laws idle held.by_now deferred
+      | none => cases Library.ok_inj named; exact kept.of_deferred laws idle by_ deferred
       | some =>
-        exact (kept.of_waiting_for_v6 laws named).of_deferred laws (idle.of_waiting_for_v6 laws named) held.by_now deferred
+        exact (kept.of_waiting_for_v6 laws named).of_deferred laws (idle.of_waiting_for_v6 laws named) by_ deferred
   · obtain ⟨_, _, _, asks, out, _⟩ := offered prepare
     exact (((stays_out_iff asks).mp out).no_header asks.protocol found).elim
 
-private theorem heard {now : U64} {after : p.Sockets} {t : Nat} {start : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C
-    p.O}
-    (hears : HearsErrors (socketUpper p.tcp p.udp) now ss after) (by_ : Machines.callTime now ≤ t) :
-    TcpTop.OwedFromPutOff Mem t P start ss.tcp.host → TcpTop.OwedFromPutOff Mem t P start after.tcp.host :=
-  hears.keeps
-    (fun kept quiet run => kept.of_error p.storage.tcpLayer by_ quiet run) (fun kept run => kept.of_learned run)
-
 /-- What each part of a phase does. -/
-theorem phase (start : AllPutOff mid P) (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s => OwedSince mid
-    P s.ifaceState.stack s.sockets :=
+theorem phase (start : AllPutOff mid P) (medium : fictionet_layer_link.Medium) : PhaseKept p medium fun s =>
+    OwedSince mid P s.ifaceState.stack s.sockets :=
   let below := Settles.phase (mid := mid.ifaceState.stack) medium
   let paths := ((PathsWait.kept p).polls medium).toPhaseKept
-  { rest := lower_rest_kept
-    tcp := fun here rest held ran => ⟨below.tcp here rest held.settled ran, paths.tcp here rest held.paths ran, tcp_step start here
-        rest held ran⟩
-    udp := fun here rest held ran => ⟨below.udp here rest held.settled ran, paths.udp here rest held.paths ran, by
-      obtain ⟨_, at_, turn⟩ := id here
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-        (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.medium.symm)) ran _ at_ turn.synced
-            turn.ready
-      obtain ⟨_, same, hears⟩ := native.hears rfl
-      exact heard hears held.by_now (by rw [same]; exact held.owed)⟩
+  { tcp := fun here held ran => ⟨below.tcp here held.settled ran, paths.tcp here held.paths ran, tcp_step start here
+      held.settled (held.paths.waits _ le_rfl) held.owed ran⟩
+    udp := fun here held ran => ⟨below.udp here held.settled ran, paths.udp here held.paths ran,
+        udp_step_keeps_owed here (fun _ => trivial) ran (by_now held.settled) held.owed⟩
     withTcp := fun held same => ⟨held.settled, paths.withTcp held.paths same, by rw [same]; exact held.owed⟩
     lower := fun medium reached held ran => ⟨below.lower medium reached held.settled ran, paths.lower medium reached held.paths ran,
         held.owed⟩
-    inside := fun here held settles => ⟨below.inside here held.settled settles, paths.inside here held.paths settles, by
-      obtain ⟨_, at_, synced, _⟩ := id here
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hears, _⟩ := (public_poll_step_laws p).inside settles _ at_ synced
-      exact heard hears held.by_now held.owed⟩
-    pulled := fun held run => ⟨held.settled, paths.pulled held.paths run, by
-      obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run
-      exact held.owed⟩ }
+    inside := fun here held settles => ⟨below.inside here held.settled settles, paths.inside here held.paths settles,
+        inside_keeps_owed here settles (by_now held.settled) held.owed⟩
+    clocks := fun here held clocked => ⟨below.clocks here held.settled clocked, paths.clocks here held.paths clocked, by
+      cases clocked
+      exact held.owed⟩
+    gave := fun held => ⟨below.gave held.settled, paths.gave held.paths, held.owed⟩ }
 
-private theorem unblocked {before after : p.Sockets} {t : Nat} {start : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    (told : (socketUpper p.tcp p.udp).unblocked before = ok after) (kept : TcpTop.OwedFromPutOff Mem t P start before.tcp.host) :
-    TcpTop.OwedFromPutOff Mem t P start after.tcp.host := by
-  obtain ⟨_, _, clears, _, rfl⟩ := StackEffect.socket_unblocked_ran told
-  exact kept.of_unblocked p.storage.tcpLayer clears
-
-/-- The pull at the start of a phase that is taken again. -/
-private theorem pull {s : p.State} {face : p.Iface} {set : p.Sockets} {quiet : Bool}
-    (held : OwedSince mid P s.ifaceState.stack s.sockets)
-    (ran : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set)) :
-    TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host set.tcp.host := by
+/-- What the end of a phase does. -/
+private theorem phase_ends {isIp : Bool} :
+    SettleKeeps p.tcp p.udp fun s => PublicLoopState p isIp s ∧ OwedSince mid P s.ifaceState.stack s.sockets :=
+  have paths := (PathsWait.kept p).polls .Ethernet
   have laws := p.storage.tcpLayer
-  let Holds (table : p.TcpTable) := TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host table.host
-  refine TcpPhaseFrame.pull_phase_of (I := Holds) ran held.owed unblocked (fun failed kept => ?_) (fun ran kept => ?_) fun ran
-      kept => ?_
-  · obtain ⟨_, _, ran, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp failed
-    exact kept.of_failed_v6 laws (now := s.ifaceState.stack.last_now) ran
-  · refine TcpPhaseFrame.pull_transports_of (I := Holds) ran kept (fun pulled kept => ?_) fun kept _ host _ => ?_
-    · exact (StackEffect.reports_taken_keep (fun kept ran => kept.of_pull laws held.by_now ran)
-        (StackEffect.tcpSockets_pull_reports_taken pulled) kept).1
-    · dsimp only [Holds] at kept ⊢
-      rwa [host]
-  · obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.mp ran
-    exact unblocked sync.unblocked (TcpTop.OwedFromPutOff.at_mtu.mpr kept)
+  public_settle_keeps (public_poll_step_laws p)
+    (place := fun taken held => ⟨held.settled.place taken, paths.place taken held.paths, held.owed⟩)
+    (lookups := fun turn held => ⟨held.settled.lookups turn, paths.lookups turn held.paths, by
+      cases turn with
+      | turn => exact held.owed
+      | told _ _ _ above => exact unblocked_keeps_owed above held.owed⟩)
+    (textWaits := fun waits held =>
+      ⟨held.settled, paths.textWaits held.paths waits, held.owed.of_held_text_waits laws (by_now held.settled) waits⟩)
+    (runTimers := fun here timers held =>
+      ⟨held.settled, (paths.ends.runTimers timers ⟨here, held.paths⟩).2, held.owed.of_run_timers laws (by_now held.settled) timers⟩)
 
 /-- The one walk: phases, the turn of the lookups between them, and the pulls. -/
 private theorem carries (start : AllPutOff mid P) {medium : fictionet_layer_link.Medium} {isIp : Bool} {now : fictionet_core.Time}
     (kind : isIp = isIpMediumBool medium) :
     LoopCarries p isIp now (fun _ s => OwedSince mid P s.ifaceState.stack s.sockets)
-      (fun _ s => OwedSince mid P s.ifaceState.stack s.sockets ∧ LowerRest s.ifaceState.stack) :=
+      (fun _ s => OwedSince mid P s.ifaceState.stack s.sockets) :=
   let below := Settles.carries (mid := mid.ifaceState.stack) (now := now) kind
   let paths := ((PathsWait.kept p).polls medium).carries (now := now) kind
   { phase := fun _ _ => (phase start medium).loop kind
-    ended := fun {tcpIdle _ _ _ _ _} here held run => ⟨below.ended (tcpIdle := tcpIdle) here held.settled run,
-      paths.ended (tcpIdle := tcpIdle) here held.paths run,
-      (EgressEnd.settle_keeps (Holds := fun s => Machines.callTime s.ifaceState.stack.last_now ≤ mid.ifaceState.stack.last_now.val ∧
-          TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host s.sockets.tcp.host) {
-        lookups := fun turn kept => by
-          cases turn with
-          | turn => exact kept
-          | told _ _ told => exact ⟨kept.1, unblocked told kept.2⟩
-        textWaits := fun ran kept => ⟨kept.1, kept.2.of_held_text_waits p.storage.tcpLayer kept.1 ran⟩
-        runTimers := fun ran kept => ⟨kept.1, kept.2.of_run_timers p.storage.tcpLayer kept.1 ran⟩ } run ⟨held.by_now, held.owed⟩).2⟩
-    again := fun here held run => ⟨below.again here held.settled run, paths.again here held.paths run, pull held run⟩ }
+    ended := fun here held run => (EgressEnd.settle_keeps phase_ends run ⟨here, held⟩).2
+    again := fun here held run => ⟨below.again here held.settled run, paths.again here held.paths run,
+      pull_phase_keeps_owed (by_now held.settled) run held.owed⟩ }
 
 /-- **To the end of the poll.** -/
 theorem ends (start : AllPutOff mid P) {m : PublicModel p} {isIp : Bool} {now : fictionet_core.Time} {out : p.State}
@@ -182,13 +154,11 @@ theorem ends (start : AllPutOff mid P) {m : PublicModel p} {isIp : Bool} {now : 
     (held : OwedSince mid P mid.ifaceState.stack mid.sockets) {swept : Bool} {after : p.Sockets}
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now = ok (swept, after)) :
     TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host after.tcp.host := by
-  have ⟨_, _, _, kind⟩ := here
+  have ⟨⟨_, _, _, kind⟩, _⟩ := here
   have clock := (run.tcp_polled.tcp reached.lower.maxTime).clock tableClock
-  exact (end_egress_poll_keeps (I := TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host)
-    p.storage.tcpMemory (fun at_ kept ran => kept.of_pull p.storage.tcpLayer ((at_.elim (·.trans run.tcp_polled.clock) (·.trans clock)) ▸ held.by_now)
-        ran)
-    (fun kept _ ran => kept.of_settle p.storage.tcpLayer ran) sweep
-    (run.keeps (public_poll_step_laws p) (carries start kind) (tcpIdle := false) here held).2.owed).1
+  exact end_poll_keeps_owed (by rw [run.tcp_polled.clock]; exact by_now held.settled)
+      (by rw [clock]; exact by_now held.settled) sweep
+    (run.keeps (public_poll_step_laws p) (carries start kind) (tcpIdle := false) here held).2.owed
 
 #print axioms ends
 

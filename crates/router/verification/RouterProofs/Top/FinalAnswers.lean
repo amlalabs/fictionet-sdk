@@ -71,7 +71,7 @@ theorem router_answers {D R Ports Routes Slots : Type} {MTU : Usize}
       portsIn routesIn slotsIn slots rule
       placesPortNewCost_le placesSetIpAddrsCost_le
       placesFrameWorkContract_wrap_want_le
-      placesPollWorkContract_budget_le_tight
+      placesPollWorkContract_budget_le
       placesFrameWorkContract_arrive_v4_le
       placesFrameWorkContract_arrive_v6_le
       placesFrameWorkContract_arrive_done_le

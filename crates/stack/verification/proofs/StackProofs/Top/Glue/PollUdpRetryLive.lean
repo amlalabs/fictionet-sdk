@@ -46,16 +46,16 @@ private theorem udp_unresolved_ethernet_receipt
         | none => ok offered
         | some resolution => (udpLayer Udp).waiting_for_v6 offered resolution) = ok marked ∧
       (udpLayer Udp).deferred marked tick = ok after ∧
-      next = lookupWaitState asked .First := by
+      next = lookupWaitState asked := by
   cases waits with
-  | @waits asked _ token marked synced _ asks read recorded sync wrote =>
+  | @waits asked _ token marked _ _ asks read recorded sync wrote =>
     obtain ⟨answer, resolving, _⟩ := LinkLayerTop.resolving_v6_answers asked.link frame
     obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
     subst answer
     subst sameLink
     have sameAsked : ({ asked with link := asked.link } : stackOn! lm im) = asked := by cases asked; rfl
     rw [sameAsked] at sync
-    have cache : synced = { asked with
+    have cache : next = { asked with
         link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } := by
       rw [StackEffect.sync_link_due_eq] at sync
       by_cases earlier : asked.link.due < asked.link.arp_due <;>
@@ -84,7 +84,7 @@ private theorem udp_prepare_eth_retry_network_write
     obtain rfl := udp_ip_header_keeps_state header
     obtain ⟨rfl, _⟩ := LinkLayerTop.send_to_prepared hop
     obtain ⟨_, _, _, asks, _, _, _, rfl⟩ := udp_unresolved_ethernet_receipt waits
-    rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | rfl
+    rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | ⟨_, rfl⟩
     · exact .linkWant _ rfl want
     · exact .unchanged rfl rfl
 

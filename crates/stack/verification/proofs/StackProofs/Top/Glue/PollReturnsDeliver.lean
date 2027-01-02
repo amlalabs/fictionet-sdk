@@ -67,14 +67,14 @@ private theorem due_after (s : stackOn! lm im) : ∃ s', Stack.sync_link_due lm.
 
 /-- **The delivery to the two hosts returns**, when the joined layers' arrival does once the hosts are told of a route
 that ends (`told`). -/
-theorem hosts_deliver_returns (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A) (turn holder : layer.Turn)
+theorem hosts_deliver_returns (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A) (turn chosen holder : layer.Turn)
     (inner outer) (frame : Slice U8) {answer final} (first : FrameTold Hosts s frame u told)
     (joined : StackGlue.ifaceArrive tcp udp lm im ⟨⟨s.link, s.ip, inner⟩,
-      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩, outer⟩ s.last_now
+      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, chosen, holder⟩, outer⟩ s.last_now
       { bytes := frame } = ok (answer, final)) :
     ∃ next hosts, Stack.deliver_frame lm.mem im.mem Hosts s u frame = ok (next, hosts) := by
   obtain ⟨_, due⟩ := due_after { s with link := final.lower.lower, ip := final.lower.upper }
-  have same_ : Stack.deliver_frame lm.mem im.mem Hosts s u frame = StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame →
+  have same_ : Stack.deliver_frame lm.mem im.mem Hosts s u frame = StackGlue.joinedDelivery tcp udp s told turn chosen holder inner outer frame →
       ∃ next hosts, Stack.deliver_frame lm.mem im.mem Hosts s u frame = ok (next, hosts) := fun same_ => by
     rw [same_]
     unfold StackGlue.joinedDelivery
@@ -86,26 +86,26 @@ theorem hosts_deliver_returns (s : stackOn! lm im) (u told : StackDriven.Transpo
   obtain ⟨⟨_, _, _⟩, opened, _⟩ := Library.bind_ok_inv opened
   obtain ⟨⟨na, low⟩, network, opened⟩ := Library.bind_ok_inv opened
   cases a with
-  | Done => exact same_ (first ▸ StackGlue.deliver_link_done_eq tcp udp s _ _ _ _ _ frame link linkRan)
-  | Refused why => exact same_ (first ▸ StackGlue.deliver_link_refused_eq tcp udp s _ _ _ _ _ frame why link linkRan)
+  | Done => exact same_ (first ▸ StackGlue.deliver_link_done_eq tcp udp s _ _ _ _ _ _ frame link linkRan)
+  | Refused why => exact same_ (first ▸ StackGlue.deliver_link_refused_eq tcp udp s _ _ _ _ _ _ frame why link linkRan)
   | Held => exact (LinkLayerTop.arrive_ne_held _ linkRan).elim
   | Up packet =>
     obtain ⟨ipAnswer, ip, ipRan⟩ := network_opens linkRan network
     cases ipAnswer with
-    | Done => exact same_ (StackGlue.deliver_ip_consumed_eq tcp udp s _ _ _ _ _ _ frame packet link ip _ linkRan ipRan first (.inl rfl))
+    | Done => exact same_ (StackGlue.deliver_ip_consumed_eq tcp udp s _ _ _ _ _ _ _ frame packet link ip _ linkRan ipRan first (.inl rfl))
     | Refused why =>
-      exact same_ (StackGlue.deliver_ip_consumed_eq tcp udp s _ _ _ _ _ _ frame packet link ip _ linkRan ipRan first (.inr ⟨why, rfl⟩))
+      exact same_ (StackGlue.deliver_ip_consumed_eq tcp udp s _ _ _ _ _ _ _ frame packet link ip _ linkRan ipRan first (.inr ⟨why, rfl⟩))
     | Held =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (((network_is linkRan).2 ipRan).symm.trans network)
       obtain ⟨_, opened, _⟩ := Library.bind_ok_inv opened
       unfold layer.held_through at opened
       obtain ⟨record, read, opened⟩ := Library.bind_ok_inv opened
       cases record with
-      | none => exact same_ (deliver_ip_held_none_eq tcp udp s _ _ _ _ _ _ frame packet link ip linkRan ipRan read first)
+      | none => exact same_ (deliver_ip_held_none_eq tcp udp s _ _ _ _ _ _ _ frame packet link ip linkRan ipRan read first)
       | some record =>
         obtain ⟨_, opened, _⟩ := Library.bind_ok_inv opened
         obtain ⟨⟨answer, pair⟩, pairRan, _⟩ := Library.bind_ok_inv opened
-        exact same_ (StackGlue.deliver_ip_held_eq tcp udp s _ _ _ _ _ _ frame packet record link ip answer pair linkRan ipRan
+        exact same_ (StackGlue.deliver_ip_held_eq tcp udp s _ _ _ _ _ _ _ frame packet record link ip answer pair linkRan ipRan
           read first pairRan)
     | Up record =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (((network_is linkRan).1 record ipRan).symm.trans network)
@@ -115,10 +115,10 @@ theorem hosts_deliver_returns (s : stackOn! lm im) (u told : StackDriven.Transpo
         unfold is_error; repeat' split
         all_goals exact ⟨_, rfl⟩
       cases isError with
-      | true => exact same_ (StackGlue.deliver_ip_up_eq tcp udp s _ _ _ _ _ _ frame packet record link ip answer pair true
+      | true => exact same_ (StackGlue.deliver_ip_up_eq tcp udp s _ _ _ _ _ _ _ frame packet record link ip answer pair true
           linkRan ipRan kind first pairRan (by simp))
       | false =>
-        have hosts := StackGlue.transport_arrive_eq tcp udp told turn holder s.last_now record
+        have hosts := StackGlue.transport_arrive_eq tcp udp told turn chosen holder s.last_now record
         rw [pairRan, bind_ok] at hosts
         obtain ⟨ip', answered⟩ : ∃ ip', answer_ip_refusal im.mem ip s.last_now (StackGlue.arrivalRefusal answer) = ok ip' := by
           cases answer with

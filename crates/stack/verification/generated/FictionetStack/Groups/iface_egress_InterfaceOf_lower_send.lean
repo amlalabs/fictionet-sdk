@@ -70,6 +70,7 @@ def iface.egress.InterfaceOf.lower_send
         fictionet_layer_ipmemoryMemoryInst stack step buf
     let device1 := lent_back (some buf1)
     let device2 ← deviceDeviceInst.send device1
-    ok (iface.Went.Sent, stack1, device2)
+    ok (iface.Went.Sent, { stack1 with own_last := true, sent := true },
+      device2)
 
 end fictionet_stack

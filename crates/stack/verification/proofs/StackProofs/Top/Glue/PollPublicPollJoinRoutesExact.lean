@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLookups
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollConfigureLinkEvents
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -188,6 +189,8 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
         rw [stack]
         exact stack_configure_sizes at_.sizesCopied ran.native (m.base.device_mtus lower).1 (m.base.device_mtus lower).2
       medium := by rw [stack]; exact fields.lower.1.trans at_.medium
+      bare := by
+        rw [stack, fields.lower.1, (StackEffect.configure_keeps_turns ran.native).1]; exact at_.bare
       deviceMtu := mtu.trans (fields.deviceMtu.trans at_.deviceMtu)
       maxTime := by rw [stack, fields.clock]; exact at_.maxTime
       timeRead := by rw [now, stack, fields.ifaceTime, fields.clock]; exact at_.timeRead

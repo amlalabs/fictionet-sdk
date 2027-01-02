@@ -607,7 +607,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     case persistFloor =>
       intro finite
       exact waited.floor (by rw [kNow]) (by rw [kRtt, ← hcr.1]; have := synRange.1; omega)
-        (fun owed => nomatch old_unowed.symm.trans owed) old_persist_floor finite
+        (absurd old_unowed) old_persist_floor finite
     case twOnly =>
       intro inactive
       have before : c2.state ≠ .FinWait2 ∨ c2.orphaned = false := by

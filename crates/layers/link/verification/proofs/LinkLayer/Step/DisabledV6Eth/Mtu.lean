@@ -27,70 +27,6 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 theorem wake_eq_shadow (s : lm.State) :
     lm.layer.wake s = lm.layer.wake (shadowLink s) := rfl
 
-theorem nd_ready_idle_raw {s : lm.State} {now : U64}
-    (hown0 : s.nd.own_len = 0#usize)
-    (hce : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128)
-    (hsol : s.nd.solicit_at = core.num.U64.MAX) :
-    discovery.Link.ready_dad lm.mem s now = ok 0#usize ∧
-    discovery.Link.ready_ns lm.mem s now = ok s.nd.cache.to_slice.len ∧
-    discovery.Link.ready_rs lm.mem s now = ok false ∧
-    discovery.Link.nd_ready_len lm.mem s now = ok 0#usize := by
-  have hlen4 : s.nd.own_len.val ≤ 4 := by rw [hown0]; decide
-  obtain ⟨dad, p_dad⟩ := LinkLayerNdWire.ready_dad_spec s now hlen4
-  have hdad0 : dad = 0#usize := by
-    have hle := p_dad.le; rw [hown0] at hle
-    exact UScalar.eq_of_val_eq (by have h0 : (0#usize).val = 0 := rfl; omega)
-  obtain ⟨ns, src, p_ns⟩ := LinkLayerNdWire.ready_ns_spec s now hlen4
-  have hns8 : ns = s.nd.cache.to_slice.len := by
-    apply UScalar.eq_of_val_eq
-    by_contra hne8
-    have hlt8 : ns.val < s.nd.cache.val.length := by have hle := p_ns.idx_le; have h8 : (s.nd.cache.to_slice.len).val = s.nd.cache.val.length := cache_slice_len _; omega
-    obtain ⟨-, n, hget, hpred⟩ := p_ns.found hlt8
-    exact hpred.1 (hce n (List.mem_of_getElem? hget))
-  obtain ⟨rs, hrs_run, hrs_iff⟩ := LinkLayerNdWire.ready_rs_spec s now
-  have hrsf : rs = false := by
-    cases rs with
-    | false => rfl
-    | true => exact absurd hsol (hrs_iff.mp rfl).1
-  have hdad_run : discovery.Link.ready_dad lm.mem s now = ok 0#usize := by
-    have h := p_dad.run; rw [hdad0] at h; exact h
-  have hns_run : discovery.Link.ready_ns lm.mem s now = ok s.nd.cache.to_slice.len := by
-    have h := p_ns.run; rw [hns8] at h; exact h
-  have hrs_run' : discovery.Link.ready_rs lm.mem s now = ok false := by
-    rw [hrsf] at hrs_run; exact hrs_run
-  obtain ⟨len, dad', ns', _, rs', post⟩ := LinkLayerNdWire.nd_ready_len_spec s now hlen4
-  have hd_eq : dad' = 0#usize := ok.injEq.mp (post.dad_run.symm.trans hdad_run)
-  have hn_eq : ns' = s.nd.cache.to_slice.len := ok.injEq.mp (post.ns_run.symm.trans hns_run)
-  have hr_eq : rs' = false := ok.injEq.mp (post.rs_run.symm.trans hrs_run')
-  have hlen0 : len = 0#usize := UScalar.eq_of_val_eq <|
-    post.len_idle (by rw [hd_eq, hown0]) (by rw [hn_eq, cache_slice_len]) hr_eq
-  have hlen_run : discovery.Link.nd_ready_len lm.mem s now = ok 0#usize := by
-    have h := post.len_run; rw [hlen0] at h; exact h
-  exact ⟨hdad_run, hns_run, hrs_run', hlen_run⟩
-
-theorem nd_ready_len_zero {s : lm.State} {now : U64} {q : _root_.Link.Calls.State}
-    (hne : NdEmpty s q) :
-    discovery.Link.nd_ready_len lm.mem s now = ok 0#usize :=
-  (nd_ready_idle_raw hne.own_len_zero hne.cache_empty hne.solicit_at_max).2.2.2
-
-theorem ready_dad_zero {s : lm.State} {now : U64} {q : _root_.Link.Calls.State}
-    (hne : NdEmpty s q) :
-    discovery.Link.ready_dad lm.mem s now = ok 0#usize :=
-  (nd_ready_idle_raw hne.own_len_zero hne.cache_empty hne.solicit_at_max).1
-
-theorem ring_at_mem {s : lm.State} {k idx : Usize} {item : Owed}
-    (hklt : k.val < s.owed_len.val)
-    (hidxv : idx.val = (s.owed_start.val + k.val) % 8)
-    (hitem : Slice.index_usize s.owed.to_slice idx = ok item) :
-    item ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 := by
-  have hlt8 : (s.owed_start.val + k.val) % 8 < s.owed.val.length := by
-    rw [owed_len_8]; exact Nat.mod_lt _ (by decide)
-  have hget : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]? = some item := by
-    simp only [ringElems, List.getElem?_map, List.getElem?_range hklt, Option.map_some, List.getD_eq_getElem _ _ hlt8]
-    simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hidxv, List.getElem?_eq_getElem hlt8] at hitem
-    rw [ok.injEq] at hitem; rw [hitem]
-  exact List.mem_of_getElem? hget
-
 theorem prune_owed_noop {s : lm.State} {now : U64}
     (hnot_due : ¬ (now >= s.due))
     (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
@@ -115,7 +51,9 @@ theorem neighbours_len_withMtu (mtu : U32) (s : lm.State) :
   LinkEffect.neighbours_len_same lm.mem rfl
 
 theorem wanted_withMtu (mtu : U32) (s : lm.State) (now : U64) :
-    Link.wanted lm.mem (withMtu mtu s) now = Link.wanted lm.mem s now := rfl
+    Link.wanted lm.mem (withMtu mtu s) now = Link.wanted lm.mem s now := by
+  obtain ⟨_, wanted⟩ := wanted_spec s now
+  exact (LinkEffect.wanted_same lm.mem (s := s) (t := withMtu mtu s) rfl rfl wanted.run).trans wanted.run.symm
 
 theorem arp_group4_withMtu (mtu : U32) (s : lm.State) (a : U32) :
     Link.arp_group4 lm.mem (withMtu mtu s) a = Link.arp_group4 lm.mem s a := by
@@ -225,26 +163,26 @@ theorem request_header_withMtu (mtu : U32) (s : lm.State) :
     cases hscan with
     | ready hw hl hne =>
       exact ⟨(LinkEffect.request_header_effect lm.mem (withMtu mtu s) _ (withMtu mtu _)).mpr
-          (.scanned hge hfail' (.ready hw hl hne)),
+          (.scanned hge hfail' (.ready ((wanted_withMtu ..).trans hw) hl hne)),
         hd1, hnd1, hdue1, ho1, hos1, hol1⟩
     | idle hw hl heq hna hfp =>
       exact ⟨(LinkEffect.request_header_effect lm.mem (withMtu mtu s) none (withMtu mtu _)).mpr
-          (.scanned hge hfail' (.idle hw hl heq (by rw [next_arp_withMtu]; exact hna) (by rw [free_place_withMtu]; exact hfp))),
+          (.scanned hge hfail' (.idle ((wanted_withMtu ..).trans hw) hl heq (by rw [next_arp_withMtu]; exact hna) (by rw [free_place_withMtu]; exact hfp))),
         hd1, hnd1, hdue1, ho1, hos1, hol1⟩
 
 theorem write_request_withMtu (mtu : U32) (s : lm.State) (out : Slice U8) :
-    ∀ s' out', Link.write_request lm.mem s out = ok (s', out') →
-      Link.write_request lm.mem (withMtu mtu s) out = ok (withMtu mtu s', out') ∧
+    ∀ wrote s' out', Link.write_request lm.mem s out = ok (wrote, s', out') →
+      Link.write_request lm.mem (withMtu mtu s) out = ok (wrote, withMtu mtu s', out') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
-  intro s' out' h
+  intro wrote s' out' h
   unfold Link.write_request at h ⊢
   rw [wanted_withMtu, neighbours_len_withMtu]
   dsimp only [withMtu]
   obtain ⟨idx, hidx, h⟩ := bind_ok_elim h; rw [hidx, Std.bind_ok]
   obtain ⟨nlen, hnlen, h⟩ := bind_ok_elim h; rw [hnlen, Std.bind_ok]
   split_ifs at h ⊢
-  · rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
+  · cases Library.ok_inj h
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · simp only [link_places, Std.bind_ok, uncurry_apply_pair] at h ⊢
     obtain ⟨n, hn, h⟩ := bind_ok_elim h; rw [hn, Std.bind_ok]
@@ -264,7 +202,7 @@ theorem write_request_withMtu (mtu : U32) (s : lm.State) (out : Slice U8) :
       LinkLayerArp.rearm_arp_same (s := { s with neighbours := t }) rfl rfl rfl rearmed
     rw [rearmed', Std.bind_ok]
     obtain ⟨due1, rfl⟩ := LinkLayerArp.rearm_arp_frame lm.mem rearmed
-    rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
+    cases Library.ok_inj h
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem forget_neighbour_hint_withMtu (mtu : U32) (s : lm.State) (slot : Usize) :

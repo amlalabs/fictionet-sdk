@@ -39,7 +39,7 @@ def Tcp.unsent_chosen
   | Prepared.Nothing => ok self1
   | Prepared.Reset =>
     let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
-    ok { self2 with prepared := Prepared.Nothing }
+    ok { self2 with reply_last := true, prepared := Prepared.Nothing }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -73,9 +73,24 @@ def Tcp.unsent_chosen
         t
     if next < i
     then
-      ok { self1 with rows := t, turn := next, prepared := Prepared.Nothing }
+      ok
+        {
+          self1
+            with
+            rows := t,
+            reply_last := false,
+            turn := next,
+            prepared := Prepared.Nothing
+        }
     else
       ok
-        { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
+        {
+          self1
+            with
+            rows := t,
+            reply_last := false,
+            turn := 0#usize,
+            prepared := Prepared.Nothing
+        }
 
 end fictionet_layer_tcp

@@ -107,17 +107,17 @@ theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg)
   rw [has, ok.injEq, is, own, six, at_.inv.six.held, List.any_map, is_]
   simp only [Function.comp_def, each]
 
-/-- An IPv6 address IP has is one the interface shows. -/
-private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U8 16#usize}
-    (has : IpHas state.ifaceState.stack.ip (.V6 a)) : HoldsNow state.ifaceState.cx.asked (.V6 a) := by
+/-- IP's IPv6 addresses are among those the interface shows. -/
+private theorem table_six (reached : PublicReached p state m) : ∃ table : Slice fictionet_layer_ip.Cidr6,
+    (ipMem p.ip).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref state.ifaceState.stack.ip.host.v6 = ok table ∧
+      state.ifaceState.stack.ip.host.v6_len.val ≤ table.length ∧
+      ∀ e ∈ table.val.take state.ifaceState.stack.ip.host.v6_len.val,
+        ∃ c ∈ heldBy state.ifaceState.cx.asked true, c.1 = e.address.val := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
-  obtain ⟨found, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
-    read fits (core.num.U128.from_be_bytes a))
-  obtain rfl := Library.ok_inj (run.symm.trans has)
+  refine ⟨table, read, fits, fun e here => ?_⟩
   change table.val.take state.ifaceState.stack.ip.host.v6_len.val = _ at is_
-  rw [is_] at is
-  obtain ⟨e, here, same⟩ := List.any_eq_true.mp is.symm
+  rw [is_] at here
   have named : IpLayerSend.cidr6Of e ∈ st.q.six.held := by rw [at_.inv.six.held]; exact List.mem_map_of_mem here
   rw [at_.inv.held_assigned] at named
   obtain ⟨entry, inside, -, cidr⟩ := six_assigned_mem.mp (List.mem_of_mem_take named)
@@ -125,10 +125,54 @@ private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U
   rw [((reached_ip reached).in_force at_.runsInit).addresses6] at inside
   change entry.cidr ∈ ipConfiguredCidrs6 state.ifaceState.stack.ip at inside
   rw [reached.lower.held.configured6, cidr] at inside
-  obtain ⟨c, asked, same'⟩ := List.mem_map.mp inside
+  obtain ⟨c, asked, same⟩ := List.mem_map.mp inside
   rw [reached.lower.held.addresses]
-  exact ⟨_, List.mem_map_of_mem asked, (natBytes16_inj _ _ (by scalar_tac) (by scalar_tac)
-    (congrArg Prod.fst same')).trans (congrArg (·.val) (of_decide_eq_true same))⟩
+  exact ⟨_, List.mem_map_of_mem asked, natBytes16_inj _ _ (by scalar_tac) (by scalar_tac) (congrArg Prod.fst same)⟩
+
+/-- An IPv6 address IP has is one the interface shows. -/
+private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U8 16#usize}
+    (has : IpHas state.ifaceState.stack.ip (.V6 a)) : HoldsNow state.ifaceState.cx.asked (.V6 a) := by
+  obtain ⟨table, read, fits, shown⟩ := table_six reached
+  obtain ⟨found, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
+    read fits (core.num.U128.from_be_bytes a))
+  obtain rfl := Library.ok_inj (run.symm.trans has)
+  obtain ⟨e, here, same⟩ := List.any_eq_true.mp is.symm
+  obtain ⟨c, asked, value⟩ := shown e here
+  exact ⟨c, asked, value.trans (congrArg (·.val) (of_decide_eq_true same))⟩
+
+/-- With no IPv6 address on the interface IP has none. -/
+theorem no_six (reached : PublicReached p state m) (none_ : heldBy state.ifaceState.cx.asked true = []) :
+    state.ifaceState.stack.ip.host.v6_len.val = 0 := by
+  obtain ⟨table, -, fits, shown⟩ := table_six reached
+  rw [none_] at shown
+  have empty := congrArg List.length (List.eq_nil_iff_forall_not_mem.mpr fun e here => nomatch (shown e here).choose_spec.1)
+  rw [List.length_take, List.length_nil] at empty
+  exact (Nat.min_eq_zero_iff.mp empty).elim id fun none_ => Nat.le_zero.mp (fits.trans none_.le)
+
+/-- An IPv6 address in IP's table, tested or not, is one the interface shows. -/
+theorem configured_shown (reached : PublicReached p state m) {view : IpLayerTop.IpHostView}
+    (reads : IpLayerTop.IpReads (ipMem p.ip) state.ifaceState.stack.ip view)
+    {source : U128} {addr : fictionet_layer_ip.Cidr6} (here : addr ∈ view.addresses6.configured)
+    (named : addr.address = source) :
+    HoldsNow state.ifaceState.cx.asked (.V6 (core.num.U128.to_be_bytes source)) := by
+  obtain ⟨_, _, shape⟩ := reads.addresses6
+  rw [shape] at here
+  have held := reached.lower.held
+  have entry : IpLayerSend.cidr6Of addr ∈ ipConfiguredCidrs6 state.ifaceState.stack.ip :=
+    List.mem_map_of_mem here
+  rw [held.configured6] at entry
+  obtain ⟨cidr, inside, same⟩ := List.mem_map.mp entry
+  have address : cidr.address = source := by
+    have wire := congrArg Prod.fst same
+    exact (UScalar.eq_of_val_eq (natBytes16_inj _ _ cidr.address.hBounds addr.address.hBounds wire)).trans named
+  refine ⟨(cidr.address.val, cidr.prefix.val), ?_, ?_⟩
+  · have sameTable : requested6 state.ifaceState.cx.asked = requested6 m.applied := by
+      rw [held.addresses]
+      rfl
+    change (cidr.address.val, cidr.prefix.val) ∈ (requested6 state.ifaceState.cx.asked).map _
+    rw [sameTable]
+    exact List.mem_map_of_mem inside
+  · simp [valueOf, AddressOctets.u128_from_to, address]
 
 /-- An address IP has is one the interface shows. -/
 theorem holdsNow_of_ipHas (reached : PublicReached p state m) {a : addresses.Address}

@@ -50,8 +50,8 @@ theorem windowProbeSync_put_off (kept : WindowProbeSync row a log) (why : TcpEff
   refine ⟨fun four up => ⟨fun probes => probing.trans ((kept.asks (state ▸ four) (state ▸ up)).probing (.inr ?_)),
       absurd (unprobed four up)⟩, fun four up => absurd (unprobed four up), fun four up =>
       (kept.told (state ▸ four) (state ▸ up)).snoc (fun _ _ is => by cases is) fun t timeout => by simp [expiry_iff, Expiry] at timeout,
-    fun four up shut => ?_⟩
-  · exact owed.symm.trans (probes.resolve_left (not_not.mpr (unprobed four up)))
+    fun four up shut => ?_, fun four up next => (kept.next (state ▸ four) (state ▸ up) (owed.symm.trans next)).append _⟩
+  · exact owed ▸ probes.resolve_left (not_not.mpr (unprobed four up))
   have shut : Shut a log := by rwa [Shut, proj_snoc_lowerDeferred] at shut
   have ⟨probes, waits⟩ := asks shut
   rw [ite_eq_left (TcpEffect.zeroWindow_of_probing probes)] at since

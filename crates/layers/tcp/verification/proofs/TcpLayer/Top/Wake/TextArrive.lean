@@ -35,10 +35,10 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) {micros : U64} :
   after ready taken := ⟨taken.1 ∘ ready.1, ready.received taken.1 taken.2⟩
   clocked later := .of_same rfl rfl rfl rfl fun _ => .of_clock later
   ticked := .of_tick
-  seated _ _ same listens _ := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
+  seated _ _ same listens _ _ := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
   flushed _ := .of_flushed
   ended _ closed _ := ⟨fun _ => closed, fun _ => .inl closed⟩
-  segment _ same _ run settle := by
+  segment _ _ same _ run settle := by
     refine ⟨same.closed, ?_⟩
     obtain rfl | opening := TcpEffect.settle_taken_syn_opening settle
     · exact .of_row run
@@ -54,10 +54,10 @@ private theorem ArriveSteps.carried (laws : TcpStorageLaws mem) {micros : U64} :
   after := Resting.then
   clocked later := (SameSend.resting { kept := .of_clock later })
   ticked := .of_tick
-  seated _ _ _ _ opening := .of_not (by simp [TcpEffect.Opened, opening])
+  seated _ _ _ _ opening _ := .of_not (by simp [TcpEffect.Opened, opening])
   flushed _ := .of_flushed
   ended _ closed _ := .of_closed closed
-  segment _ _ _ run settle := by
+  segment _ _ _ _ run settle := by
     obtain rfl | opening := TcpEffect.settle_taken_syn_opening settle
     · rw [TcpEffect.arrive_row_with_mtu_eq] at run
       obtain ⟨_, -, waits⟩ := TcpEffect.thenWaits_inv run

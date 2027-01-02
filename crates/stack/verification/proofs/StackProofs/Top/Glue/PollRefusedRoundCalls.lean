@@ -1,6 +1,6 @@
+import StackProofs.Top.Glue.PollEgressRecorded
 import StackProofs.Top.Glue.PollRefusedRound
 import StackProofs.Top.Glue.PollRefusedTurn
-import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderLoop
 
 /-! # The device calls of one round, with what its steps answered
 
@@ -24,16 +24,6 @@ variable {isIp udpEmpty tcpIdle : Bool}
 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-/-- What a round leaves, with this list beside the device. -/
-abbrev EgressAdvance.recorded (entries : List (PublicDeviceEntry D)) : EgressAdvance State →
-    EgressAdvance (EgressState lm im (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr)
-  | .next state changed => .next (state.recorded entries) changed
-  | .stop state changed ended => .stop (state.recorded entries) changed ended
-
-/-- The device a round leaves. -/
-abbrev EgressAdvance.dev : EgressAdvance State → D
-  | .next state _ | .stop state _ _ => state.dev
-
 /-- One native round of the scheduler. -/
 theorem egress_round_answered {start : State} {prior : Bool} {result : EgressAdvance State}
     (returned : egressRound isIp udpEmpty tcpIdle driver now tcp udp start prior = ok result) :
@@ -52,7 +42,7 @@ theorem egress_round_answered {start : State} {prior : Bool} {result : EgressAdv
   simp only [clock, isDue, waiting, Std.bind_ok, uncurry_apply_pair]
   by_cases enabled : (due || waits) = true
   · simp only [enabled, ↓reduceIte] at returned ⊢
-    obtain ⟨⟨went, turned_, _, _, _⟩, turn, returned⟩ := Library.bind_ok_inv returned
+    obtain ⟨⟨went, _, _, _, _⟩, turn, returned⟩ := Library.bind_ok_inv returned
     have turned := turn_answered turn
     simp only [uncurry_apply_pair] at returned
     cases went with
@@ -70,54 +60,9 @@ theorem egress_round_answered {start : State} {prior : Bool} {result : EgressAdv
       exact ⟨noFull, .full reads enabled turn (place · rfl), turned.imp Iff.rfl
         fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]⟩
     | Retry =>
-      obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
-      have lowered := (turned.unrefused nofun).then (whole := fun x z => ∃ y, _ ∧ _) (lower_step_answered step) Iff.rfl
-        fun _ y _ first second => ⟨y, first, second⟩
-      simp only [uncurry_apply_pair] at returned
-      cases lower with
-      | Nothing =>
-        cases Library.ok_inj returned
-        exact ⟨true, .retryIdle reads enabled turn step (.inl rfl),
-          lowered.imp ⟨fun _ => rfl, fun _ => ⟨trivial, nofun⟩⟩
-            fun _ _ ⟨_, first, second⟩ => by simp only [first, second, Std.bind_ok, uncurry_apply_pair]⟩
-      | Retry =>
-        cases Library.ok_inj returned
-        exact ⟨true, .retryIdle reads enabled turn step (.inr rfl),
-          lowered.imp ⟨fun _ => rfl, fun _ => ⟨trivial, nofun⟩⟩
-            fun _ _ ⟨_, first, second⟩ => by simp only [first, second, Std.bind_ok, uncurry_apply_pair]⟩
-      | Full =>
-        obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
-        cases Library.ok_inj returned
-        exact ⟨false, .retryFull reads enabled turn step pulled,
-          lowered.imp ⟨fun no => (no.2 rfl).elim, fun h => (nomatch h)⟩
-            fun _ _ ⟨_, first, second⟩ => by
-              simp only [first, second, Std.bind_ok, uncurry_apply_pair]
-              exact pullAfterRetry_then pulled rfl⟩
-      | Sent =>
-        obtain ⟨⟨continues, drainedState, _, _⟩, drain, returned⟩ := Library.bind_ok_inv returned
-        obtain ⟨run, frame, drained⟩ := lower_drain_call_answered drain
-        simp only [uncurry_apply_pair] at returned
-        obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
-        have pulledFrame := pulled
-        rw [frame] at pulledFrame
-        cases continues with
-        | false =>
-          cases Library.ok_inj returned
-          refine ⟨false, ?_, lowered.then drained ⟨fun h => h.2, fun h => (nomatch h)⟩
-            fun _ _ _ ⟨_, first, second⟩ third => by
-              simp only [first, second, third, Std.bind_ok, uncurry_apply_pair]
-              exact pullAfterRetry_then pulled rfl⟩
-          rw [frame]
-          exact .retryBlocked (st := turned_) reads enabled turn step run pulledFrame
-        | true =>
-          cases Library.ok_inj returned
-          refine ⟨true, ?_, lowered.then drained
-            ⟨fun _ => rfl, fun _ => ⟨⟨trivial, nofun⟩, rfl⟩⟩
-            fun _ _ _ ⟨_, first, second⟩ third => by
-              simp only [first, second, third, Std.bind_ok, uncurry_apply_pair]
-              exact pullAfterRetry_then pulled rfl⟩
-          rw [frame]
-          exact .retryDrained (st := turned_) reads enabled turn step run pulledFrame
+      cases Library.ok_inj returned
+      exact ⟨true, .retry reads enabled turn, (turned.unrefused nofun).imp ⟨fun _ => rfl, fun _ => trivial⟩
+        fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]⟩
   · simp only [enabled] at returned ⊢
     cases Library.ok_inj returned
     exact ⟨true, .quiet reads enabled, .stillOf (fun _ => rfl) rfl⟩

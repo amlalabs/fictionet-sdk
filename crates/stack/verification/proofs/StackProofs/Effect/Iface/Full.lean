@@ -2,6 +2,7 @@ import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_egress_InterfaceOf_full
 import Library
 import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.LinkTook
 import StackProofs.Effect.Tx.Lookups
 
 /-! # `InterfaceOf::full`, the one place proofs read it -/
@@ -31,19 +32,39 @@ def heldTextWaits (tcp : sockets.TcpMemory TM TE B G C O) (now : U64)
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-/-- End the lookup turn and notify the layers if any lookup was put off, then run any due TCP work. -/
+/-- The lookups have no turn any more. If some were put off, or had their turn, one may take its place, and IP and the sockets
+hear that they may send. -/
+def lookupsEnd (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm im)
+    (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
+    Result (stackOn! lm im × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :=
+  if s.lookups = .Last then ok (s, set)
+  else do
+    let left ← Tx.takePlace s
+    Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) { left with lookups := .Last } set
+
+theorem lookupsEnd_last {s : stackOn! lm im} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (last : s.lookups = .Last) : lookupsEnd tcp udp s set = ok (s, set) := ite_eq_left last
+
+/-- The turn of the lookups ends, and then the work of TCP that is due runs. -/
 theorem full_eq (s : ifaceOn! lm im) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (changed : Bool) :
     iface.egress.InterfaceOf.full lm.mem im.mem tcp udp s set changed = (do
-      let stopped := { s.stack with lookups := .Last }
-      let (stack, set) ← if s.stack.lookups = .PutOff then
-        Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stopped set
-        else ok (stopped, set)
+      let (stack, set) ← lookupsEnd tcp udp s.stack set
       let set ← heldTextWaits tcp stack.last_now set
       ok ((changed, false), { s with stack }, set)) := by
+  have stopped : lookupsEnd tcp udp s.stack set = (do
+      let left ← Tx.takePlace s.stack
+      if s.stack.lookups ≠ .Last then
+        Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) { left with lookups := .Last } set
+      else ok ({ left with lookups := .Last }, set)) := by
+    unfold lookupsEnd
+    by_cases last : s.stack.lookups = .Last
+    · simp only [last, ↓reduceIte, ne_eq, not_true_eq_false, Tx.takePlace, bind_ok]; rw [← last]
+    · simp only [last, ↓reduceIte, ne_eq, not_false_eq_true]
+  rw [stopped]
   unfold iface.egress.InterfaceOf.full
-  simp only [Tx.lookups_stop_eq, bind_ok, uncurry_apply_pair, decide_eq_true_eq]
-  refine congrArg (Std.bind _) (funext fun ⟨stack, set⟩ => ?_)
+  simp only [Tx.lookups_stop_eq, Std.bind_assoc, bind_ok, uncurry_apply_pair, decide_eq_true_eq]
+  refine congrArg (Std.bind _) (funext fun _ => congrArg (Std.bind _) (funext fun ⟨stack, set⟩ => ?_))
   unfold heldTextWaits
   simp only [last_now_eq, bind_ok, Std.bind_assoc]
   refine congrArg (Std.bind _) (funext fun due => ?_)

@@ -30,20 +30,22 @@ def putMid {α β : Type} (d : Usize) (r : α × stackOn! lm im × β) : α × s
 /-- Stated on the fields, so that each rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (lookups : Lookups)
+    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (own : Bool) (lookups : Lookups)
+    (at_ : U64) (sent : Bool)
     (d : Usize) :
-    Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h (LinkLayerTop.limited d link) ip turn lookups) =
-      (Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited d r)) := by
+    Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h (LinkLayerTop.limited d link) ip turn own lookups at_ sent) =
+      (Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h link ip turn own lookups at_ sent) >>= fun r => ok (limited d r)) := by
   unfold Stack.sync_link_due
   by_cases due : link.due < link.arp_due <;>
     simp only [due, ↓reduceIte, bind_tc_eq, Std.bind_ok, limited, limited_due, limited_arp_due]
 
 theorem puts_off_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (lookups : Lookups)
+    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (own : Bool) (lookups : Lookups)
+    (at_ : U64) (sent : Bool)
     (request : fictionet_interface_packets.Frame U32) (d : Usize) :
-    tx.Stack.puts_off lm.mem im.mem (Stack.mk a b c e f g h (LinkLayerTop.limited d link) ip turn lookups) request =
-      (tx.Stack.puts_off lm.mem im.mem (Stack.mk a b c e f g h link ip turn lookups) request >>= fun r => ok (putSnd d r)) := by
+    tx.Stack.puts_off lm.mem im.mem (Stack.mk a b c e f g h (LinkLayerTop.limited d link) ip turn own lookups at_ sent) request =
+      (tx.Stack.puts_off lm.mem im.mem (Stack.mk a b c e f g h link ip turn own lookups at_ sent) request >>= fun r => ok (putSnd d r)) := by
   rw [StackEffect.Tx.puts_off_eq, StackEffect.Tx.puts_off_eq, takes_known_any_limit]
   split
   · simp only [bind_tc_eq, Std.bind_ok]; rfl

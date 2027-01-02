@@ -89,30 +89,24 @@ def tx.Stack.prepare_udp_ip
   | some unit =>
     let b ←
       tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst
-        fictionet_layer_ipmemoryMemoryInst
-        { self with turn := fictionet_core.layer.Turn.Second }
-        unit.requested.destination
+        fictionet_layer_ipmemoryMemoryInst self unit.requested.destination
     if b
     then
       let (o1, self1, udp2) ←
         tx.Stack.prepare_inside_udp fictionet_layer_linkmemoryMemoryInst
           fictionet_layer_ipmemoryMemoryInst
-          fictionet_layer_udpmemoryMemoryInst
-          { self with turn := fictionet_core.layer.Turn.Second } udp1
-          self.last_now unit
+          fictionet_layer_udpmemoryMemoryInst self udp1 self.last_now unit
       match o1 with
       | none => ok (tx.UdpIpStep.Retry, self1, udp2)
       | some plan => ok (tx.UdpIpStep.Local plan, self1, udp2)
     else
       let s ←
         tx.Stack.tx_ip_header fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst
-          { self with turn := fictionet_core.layer.Turn.Second } unit.requested
+          fictionet_layer_ipmemoryMemoryInst self unit.requested
       match s with
       | fictionet_core.layer.Sending.Now ip_hdr =>
         let ip ← tx.plan_ip unit ip_hdr.len
-        ok (tx.UdpIpStep.Emit ip,
-          { self with turn := fictionet_core.layer.Turn.Second }, udp1)
+        ok (tx.UdpIpStep.Emit ip, self, udp1)
       | fictionet_core.layer.Sending.Later =>
         let i ←
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
@@ -121,8 +115,7 @@ def tx.Stack.prepare_udp_ip
         let udp2 ←
           fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
             fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
-        ok (tx.UdpIpStep.Retry,
-          { self with ip := i, turn := fictionet_core.layer.Turn.First }, udp2)
+        ok (tx.UdpIpStep.Retry, { self with ip := i }, udp2)
       | fictionet_core.layer.Sending.Never why =>
         let udp2 ←
           fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent

@@ -67,15 +67,16 @@ def alive.Conn.zwp_acked
         do
         let (p, b) ←
           match self.incarnation.retrans.probe_owed with
-          | conn.Probe.No => ok (conn.Probe.No, false)
-          | conn.Probe.Owed => ok (conn.Probe.Owed, true)
+          | conn.Probe.No => ok (conn.Probe.No, true)
+          | conn.Probe.Owed => ok (conn.Probe.Owed, false)
+          | conn.Probe.Next => ok (conn.Probe.Next, false)
         let t ←
           if b
-          then ok { self.incarnation.timers with persist := self.now }
-          else
+          then
             if self.incarnation.retrans.probe_ms != 0#u64
             then ok { self.incarnation.timers with persist := seq.FAR }
             else ok self.incarnation.timers
+          else ok { self.incarnation.timers with persist := self.now }
         let t1 ← conn.Timers.settle t
         alive.Conn.end_probes coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

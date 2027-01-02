@@ -23,14 +23,6 @@ link to. -/
 def heldAt (now : U64) (s : lm.State) : Bool :=
   LinkEffect.deferredAt s.deferred (LinkEffect.advancedNow s.now now)
 
-/-- The clock a call moves the link to stays there for a second call at the
-same time. -/
-theorem advancedNow_twice (t now : U64) :
-    LinkEffect.advancedNow (LinkEffect.advancedNow t now) now = LinkEffect.advancedNow t now := by
-  apply UScalar.eq_of_val_eq
-  rw [LinkEffect.advancedNow_val, LinkEffect.advancedNow_val]
-  omega
-
 /-- A `prepare` that offers a frame finds no deferral mark at the call's clock. -/
 theorem prepare_some_unheld {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} {now : U64}
@@ -49,10 +41,7 @@ theorem prepare_some_unheld {c : _root_.Link.Calls.Config} {s s' : lm.State}
     rw [← k.deferred_eq, ← e]
     exact hdef
   cases run with
-  | owed settle hdef => exact read settle hdef
-  | nd settle hdef => exact read settle hdef
-  | due settle hdef => exact read settle hdef
-  | idle settle hdef => exact read settle hdef
+  | asks settle free | owed settle free => exact read settle free
 
 /-- `deferred` leaves the deferral mark at the call's clock. -/
 theorem deferred_held {s s' : lm.State} {now : U64}
@@ -63,7 +52,7 @@ theorem deferred_held {s s' : lm.State} {now : U64}
   rw [h', ok.injEq] at e
   subst e
   unfold heldAt LinkEffect.markDeferred LinkEffect.advancedLink
-  simp only [advancedNow_twice, LinkEffect.deferredAt, decide_true]
+  simp only [LinkEffect.advancedNow_twice, LinkEffect.deferredAt, decide_true]
 
 #print axioms prepare_some_unheld
 #print axioms deferred_held

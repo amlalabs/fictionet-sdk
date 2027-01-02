@@ -1,12 +1,13 @@
 import TcpLayer.Top.Form.SynPasses
 import TcpLayer.Lemmas.Handshake.Open.OwedPair
 import TcpLayer.Lemmas.Queue.ChosenEntry
+import TcpLayer.Lemmas.Queue.GoFirst
 import TcpLayer.Lemmas.Queue.ReplySteps
 
 /-! # A SYN passes only replies that the layers below put off
 
-A reply is chosen behind those that were put off, and a connection's segment is offered when all in the queue wait
-(`PairWaits`). -/
+A reply is chosen behind those that were put off. What was owed between two sockets when their connection opened is marked
+(`OpeningWaits`), and the connection's segment is offered when each marked reply was put off (`PairWaits`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -26,11 +27,18 @@ def WaitsBefore (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (rep
     ∃ k < (TcpEffect.chosenOwed s).val, k < s.owed_len.val ∧
       ∃ item, ringAt places s.owed_start.val k = some item ∧ OwedItemMatches item reply
 
-/-- While a connection's segment is offered, each reply in the queue between its two sockets was put off. -/
+/-- Of what was owed when a connection opened, the replies between its two sockets are marked for as long as the peer has not
+acknowledged the connection's SYN. -/
+def OpeningWaits (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) : Prop :=
+  ∀ ⦃i row⦄, SlotSome mem s i row → HasFourTuple row.state → ¬ TcpEffect.SynAnswered row → ∃ old,
+    OwedAtOpening log (slotRecordId i row) (endsToPair row.ends) old ∧ GoFirst mem s row.ends old.length
+
+/-- While a connection's segment is offered, not in TIME-WAIT, each marked reply between its two sockets was put off. -/
 def PairWaits (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
-  ∀ ⦃at_ row places k item⦄, s.prepared = .Row at_ → SlotSome mem s at_ row → HasFourTuple row.state →
+  ∀ ⦃at_ row places k item⦄, s.prepared = .Row at_ → SlotSome mem s at_ row → HasFourTuple row.state → row.state ≠ .TimeWait →
     mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places → k < s.owed_len.val →
-    ringAt places s.owed_start.val k = some item → row.ends = item.ends → k < (TcpEffect.chosenOwed s).val
+    ringAt places s.owed_start.val k = some item → item.ends = row.ends → item.goes_first = true →
+      k < (TcpEffect.chosenOwed s).val
 
 /-- The chosen reply leaves behind those that were put off. -/
 theorem ChosenReply.passes {item : Owed} (chosen : ChosenReply (owedLaw laws) s item) (queue : HostQueueInv mem laws s log)
@@ -55,23 +63,40 @@ theorem ChosenReply.passes {item : Owed} (chosen : ChosenReply (owedLaw laws) s 
     cases here
     exact ⟨_, (owedLaw laws).as_ref _, k, early, early.trans chosen.below, _, read, same⟩
 
-/-- A connection's segment leaves behind the replies between its two sockets. -/
-theorem PairWaits.passes (waits : PairWaits mem s) {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {cs : Nat → List (Inc Msg)}
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies) (queue : HostQueueInv mem laws s log) {at_ : Usize}
-    {row : conn.Conn Bf Rn} (offered : s.prepared = .Row at_) (slot : SlotSome mem s at_ row) (four : HasFourTuple row.state)
-    {pair : Lookup.Pair Address} (goes : endsToPair row.ends = pair) {nm : Nat} {opens : Option Opens} {tx : Tx}
-    {more : SendMore} : SynPasses (WaitsBefore mem s) log (.host (.conn nm ⟨some pair, opens, .entry (.sent tx more)⟩)) := by
-  rintro - _ _ ⟨⟩ state _ inside its
-  obtain ⟨_, state', length, places, -⟩ := queue.owed_match
+/-- What was owed at the opening is in the queue. -/
+theorem OwedAtOpening.within {nm : Nat} {pair : Lookup.Pair Address} {old : List QueuedReply}
+    (opened : OwedAtOpening log nm pair old) (queue : HostQueueInv mem laws s log) : old.length ≤ s.owed_len.val := by
+  obtain ⟨_, _, state, parts⟩ := opened.queued
+  obtain ⟨_, state', size, -⟩ := queue.owed_match
   cases Option.some.inj (state.symm.trans state')
-  obtain ⟨k, here⟩ := List.mem_iff_getElem?.mp inside
-  have below := length ▸ (List.getElem?_eq_some_iff.mp here).1
-  obtain ⟨_, _, read, here', same⟩ := places k below
-  cases Option.some.inj (here.symm.trans here')
-  have ends := pair_of_matches same fun a diffserv seg bs is => reply_ports reads state (is ▸ inside)
-  exact ⟨_, (owedLaw laws).as_ref _, k,
-    waits offered slot four ((owedLaw laws).as_ref _) below read (endsToPair_inj (goes.trans (its.symm.trans ends))),
-        below, _, read, same⟩
+  rw [← size, parts, List.length_append]
+  exact Nat.le_add_right _ _
+
+/-- A connection's SYN leaves behind the replies between its two sockets that were owed when it opened. -/
+theorem PairWaits.passes (waits : PairWaits mem s) (opening : OpeningWaits mem s log) {Secret : Type}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
+    {cs : Nat → List (Inc Msg)} (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
+    (queue : HostQueueInv mem laws s log) {at_ : Usize} {row : conn.Conn Bf Rn} (offered : s.prepared = .Row at_)
+    (slot : SlotSome mem s at_ row) (four : HasFourTuple row.state) {pair : Lookup.Pair Address}
+    (goes : endsToPair row.ends = pair) {opens : Option Opens} {tx : Tx} {more : SendMore}
+    (begins : tx.seg.header.flags.syn = true → ¬ TcpEffect.SynAnswered row ∧ row.state ≠ .TimeWait) :
+    SynPasses (WaitsBefore mem s) log (.host (.conn (slotRecordId at_ row) ⟨some pair, opens, .entry (.sent tx more)⟩)) := by
+  subst goes
+  intro syn
+  obtain ⟨unanswered, open_⟩ := begins syn
+  obtain ⟨old, opened, first⟩ := opening slot four unanswered
+  refine ⟨_, old, rfl, opened, fun reply inside its => ?_⟩
+  obtain ⟨_, _, state, parts⟩ := opened.queued
+  obtain ⟨_, state', -, places, -⟩ := queue.owed_match
+  cases Option.some.inj (state.symm.trans state')
+  obtain ⟨k, early, rfl⟩ := List.mem_iff_getElem.mp inside
+  have below := early.trans_le (opened.within queue)
+  obtain ⟨_, _, read, here, same⟩ := places k below
+  rw [parts, List.getElem?_append_left early, List.getElem?_eq_getElem early] at here
+  cases here
+  have ends := endsToPair_inj ((pair_of_matches same fun a diffserv seg bs is =>
+    reply_ports reads state (parts ▸ List.mem_append_left _ (is ▸ inside))).symm.trans its)
+  have places := (owedLaw laws).as_ref s.owed
+  exact ⟨_, places, k, waits offered slot four open_ places below read ends (first places early read ends), below, _, read, same⟩
 
 end TcpLayerTopInv

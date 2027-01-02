@@ -12,7 +12,7 @@ import LinkLayer.Top.WantRetry
 /-! # After a `pull`, no test of an address ends at the same time
 
 `TestsRest now owed s`: at `now` no test of an address of the host is over in the link `s`, and Link has a report that an
-address is assigned queued for IP only if `owed`. A `pull` at `now` leaves the first (`TestsRest.of_pull`), and every call
+address is assigned queued for IP only if `owed`. The first holds after a `pull` at `now`, and every call
 to send at `now` keeps both (`testsRestKeeper`): a test that starts then takes a retransmission interval. So once a `pull`
 at `now` handed nothing up, no such report is queued before the clock moves on or a frame comes. -/
 
@@ -292,37 +292,6 @@ private theorem owed_pulled (timed : ∀ timed swept, Swept lm.mem a now timed s
     refine TestsRest.step ⟨ready, ?_, fun address owed => rests.told address ?_⟩ tells
     · rw [parts]; exact rests.tested
     · exact show _ ∈ toldUp _ from told ▸ .tail _ owed
-
-/-- **A `pull` leaves no test over at its time.** The clock of the link may be behind the one its rules have. -/
-theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {clock : U64} (ready : LinkReady a)
-    (inv : StateInv c { a with now := clock } q) (behind : a.now.val ≤ clock.val)
-    (reached : clock.val ≤ min now.val (U64.max - 1)) (run : lm.takes.pull a now = ok (answer, b)) :
-    TestsRest now True b := by
-  have at_ : callClock now a = min now.val (U64.max - 1) := by unfold callClock; omega
-  by_cases quiet : Quiet a now
-  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((pull_quiet lm.mem quiet).symm.trans run)
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at quiet
-    have early : now.val < a.due.val := quiet.1.2
-    exact ⟨ready, at_ ▸ tested_of_early inv (Nat.lt_of_le_of_lt (Nat.min_le_left _ _) early), fun _ _ => trivial⟩
-  refine owed_pulled (fun timed swept passes => ?_) ((pull_busy lm.mem quiet).symm.trans run)
-  have moved : (advancedLink a now).now.val = min now.val (U64.max - 1) := by
-    unfold advancedLink
-    rw [advancedNow_val]
-    exact at_
-  have inv := inv.tick (advancedLink a now).now (moved ▸ reached)
-  have timers := passes.timers
-  split at timers
-  · obtain ⟨_, _, _, post⟩ := LinkLayerNdBridge.timers_quiescent_full inv
-    obtain rfl := Library.ok_inj (post.run.symm.trans timers)
-    refine ⟨(timers_step_kept timers).ready ready.unread, ?_, fun _ _ => trivial⟩
-    unfold callClock
-    rw [Nat.max_eq_right (by rw [post.now_eq]; exact moved.ge)]
-    exact post.quiescent.1
-  · rename_i early
-    obtain rfl := Library.ok_inj timers
-    refine ⟨ready.unread, ?_, fun _ _ => trivial⟩
-    rw [show callClock now (advancedLink a now) = (advancedLink a now).now.val from Nat.max_eq_right moved.ge]
-    exact tested_of_early inv (Nat.lt_of_not_le early)
 
 /-- A link that tests no address. -/
 theorem of_untested (ready : LinkReady a)

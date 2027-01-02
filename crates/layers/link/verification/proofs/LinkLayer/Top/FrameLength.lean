@@ -37,16 +37,17 @@ theorem prepare_length {config : memory.Config} {defers : Prop} {s s_ : lm.State
     (ran : lm.layer.prepare s now = ok (some hd, s_)) : hd.len.val ≤ 102 ∧ hd.least.val = 0 := by
   have own := (called.prepare ran).ready.1.own_len
   cases (prepare_effect lm.mem s now (some hd) s_).mp ran with
-  | @owed _ _ _ _ _ owed _ _ _ _ _ length =>
+  | @owed _ _ _ _ _ _ owed _ _ _ _ _ _ length =>
     obtain ⟨_, post⟩ := LinkLayerNdWire.owed_len_of_spec owed
     obtain rfl := Library.ok_inj (post.run.symm.trans length)
     exact ⟨post.len_le, rfl⟩
-  | nd _ _ _ _ length _ =>
-    obtain ⟨_, _, _, _, _, post⟩ := LinkLayerNdWire.nd_ready_len_spec s_ _ own
-    obtain rfl := Library.ok_inj (post.len_run.symm.trans length)
-    exact ⟨Nat.le_trans post.len_le (by decide), rfl⟩
-  | due _ _ _ _ _ _ _ tail => obtain ⟨len, least⟩ := request_length tail; exact ⟨by omega, least⟩
-  | idle _ _ _ _ tail => obtain ⟨len, least⟩ := request_length tail; exact ⟨by omega, least⟩
+  | asks _ _ ask =>
+    cases ask with
+    | nd _ length _ =>
+      obtain ⟨_, _, _, _, _, post⟩ := LinkLayerNdWire.nd_ready_len_spec s_ _ own
+      obtain rfl := Library.ok_inj (post.len_run.symm.trans length)
+      exact ⟨Nat.le_trans post.len_le (by decide), rfl⟩
+    | due _ _ _ _ tail | idle _ tail => obtain ⟨len, least⟩ := request_length tail; exact ⟨by omega, least⟩
 
 /-- **What the link puts around a unit of the layer above**: 14 octets and a least length of 60 on
 Ethernet, nothing on a bare IP device. -/

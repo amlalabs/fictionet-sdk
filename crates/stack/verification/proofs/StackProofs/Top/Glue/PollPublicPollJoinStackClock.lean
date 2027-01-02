@@ -60,7 +60,8 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
   have lower : PublicLowerReached p timed m := by
     refine { at_.lower with
-      ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, sizesCopied := ?_, owed := ?_, medium := ?_, marked := ?_
+      ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, sizesCopied := ?_, owed := ?_, medium := ?_,
+      bare := ?_, marked := ?_
       deviceMtu := ?_, installed := ?_, called := StackStep.keeps_linkCalled (.untouched (by rw [stack])) at_.lower.called
       held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed (by rw [stack])
       arp := at_.lower.arp.frame rfl rfl (by rw [stack]) }
@@ -72,6 +73,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · rw [stack]; exact at_.lower.anyIpCopied
     · rw [stack]; exact at_.lower.sizesCopied
     · rw [stack]; exact at_.lower.medium
+    · rw [stack]; exact at_.lower.bare
     · rw [stack]; exact at_.lower.marked
     · rw [cx]; exact at_.lower.deviceMtu
     · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)

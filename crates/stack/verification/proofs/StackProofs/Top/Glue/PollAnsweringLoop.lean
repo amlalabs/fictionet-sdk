@@ -23,14 +23,6 @@ variable {isIp udpEmpty tcpIdle : Bool}
 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-private theorem lower_drain_call_answering {state : ifaceOn! lm im} {dev : D} {before : Bool} {r}
-    (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver state now dev before = ok r) :
-    iface.egress.InterfaceOf.lower_drain lm.mem im.mem (answering driver) state now dev before = ok r := by
-  obtain ⟨_, _, _, _⟩ := r
-  have run := lower_drain_to_run returned
-  rw [lower_drain_of_run (lower_drain_answering run), ← lower_drain_of_run run]
-  exact returned
-
 theorem egress_round_answering {start : State} {prior : Bool} {result : EgressAdvance State}
     (returned : egressRound isIp udpEmpty tcpIdle driver now tcp udp start prior = ok result) :
     egressRound isIp udpEmpty tcpIdle (answering driver) now tcp udp start prior = ok result := by
@@ -44,19 +36,7 @@ theorem egress_round_answering {start : State} {prior : Bool} {result : EgressAd
   · simp only [enabled, ↓reduceIte] at returned ⊢
     obtain ⟨⟨went, _, _, _, _⟩, turn, returned⟩ := Library.bind_ok_inv returned
     simp only [turn_answering turn, Std.bind_ok, uncurry_apply_pair] at returned ⊢
-    cases went with
-    | Nothing | Sent | Full => dsimp only at returned ⊢; exact returned
-    | Retry =>
-      dsimp only at returned ⊢
-      obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
-      simp only [lower_step_answering step, Std.bind_ok, uncurry_apply_pair] at returned ⊢
-      cases lower with
-      | Nothing | Retry | Full => dsimp only at returned ⊢; exact returned
-      | Sent =>
-        dsimp only at returned ⊢
-        obtain ⟨⟨continues, _, _, _⟩, drain, returned⟩ := Library.bind_ok_inv returned
-        simp only [lower_drain_call_answering drain, Std.bind_ok, uncurry_apply_pair] at returned ⊢
-        exact returned
+    exact returned
   · rw [ite_eq_right enabled] at returned ⊢
     exact returned
 
@@ -73,6 +53,7 @@ theorem until_blocked_answering {start out : State} {before changed resume : Boo
   refine run.under fun run => ?_
   cases run with
   | full lower => exact .full (lower_drain_answering lower)
+  | again lower => exact .again (lower_drain_answering lower)
   | ready lower turns => exact .ready (lower_drain_answering lower) (egress_rounds_answering turns)
 
 theorem egress_loop_answering {start out : State} {before changed : Bool}

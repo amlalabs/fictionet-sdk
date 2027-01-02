@@ -21,7 +21,7 @@ structure LoopbackTcpEchoFirstTwoClose
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {handle : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     (echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra handle out serverEnd) where
-  first : LoopbackTcpFirstClosePoll echo.fourth.ifcAfter echo.fifth.socketsAfter
+  first : LoopbackTcpFirstClosePoll (loopBegun echo.fourth.ifcAfter) echo.fifth.socketsAfter
     handle echo.serverAcked (loopbackEchoClientDrained echo.receiver) extra
   ready : LoopbackFinReceiveReady echo.serverAcked
   peer : LoopbackFinPeerBeforeFields echo.serverAcked

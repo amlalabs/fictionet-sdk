@@ -21,7 +21,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerStepClock TcpLayerAcceptance
 open TcpLayerTopQuietUnput
-open TcpLayerNoHangs (FirstOwed OwedNth owedNth_iff)
+open TcpLayerNoHangs (OwedNth)
 open TcpLayerTopTimersQuiet (FullRing)
 open fictionet_interface_streams.tcp (TcpName)
 
@@ -38,7 +38,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 which carries `P`. -/
 def StandsSince (mem : memory.Memory M Bf Rn Rw Ow) (P : fictionet_proto_tcp.segment.Network → U8 → Prop)
     (mid : Tcp M Bf Rn Rw Ow) (k : Nat) (item : Owed) : Prop :=
-  if k < mid.owed_len.val then OwedNth mem mid k item else P item.ends.network (item.tos &&& 252#u8)
+  if k < mid.owed_len.val then OwedNth mem mid k (TcpEffect.unmarked item) else P item.ends.network (item.tos &&& 252#u8)
 
 /-- The queue of `len` replies from place `start` of `owed` lies in its storage and begins with the replies
 that `mid` owed, every reply behind them carries `P`, and one is put off (`mask`) only while there is one. -/
@@ -165,7 +165,7 @@ theorem OwedFromPutOff.of_rests
   ring := by
     obtain ⟨_, base, -⟩ := rel.2
     refine ⟨fun view hView => ?_, fun _ _ now_ then_ => congrArg _ (Library.ok_inj (now_.symm.trans then_)), le_rfl,
-      fun view hView k hk item at_ => (ite_eq_left hk).mpr ⟨view, hView, at_⟩,
+      fun view hView k hk item at_ => (ite_eq_left hk).mpr ⟨view, hView, congrArg (Option.map _) at_⟩,
       fun set_ => (base.toRel.host_queue.deferred_owed_imp set_).1⟩
     obtain rfl := Library.ok_inj (hView.symm.trans ((owedLaw laws).as_ref s.owed))
     exact ⟨base.toRel.clock_inv.owed_ring.start_lt, base.toRel.clock_inv.owed_ring.len_le⟩

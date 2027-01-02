@@ -37,14 +37,14 @@ def Link.write_request
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (out : Slice Std.U8) :
-  Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp) × (Slice Std.U8))
   := do
   let «at» ← Link.wanted memoryMemoryInst self self.now
   let i ← Link.neighbours_len memoryMemoryInst self
   if «at» = i
-  then ok (self, out)
+  then ok (false, self, out)
   else
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
@@ -77,6 +77,6 @@ def Link.write_request
           sender := i2
         } out
     let self1 ← Link.rearm_arp memoryMemoryInst { self with neighbours := t }
-    ok (self1, out1)
+    ok (true, self1, out1)
 
 end fictionet_layer_link

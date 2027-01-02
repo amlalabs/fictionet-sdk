@@ -26,7 +26,8 @@ variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn 
   {now : fictionet_core.Time} {went : iface.Went}
 
 /-- What a transport step leaves of the interface and the socket tables. -/
-theorem PublicPollAt.turn_frame (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
+theorem PublicPollAt.turn_frame (kind : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
+    (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
     (synced : PublicSynced p after m) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
@@ -34,6 +35,14 @@ theorem PublicPollAt.turn_frame (step : PublicTurnStep turn isIp p.driver now be
     cases turn with
     | First => exact tcp_step_keeps_medium step
     | Second => exact udp_step_keeps_medium step
+  have bare (bare : after.ifaceState.stack.link.medium = .Ip) : after.ifaceState.stack.lookups = .Last := by
+    rw [medium] at bare
+    have isIp_ : ¬ isIp = false := by rw [kind, bare]; exact nofun
+    have same : after.ifaceState.stack.lookups = before.ifaceState.stack.lookups := by
+      cases turn with
+      | First => exact (tcp_step_lookups_left step).same isIp_
+      | Second => exact (udp_step_lookups_left step).same isIp_
+    exact same.trans (at_.lower.bare bare)
   have marked : StackConfigGenMarked after.ifaceState.stack.config_gen := by
     rw [generation]; exact at_.lower.marked
   have aged : UdpTableAged p.udp before.sockets.udp after.sockets.udp := by
@@ -59,7 +68,7 @@ theorem PublicPollAt.turn_frame (step : PublicTurnStep turn isIp p.driver now be
       obtain ⟨ready, sameNow, sameClock⟩ := udp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
       exact ⟨ready, sameNow, sameClock, (udp_step_send_kept step).1, (udp_step_keeps_link ·.toLinkSendKeeps step),
         udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
-  exact ⟨{ ready, medium, marked, limit, changed, table, synced, link, context
+  exact ⟨{ ready, medium, bare, marked, limit, changed, table, synced, link, context
            sources := at_.lower.sources.of_cache_eq sources addresses
            anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
            sizesCopied := by rw [sizes]; exact at_.lower.sizesCopied

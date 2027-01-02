@@ -22,12 +22,6 @@ namespace LinkLayerTop
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- An owed ring of no frames holds no advertisement. -/
-theorem owedNds_len_zero {s : lm.State} (h : s.owed_len = 0#usize) :
-    owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) = [] := by
-  rw [h]
-  simp [ringElems, owedNds]
-
 /-- A frame down the link reads as asked of the layer below for the device. -/
 theorem asks_frame (rq : fictionet_interface_frames.Device) (w : _root_.Link.Bytes) :
     ∃ out, linkReading.down (.unit rq out) (_root_.Link.Calls.Down.frame w) :=

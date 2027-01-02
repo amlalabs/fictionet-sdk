@@ -1,6 +1,8 @@
 import RfcFormTcpCalls.HostSackedSkip
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
+import TcpLayer.Lemmas.Queue.OwedAfter
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.ReplyTaken
+import TcpLayer.Lemmas.RowsInvPlus.WithUnread
 import TcpLayer.Lemmas.SegmentKept
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 
@@ -34,12 +36,12 @@ theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.down (.request rq), .unsent why]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧ LossesDue es ∧
-      SegmentKept mem s config key cookieKey deviceMtu l es := by
+      SegmentKept mem s config key cookieKey deviceMtu l es ∧ OwedAfter laws s s' l es := by
   intro r
   obtain ⟨ost, owes, -⟩ := H.host_queue.owed_match
   obtain ⟨entry, matched, -, first⟩ := chosen.entry H.host_queue owes
   obtain ⟨owed, start, len, take, taken⟩ := take_chosen now H.clock_inv.owed_ring chosen
-  obtain ⟨kept, atTime, onTime⟩ := reply_taken now H taken chosen.below owes first
+  obtain ⟨kept, atTime, onTime, left⟩ := reply_taken now H taken chosen.below owes first
     (ev := replyUnsent (effNow s now).val (tcpRefusalOf why) entry)
     (h' := h ++ [.down (.request rq), .unsent why]) (owedStep_replyUnsent _ _ _ _)
     (by cases entry <;> rfl) (by cases entry <;> rfl) (by cases entry <;> exact fun _ => rfl)
@@ -51,10 +53,10 @@ theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend
       (allowedReading_append H.kept.allowed.1 (by cases entry <;> rfl)
         (quiet_keeps_none (List.forall_mem_singleton.mpr (by cases entry <;> rfl))))
       fun _ _ => sizeRefusalOk_of_quiet (by cases entry <;> rfl))
-  refine ⟨_, _, ?_, kept, atTime, onTime, by cases entry <;> simp [LossesDue, LossDue, replyUnsent],
-    fun skips => skips.append H (by cases entry <;> rfl), fun _ => .of_noSyn (by cases entry <;> rfl),
-    fun _ => .of_noSyn (by cases entry <;> rfl)⟩
-  exact (TcpEffect.Tcp.layer_unsent_not_row mem s now why (by simp [selected])).trans
-    (TcpEffect.Tcp.unsent_chosen_reset selected take)
+  exact ⟨_, _, (TcpEffect.Tcp.layer_unsent_not_row mem s now why (by simp [selected])).trans
+      (TcpEffect.Tcp.unsent_chosen_reset selected take),
+    kept.with_unread _ _ _ _ _, atTime, onTime, by cases entry <;> simp [LossesDue, LossDue, replyUnsent],
+    ⟨fun skips => skips.append H (by cases entry <;> rfl), fun _ => .of_noSyn (by cases entry <;> rfl),
+    fun _ _ => .of_noSyn (by cases entry <;> rfl)⟩, .taken owes left rfl taken⟩
 
 end TcpLayerTopRowsInvPlusPrepare

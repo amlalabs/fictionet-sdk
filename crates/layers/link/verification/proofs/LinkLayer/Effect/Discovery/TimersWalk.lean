@@ -26,7 +26,8 @@ inductive TimerStep (now : U64) (s : lm.State) : lm.State → Prop
   /-- A neighbor: its timer if that ran out, then the end of its solicitation if that has no address to go from. -/
   | neighbour {place : Usize} {row : nd.Neighbour6} {timed s' : lm.State}
       (read : s.nd.cache.val[place.val]? = some row) (held : row.address ≠ 0#u128)
-      (timer : timed = s ∨ discovery.Link.neighbour_timer lm.mem s now row = ok timed)
+      (timer : timed = s ∨ (row.want_ns = .Nothing ∧ row.deadline ≤ now) ∧
+        discovery.Link.neighbour_timer lm.mem s now row = ok timed)
       (run : discovery.Link.unsendable6 lm.mem timed now place = ok s') : TimerStep now s s'
   | router {place : Nat} {router : nd.Router6} {routers : Std.Array nd.Router6 2#usize} {n : lm.NdState} {s' : lm.State}
       (read : s.nd.routers.val[place]? = some router) (held : router.address ≠ 0#u128)
@@ -92,13 +93,15 @@ private theorem cache_walk {now : U64} : ∀ (st : lm.State) (place : Usize) (re
     split at step
     · rename_i held
       have held : row.address ≠ 0#u128 := by simpa using held
-      obtain ⟨want, _, wants, step⟩ := bind_pair_ok_elim step
-      obtain rfl : want = row.want_ns := by
-        cases is : row.want_ns <;> rw [is] at wants <;> exact (Prod.mk.inj (Library.ok_inj wants)).1.symm
+      obtain ⟨want, idle, wants, step⟩ := bind_pair_ok_elim step
+      obtain ⟨rfl, idle⟩ : want = row.want_ns ∧ (idle = true → row.want_ns = .Nothing) := by
+        cases is : row.want_ns <;> rw [is] at wants <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj wants) <;> simp
       obtain ⟨_, timed, step⟩ := bind_ok_elim step
       refine .single (.neighbour read held ?_ step)
       split at timed
-      · exact .inr timed
+      · rename_i due
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at due
+        exact .inr ⟨⟨idle due.1, due.2⟩, timed⟩
       · exact .inl (Library.ok_inj timed).symm
     · obtain rfl := Library.ok_inj step
       exact .refl

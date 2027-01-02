@@ -63,6 +63,14 @@ def output.Conn.probe_timeout
         if self1.incarnation.timers.ack != seq.FAR
         then ok (true, seq.FAR)
         else ok (self1.incarnation.ack_owed, self1.incarnation.timers.ack)
+      let (p, b3) ←
+        match self1.incarnation.retrans.probe_owed with
+        | conn.Probe.No => ok (conn.Probe.No, true)
+        | conn.Probe.Owed => ok (conn.Probe.Owed, false)
+        | conn.Probe.Next => ok (conn.Probe.Next, false)
+      let p1 ← if b3
+                 then ok conn.Probe.Owed
+                 else ok p
       let i1 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -77,11 +85,7 @@ def output.Conn.probe_timeout
                     ack_owed := b2,
                     timers := { self1.incarnation.timers with ack := i },
                     retrans :=
-                      {
-                        self1.incarnation.retrans
-                          with
-                          probe_owed := conn.Probe.Owed
-                      }
+                      { self1.incarnation.retrans with probe_owed := p1 }
                 }
           }
       let i2 ← lift (core.num.U64.saturating_add now i1)
@@ -97,11 +101,7 @@ def output.Conn.probe_timeout
                   timers :=
                     { self1.incarnation.timers with persist := i2, ack := i },
                   retrans :=
-                    {
-                      self1.incarnation.retrans
-                        with
-                        probe_owed := conn.Probe.Owed
-                    }
+                    { self1.incarnation.retrans with probe_owed := p1 }
               }
         })
   else
@@ -109,6 +109,14 @@ def output.Conn.probe_timeout
       if self.incarnation.timers.ack != seq.FAR
       then ok (true, seq.FAR)
       else ok (self.incarnation.ack_owed, self.incarnation.timers.ack)
+    let (p, b2) ←
+      match self.incarnation.retrans.probe_owed with
+      | conn.Probe.No => ok (conn.Probe.No, true)
+      | conn.Probe.Owed => ok (conn.Probe.Owed, false)
+      | conn.Probe.Next => ok (conn.Probe.Next, false)
+    let p1 ← if b2
+               then ok conn.Probe.Owed
+               else ok p
     let i1 ←
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -126,7 +134,7 @@ def output.Conn.probe_timeout
                     {
                       self.incarnation.retrans
                         with
-                        first_handoff := fh, probe_owed := conn.Probe.Owed
+                        first_handoff := fh, probe_owed := p1
                     }
               }
         }
@@ -146,7 +154,7 @@ def output.Conn.probe_timeout
                   {
                     self.incarnation.retrans
                       with
-                      first_handoff := fh, probe_owed := conn.Probe.Owed
+                      first_handoff := fh, probe_owed := p1
                   }
             }
       })

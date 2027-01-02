@@ -189,7 +189,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
     {serverEntry clientEntry : sockets.TcpEntry}
     (named : NamedBetween server client spare echo.fifth.socketsAfter serverEntry clientEntry serverSent.generation
       2#u64) :
-    Nonempty (AfterEcho server client serverPort clientPort spare echo.fourth.ifcAfter echo.fifth.socketsAfter) := by
+    Nonempty (AfterEcho server client serverPort clientPort spare (loopBegun echo.fourth.ifcAfter) echo.fifth.socketsAfter) := by
   have read := echo.serverReadback
   have back := echo.fifth.readback
   have client_ := client_echoed echo ready
@@ -240,7 +240,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
     again := ⟨again.generation, again.initialClear, again.cwnd, again.sendStart, again.sendCapacity, again.ackDelay,
       again.timerHold, again.rttConfig, again.rtoRange⟩ }⟩
   exact {
-    quiet := echo.fourth.quiet
+    quiet := { echo.fourth.quiet with }
     ifaceNow := echo.fourth.readback.now.trans echo.inputNow
     unchanged := echo.fourth.readback.changed.trans echo.inputChanged
     config := back.socketConfig.trans (by

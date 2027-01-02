@@ -62,8 +62,7 @@ theorem prepare_owed
     (total : PrepareTotal mem laws config key cookieKey deviceMtu) (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     0 < s.owed_len.val → OwesReply mem s now := fun positive =>
-  TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel positive
-    (total now rel)
+  TcpLayerTopTimersProgressWrap.owes_reply_of_rel mem now rel positive (total now)
 
 /-- After the TIME-WAIT timeout of slot `i`, the second lookup selects a
 listener at another slot. -/

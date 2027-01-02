@@ -202,7 +202,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rw [UInt32.toNat_ofNat_of_lt' sg.ack.hBounds, UInt32.toNat_ofNat'] at this
       exact this.symm
     · have next := was.next
-      have room : edge ≤ old.incarnation.recv.edge.val := was.least.2.2
+      have room : edge ≤ old.incarnation.recv.edge.val := was.least.2.2.1
       omega
   obtain ⟨nothing, -⟩ := matched.recv_buf_bytes four begun
   rw [dialled.ran, (answer.reads _).1] at nothing
@@ -212,7 +212,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   have closed := opened_ (by
     have := was.next
     have := wf.edge_lt_limit
-    have : edge ≤ old.recv.edge.val := was.least.2.2
+    have : edge ≤ old.recv.edge.val := was.least.2.2.1
     omega)
   -- The log after it.
   obtain ⟨past, least_⟩ := (onward.forward was.past).resolve_left closed

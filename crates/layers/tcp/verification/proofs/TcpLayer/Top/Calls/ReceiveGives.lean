@@ -70,7 +70,7 @@ theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceM
     obtain ⟨before, y, since, split, ⟨e, is', discards⟩, noOpen⟩ := gone
     have inside : y ∈ subLog (slotRecordId nm.row row) (toHostLog (project l)) := by rw [split]; simp
     have one := own.1 _ inNames
-    have over := ended_of_closed rows slot closed inNames
+    have over := TcpLayerReceiveGives.ended_of_closed rows slot closed inNames
     rw [split] at one
     rw [← (sameFor_after config l es deviceMtu).own (is ▸ inNames), ← is, split] at two
     refine no_receive_aborted one two (rows.rows.reopen_no_syn_data _ inNames)

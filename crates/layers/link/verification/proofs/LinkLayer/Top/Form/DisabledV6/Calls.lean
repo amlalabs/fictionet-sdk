@@ -44,17 +44,6 @@ private theorem retry_after_pop_no_router_cfg (s : lm.State) (start len : Usize)
       rfl
     · rw [ite_eq_right full]
 
-private theorem arpFailureScan_ring_cfg {now : U64} {idx : Nat} {s final : lm.State} {failed : List U32}
-    (scan : ArpFailureScan now idx s final failed) :
-    ringElems final.owed_up.val final.owed_up_start.val final.owed_up_len.val final.owed_up.val.length =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val s.owed_up.val.length ++
-        failed.map OwedUp.Unreachable4 := by
-  induction scan with
-  | done _ => simp
-  | skip _ _ _ ih => exact ih
-  | expire step _ ih =>
-    rw [ih, step.queue, List.append_assoc]; rfl
-
 /-- `refused` continuation for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_refused_with_arp_record {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (now : U64) (why : fictionet_interface_packets.Taken)
@@ -165,7 +154,7 @@ theorem disabledV6EthConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Co
         have hs2_sh_eq : s2_sh = shadowLink s2 := ok.injEq.mp (hread_sh2.symm.trans hread_sh)
         subst hs2_sh_eq
         obtain ⟨es_sh, q_sh2, post_a⟩ := arp_failure_scan_runs trace_sh inv1.shadow rfl
-        have hring_sh := arpFailureScan_ring_cfg trace_sh
+        have hring_sh := trace_sh.ring
         have hou_v4 : ∀ u ∈ q_sh2.nd.owedUp.drop q1.nd.owedUp.length, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
           intro u hu
           have hq1_ou : q1.nd.owedUp = (ringElems (shadowLink s1).owed_up.val (shadowLink s1).owed_up_start.val

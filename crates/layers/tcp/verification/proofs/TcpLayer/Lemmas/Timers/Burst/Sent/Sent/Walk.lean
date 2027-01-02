@@ -29,7 +29,7 @@ inductive SentRowProgress (now : U64) (before after : conn.Conn B E)
 
 /-- The weight of an owed probe in `rowSendProgress`. -/
 private abbrev probeOwed (row : conn.Conn B E) : Nat :=
-  match row.incarnation.retrans.probe_owed with | .Owed => 4 | .No => 0
+  match row.incarnation.retrans.probe_owed with | .No => 0 | _ => 4
 
 /-- The weight of an owed keep-alive in `rowSendProgress`. -/
 private abbrev keepAliveWork (row : conn.Conn B E) : Nat :=
@@ -56,9 +56,9 @@ private theorem sent_work (sil : SentSilent now c c1 built.plan)
   syn := synUnsentBit_le_sent c c1 sil.isn sil.iss iss_max max sil.state
   probe := by
     unfold probeOwed
-    rcases sil.probe_owed with same | cleared
-    · rw [same]
-    · rw [cleared]; exact Nat.zero_le _
+    cases owed : c.incarnation.retrans.probe_owed with
+    | No => rw [sil.probe_owed owed]
+    | Owed | Next => split <;> decide
   keepAlive := by
     unfold keepAliveWork
     rcases sil.ka with same | ⟨_, cleared⟩
@@ -194,23 +194,21 @@ private theorem sent_send_work (sil : SentSilent now c c1 built.plan)
   · have below : built.plan.seq.val < c.incarnation.send.una.val := by
       have := congrArg UScalar.val flat
       omega
-    simp only [TcpEffect.askDue, Bool.and_eq_true] at ask
     cases probing : TcpEffect.probing c with
     | false =>
-      have owed : c.incarnation.keep_alive_owed = .Owed := by
-        cases marked : c.incarnation.keep_alive_owed <;> simp_all
+      have owed := TcpEffect.keep_alive_owed_of_askDue ask probing
       have cleared := sil.ka_clear (deadlines.2.2.2.1 live owed) below text fin probing
       exact .inl (send_work_lt work next (noText text) (.inr (.inr (.inl (by
         unfold keepAliveWork; rw [cleared, owed]; decide)))))
     | true =>
       obtain ⟨cleared, done⟩ := sil.probe_clear probing below
       cases owed : c.incarnation.retrans.probe_owed with
-      | Owed =>
+      | Owed | Next =>
         exact .inl (send_work_lt work next (noText text) (.inr (.inl (by
           unfold probeOwed; rw [cleared, owed]; decide))))
       | No =>
-        simp only [probing, owed, ↓reduceIte, Bool.false_or, decide_eq_true_eq] at ask
-        exact .inr (.inr (done.trans_lt (ackRuns_lt_probeWork state probing owed ⟨ask.1.1.trans clock, ask.1.2⟩)))
+        have due := (TcpEffect.probe_due_of_askDue ask probing).resolve_left (not_not.mpr owed)
+        exact .inr (.inr (done.trans_lt (ackRuns_lt_probeWork state probing owed ⟨due.1.trans clock, due.2⟩)))
   · have cleared := (sil.ack_on flag).1
     exact .inl (send_work_lt work next (noText text) (.inr (.inr (.inr (by
       unfold ackWork; rw [cleared, owed]; decide)))))

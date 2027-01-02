@@ -49,6 +49,9 @@ inductive IpOp where
   | unblocked
   /-- What IP owes the host itself is settled, at the head of a phase of egress. -/
   | settles
+  /-- IP's clock moves and the owed messages that no longer fit are dropped, before the transports' turn between two frames of
+  the layers below. -/
+  | clocks
   /-- A transport's unit, given behind the header's place in `room`, stays inside the host, in the packet `written`. -/
   | crosses (request : IpSend U32 fictionet_interface_datagrams.Leading) (room written : Slice U8)
   | pathTooBig (lesson : TooBig)
@@ -111,6 +114,10 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp im → StackEffect
   | settles {lm : _root_.Link.Calls.LinkMemory} {U : Type} {above : Upper U} {before after : stackOn! lm im} {upper upper' : U}
       (run : StackEffect.Tx.settleDue above before upper = ok (after, upper')) :
       IpNativeCall .settles before.last_now before.ip after.ip
+  | clocks {now : U64} {ip : StackEffect.StackIp im} {ticked settled : StackDifftest.StackHost im}
+      (ticks : Host.set_now (StackEffect.Tx.ipMem im) ip.host now = ok ticked)
+      (drops : Host.settle_owed (StackEffect.Tx.ipMem im) ticked now = ok settled) :
+      IpNativeCall .clocks now ip { ip with host := settled }
   /-- IP wraps the unit and takes the packet in, and then takes in what it owes the host itself for it. These are one
   call here: what IP is after them depends on the sockets between them. -/
   | crosses {U : Type} {above : Upper U} {now ip after request room written wrapped memory} {upper upper' : U}

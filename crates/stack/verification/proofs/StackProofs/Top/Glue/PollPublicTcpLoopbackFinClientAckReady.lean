@@ -92,7 +92,7 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
     {sentServer : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientHandle : sockets.TcpHandle} {serverEnd : U64}
     (echo : LoopbackTcpEchoFourthFifth ifc ss packet sentServer extra clientHandle out serverEnd)
-    (first : LoopbackTcpFirstClosePoll echo.fourth.ifcAfter echo.fifth.socketsAfter
+    (first : LoopbackTcpFirstClosePoll (loopBegun echo.fourth.ifcAfter) echo.fifth.socketsAfter
       clientHandle echo.serverAcked (loopbackEchoClientDrained echo.receiver) extra)
     (sendLimit : echo.receiver.incarnation.send.next.val + 1 ≤ seq.LIMIT.val)
     (recvLimit : echo.receiver.incarnation.recv.next.val < seq.LIMIT.val) :

@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-private theorem place_after_within {start nth size place : Usize}
+theorem place_after_within {start nth size place : Usize}
     (run : place_after start nth size = ok place) (inside : place.val < size.val) :
     nth.val < 2 * size.val := by
   obtain ⟨left, less, run⟩ := Library.bind_ok_inv run
@@ -38,13 +38,20 @@ theorem Tcp.owed_at_within {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   exact size ▸ place_after_within placed
     (size.symm ▸ (TcpLayerScoreboard.slice_index_ok _ _ _ read).1)
 
+/-- `owed_at_within` for a ring of at most `n` places. -/
+theorem Tcp.owed_at_within_room {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow} {nth : Usize} {reply : Owed} {n : Nat}
+    (room : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places → places.length ≤ n)
+    (run : fictionet_layer_tcp.Tcp.owed_at mem s nth = ok reply) : nth.val < 2 * n := by
+  obtain ⟨_, lent, -⟩ := Library.bind_ok_inv run
+  exact Nat.lt_of_lt_of_le (Tcp.owed_at_within lent run) (Nat.mul_le_mul_left 2 (room _ lent))
+
 theorem Tcp.follows_same_path_within {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {nth : Usize} {follows : Bool} {n : Nat}
     (room : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places → places.length ≤ n)
     (run : fictionet_layer_tcp.Tcp.follows_same_path mem s nth = ok follows) : nth.val < 2 * n := by
   obtain ⟨_, read, -⟩ := Library.bind_ok_inv run
-  obtain ⟨_, lent, -⟩ := Library.bind_ok_inv read
-  exact Nat.lt_of_lt_of_le (Tcp.owed_at_within lent read) (Nat.mul_le_mul_left 2 (room _ lent))
+  exact Tcp.owed_at_within_room room read
 
 /-- A reply that follows another on its path is not the first. -/
 theorem Tcp.follows_same_path_behind {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}

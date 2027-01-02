@@ -29,6 +29,7 @@ structure BareIpLoopbackLowerIdle {im : IpMemory} (s : stackOn! lm im) : Prop wh
   noPmtu4 : s.ip.host.has_pmtu4 = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
   lookups : s.lookups = .Last
+  own : s.own_last = false
 
 theorem BareIpLoopbackLowerIdle.prepare {im : IpMemory} {s : stackOn! lm im}
     (idle : BareIpLoopbackLowerIdle s) : tx.Stack.prepare_lower lm.mem im.mem s = ok (none, s) := by
@@ -58,13 +59,16 @@ theorem BareIpLoopbackLowerIdle.inside {im : IpMemory} {s : stackOn! lm im} (idl
   StackEffect.Tx.inside_due_idle idle.owesNone.2 idle.reassemblyLater
 
 /-- The scheduler's initial link and IP drain leaves the device and interface unchanged. -/
-theorem BareIpLoopbackLowerIdle.drain {D : Type} {im : IpMemory} (driver : device.Device D)
-    (s : ifaceOn! lm im) (stamp : fictionet_core.Time) (dev : D) (changed : Bool)
+theorem BareIpLoopbackLowerIdle.drain {D TM UM TE UE B G C O U P Rows Addr : Type} {im : IpMemory} {isIp : Bool}
+    (driver : device.Device D) {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (s : ifaceOn! lm im) (stamp : fictionet_core.Time) (dev : D) {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (changed : Bool)
     (idle : BareIpLoopbackLowerIdle s.stack) :
-    iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s stamp dev changed = ok (true, s, dev, changed) := by
+    iface.egress.InterfaceOf.lower_drain isIp lm.mem im.mem driver tcp udp s stamp dev set changed =
+      ok (.Nothing, s, dev, set, changed) := by
   have step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.stack stamp dev =
       ok (.Nothing, s.stack, dev) := by
     simp only [iface.egress.InterfaceOf.lower_step, idle.prepare, Std.bind_ok, Std.uncurry_apply_pair]
-  exact lower_drain_of_run (.idle step (.inr (IpEffect.not_ready_empty idle.owesNone)))
+  exact lower_drain_of_run (s := ⟨s, dev, set⟩) (.none_left idle.own step (.inr (IpEffect.not_ready_empty idle.owesNone)))
 
 end StackGlue.Poll

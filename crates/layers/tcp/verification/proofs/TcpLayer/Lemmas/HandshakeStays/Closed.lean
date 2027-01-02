@@ -68,7 +68,7 @@ theorem not_listen_of_close {cookies : Option Cookie.Tag} {log : List (HostEv M)
     | some r =>
       rw [show proj (entries z.log) = _ from split, TcpLayerTopInv.peerSyn_append known, ← known, reopened] at none_
       cases none_
-  · rw [(quoted_of_hardIcmp reads named inside split clean).2] at asked
+  · rw [unclosed_of_hardIcmp reads named inside split clean] at asked
     cases asked
 
 end TcpLayerHandshakeStays

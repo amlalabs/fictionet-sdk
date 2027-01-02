@@ -76,11 +76,11 @@ local notation "tcpTakes " a:max =>
     a
 
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
-and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
+it is the replies' turn and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
 theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (ring : TcpLayerTopInv.OwedRing lw s) (owing : 0 < s.owed_len.val)
-    (hdef : s.deferred_mask = 0#u8) :
+    (turn : s.reply_last = false) (hdef : s.deferred_mask = 0#u8) :
     Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   obtain ⟨o, read⟩ := ring.some 0
   let chosen : Tcp M Bf Rn Rw Ow :=
@@ -89,7 +89,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     .first (s := chosen) (by dsimp only [chosen]; rw [hdef]; simp) owing read
   obtain ⟨_, request⟩ := send_of_owed_ok o (TcpEffect.wireLen o)
   exact ⟨_, chosen, (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr
-    (.reset (TcpLayerQueue.choose_len_first ring owing hdef read now) rfl
+    (.reset (TcpLayerQueue.choose_len_first ring owing turn hdef read now) rfl
       (TcpEffect.Tcp.owed_at_chosen (s := chosen) ⟨ring.start_lt, ring.len_le⟩ reply) request)⟩
 
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
@@ -102,7 +102,7 @@ theorem untaken_while_owed {mtu : U32} (s : Tcp M Bf Rn Rw Ow) (n : fictionet_pr
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (ring : TcpLayerTopInv.OwedRing lw s)
     (hfull : s.owed_len.val = (lw.view s.owed).length)
-    (hdef : s.deferred_mask = 0#u8)
+    (turn : s.reply_last = false) (hdef : s.deferred_mask = 0#u8)
     (hdec : fictionet_proto_tcp.segment.decode_received n bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
@@ -126,7 +126,7 @@ theorem untaken_while_owed {mtu : U32} (s : Tcp M Bf Rn Rw Ow) (n : fictionet_pr
       (.kept (TcpLayerStepClock.step_clock_eq mem s now) hdec hsg hign
         (.untaken hfind1 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
           (by rw [TcpLayerStepClock.stepped_eq]; exact noKey)) hview hfull1)),
-    owes_prepare_while_owed mem lw s now ring (hfull ▸ Nat.zero_lt_of_lt ring.start_lt) hdef⟩
+    owes_prepare_while_owed mem lw s now ring (hfull ▸ Nat.zero_lt_of_lt ring.start_lt) turn hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length
 (`PadsNothing`, which the whole-stack joins take of each layer above the

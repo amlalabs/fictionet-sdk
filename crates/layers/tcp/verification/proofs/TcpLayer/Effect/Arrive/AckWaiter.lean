@@ -21,11 +21,18 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 theorem advance_una_waiter {row next : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
-    (run : arrive.Conn.advance_una iR iM eR eM row ack stamps = ok next) :
-    Keeps next row := by
+    (run : arrive.Conn.advance_una iR iM eR eM row ack stamps = ok next)
+    (moved : row.incarnation.send.una.val ≤ ack.val) : Keeps next row := by
   rw [advance_una_eq] at run
-  have kept := advance_una_inner_keeps run
+  have kept := advance_una_inner_keeps run moved
   exact kept
+
+/-- The fast path takes an acknowledgment above SND.UNA only. -/
+theorem advance_una_taken {row next : conn.Conn B E} {ack max : U64} {stamps : Option (U32 × U32)}
+    (run : arrive.Conn.advance_una iR iM eR eM row ack stamps = ok next)
+    (taken : (decide (row.incarnation.send.una < ack) && decide (ack ≤ max)) = true := by assumption) : Keeps next row := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at taken
+  exact advance_una_waiter run (Nat.le_of_lt taken.1)
 
 theorem ack_of_syn_waiter {row next : conn.Conn B E} {seq : U32} {offered : U64} {ack : U64}
     (run : arrive.Conn.ack_of_syn iR iM eR eM row seq offered ack = ok next) :

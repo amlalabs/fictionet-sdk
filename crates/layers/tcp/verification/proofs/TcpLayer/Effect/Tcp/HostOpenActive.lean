@@ -93,7 +93,7 @@ theorem Tcp.host_open_active_eq
                     else
                       let self1 ←
                         Tcp.flush_resets_first memoryMemoryInst self row
-                          { network, local_port, remote_port }
+                          { network, local_port, remote_port } true
                       let generation ← self1.generation + 1#u64
                       let (o2, row_mut_back) ←
                         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -189,7 +189,7 @@ theorem Tcp.host_open_active_eq
                         else
                           let self1 ←
                             Tcp.flush_resets_first memoryMemoryInst self row
-                              { network, local_port, remote_port }
+                              { network, local_port, remote_port } true
                           let generation ← self1.generation + 1#u64
                           let (o3, row_mut_back) ←
                             memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut

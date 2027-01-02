@@ -35,11 +35,14 @@ theorem OpenResolutionRelWithSettle.of_rowsHeld
       rfl
     exact ⟨fun _ _ slot => (held.slot_back slot).imp fun _ found => ⟨found.1, stable found.2⟩,
       fun _ _ slot => (held.slot_fwd slot).imp fun _ found => ⟨found.1, stable found.2⟩, held.count⟩
-  exact ⟨kept, crossed,
+  have top' : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws (config.after log) key cookieKey deviceMtu
+      { s with rows := rows } (project log) crossed :=
     ⟨after.kept, after.clock_inv, after.host_queue,
-      ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.opened⟩,
+      ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.opened⟩
+  have settled : TcpTop.SettledKept mem s { s with rows := rows } := fun i row slot =>
+    (held.slot_back slot).imp fun _ found => ⟨found.1, by obtain ⟨-, _, rfl, _⟩ := found; exact id⟩
+  exact ⟨kept, crossed, top',
     names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same (.of_stable marks),
-        lost, skips,
-    leads.of_same_log inv.unique_tcb same.pairs⟩
+    lost, skips, leads.of_same_log top top' same (.of_same rfl rfl rfl) settled⟩
 
 end TcpLayerTopJoin

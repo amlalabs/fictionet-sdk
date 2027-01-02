@@ -121,13 +121,13 @@ omit linked spec linkMtu cap
 /-- The sockets are told that they may try again. -/
 theorem publicJoined_told {links : p.link.State → List PollLinkEv → Prop}
     {ips : StackDriven.IpState p.ip → List PollIpEv → Prop} {lower : Network p.link p.ip} {before after : p.Sockets}
-    {turn holder outer} {H} (at_ : PublicJoinedAs links ips m host T heard (⟨lower, socketPair before turn holder, outer⟩ : Layers)
+    {turn chosen holder outer} {H} (at_ : PublicJoinedAs links ips m host T heard (⟨lower, socketPair before turn chosen holder, outer⟩ : Layers)
         H)
     (told : (socketUpper p.tcp p.udp).unblocked before = ok after) :
-    PublicJoinedAs links ips m host T heard (⟨lower, socketPair after turn holder, outer⟩ : Layers) H := by
+    PublicJoinedAs links ips m host T heard (⟨lower, socketPair after turn chosen holder, outer⟩ : Layers) H := by
   obtain ⟨h₁, h₂, net, transport, frame⟩ := at_
   obtain ⟨_, ran, reached⟩ := (publicTransports_lawful udpLaws).unblocked transport
-  obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn holder told))
+  obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn chosen holder told))
   exact ⟨h₁, h₂, net, reached, frame⟩
 
 include spec linkMtu cap

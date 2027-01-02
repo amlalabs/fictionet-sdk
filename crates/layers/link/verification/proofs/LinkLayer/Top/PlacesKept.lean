@@ -6,7 +6,7 @@ import LinkLayer.Top.TestsRest
 
 /-! # A known neighbor keeps its place while other output goes first
 
-After a pull at `now` no test of an address and no wait for the answer to a last probe is over (`PlacesRest.of_pull`). From
+After a pull at `now` no test of an address and no wait for the answer to a last probe is over (`PlacesRest`). From
 there on, every call of the sending side at `now` leaves a neighbor its place in the Neighbor Cache, and its link address,
 as long as the host has an address to ask from (`PlacesKept`). `want` does so where `takes_known` answers that the
 lookup takes the place of no known neighbor (`PlacesKept.want`). -/
@@ -22,13 +22,23 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {a b c : lm.State} {now : U64} {slot : Nat} {row new : nd.Neighbour6} {looks : Prop}
 
-/-- An address has one entry, a lookup that failed left no link address, and at `now` no last probe waited its time. -/
+theorem lasts_pos {n : lm.NdState} (retrans : 0 < n.retrans_ms.val) (reachable : 0 < n.reachable_ms.val) :
+    ∀ reach, ∀ time ∈ lasts n reach, 0 < time := by
+  rintro (_ | _ | _ | _ | _) _ ⟨⟩ <;> first | assumption | simp [delay_first_probe_time_ms_eq]
+
+theorem ranOut_same (times : lasts b.nd = lasts a.nd) : ranOut b.nd = ranOut a.nd := by
+  funext _ row
+  simp only [ranOut, times]
+
+/-- An address has one entry, a lookup that failed left no link address, and at `now` no time of an entry is over that
+waits for one, a last probe's included. -/
 structure RowsRest (now : U64) (a : lm.State) : Prop where
   distinct : CacheNodup a
   cold : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → row.entry.reach = .Incomplete
   probes : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.entry.reach = .Probe → ranOut a.nd now row = true →
     row.sent < nd.MAX_UNICAST_SOLICIT
-  probeIdle : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.entry.reach = .Probe → row.want_ns = .Nothing →
+  lasting : ∀ reach, ∀ time ∈ lasts a.nd reach, 0 < time
+  idle : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = false → row.want_ns = .Nothing →
     ranOut a.nd now row = false
   timely : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.entry.reach ≠ .Incomplete →
     Unsendable a now row → nd.Nd.has_tentative lm.mem a.nd = ok false
@@ -111,70 +121,49 @@ theorem unsendable_written {old own : nd.Own} (ready : LinkReady a)
   exact ⟨ends.wants, hsrc, by simpa only [discovery.Link.ns_ready, keeps.nd_retrans_ms] using ends.spaced,
     ends.due.imp (fun h => htent ▸ h) (fun ⟨h, hle⟩ => ⟨htent ▸ h, by rwa [keeps.nd_retrans_ms] at hle⟩)⟩
 
-/-- Before Link's timer, no row is unsendable. -/
-theorem not_unsendable_of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
-    (early : now.val < a.due.val) (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) :
-    ¬ Unsendable a now row := by
-  intro ends
-  have bound := (inv.due_bound.2.2.1 row member some_).2 ends.wants
-  obtain ⟨tested, run, is⟩ := has_tentative_spec a.nd inv.own_len_le
-  have hwr_le : whenReady row.ns_spaced_from a.nd.retrans_ms.val ≤ now.val := by
-    cases hsp : row.ns_spaced_from with
-    | Never => simp [whenReady]
-    | At t =>
-      have hsp' := ends.spaced
-      rw [LinkLayerNdWire.ns_ready_spec, hsp, ok.injEq, decide_eq_true_eq] at hsp'
-      simp only [whenReady]; omega
-  rcases ends.due with untested | ⟨ht, elapsed⟩
-  · obtain rfl := Library.ok_inj (untested.symm.trans run)
-    have noWaits : ¬ awaitsTest a.nd := fun w => Bool.false_ne_true (is.mpr w.2)
-    rw [nsDueAt_sends noWaits] at bound
-    have hle := bound.trans (activeAt_le _)
-    omega
-  · obtain rfl := Library.ok_inj (ht.symm.trans run)
-    have waits : awaitsTest a.nd :=
-      ⟨Library.ok_inj ((assigned_source_eq a.nd inv.own_len_le).symm.trans ends.source), is.mp rfl⟩
-    rw [nsDueAt_awaits waits] at bound
-    have hle := bound.trans (activeAt_le _)
-    unfold unsendableTentativeAt at hle
-    omega
-
 namespace RowsRest
 
-theorem same (rests : RowsRest now a) (cache : b.nd.cache = a.nd.cache) (retrans : b.nd.retrans_ms = a.nd.retrans_ms)
+/-- The time of an entry that was written at `now` runs. -/
+theorem anew (rests : RowsRest now a) (since : row.since = now) : ranOut a.nd now row = false := by
+  unfold ranOut
+  cases is : lasts a.nd row.entry.reach with
+  | none => rfl
+  | some time =>
+    have := rests.lasting _ time is
+    simp only [since, Option.any_some, decide_eq_false_iff_not]
+    omega
+
+theorem same (rests : RowsRest now a) (cache : b.nd.cache = a.nd.cache) (times : lasts b.nd = lasts a.nd)
     (unsendable : ∀ row, Unsendable b now row → Unsendable a now row)
     (untested : nd.Nd.has_tentative lm.mem a.nd = ok false → nd.Nd.has_tentative lm.mem b.nd = ok false) :
     RowsRest now b where
   distinct := by unfold CacheNodup; rw [cache]; exact rests.distinct
   cold := cache ▸ rests.cold
-  probes row member some_ probes out := rests.probes row (cache ▸ member) some_ probes (by
-    simpa only [ranOut, lasts, probes, retrans] using out)
-  probeIdle row member some_ probes idle := by
-    simpa only [ranOut, lasts, probes, retrans] using rests.probeIdle row (cache ▸ member) some_ probes idle
+  probes := cache ▸ ranOut_same times ▸ rests.probes
+  lasting := times ▸ rests.lasting
+  idle := cache ▸ ranOut_same times ▸ rests.idle
   timely row member some_ known ends :=
     untested (rests.timely row (cache ▸ member) some_ known (unsendable row ends))
 
 /-- One entry written. -/
 theorem set (rests : RowsRest now a) (write : b.nd.cache.val = a.nd.cache.val.set slot new) (distinct : CacheNodup b)
-    (retrans : b.nd.retrans_ms = a.nd.retrans_ms)
+    (times : lasts b.nd = lasts a.nd)
     (unsendable : ∀ row, Unsendable b now row → Unsendable a now row)
     (untested : nd.Nd.has_tentative lm.mem a.nd = ok false → nd.Nd.has_tentative lm.mem b.nd = ok false)
     (cold : new.address ≠ 0#u128 → new.failed = true → new.entry.reach = .Incomplete)
-    (probes : new.address ≠ 0#u128 → new.entry.reach = .Probe → new.since = now)
+    (since : new.address ≠ 0#u128 → new.failed = false → new.since = now)
     (timelyNew : new.address ≠ 0#u128 → new.entry.reach ≠ .Incomplete → Unsendable b now new →
-      nd.Nd.has_tentative lm.mem b.nd = ok false)
-    (wait : 0 < a.nd.retrans_ms.val) : RowsRest now b := by
-  refine ⟨distinct, fun row member some_ failed => ?_, fun row member some_ probe out => ?_,
-    fun row member some_ probe idle => ?_, fun row member some_ known ends => ?_⟩ <;> rw [write] at member <;>
-    rcases List.mem_or_eq_of_mem_set member with old | rfl
+      nd.Nd.has_tentative lm.mem b.nd = ok false) : RowsRest now b := by
+  refine ⟨distinct, fun row member some_ failed => ?_, fun row member some_ probe out => ?_, times ▸ rests.lasting,
+    fun row member some_ live idle => ?_, fun row member some_ known ends => ?_⟩ <;> rw [write] at member <;>
+    (try rw [ranOut_same times] at *) <;> rcases List.mem_or_eq_of_mem_set member with old | rfl
   · exact rests.cold row old some_ failed
   · exact cold some_ failed
-  · exact rests.probes row old some_ probe (by simpa only [ranOut, lasts, probe, retrans] using out)
-  · simp only [ranOut, lasts, probe, probes some_ probe, retrans, Option.any_some, decide_eq_true_eq] at out
-    omega
-  · simpa only [ranOut, lasts, probe, retrans] using rests.probeIdle row old some_ probe idle
-  · simp only [ranOut, lasts, probe, probes some_ probe, retrans, Option.any_some, decide_eq_false_iff_not]
-    omega
+  · exact rests.probes row old some_ probe out
+  · have live : row.failed = false := Bool.eq_false_iff.mpr fun failed => nomatch probe.symm.trans (cold some_ failed)
+    exact absurd ((rests.anew (since some_ live)).symm.trans out) Bool.false_ne_true
+  · exact rests.idle row old some_ live idle
+  · exact rests.anew (since some_ live)
   · exact untested (rests.timely row old some_ known (unsendable row ends))
   · exact timelyNew some_ known ends
 
@@ -192,46 +181,30 @@ private theorem resolved_set {address : U128} (read : a.nd.cache.val[slot]? = so
     exact ⟨some_, new, by rw [write]; exact List.mem_set inside new, stays named known⟩
   · exact ⟨some_, other, List.mem_of_getElem? (i := j) (by rw [write, List.getElem?_set_ne is]; exact there), named, known⟩
 
-/-- By Link's invariant, where no entry that owes no solicitation waited its time as a last probe. -/
-private theorem of_inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
-    (quiet : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = false → row.want_ns = .Nothing →
-      row.entry.reach = .Probe → now.val < row.since.val + a.nd.retrans_ms.val)
-    (unsendable : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.entry.reach ≠ .Incomplete →
-      Unsendable a now row → nd.Nd.has_tentative lm.mem a.nd = ok false) : RowsRest now a where
-  distinct := inv.cache_nodup
-  cold row member some_ failed := (inv.cache_failed row member some_ failed).1
-  probes row member some_ probe out := by
-    have live : row.failed = false := Bool.eq_false_iff.mpr fun failed => by
-      have := (inv.cache_failed row member some_ failed).1
-      rw [probe] at this
-      cases this
-    by_cases owes : row.want_ns = .Nothing
-    · have := quiet row member some_ live owes probe
-      simp only [ranOut, lasts, probe, Option.any_some, decide_eq_true_eq] at out
-      omega
-    · have := ((inv.cache_fields row member some_).want_ns_sent owes).1
-      rw [max_unicast_solicit_eq]
-      exact this
-  probeIdle row member some_ probe idle := by
-    have live : row.failed = false := Bool.eq_false_iff.mpr fun failed => by
-      have := (inv.cache_failed row member some_ failed).1
-      rw [probe] at this
-      cases this
-    have := quiet row member some_ live idle probe
-    simp only [ranOut, lasts, probe, Option.any_some, decide_eq_false_iff_not]
-    omega
-  timely := unsendable
-
-/-- Before Link's timer. -/
-theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
-    (early : now.val < a.due.val) : RowsRest now a :=
-  of_inv inv
-    (fun row member some_ live owes probe => by
-      have due := early.trans_le (inv.due_bound.2.2.1 row member some_).1
-      rw [(inv.cache_fields row member some_).deadline_eq live] at due
-      simp only [cacheDeadline, probe, owes] at due
-      exact due.trans_le (activeAt_le _))
-    (fun row member some_ _ ends => absurd ends (not_unsendable_of_early inv early member some_))
+/-- **By Link's invariant, once its timers have run.** -/
+theorem of_settled {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+    (settled : LinkLayerNdBridge.Settled a) (room : a.owed_up_len.val < a.owed_up.val.length) : RowsRest a.now a := by
+  have runs {row} (member : row ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) (live : row.failed = false)
+      (idle : row.want_ns = .Nothing) : ranOut a.nd a.now row = false := by
+    have ⟨reachable, delay, asked⟩ := settled.quiescent.2.1 row member some_ live idle
+    have looked := (settled.waits inv (fun _ _ _ => room) member some_ live).2
+    unfold ranOut lasts
+    cases reach : row.entry.reach <;>
+      simp only [Option.any_some, Option.any_none, decide_eq_false_iff_not, not_le, delay_first_probe_time_ms_eq]
+    exacts [looked (.inl reach) idle, reachable reach, delay reach, asked (.inr reach)]
+  exact {
+    distinct := inv.cache_nodup
+    cold := fun row member some_ failed => (inv.cache_failed row member some_ failed).1
+    probes := fun row member some_ probe out => by
+      by_cases idle : row.want_ns = .Nothing
+      · have live : row.failed = false := Bool.eq_false_iff.mpr fun failed =>
+          nomatch probe.symm.trans (inv.cache_failed row member some_ failed).1
+        exact absurd out (by simp [runs member some_ live idle])
+      · rw [max_unicast_solicit_eq]
+        exact ((inv.cache_fields row member some_).want_ns_sent idle).1
+    lasting := lasts_pos inv.retrans_bounds.1 inv.reachable_bounds.1
+    idle := fun _ member some_ live idle => runs member some_ live idle
+    timely := fun row member some_ warm ends => absurd ⟨ends, (absurd · warm)⟩ (settled.neighbors row member some_).goes_on }
 
 /-- One step at `now`. -/
 theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep now a b)
@@ -246,15 +219,14 @@ theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep no
     fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using h
   have distinct := step.distinct rests.distinct
   cases step with
-  | same cache => exact ⟨rests.same cache retrans uns unt, fun _ held => .inl (by unfold Resolved6; rwa [cache])⟩
+  | same cache => exact ⟨rests.same cache tells.lasts uns unt, fun _ held => .inl (by unfold Resolved6; rwa [cache])⟩
   | @row slot row new read write goes =>
     have member := List.mem_of_getElem? read
     cases goes with
     | stays named known since cold _ base =>
       have cold (some_ : new.address ≠ 0#u128) (failed : new.failed = true) : new.entry.reach = .Incomplete :=
-        known.mp ((cold failed).elim (rests.cold row member (named ▸ some_)) (·.2.1.1))
-      refine ⟨rests.set write distinct retrans uns unt cold (fun some_ probe => since (Bool.eq_false_iff.mpr fun failed => by
-          rw [cold some_ failed] at probe; cases probe)) (fun some_ notInc ends => ?_) ready.retrans,
+        known.mp ((cold ready failed).elim (rests.cold row member (named ▸ some_) ·.1) (·.2.1.1))
+      refine ⟨rests.set write distinct tells.lasts uns unt cold (fun _ => since) (fun some_ notInc ends => ?_),
         fun address held => .inl (resolved_set read write held fun is looks => ⟨named.trans is, mt known.mpr looks⟩)⟩
       rcases ends.due with untested | ⟨tested, elapsed⟩
       · exact untested
@@ -270,7 +242,9 @@ theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep no
           omega
         · have hprobe : row.entry.reach = .Probe := hreach.resolve_left (mt known.mp notInc)
           by_cases hrow0 : row.want_ns = .Nothing
-          · exact absurd hout (by simp [rests.probeIdle row member (named ▸ some_) hprobe hrow0])
+          · have live : row.failed = false := Bool.eq_false_iff.mpr fun failed =>
+              nomatch hprobe.symm.trans (rests.cold row member (named ▸ some_) failed)
+            exact absurd hout (by simp [rests.idle row member (named ▸ some_) live hrow0])
           · by_cases hs0 : new.sent = 0#u8
             · have hbase : unsendableBaseVal new = now.val := by
                 unfold unsendableBaseVal; simp [hs0, since live]
@@ -294,8 +268,8 @@ theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep no
                 exact unt (rests.timely row member (named ▸ some_) (mt known.mp notInc) hends_a)
     | goes some_row empty why =>
       have none_ : new.address = 0#u128 ∧ new.entry.reach = .Incomplete := by rw [empty, no_neighbour6_eq]; exact ⟨rfl, rfl⟩
-      refine ⟨rests.set write distinct retrans uns unt (fun some_ => absurd none_.1 some_) (fun some_ => absurd none_.1 some_)
-        (fun some_ => absurd none_.1 some_) ready.retrans, fun address held => ?_⟩
+      refine ⟨rests.set write distinct tells.lasts uns unt (fun some_ => absurd none_.1 some_) (fun some_ => absurd none_.1 some_)
+        (fun some_ => absurd none_.1 some_), fun address held => ?_⟩
       have some_ := held.1
       rcases why with failed | ⟨out, probe, spent⟩ | none_
       · exact .inl (resolved_set read write held fun is looks => absurd (rests.cold row member (is ▸ some_) failed) looks)
@@ -334,6 +308,15 @@ to ask from and tests none. -/
 structure PlacesKept (now : U64) (a b : lm.State) : Prop extends PlacesRest now b where
   known : ∀ address, Resolved6 a address → Resolved6 b address ∨ NoneAsks b.nd
 
+/-- With an address to ask from, Link's timers do nothing at its clock but set the time of the next one. -/
+def TimersLeave (a : lm.State) : Prop :=
+  nd.Nd.assigned_source lm.mem a.nd ≠ ok 0#u128 → ∀ {timed : lm.State},
+    (if a.now ≥ a.due then discovery.Link.timers lm.mem a a.now else ok a) = ok timed → ∃ due, timed = { a with due }
+
+theorem TimersLeave.of_early (early : a.now < a.due) : TimersLeave a := fun _ _ run => by
+  rw [ite_eq_right (not_le.mpr early)] at run
+  exact ⟨a.due, (Library.ok_inj run).symm⟩
+
 namespace PlacesKept
 
 theorem refl (rests : PlacesRest now a) : PlacesKept now a a := ⟨rests, fun _ => .inl⟩
@@ -346,12 +329,12 @@ theorem later (kept : PlacesKept now a b) {request : fictionet_interface_packets
 
 /-- A step that leaves the cache, and whether there is an address to ask from. -/
 private theorem same (kept : PlacesKept now a b) (tests : TestsRest now True c) (clock : c.now = b.now)
-    (cache : c.nd.cache = b.nd.cache) (retrans : c.nd.retrans_ms = b.nd.retrans_ms)
+    (cache : c.nd.cache = b.nd.cache) (times : lasts c.nd = lasts b.nd)
     (unsendable : ∀ row, Unsendable c (advancedNow b.now now) row → Unsendable b (advancedNow b.now now) row)
     (untested : nd.Nd.has_tentative lm.mem b.nd = ok false → nd.Nd.has_tentative lm.mem c.nd = ok false)
     (asks : NoneAsks b.nd → NoneAsks c.nd) :
     PlacesKept now a c :=
-  ⟨⟨tests, clock ▸ kept.rows.same cache retrans unsendable untested⟩, fun address held =>
+  ⟨⟨tests, clock ▸ kept.rows.same cache times unsendable untested⟩, fun address held =>
     (kept.known address held).imp (by unfold Resolved6; rw [cache]; exact id) asks⟩
 
 private theorem run (kept : PlacesKept now a b) (reached : min now.val (U64.max - 1) ≤ b.now.val) (tests : TestsRest now True c)
@@ -364,8 +347,8 @@ private theorem run (kept : PlacesKept now a b) (reached : min now.val (U64.max 
   exact (kept.known address there).elim (held address) (.inr <| ·.tests tells.tests)
 
 /-- Where `takes_known` answers no, the entry that a lookup replaces has no link address. -/
-private theorem _root_.LinkLayerTop.LookupTakes.victim_unresolved {hop : Std.Array U8 16#usize} {slot : Usize} {early : U64}
-    (takes : LookupTakes now { b with now := early } c (core.num.U128.from_be_bytes hop) slot row new)
+private theorem _root_.LinkLayerTop.LookupTakes.victim_unresolved {hop : Std.Array U8 16#usize} {slot : Usize} {early due : U64}
+    (takes : LookupTakes now { b with now := early, due := due } c (core.num.U128.from_be_bytes hop) slot row new)
     (unknown : Link.takes_known lm.mem b (.V6 hop) = ok false) : nd.Nd.resolved lm.mem b.nd row.address = ok none := by
   obtain ⟨claim, claimed, victim⟩ := takes.victim
   replace claimed : discovery.Link.claim_of lm.mem b (core.num.U128.from_be_bytes hop) .Multicast = ok claim := claimed
@@ -384,18 +367,19 @@ private theorem _root_.LinkLayerTop.LookupTakes.victim_unresolved {hop : Std.Arr
   | some => exact nomatch Library.ok_inj unknown
 
 /-- What a pull does after its timers leaves the cache, and whether there is an address to ask from. -/
-private theorem pulled {answer} (run : Link.pull_owed lm.mem a now = ok (answer, b)) : ∃ timed mid, Swept lm.mem a now timed mid ∧
+theorem _root_.LinkLayerTop.pull_owed_swept {answer} (run : Link.pull_owed lm.mem a now = ok (answer, b)) :
+    ∃ timed mid, Swept lm.mem a now timed mid ∧
     b.now = mid.now ∧ b.nd.cache = mid.nd.cache ∧ b.nd.own = mid.nd.own ∧ b.nd.own_len = mid.nd.own_len ∧
-      b.nd.retrans_ms = mid.nd.retrans_ms ∧ (NoneAsks mid.nd → NoneAsks b.nd) := by
+      b.nd.retrans_ms = mid.nd.retrans_ms ∧ lasts b.nd = lasts mid.nd ∧ (NoneAsks mid.nd → NoneAsks b.nd) := by
   cases (pull_owed_effect lm.mem _ _ _ _).mp run with
-  | nothing passes => exact ⟨_, _, passes, rfl, rfl, rfl, rfl, rfl, id⟩
+  | nothing passes => exact ⟨_, _, passes, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
   | up =>
     obtain ⟨_, _, _, popped, passes, -, -, tells, cache, -, nd, clock, -⟩ := pull_owed_up run
     have parts := tells.tests
     simp only [testParts, Prod.mk.injEq] at parts
     exact ⟨_, _, passes, parts.1.trans clock, cache.trans (by rw [nd]), parts.2.1.trans (by rw [nd]),
       parts.2.2.1.trans (by rw [nd]), parts.2.2.2.1.trans (by rw [nd]),
-      fun none_ => (none_.same (by rw [nd]) (by rw [nd])).tests tells.tests⟩
+      tells.lasts.trans (by rw [nd]), fun none_ => (none_.same (by rw [nd]) (by rw [nd])).tests tells.tests⟩
 
 /-- **Every call of the sending side but a lookup** keeps the places. -/
 theorem keeper : SendKeeperIf False now (PlacesKept now a) where
@@ -419,11 +403,11 @@ theorem keeper : SendKeeperIf False now (PlacesKept now a) where
       · rcases kept.tests.tests_step reached step.any with tells | ⟨-, keeps, read, write, state, named, anycast, -⟩
         · have parts := tells.tests
           simp only [testParts, Prod.mk.injEq] at parts
-          exact kept.same tests parts.1 cache parts.2.2.2.1
+          exact kept.same tests parts.1 cache tells.lasts
             (fun _ e => e.of_same parts.2.1.symm parts.2.2.1.symm parts.2.2.2.1.symm)
             (fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, parts.2.1, parts.2.2.1] using h)
             (·.tests tells.tests)
-        · exact kept.same tests keeps.now cache keeps.nd_retrans_ms
+        · exact kept.same tests keeps.now cache (lasts_same keeps.nd_retrans_ms keeps.nd_reachable_ms)
             (fun _ e => unsendable_written kept.tests.ready read write state named anycast keeps e)
             (fun h => by rw [has_tentative_written kept.tests.ready read write state keeps]; exact h)
             (·.written kept.tests.ready read write state named anycast keeps)
@@ -433,8 +417,8 @@ theorem keeper : SendKeeperIf False now (PlacesKept now a) where
         (fun _ e => e.of_same (by rw [nd]) (by rw [nd]) (by rw [nd]))
         (fun h => by rw [nd]; exact h) (nd ▸ id)
 
-/-- **A lookup** keeps the places before Link's timer, where it takes the place of no known neighbor. -/
-theorem want {request} (kept : PlacesKept now a b) (early : advancedNow b.now now < b.due)
+/-- **A lookup** keeps the places where Link's timers have nothing to do and it takes the place of no known neighbor. -/
+theorem want {request} (kept : PlacesKept now a b) (leave : TimersLeave (advancedLink b now))
     (unknown : Link.takes_known lm.mem b request.next_hop = ok false) (run : lm.layer.want b now request = ok c) :
     PlacesKept now a c := by
   by_cases looks : b.medium = .Ethernet ∧ ∃ hop, request.next_hop = .V6 hop
@@ -446,25 +430,25 @@ theorem want {request} (kept : PlacesKept now a b) (early : advancedNow b.now no
   rw [want_v6_eq ethernet to_] at run
   rcases resolve6_steps run with rfl | ⟨timed, timers, look⟩
   · exact kept
-  rw [ite_eq_right (show ¬ advancedNow b.now now ≥ b.due from not_le.mpr early)] at timers
-  obtain rfl := Library.ok_inj timers
+  have reached := advancedLink_reaches b now
   rcases resolve6_now_takes look with rfl | ⟨slot, row, new, takes⟩
-  · exact kept
-  have rows := kept.rows
+  · exact (keeper.timed ⟨reached, kept⟩ timers).holds
+  obtain ⟨due, rfl⟩ := leave (fun none_ => takes.source (by
+    have parts := (kept.tests.due_timers_tell reached timers).tests
+    simp only [testParts, Prod.mk.injEq] at parts
+    simpa only [nd.Nd.assigned_source, nd.Nd.owned, parts.2.1, parts.2.2.1] using none_)) timers
+  have rows := kept.rows.same (b := { advancedLink b now with due }) rfl rfl (fun _ e => e.of_same rfl rfl rfl) id
   have member := List.mem_of_getElem? takes.read
   have cold (some_ : row.address ≠ 0#u128) : row.entry.reach = .Incomplete :=
-    looks_of_unresolved rows.distinct rows.cold member some_ (takes.victim_unresolved (to_ ▸ unknown))
+    looks_of_unresolved rows.distinct rows.cold member some_ (takes.victim_unresolved (b := b) (to_ ▸ unknown))
   have parts := takes.tells.tests
   simp only [testParts, Prod.mk.injEq] at parts
-  refine ⟨⟨tests, parts.1 ▸ rows.set takes.write (takes.distinct rows.distinct) parts.2.2.2.1
+  refine ⟨⟨tests, parts.1 ▸ rows.set takes.write (takes.distinct rows.distinct) takes.tells.lasts
     (fun _ e => e.of_same parts.2.1.symm parts.2.2.1.symm parts.2.2.2.1.symm)
-    (fun h => by
-      have hnd_adv : (advancedLink b now).nd = b.nd := rfl
-      rw [hnd_adv] at h
-      simpa only [nd.Nd.has_tentative, nd.Nd.owned, parts.2.1, parts.2.2.1] using h)
+    (fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, parts.2.1, parts.2.2.1] using h)
     (fun _ _ => takes.looks.1)
-    (fun _ probe => by rw [takes.looks.1] at probe; cases probe)
-    (fun _ notInc => absurd takes.looks.1 notInc) kept.tests.ready.retrans⟩, fun address held => ?_⟩
+    (fun _ _ => takes.since.trans (congrArg (·.now) (advancedLink_at reached)).symm)
+      (fun _ notInc => absurd takes.looks.1 notInc)⟩, fun address held => ?_⟩
   exact (kept.known address held).imp (fun there => RowsRest.resolved_set takes.read takes.write there fun is known =>
     absurd (cold (is ▸ there.1)) known) (·.tests takes.tells.tests)
 
@@ -489,60 +473,11 @@ theorem any_limit {limit : Usize} : PlacesKept now a (LinkLayerTop.limited limit
 theorem pull {answer} (kept : PlacesKept now a b) (run : lm.takes.pull b now = ok (answer, c)) : PlacesKept now a c := by
   by_cases quiet : Quiet b now
   · exact (Library.ok_pair_inj ((pull_quiet lm.mem quiet).symm.trans run)).2 ▸ kept
-  obtain ⟨_, _, passes, clock, cache, own, len, retrans, source⟩ := pulled ((pull_busy lm.mem quiet).symm.trans run)
-  exact (swept_advanced keeper kept passes).holds.same (kept.tests.pull run) clock cache retrans
+  obtain ⟨_, _, passes, clock, cache, own, len, retrans, times, source⟩ := pull_owed_swept ((pull_busy lm.mem quiet).symm.trans run)
+  exact (swept_advanced keeper kept passes).holds.same (kept.tests.pull run) clock cache times
     (fun _ e => e.of_same own.symm len.symm retrans.symm)
     (fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, own, len] using h) source
 
 end PlacesKept
-
-namespace PlacesRest
-
-/-- **After a `pull`** at `now`, on a link whose clock may be behind the one its rules have. -/
-theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {clock : U64} {answer} (ready : LinkReady a)
-    (inv : StateInv c { a with now := clock } q) (behind : a.now.val ≤ clock.val)
-    (reached : clock.val ≤ min now.val (U64.max - 1)) (run : lm.takes.pull a now = ok (answer, b)) : PlacesRest now b := by
-  refine ⟨.of_pull ready inv behind reached run, ?_⟩
-  have moved : (advancedNow a.now now).val = min now.val (U64.max - 1) := by rw [advancedNow_val]; omega
-  by_cases quiet : Quiet a now
-  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((pull_quiet lm.mem quiet).symm.trans run)
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at quiet
-    have early : now.val < a.due.val := quiet.1.2
-    exact (RowsRest.of_early inv (show (advancedNow a.now now).val < a.due.val by omega)).same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id
-  obtain ⟨timed, mid, passes, clock_, cache, own, len, retrans, -⟩ := PlacesKept.pulled ((pull_busy lm.mem quiet).symm.trans run)
-  have inv := inv.tick (advancedLink a now).now (moved ▸ reached)
-  have ⟨there, rows⟩ : timed.now = advancedNow a.now now ∧ RowsRest (advancedNow a.now now) timed := by
-    have timers := passes.timers
-    split at timers
-    · obtain ⟨_, _, _, post⟩ := LinkLayerNdBridge.timers_quiescent_full inv
-      obtain rfl := Library.ok_inj (post.run.symm.trans timers)
-      exact ⟨post.now_eq, .of_inv post.inv
-        (fun row member some_ live owes probe => by
-          have := (post.quiescent.2.1 row member some_ live owes).2.2 (.inr probe)
-          rwa [post.now_eq] at this)
-        (fun row member some_ notInc ends =>
-          absurd ⟨post.now_eq.symm ▸ ends, fun h => absurd h notInc⟩ (post.goes_on row member some_))⟩
-    · rename_i early
-      obtain rfl := Library.ok_inj timers
-      exact ⟨rfl, .of_early inv (Nat.lt_of_not_le early)⟩
-  have ⟨hnd, now_⟩ : mid.nd = timed.nd ∧ mid.now = timed.now := by
-    have arp := passes.arp
-    split at arp
-    · exact ⟨(fail_due_arp_keeps_parts lm.mem arp).nd, (fail_due_arp_keeps_parts lm.mem arp).now⟩
-    · exact Library.ok_inj arp ▸ ⟨rfl, rfl⟩
-  have at_ : advancedNow b.now now = advancedNow a.now now :=
-    UScalar.eq_of_val_eq (by rw [advancedNow_val, clock_, now_, there]; omega)
-  exact at_ ▸ rows.same (cache.trans (by rw [hnd])) (retrans.trans (by rw [hnd]))
-    (fun _ e => e.of_same (own.trans (by rw [hnd])).symm (len.trans (by rw [hnd])).symm (retrans.trans (by rw [hnd])).symm)
-    (fun h => by simpa only [nd.Nd.has_tentative, nd.Nd.owned, own.trans (by rw [hnd]), len.trans (by rw [hnd])] using h)
-
-/-- A link that tests no address and knows no neighbor. -/
-theorem of_empty (tests : TestsRest now True a) (none_ : ∀ row ∈ a.nd.cache.val, row.address = 0#u128) : PlacesRest now a where
-  tests := tests
-  rows := ⟨fun _ _ _ _ _ _ _ read _ some_ _ => absurd (none_ _ (List.mem_of_getElem? read)) some_,
-    fun row member some_ => absurd (none_ row member) some_, fun row member some_ => absurd (none_ row member) some_,
-    fun row member some_ => absurd (none_ row member) some_, fun row member some_ => absurd (none_ row member) some_⟩
-
-end PlacesRest
 
 end LinkLayerTop

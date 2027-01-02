@@ -64,7 +64,7 @@ inductive NextOwedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow
 
 /-- The answer and the host's fields, as the loop gives them. -/
 private def parts (answer : Option Usize) (s : Tcp M Bf Rn Rw Ow) :=
-  (answer, s.rows, s.owed, s.owed_start, s.owed_len, s.owed_behind, s.key, s.cookies,
+  (answer, s.rows, s.owed, s.owed_start, s.owed_len, s.owed_behind, s.reply_last, s.key, s.cookies,
     s.cookie_sent_at, s.generation, s.turn, s.prepared, s.built, s.reports_owed,
     s.advice_owed, s.too_big, s.device_mtu, s.micros, s.deferred_mask, s.deferred_at,
     s.text_untimed, s.clock, s.flows)

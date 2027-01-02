@@ -92,9 +92,8 @@ theorem PutOffOnly.first (put : PutOffOnly mem t Q s) (laws : TcpStorageLaws mem
   have before := TcpEffect.chosenOwed_pos on
   have ring := stands.ring (owedLaw laws)
   obtain ⟨owed, first⟩ := ring.some 0
-  refine ⟨owed, ⟨before.trans_le stands.chosen, _, (owedLaw laws).as_ref _, ?_⟩,
-    holds owed ⟨0, before, (owedNth_iff (owedLaw laws)).mpr first, nofun⟩⟩
-  rwa [owedAt, ringAt, Nat.add_zero, Nat.mod_eq_of_lt ring.start_lt] at first
+  have first := (owedNth_iff (owedLaw laws)).mpr (congrArg _ first)
+  exact ⟨_, ⟨before.trans_le stands.chosen, first⟩, holds _ ⟨0, before, first, nofun⟩⟩
 
 /-- What a call that keeps the host keeps. -/
 theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem .any s s') : PutOffOnly mem t Q s' where
@@ -117,7 +116,7 @@ theorem PutOffOnly.taken {now : U64} {who network tos o} (offers : Offers mem no
     PutOffOnly mem t Q s' := by
   have asks := offers.asks
   rw [reset] at asks
-  exact put.kept (take_owed_kept (asks.choose_spec.1.at_clock clock) take)
+  exact put.kept (take_owed_kept trivial (asks.choose_spec.1.at_clock clock) take)
 
 theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ who network tos, Q who network tos → Q' who network tos) :
     PutOffOnly mem t Q' s where

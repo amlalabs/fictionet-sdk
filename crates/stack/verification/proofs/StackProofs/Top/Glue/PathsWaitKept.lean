@@ -44,18 +44,17 @@ private theorem PathsWait.intake (p : PublicProfile) : WaitsIntake p (PathsMayWa
 theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (PathsWait p) where
   toWaitsIntake := PathsWait.intake p
   reported waits run := fun t past => SegmentsPutOff.reported (waits t past) run
-  pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
-  runTimers := fun ⟨_, at_, synced, _⟩ waits run t past =>
+  runTimers := fun ⟨⟨_, at_, synced, _⟩, _⟩ waits run t past =>
     .run_timers p.storage.tcpLayer (waits t past) (at_.tcp_rel synced) run
-  tcp here rest waits ran away := waits.tcp_step here rest.1 rest.2.routesNow ran away
+  tcp here waits ran away := waits.tcp_step here ran away
   tcp_wrote here waits offered wrote := fun t past =>
     have put := TcpTop.PutOffOnly.prepare p.storage.tcpLayer (waits t past) offered
     have ⟨_, _, _, _, offers, _⟩ := here.tcp_offers offered put
     put.emit p.storage.tcpLayer offers wrote
-  udp here _ waits ran away :=
+  udp here waits ran away :=
     have ⟨_, hears⟩ := udp_step_sockets ran
     PathsWait.untold ((PathsWait.intake p).calls (by exact waits) hears)
-      ((Untold.udp_step here.choose_spec.1.lower.ready ran).resolve_right away)
+      ((Untold.udp_step here.1.choose_spec.1.lower.ready ran).resolve_right away)
   udp_wrote _ waits _ _ := waits
 
 #print axioms PathsWait.kept

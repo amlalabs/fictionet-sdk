@@ -1,5 +1,5 @@
+import LinkLayer.Top.AsksAgain6
 import LinkLayer.Top.Called.NeverDeferred
-import LinkLayer.Top.LooksUp6
 import LinkLayer.Top.WaitsAfterPrepare
 import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollLowerCrossed
@@ -77,8 +77,8 @@ private theorem prepared {there : p.link.State} {off : Prop} (held : PutOffWaits
     (same : p.link.takes.LayerInst.prepare s.link s.last_now = p.link.takes.LayerInst.prepare there s.last_now)
     (called : LinkCalled .DEFAULT False s.link) (clock : s.link.now ≤ s.last_now) (low : s.last_now.val < U64.max / 2)
     (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) :
-    PutOffWaits b.medium mid.link mid.ip (off ∨ mid.lookups = .PutOff) := by
-  replace held := held.mono (off' := off ∨ mid.lookups = .PutOff) .inl
+    PutOffWaits b.medium mid.link mid.ip (off ∨ StackEffect.Tx.putOff mid.lookups) := by
+  replace held := held.mono (off' := off ∨ StackEffect.Tx.putOff mid.lookups) .inl
   cases ran with
   | idle link ip => exact (held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)
   | link link ip =>
@@ -110,7 +110,7 @@ theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.
   have free := set_receive_limit_eq p.link.mem i.stack.link core.num.Usize.MAX
   have prepared {mid plan linkCrossed ipCrossed}
       (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
-      PutOffWaits m.base.medium mid.link mid.ip (i.stack.lookups = .PutOff ∨ mid.lookups = .PutOff) :=
+      PutOffWaits m.base.medium mid.link mid.ip (StackEffect.Tx.putOff i.stack.lookups ∨ StackEffect.Tx.putOff mid.lookups) :=
     prepared (s := unlimitedStack i.stack) (held.link (.set_receive_limit free)) related same
       (reached.called.set_receive_limit free) reached.ready.any_limit.linkClock (stack_time_half reached.maxTime) ran
   suffices PutOffHeld m.base.medium (unlimitedStack stack) from
@@ -119,8 +119,8 @@ theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.
   | nothing ran | full ran => exact (prepared ran).mono (·.elim stays id)
   | link ran _ _ _ emitted _ progress _ _ same =>
     exact (((prepared ran).link (.emit emitted)).timed (.lower_progress progress) (lower_progress_put_off progress) id
-      (fun _ => id) (.refl _)).mono (·.elim stays same.trans)
+      (fun _ => id) (.refl _)).mono (·.elim stays (congrArg StackEffect.Tx.putOff same).trans)
   | ip ran _ _ _ emitted _ wrapped _ _ _ _ same =>
-    exact (((prepared ran).ip (.emit emitted)).link (.wrap wrapped)).mono (·.elim stays same.trans)
+    exact (((prepared ran).ip (.emit emitted)).link (.wrap wrapped)).mono (·.elim stays (congrArg StackEffect.Tx.putOff same).trans)
 
 end StackGlue.Poll.PutOffWaits

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Wake.RowWakes
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.LastMoved
 import StackProofs.Top.Accept.TcpAtRest
@@ -53,7 +54,7 @@ theorem late_override_put_off (stood : Stood codeOffsets s n state m g r) (rest 
         TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
           (tcpNameId nm) := by
     rcases from_ with later | ⟨before, polled, _, _, _, named₀, reads₀, then_, -, same⟩ | ⟨x, more, some_, came, by_⟩
-    · exact (TcpTop.text_since_now rel run reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale
+    · exact (TcpTop.text_since_now rel (TcpTop.row_wakes rel run) reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale
         waits).imp_left fun text => ⟨_, clock.trans later, clock, text⟩
     · obtain ⟨clock, ⟨_, _, rel₀⟩, es, grown, texts⟩ := stood.texts.polls since before polled
       rw [tcpHost_code, codeOffsets_cookie, stood.with_.holds.tcp, stood.with_.holds.mtu, stood.with_.holds.tcpKey,
@@ -67,9 +68,9 @@ theorem late_override_put_off (stood : Stood codeOffsets s n state m g r) (rest 
           stood_ came⟩
   · obtain ⟨before, middle⟩ := stood.tcp_form_clock rest
     have := U64.max_eq
-    rcases TcpTop.wake_by_override rel run reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale waits
+    rcases TcpTop.wake_by_override rel (TcpTop.row_wakes rel run) reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale waits
       text (t := t) (by omega) fun hold => free (ecnHeld_of_hold hold (by linarith)) with soon | put
-    · exact (TcpTop.wake_set_by_override rel run middle reads named now_ live (option := codeOffsets.option)
+    · exact (TcpTop.wake_set_by_override rel (TcpTop.row_wakes rel run) middle reads named now_ live (option := codeOffsets.option)
         (fun _ _ => rfl) scale waits text (by omega)).imp_left fun set_ => ⟨soon.trans (max_le before le_rfl), set_⟩
     · exact .inr put
   · have := rest.clock

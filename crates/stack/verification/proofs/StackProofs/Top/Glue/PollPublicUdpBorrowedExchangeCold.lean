@@ -92,7 +92,7 @@ theorem borrowed_udp_told_poll1_egress
     hSrc, hDst, hOpts, hPay, hUdpEnc, _⟩ :=
     borrow_poll1_finish_cycle iface1 { set with udp_quiet := false } qTx m met pay data portA portB
       (by rw [cfg.ipConfig]; rfl) cfg.mediumIp cfg.linkOwedLen cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq
-          cfg.lookupsEq cfg.ipV4Len cfg.ipV4Head
+          cfg.lookupsEq cfg.own cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
       cfg.ipOwesNone cfg.ipHasPmtu4 cfg.ipHasPmtu6 cfg.ipPayloadMax4 cfg.ipWantWake
       cfg.ipReasmEarliest
@@ -112,7 +112,7 @@ theorem borrowed_udp_told_poll1_egress
       ip := { iface1.stack.ip with host := { iface1.stack.ip.host with
         now := hostNow, last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address),
         last4_until := core.num.U64.MAX } },
-      turn := .First }
+      turn := .First, sent := true }
   let iface2 : ifaceOn! lm im := { iface1 with local_turns := 0#u8, stack := st2 }
   have hPoll1 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface1 iface1.now ⟨[], none⟩ queued = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, s₆) := by
@@ -139,7 +139,7 @@ theorem borrowed_udp_told_poll1_egress
   refine ⟨iface2, s₆, pkt, udpOut, d, by rw [hTcpHost6],
     ⟨hPoll1, rfl, cfg.changedFalse, hLinkMed, hLinkRL, hLinkOL, hLinkOUL, hLinkDue, hLinkArpDue,
       cfg.stackLinkDue, rfl, cfg.lastNowLeMax,
-      hGen6, cfg.generationEq, rfl, cfg.lookupsEq, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
+      hGen6, cfg.generationEq, rfl, cfg.lookupsEq, cfg.own, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
       cfg.ipOwesNone, cfg.ipRoutes4Len, cfg.ipRoutes6Len, cfg.ipHasPmtu4, cfg.ipHasPmtu6,
       cfg.ipWantWake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
       by rw [hTcpHost6]; change s₄.tcp.host.rows = _; rw [tcp]; exact start.tcpRows,

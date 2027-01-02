@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Interface.PlacesAsks
 import RouterProofs.Top.GlueSettleInv
 
 /-! # ND6 settling when `nd_ready_len = 0` and ND6 timers are quiet
@@ -61,66 +62,6 @@ private theorem places_ready_dad_loop_none (now : U64) (transmits : U32) (retran
         have hne0 : own.dad.sent.val ≠ 0 := fun hz => hcond.1 (UScalar.eq_of_val_eq hz)
         exact ⟨by omega, by omega⟩
       · exact ih at1 (by omega) (by omega) hrun j (by omega) hj2 o hget hst href hlt_tr
-
-private theorem places_ready_ns_loop_none (s : PLink) (now : U64) :
-    ∀ (k : Nat) (place : Usize),
-      8 - place.val = k → place.val ≤ 8 →
-      discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit s.device_mtu
-        s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity
-        s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms
-        s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms
-        s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
-        s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation
-        s.nd.router_told s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
-        s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up
-        s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
-        s.last_deferral s.prior_deferral now 8#usize s.nd.cache.to_slice place = ok 8#usize →
-      ∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n →
-        n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
-        discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now = ok false := by
-  intro k
-  induction k with
-  | zero =>
-    intro place hk hle _ j hj1 hj2; omega
-  | succ k ih =>
-    intro place hk hle hrun j hj1 hj2 n hget hne hw
-    have hlt : place < 8#usize := by scalar_tac
-    rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left hlt] at hrun
-    obtain ⟨row, hrow, hrun⟩ := Library.bind_ok_inv hrun
-    have hlen8 : place.val < s.nd.cache.to_slice.length := by
-      simp [Slice.length, Array.val_to_slice, s.nd.cache.property]; omega
-    obtain ⟨row', hrow', hrow'v⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice place hlen8)
-    obtain rfl := Library.ok_inj (hrow.symm.trans hrow')
-    have hrow_get : s.nd.cache.val[place.val]? = some row := by
-      have hl : place.val < s.nd.cache.val.length := by rw [s.nd.cache.property]; scalar_tac
-      rw [List.getElem?_eq_getElem hl]; simpa [Array.val_to_slice] using congrArg some hrow'v.symm
-    obtain ⟨b, hb, hrun⟩ := Library.bind_ok_inv hrun
-    obtain ⟨b1, hb1, hrun⟩ := Library.bind_ok_inv hrun
-    by_cases hcond : (((row.address != 0#u128) && decide (¬ b = true)) && b1) = true
-    · rw [ite_eq_left hcond] at hrun
-      have heq : place = 8#usize := Library.ok_inj hrun
-      have : place.val = (8#usize).val := congrArg UScalar.val heq
-      scalar_tac
-    · rw [ite_eq_right hcond] at hrun
-      obtain ⟨pl1, hpl1, hrun⟩ := Library.bind_ok_inv hrun
-      have hpl1v := Library.add_val hpl1; have hone : (1#usize).val = 1 := rfl
-      by_cases hjp : j = place.val
-      · subst hjp
-        rw [hrow_get] at hget; obtain rfl := Option.some.inj hget
-        have hbf : b = false := by
-          cases hwn : row.want_ns <;> rw [hwn] at hb
-          · exact absurd hwn hw
-          · exact (Library.ok_inj hb).symm
-          · exact (Library.ok_inj hb).symm
-        subst hbf
-        have hbne : (row.address != 0#u128) = true := bne_iff_ne.mpr hne
-        have hb1f : b1 = false := by
-          cases b1 with
-          | false => rfl
-          | true => simp [hbne] at hcond
-        subst hb1f
-        exact hb1
-      · exact ih pl1 (by omega) (by omega) hrun j (by omega) hj2 n hget hne hw
 
 private theorem places_next_due_loop0_gt (ms : Nat) (owned : Slice nd.Own)
     (hrow : ∀ j < owned.length, ∀ o, owned.val[j]? = some o → o.state = .Tentative → ms < o.deadline.val) :
@@ -402,49 +343,7 @@ theorem places_next_due_gt_of_nd_ready_zero {s : PLink} {now due : U64} {len : U
           | true => simp at hwait
         subst htf
         exact hquiet.cache_unsendable_quiet now hnow j hj n hnget hne hw hasrc hhtent
-      · unfold discovery.Link.ready_ns at hns
-        rw [Effect.Interface.places_cache_len_eq, Std.bind_ok, hasrc, Std.bind_ok,
-          ite_eq_right ha0] at hns
-        obtain ⟨c, hc, hns⟩ := Library.bind_ok_inv hns
-        change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = ok c at hc
-        rw [LinkLayerState.array_as_ref_eq] at hc; obtain rfl := Library.ok_inj hc
-        have hns8 : ns = 8#usize := by
-          have hle : ns.val ≤ 8 := by
-            have hbd : ∀ (k : Nat) (pl res : Usize), 8 - pl.val = k → pl.val ≤ 8 →
-                discovery.Link.ready_ns_loop Effect.Places.placesMem s.medium s.receive_limit
-                  s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
-                  s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used
-                  s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache
-                  s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
-                  s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations
-                  s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation s.nd.router_told
-                  s.nd.router_next s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
-                  s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-                  s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due
-                  s.deferred s.last_deferral s.prior_deferral now 8#usize s.nd.cache.to_slice pl =
-                  ok res → res.val ≤ 8 := by
-              intro k; induction k with
-              | zero =>
-                intro pl res _ _ hr
-                rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-                obtain rfl := Library.ok_inj hr; decide
-              | succ k ih =>
-                intro pl res _ _ hr
-                rw [discovery.Link.ready_ns_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-                obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-                obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-                obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
-                split at hr
-                · obtain rfl := Library.ok_inj hr; omega
-                · obtain ⟨pl1, hpl1, hr⟩ := Library.bind_ok_inv hr
-                  have hpl1v := Library.add_val hpl1; have hone : (1#usize).val = 1 := rfl
-                  exact ih pl1 res (by omega) (by omega) hr
-            exact hbd 8 0#usize ns rfl (by decide) hns
-          apply UScalar.eq_of_val_eq
-          have : ¬ ns.val < 8 := hns_ge
-          scalar_tac
-        rw [hns8] at hns
-        exact places_ready_ns_loop_none s now 8 0#usize rfl (by decide) hns j (Nat.zero_le _) hj n hnget hne hw
+      · exact Effect.Interface.places_ready_ns_none hns hns_ge hasrc ha0 (List.mem_of_getElem? hnget) hne hw
     unfold discovery.Link.ns_ready at hns_false
     unfold discovery.Link.ns_ready_at at hr0
     have hgt := when_ready_at_gt_of_not_elapsed (by omega : now.val < U64.max - 1) hns_false hr0

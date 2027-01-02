@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
 import all FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_flush_row_reset
+public import FictionetLayerTcpCounted.Tcp_owed_go_first_loop
 public import FictionetLayerTcpCounted.Tcp_reset_first
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -42,14 +43,18 @@ def Tcp.flush_resets_first
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (ends : conn.Ends) :
+  («at» : Std.Usize) (ends : conn.Ends) (opens : Bool) :
   C (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := counted_do
   _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       self.rows)
-  Tcp.flush_resets_first_loop memoryMemoryInst self «at» ends count 0#usize
+  let self1 ←
+    Tcp.flush_resets_first_loop memoryMemoryInst self «at» ends count 0#usize
+  if opens
+  then Tcp.owed_go_first memoryMemoryInst self1 ends
+  else _root_.Counted.C.pure self1
 
 theorem Tcp.flush_resets_first_loop.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -111,9 +116,10 @@ theorem Tcp.flush_resets_first.up
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (ends : conn.Ends)  :
-    Up (fictionet_layer_tcp.Tcp.flush_resets_first memoryMemoryInst self «at» ends) (Tcp.flush_resets_first memoryMemoryInst self «at» ends) := by
+  («at» : Std.Usize) (ends : conn.Ends) (opens : Bool)  :
+    Up (fictionet_layer_tcp.Tcp.flush_resets_first memoryMemoryInst self «at» ends opens) (Tcp.flush_resets_first memoryMemoryInst self «at» ends opens) := by
   have := @fictionet_layer_tcp.Counted.Tcp.flush_resets_first_loop.up
+  have := @fictionet_layer_tcp.Counted.Tcp.owed_go_first.up
   unfold fictionet_layer_tcp.Tcp.flush_resets_first Tcp.flush_resets_first
   count_walk
 
@@ -122,9 +128,10 @@ theorem Tcp.flush_resets_first.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (ends : conn.Ends)  :
-    Down (fictionet_layer_tcp.Tcp.flush_resets_first memoryMemoryInst self «at» ends) (Tcp.flush_resets_first memoryMemoryInst self «at» ends) := by
+  («at» : Std.Usize) (ends : conn.Ends) (opens : Bool)  :
+    Down (fictionet_layer_tcp.Tcp.flush_resets_first memoryMemoryInst self «at» ends opens) (Tcp.flush_resets_first memoryMemoryInst self «at» ends opens) := by
   have := @fictionet_layer_tcp.Counted.Tcp.flush_resets_first_loop.down
+  have := @fictionet_layer_tcp.Counted.Tcp.owed_go_first.down
   unfold fictionet_layer_tcp.Tcp.flush_resets_first Tcp.flush_resets_first
   count_walk
 
@@ -133,8 +140,8 @@ theorem Tcp.flush_resets_first.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (ends : conn.Ends)  :
-    Erases (fictionet_layer_tcp.Tcp.flush_resets_first memoryMemoryInst self «at» ends) (Tcp.flush_resets_first memoryMemoryInst self «at» ends) :=
-  Erases.of (Tcp.flush_resets_first.up memoryMemoryInst self «at» ends) (Tcp.flush_resets_first.down memoryMemoryInst self «at» ends)
+  («at» : Std.Usize) (ends : conn.Ends) (opens : Bool)  :
+    Erases (fictionet_layer_tcp.Tcp.flush_resets_first memoryMemoryInst self «at» ends opens) (Tcp.flush_resets_first memoryMemoryInst self «at» ends opens) :=
+  Erases.of (Tcp.flush_resets_first.up memoryMemoryInst self «at» ends opens) (Tcp.flush_resets_first.down memoryMemoryInst self «at» ends opens)
 
 end fictionet_layer_tcp.Counted

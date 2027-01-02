@@ -16,16 +16,6 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-private theorem hard_closed {iR iM eR eM} {row next : conn.Conn Bf Rn}
-    (run : icmp.Conn.hard_icmp_close iR iM eR eM row = ok next) :
-    next.incarnation.state = .Closed ∨ next.incarnation.state = .Listen := by
-  cases TcpLayerHardIcmpClose.hard_icmp_close_to_run iR iM eR eM run with
-  | listen _ back refresh =>
-    exact .inr (by rw [TcpLayerLate.refreshed_state refresh, TcpLayerLate.listening_row back])
-  | close _ closed _ _ refresh =>
-    have state := TcpLayerLate.closed_row closed
-    exact .inl (by rw [TcpLayerLate.refreshed_state refresh]; exact state)
-
 theorem ArriveSteps.report {alone : Prop} {key : Array U8 32#usize} {micros now : U64}
     {Ready Taken : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
     {At : Usize → Prop} {opens : conn.Ends → Prop} (steps : ArriveSteps mem alone key micros now Ready Taken At opens)
@@ -99,7 +89,7 @@ theorem ArriveSteps.report {alone : Prop} {key : Array U8 32#usize} {micros now 
         | Abort =>
           obtain rfl := Library.ok_inj flag
           exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior, (absurd rfl ·),
-            fun _ => hard_closed closed⟩
+            fun _ => TcpLayerLate.hard_closed closed⟩
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run <;> obtain rfl := Library.ok_inj run <;>

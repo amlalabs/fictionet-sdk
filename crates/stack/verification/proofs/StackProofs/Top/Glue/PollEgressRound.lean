@@ -2,8 +2,6 @@ import Library
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
-import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
-import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn_full
 import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
@@ -48,10 +46,7 @@ inductive EgressAdvance (S : Type) where
   | next (state : S) (changed : Bool)
   | stop (state : S) (changed : Bool) (ended : EgressEnd)
 
-/-- One round, with the recursive and terminal continuations left open.
-The retry leg sends the lower frame first and drains any remaining lower
-frames. Whether or not the device had room for them, it runs the UDP pull when
-TCP has the next turn. -/
+/-- One round, with the recursive and terminal continuations left open. -/
 def egressRoundBody {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -70,26 +65,11 @@ def egressRoundBody {Out : Type}
   let ready := { s with sockets := { s.sockets with tcp := { s.sockets.tcp with now := tick }, udp := udpState } }
   if due || waits then
     let (went, ifaceState, dev, socketSet, marked) ← iface.egress.InterfaceOf.turn
-      isIp lm.mem im.mem driver tcp udp ready.ifaceState now ready.dev ready.sockets (due, waits) changed
+      isIp false lm.mem im.mem driver tcp udp ready.ifaceState now ready.dev ready.sockets (due, waits) changed
     let turned := { ready with ifaceState, dev, sockets := socketSet }
     match went with
     | .Sent => next turned true
-    | .Retry =>
-      let (lower, stack, nextDev) ← iface.egress.InterfaceOf.lower_step
-        lm.mem im.mem driver turned.ifaceState.stack now turned.dev
-      let lowerState := { turned with ifaceState := { turned.ifaceState with stack }, dev := nextDev }
-      match lower with
-      | .Sent =>
-        let (continues, ifaceState, dev, marked) ← iface.egress.InterfaceOf.lower_drain
-          lm.mem im.mem driver lowerState.ifaceState now lowerState.dev true
-        let drained := { lowerState with ifaceState, dev }
-        let sockets ← pullAfterRetry udp drained
-        if continues then next { drained with sockets } marked else stop { drained with sockets } marked .full
-      | .Retry => stop lowerState true .again
-      | .Nothing => stop lowerState true .again
-      | .Full =>
-        let sockets ← pullAfterRetry udp lowerState
-        stop { lowerState with sockets } true .full
+    | .Retry => stop turned marked .again
     | .Nothing => stop turned marked (.quiet waits)
     | .Full => stop turned marked (.ofTurn turned.ifaceState)
   else stop ready changed (.quiet false)
@@ -133,19 +113,7 @@ theorem egressRound_bind {Out : Type}
     funext receipt
     obtain ⟨went, state, dev, socketSet, marked⟩ := receipt
     simp only [uncurry_apply_pair]
-    cases went <;> simp only [Std.bind_ok, Std.bind_assoc]
-    congr 1
-    funext lowered
-    obtain ⟨answer, stack, nextDev⟩ := lowered
-    simp only [uncurry_apply_pair]
-    cases answer <;> simp only [Std.bind_ok, Std.bind_assoc]
-    congr 1
-    funext drained
-    obtain ⟨continues, state, dev, marked⟩ := drained
-    simp only [uncurry_apply_pair, Std.bind_assoc]
-    congr 1
-    funext socketSet
-    cases continues <;> simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+    cases went <;> simp only [Std.bind_ok]
   · simp only [ready, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
 
 theorem choose_either {Out : Type} (a b : Bool) (yes no : Out) :
@@ -167,7 +135,7 @@ theorem egress_until_blocked_unroll
         let (answer, out) ← ended.settle tcp udp stop marked
         ok (answer, out.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, EgressEnd.settle_ofTurn]
+  simp only [egressRoundBody, choose_either, EgressState.toTuple, EgressEnd.settle_ofTurn]
   simp only [EgressEnd.settle, Std.bind_ok, Std.bind_assoc]
   congr 1
 

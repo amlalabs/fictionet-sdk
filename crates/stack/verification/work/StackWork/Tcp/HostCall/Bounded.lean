@@ -22,7 +22,7 @@ theorem tcp_host_call_bounded (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.host_call mem s now call)
       (hostCallBound n.val ((owedLaw laws).view s.owed).length) :=
-  (fictionet_layer_tcp.Counted.Tcp.host_call.work mem s now call
+  (fictionet_layer_tcp.Counted.Tcp.host_call.work mem laws s now call
     (O := ((owedLaw laws).view s.owed).length) (step_clock_count hn)
     (step_clock_owed laws)).mono (by unfold hostCallBound; bound_le)
 

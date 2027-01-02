@@ -21,7 +21,7 @@ open StackGlue.Poll
 /-- What the program set of the interface, the frames that came, what the last polls left, the neighbours named and
 the polls made, as the ledger has them. -/
 def Program.settings (g : Program) :=
-  (g.limit, g.anyIp, g.groups, g.got, g.asked, g.routes, g.routesSet, g.settledAt, g.idle, g.named, g.polledAt)
+  (g.limit, g.anyIp, g.groups, g.got, g.asked, g.routes, g.routesSet, g.settledAt, g.since, g.named, g.polledAt)
 
 /-- The settings, and the datagrams whose permission was withdrawn. -/
 def Program.kept (g : Program) := (g.settings, g.stale)
@@ -94,6 +94,12 @@ theorem TellsOne.groups {o : Offsets} {s : Settings} {r more : Records} {g told 
 
 theorem TellsOne.got {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
     (tells : TellsOne o s r more g told step) : told.got = g.got := congrArg (·.2.2.2.1) tells.settings
+
+theorem TellsOne.routes {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) : told.routes = g.routes := congrArg (·.2.2.2.2.2.1) tells.settings
+
+theorem TellsOne.since {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) : told.since = g.since := congrArg (·.2.2.2.2.2.2.2.2.1) tells.settings
 
 theorem TellsOne.named {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
     (tells : TellsOne o s r more g told step) : told.named = g.named := congrArg (·.2.2.2.2.2.2.2.2.2.1) tells.settings

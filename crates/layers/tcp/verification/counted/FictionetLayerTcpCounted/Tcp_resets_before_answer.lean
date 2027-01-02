@@ -5,6 +5,7 @@ import all FictionetLayerTcp.Groups.Tcp_resets_before_answer
 public import FictionetLayerTcpCounted.Tcp_find_filed
 public import FictionetLayerTcpCounted.Tcp_find_for
 public import FictionetLayerTcpCounted.Tcp_flush_resets_first_loop
+public import FictionetLayerTcpCounted.Tcp_may_open_from
 public import FictionetLayerTcpCounted.Tcp_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.Tcp_tick_row_for_take
@@ -80,7 +81,9 @@ def Tcp.resets_before_answer
     if i4 > i6
     then _root_.Counted.C.pure (false, self2)
     else
-      let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+      let opens ← Tcp.may_open_from memoryMemoryInst self2 found1
+      let self3 ←
+        Tcp.flush_resets_first memoryMemoryInst self2 no_row ends opens
       _root_.Counted.C.pure (true, self3)
   else
     let b1 ←
@@ -100,7 +103,9 @@ def Tcp.resets_before_answer
       if i4 > i6
       then _root_.Counted.C.pure (false, self2)
       else
-        let self3 ← Tcp.flush_resets_first memoryMemoryInst self2 no_row ends
+        let opens ← Tcp.may_open_from memoryMemoryInst self2 found1
+        let self3 ←
+          Tcp.flush_resets_first memoryMemoryInst self2 no_row ends opens
         _root_.Counted.C.pure (true, self3)
     else _root_.Counted.C.pure (true, self2)
 
@@ -120,6 +125,7 @@ theorem Tcp.resets_before_answer.up
   have := @fictionet_layer_tcp.Counted.Tcp.tick_row_for_take.up
   have := @fictionet_layer_tcp.Counted.asks_to_open.up
   have := @fictionet_layer_tcp.Counted.Tcp.resets_first.up
+  have := @fictionet_layer_tcp.Counted.Tcp.may_open_from.up
   have := @fictionet_layer_tcp.Counted.Tcp.flush_resets_first.up
   have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirms_cookie.up
   unfold fictionet_layer_tcp.Tcp.resets_before_answer Tcp.resets_before_answer
@@ -141,6 +147,7 @@ theorem Tcp.resets_before_answer.down
   have := @fictionet_layer_tcp.Counted.Tcp.tick_row_for_take.down
   have := @fictionet_layer_tcp.Counted.asks_to_open.down
   have := @fictionet_layer_tcp.Counted.Tcp.resets_first.down
+  have := @fictionet_layer_tcp.Counted.Tcp.may_open_from.down
   have := @fictionet_layer_tcp.Counted.Tcp.flush_resets_first.down
   have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirms_cookie.down
   unfold fictionet_layer_tcp.Tcp.resets_before_answer Tcp.resets_before_answer

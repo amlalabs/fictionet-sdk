@@ -33,7 +33,7 @@ def Tcp.write_chosen
   | Prepared.Nothing => _root_.Counted.C.pure (self1, out)
   | Prepared.Reset =>
     let (self2, out1) ← Tcp.write_reset memoryMemoryInst self1 out
-    _root_.Counted.C.pure ({ self2 with prepared := Prepared.Nothing }, out1)
+    _root_.Counted.C.pure ({ self2 with reply_last := true, prepared := Prepared.Nothing }, out1)
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -73,11 +73,24 @@ def Tcp.write_chosen
         t)
     if next < i
     then
-      _root_.Counted.C.pure ({ self1 with rows := t, turn := next, prepared := Prepared.Nothing },
-        out1)
+      _root_.Counted.C.pure
+        ({
+           self1
+             with
+             rows := t,
+             reply_last := false,
+             turn := next,
+             prepared := Prepared.Nothing
+         }, out1)
     else
       _root_.Counted.C.pure
-        ({ self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing
+        ({
+           self1
+             with
+             rows := t,
+             reply_last := false,
+             turn := 0#usize,
+             prepared := Prepared.Nothing
          }, out1)
 
 theorem Tcp.write_chosen.up

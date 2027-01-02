@@ -49,7 +49,7 @@ private theorem receive_frames_along (along : IpAlong (lm := lm) tcp udp medium 
     rw [deliver_branch_eq isIp acquiring tcp udp s.stack set frame fun plain => by
       obtain ⟨ip, ethernet, _⟩ := medium_of_isIpMediumBool (branch plain)
       rw [on]; exact ⟨ip, ethernet⟩] at delivered
-    obtain ⟨frames, trace, there⟩ := ih ((deliver_frame_keeps_fields _ delivered).2.2.trans on)
+    obtain ⟨frames, trace, there⟩ := ih ((deliver_frame_keeps_fields _ delivered).2.2.2.trans on)
       (along.frame on delivered ready)
     exact ⟨frame :: frames, .frame some_ release trace, by simpa using there⟩
 

@@ -92,14 +92,14 @@ private theorem choose_len_row_deferred_facts
     obtain ⟨hs2_clk, _, hs2_da, hs2_cnt⟩ := hs2_fields
     by_cases how : s2.owed_len > 0#usize
     · rw [ite_eq_left how] at hcl
-      obtain ⟨behind, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hprep
+      obtain ⟨behind, prepared, reply, _, s3, -, rfl, hcold⟩ := (TcpEffect.Tcp.chooseOwing_run hcl).of_row hprep
       obtain ⟨at0, hat0_lt, hcold⟩ := TcpLayerColdWalk.of_run (by exact hs2_cnt) hcold
       rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hcold
       obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
         choose_rows_cold_loop_row_deferred_facts mem hRows count.val _ s3
-          (effNow s now) count at0 0#usize _ (by simp) hat0_lt hcold ridx _ rfl
+          (effNow s now) reply count at0 0#usize _ (by simp) hat0_lt hcold ridx _ rfl
       have heff_s2 := effNow_self_of_clock_eq
-        ({ s2 with owed_behind := behind, prepared := .Nothing } : Tcp M Bf Rn Rw Ow)
+        ({ s2 with owed_behind := behind, prepared := prepared } : Tcp M Bf Rn Rw Ow)
         (effNow s now) hs2_clk
       rw [heff_s2] at hclk3 hnow
       exact ⟨hridx_lt, hclk3, fun hne => hda3.trans (hs2_da (hdm3 ▸ hne)), c, hc, hlive, hnow, hseat⟩

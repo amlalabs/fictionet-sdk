@@ -134,7 +134,7 @@ import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataQuietArrivePlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataDueArrivePlus
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.OwesReply
 import TcpLayer.Inv.FreeToAnswer
 
 open Aeneas Aeneas.Std Result
@@ -256,8 +256,8 @@ theorem arrive_openData_plus
           live.2.2 idle armed hold
     exact openData_due_arrive_plus (v6ev := v6ev) now proto dg src dst net bytes decoded sy slot row hasFin
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
-      (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-        now H.toRel pos (prepareTotal now H))
+      (fun pos => TcpLayerTopRowsInvPlusPrepare.owes_reply_plus
+        now H pos (prepareTotal now))
       (fun _ => deferred)
       (fun defDue _ =>
         TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus reads rowsPlus

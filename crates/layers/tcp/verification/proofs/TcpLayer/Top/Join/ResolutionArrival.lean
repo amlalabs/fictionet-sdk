@@ -158,13 +158,13 @@ private theorem take (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw 
       RowsRel mem Ready origin host :=
     steps.then_ held (.of_reads steps.refl start.1 fun i => .inl (start.2 i))
   cases segmentRoute_of_take laws run with
-  | general start shown named run rows =>
-    refine taken_rows (steps.take_general_looked laws (fun one' decoded decode => ?_)
-      (congrArg (·.2.2) shown) (moved start) run) rows.symm
+  | general start shown named run =>
+    refine steps.take_general_looked laws (fun one' decoded decode => ?_)
+      (congrArg (·.2.2.2) shown) (moved start) run
     obtain ⟨none_, sole⟩ := one one'
     have sole {net sp dp} := start.one (sole net sp dp)
-    exact ⟨(congrArg Prod.fst shown).trans none_, fun _ _ slot matched =>
-      (named decoded decode sole).trans (TcpLayerFlow.find_for_of_matched laws.rows sole slot matched)⟩
+    exact { key := (congrArg Prod.fst shown).trans none_, named := fun _ _ slot matched =>
+      (named decoded decode sole).trans (TcpLayerFlow.find_for_of_matched laws.rows sole slot matched) }
   | predicted start _ _ run rows => exact taken_rows (steps.answered laws (moved start) run) rows.symm
 
 /-- The rows over a segment. -/
@@ -181,8 +181,8 @@ private theorem arrive_transport_ready (laws : TcpStorageLaws mem) {before after
 
 /-- Rows give the resets that they owe to the host. -/
 theorem flush_resets_first (steps : TransportSteps mem alone key micros now Ready Taken At opens) (laws : TcpStorageLaws mem)
-    {before after : Tcp M Bf Rn Rw Ow} {row ends} (held : RowsRel mem Ready origin before)
-    (run : Tcp.flush_resets_first mem before row ends = ok after) : RowsRel mem Ready origin after :=
+    {before after : Tcp M Bf Rn Rw Ow} {row ends opens} (held : RowsRel mem Ready origin before)
+    (run : Tcp.flush_resets_first mem before row ends opens = ok after) : RowsRel mem Ready origin after :=
   steps.then_ held ((RowsRel.of_resetsTaken (TcpLayerTier1.resetsTaken_of_flush_first laws run)).mono fun _ old _ same =>
     same.elim (· ▸ steps.refl _ _) (· ▸ steps.flushed _ old))
 
@@ -218,10 +218,10 @@ private theorem synSent (laws : TcpStorageLaws mem) : TransportSteps mem False k
   ticked run := ⟨(ArriveSteps.holders (key := key) (micros := micros)).ticked (i := 0#usize) (At := fun _ => True) run,
       fun opened live =>
     (TcpEffect.tick_syn_sent_marker run opened).resolve_left live⟩
-  seated _ _ held listens _ := ⟨held, fun opened _ => by cases listens.symm.trans opened⟩
+  seated _ _ held listens _ _ := ⟨held, fun opened _ => by cases listens.symm.trans opened⟩
   flushed _ _ := ⟨.of_waiter (by keeps_row), fun opened _ => ⟨opened, rfl⟩⟩
   ended held closed _ := ⟨held.mono fun _ => False.elim, fun _ live => (live closed).elim⟩
-  segment _ held _ run settle := ⟨held, fun opened live =>
+  segment _ _ held _ run settle := ⟨held, fun opened live =>
     have written := TcpEffect.settle_taken_syn_marker settle
     written.2.trans (TcpEffect.arrive_row_with_mtu_syn_sent_marker TcpEffect.arrive_text_waiter run opened
       (fun closed => live (written.1.trans closed)))⟩

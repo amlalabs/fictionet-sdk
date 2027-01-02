@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.AskTotal
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
 import LinkLayer.Lemmas.Nd.Bridge.Base.LiveRow
@@ -34,7 +35,7 @@ consumed by `LinkLayerTop`:
 6. `resolve6_top_spec`: `discovery.Link.resolve6` with `CleanAt`, `Busy`, and `wake ≠ U64.max`.
 7. `arrive_dispatch_top_spec`: `lm.takes.arrive` with `CleanAt` and exact refused-control readback.
 
-This file: `prepare_prefix_spec`, `owes_of_prepare_prefix_ready`. -/
+This file: `prepare_prefix_spec`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCore
@@ -92,84 +93,5 @@ theorem prepare_prefix_spec {c : _root_.Link.Calls.Config}
     exact ⟨s_t, s_p, q_p, hs_t, by rw [ite_eq_left hpos, ← hs_t_now]; exact hpr,
       hs_t_now, hnow_p.trans hs_t_now, inv_p⟩
   · exact ⟨s_t, s_t, q_t, hs_t, by rw [ite_eq_right hpos], hs_t_now, hs_t_now, inv_t⟩
-
-/-- Unconditional `OwesPrepare` readback on `prepare`'s actual post-timer and post-prune state
-`(s_t, s_p)`, with zero `max s.now now + 1 < U64.max` clock-margin hypothesis: whenever `s_p` has
-any owed frame (`0 < s_p.owed_len.val`), or any ready due ND frame (`nd_ready_len > 0`), or any
-ready due ARP request (`request_header = some`), `Machines.Calls.OwesPrepare lm.takes s now`
-holds. -/
-theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
-    {s s_t s_p : lm.State} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64)
-    (ht : let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t)
-    (hpr : let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s_t.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t s1.now else ok s_t) = ok s_p)
-    (hready_branch :
-      0 < s_p.owed_len.val ∨
-      (let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
-       ∃ len : Usize, s1.now ≥ s_p.due ∧ discovery.Link.nd_ready_len lm.mem s_p s1.now = ok len ∧ 0 < len.val) ∨
-      (let s1 : lm.State := { s with now := if callNow now > s.now then callNow now else s.now };
-       ∃ hd s_req, s1.now ≥ s_p.arp_due ∧
-         (if s1.now ≥ s_p.due then
-            (do let due ← discovery.Link.next_due lm.mem s_p; Link.request_header lm.mem { s_p with due := due })
-          else Link.request_header lm.mem s_p) = ok (some hd, s_req))) :
-    Machines.Calls.OwesPrepare lm.takes s now ∨ LinkEffect.deferredAt s_p.deferred s_p.now = true := by
-  let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : lm.State := { s with now := now1 }
-  obtain ⟨s_t', s_p', q_p, ht', hpr', _, hs_p_now, inv_p⟩ := prepare_prefix_spec inv now
-  have hs_t_eq : s_t' = s_t := by
-    have h1 : (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t := ht
-    have h2 : (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok s_t' := ht'
-    rw [h1, ok.injEq] at h2; exact h2.symm
-  subst hs_t_eq
-  have hs_p_eq : s_p' = s_p := by
-    have h1 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t' s1.now else ok s_t') = ok s_p := hpr
-    have h2 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed lm.mem s_t' s1.now else ok s_t') = ok s_p' := hpr'
-    rw [h1, ok.injEq] at h2; exact h2.symm
-  subst hs_p_eq
-  have settle : LinkEffect.PrepareSettle lm.mem s now s1 s_t' s_p' :=
-    { advance := advance_spec s now, timers := LinkEffect.timers_of_ite lm.mem (s1 := s1) ht'
-      prune := LinkEffect.prune_of_ite lm.mem (s2 := s_t') (now := s1.now) hpr' }
-  have prepared : ∀ {header s'}, LinkEffect.PrepareRun lm.mem s now header s' →
-      lm.takes.LayerInst.prepare s now = ok (header, s') := fun run =>
-    (LinkEffect.prepare_effect lm.mem s now _ _).mpr run
-  by_cases hheld : LinkEffect.deferredAt s_p'.deferred s_p'.now = true
-  · exact Or.inr hheld
-  have hdef : LinkEffect.deferredAt s_p'.deferred s_p'.now = false := by simpa using hheld
-  refine Or.inl ?_
-  by_cases hready_eq : s_p'.owed_len = 0#usize
-  · rcases hready_branch with hpos | ⟨len, hdue, hlen_ok, hlen_pos⟩ | ⟨hd, s_req, harp, hreq⟩
-    · rw [hready_eq] at hpos; simp at hpos
-    · have hlen_gt : len > 0#usize := hlen_pos
-      exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
-        prepared (.nd settle hdef hready_eq hdue hlen_ok hlen_gt)⟩
-    · have hnot_lt_arp : ¬ (s1.now < s_p'.arp_due) := by
-        intro hlt
-        have h1 : s1.now.val < s_p'.arp_due.val := hlt
-        have h2 : s_p'.arp_due.val ≤ s1.now.val := harp
-        omega
-      by_cases hdue : s1.now ≥ s_p'.due
-      · obtain ⟨len, _, _, _, _, lenPost⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
-        by_cases hpos : len > 0#usize
-        · exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
-            prepared (.nd settle hdef hready_eq hdue lenPost.len_run hpos)⟩
-        · obtain ⟨due, hdue_ok, -, -⟩ := LinkLayerNdCore.next_due_spec s_p' inv_p.own_len_le
-          have hreq' : Link.request_header lm.mem { s_p' with due := due } = ok (some hd, s_req) := by
-            dsimp only at hreq
-            rw [ite_eq_left hdue, hdue_ok, Std.bind_ok] at hreq
-            exact hreq
-          exact ⟨hd, s_req,
-            prepared (.due settle hdef hready_eq hdue lenPost.len_run hpos hdue_ok (.request hnot_lt_arp hreq'))⟩
-      · have hreq' : Link.request_header lm.mem s_p' = ok (some hd, s_req) := by
-          dsimp only at hreq
-          rw [ite_eq_right hdue] at hreq
-          exact hreq
-        exact ⟨hd, s_req, prepared (.idle settle hdef hready_eq hdue (.request hnot_lt_arp hreq'))⟩
-  · obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s_p'.owed.to_slice s_p'.owed_start
-        (by simp [Slice.length, Array.val_to_slice]; exact inv_p.owed_start_lt))
-    obtain ⟨len, lenPost⟩ := owed_len_of_spec o
-    refine ⟨{ len := len, requested := (), least := 0#usize }, s_p', ?_⟩
-    exact prepared (.owed settle hdef hready_eq (mem_owed_ref s_p'.owed) ho lenPost.run)
 
 end LinkLayerNdBridge

@@ -339,11 +339,11 @@ private theorem of_choose_walk (laws : TcpStorageLaws mem) {now : U64} (by_ : no
       · rename_i continues
         exact ih nextInside (by have := shortens continues; omega) hqMid run
 
-private theorem of_cold_walk (laws : TcpStorageLaws mem) {now : U64} (by_ : now.val ≤ t)
+private theorem of_cold_walk (laws : TcpStorageLaws mem) {now : U64} (by_ : now.val ≤ t) {reply : Bool}
     {count : Usize} (fuel : Nat) {cur after : Tcp M Bf Rn Rw Ow} {i seen : Usize}
     {result : Option (Usize × Usize)} (remaining : count.val - seen.val ≤ fuel)
     (quiet : QuietUnput mem t nm cur)
-    (run : Tcp.choose_rows_cold_loop mem cur now count i seen = ok (result, after)) :
+    (run : Tcp.choose_rows_cold_loop mem cur now reply count i seen = ok (result, after)) :
     QuietUnput mem t nm after ∧
       (∀ j len, result = some (j, len) → NotPreparedFor mem nm { after with prepared := .Row j }) := by
   induction fuel generalizing cur i seen with
@@ -354,23 +354,16 @@ private theorem of_cold_walk (laws : TcpStorageLaws mem) {now : U64} (by_ : now.
     obtain ⟨hRes, rfl⟩ := Library.ok_pair_inj run
     exact ⟨quiet, fun _ _ h => by cases hRes.trans h⟩
   | succ fuel ih =>
-    have stepNext : ∀ {cur' : Tcp M Bf Rn Rw Ow}, QuietUnput mem t nm cur' →
-        (do
-          let seen' ← seen + 1#usize
-          let i' ← i + 1#usize
-          if i' = count then Tcp.choose_rows_cold_loop mem cur' now count 0#usize seen'
-          else Tcp.choose_rows_cold_loop mem cur' now count i' seen') = ok (result, after) →
+    have stepNext {cur' : Tcp M Bf Rn Rw Ow} (kept : QuietUnput mem t nm cur')
+        (run : TcpEffect.Tcp.coldNext mem cur' now reply count i seen = ok (result, after)) :
         QuietUnput mem t nm after ∧
           (∀ j len, result = some (j, len) → NotPreparedFor mem nm { after with prepared := .Row j }) := by
-      intro cur' hq' hRun
-      obtain ⟨_, advance, hRun⟩ := Library.bind_ok_inv hRun
-      obtain ⟨_, _, hRun⟩ := Library.bind_ok_inv hRun
-      have seenVal := TcpLayerScoreboard.add_ok _ _ _ advance
-      change _ = seen.val + 1 at seenVal
-      split at hRun <;> exact ih (by omega) hq' hRun
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at run
-    split at run
-    · obtain ⟨⟨choice, mid⟩, hSlot, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, more, -, run⟩ := TcpEffect.Tcp.coldNext_run run
+      exact ih (by omega) kept run
+    by_cases inside : seen < count
+    · rcases TcpEffect.Tcp.cold_round inside run with ⟨-, run⟩ | ⟨-, run⟩
+      · exact stepNext quiet run
+      obtain ⟨⟨choice, mid⟩, hSlot, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       obtain ⟨hqMid, hNpMid⟩ := of_choose_slot laws quiet by_ hSlot
       cases choice with
@@ -413,7 +406,8 @@ private theorem of_cold_walk (laws : TcpStorageLaws mem) {now : U64} (by_ : now.
               dsimp only
               rw [← hPrep2]
               exact hNpRetried rfl row slot gen open_
-    · obtain ⟨hRes, rfl⟩ := Library.ok_pair_inj run
+    · rw [TcpEffect.Tcp.choose_rows_cold_loop_eq, ite_eq_right inside] at run
+      obtain ⟨hRes, rfl⟩ := Library.ok_pair_inj run
       exact ⟨quiet, fun _ _ h => by cases hRes.trans h⟩
 
 /-- Preparing output at a time up to `t` keeps a quiet connection quiet and never prepares it. -/
@@ -437,19 +431,19 @@ theorem QuietUnput.of_prepare (laws : TcpStorageLaws mem) (quiet : QuietUnput me
     obtain ⟨cleared, hClear, choose⟩ := Library.bind_ok_inv choose
     have hqCleared := of_clear_if_needed laws hqC hClear
     split at choose
-    · have walked {cur after : Tcp M Bf Rn Rw Ow} {row} (kept : QuietUnput mem t nm cur)
-          (hCold : Tcp.choose_rows_cold mem cur eff = ok (row, after)) : QuietUnput mem t nm after ∧
+    · have walked {cur after : Tcp M Bf Rn Rw Ow} {reply row} (kept : QuietUnput mem t nm cur)
+          (hCold : Tcp.choose_rows_cold mem cur eff reply = ok (row, after)) : QuietUnput mem t nm after ∧
           ∀ j len, row = some (j, len) → NotPreparedFor mem nm { after with prepared := .Row j } := by
         obtain ⟨count, counted, -⟩ := Library.bind_ok_inv hCold
         obtain ⟨_, -, hWalk⟩ := TcpLayerColdWalk.of_run counted hCold
         exact of_cold_walk laws hEff count.val (Nat.sub_le ..) kept hWalk
       refine ⟨(TcpEffect.Tcp.chooseOwing_run choose).keeps
         (fun _ _ _ _ kept => quiet_of_same_slot kept kept.1 rfl rfl)
-        (fun _ _ _ kept _ _ hCold => (walked kept hCold).1) hqCleared, ?_⟩
+        (fun _ _ _ _ kept _ _ hCold => (walked kept hCold).1) hqCleared, ?_⟩
       cases TcpEffect.Tcp.chooseOwing_run choose with
       | reply asked => cases asked; exact notPrep_of_ne nofun
       | row asked hCold =>
-        cases asked
+        cases asked <;>
         exact (walked (by exact quiet_of_same_slot hqCleared hqCleared.1 rfl rfl) hCold).2 _ _ rfl
       | after _ _ again => cases again <;> exact notPrep_of_ne nofun
     · obtain ⟨count, _, choose⟩ := Library.bind_ok_inv choose
@@ -542,7 +536,7 @@ private theorem choose_len_clock_le {now : U64} {chosen : Option Usize}
       rw [hClearClock hClear, hClkVal]
     split at run
     · refine (TcpEffect.Tcp.chooseOwing_run run).keeps (P := (·.clock.val ≤ max s.clock.val (callTime now)))
-        (fun _ _ _ _ kept => kept) (fun asked row t kept _ _ walk => ?_) (le_of_eq hClrVal)
+        (fun _ _ _ _ kept => kept) (fun _ _ _ _ kept _ _ walk => ?_) (le_of_eq hClrVal)
       have := (TcpLayerColdWalk.frame_of_run walk).clock_le
       rw [hEffVal] at this
       exact this.trans (Nat.max_le.mpr ⟨kept, le_rfl⟩)

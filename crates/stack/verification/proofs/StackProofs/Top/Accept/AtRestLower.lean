@@ -1,13 +1,17 @@
+import IpLayer.Top.RoutesRest
 import StackProofs.Top.Accept.AtRest
-import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.LinkStand
 import StackProofs.Top.Accept.WakeLeast
+import StackProofs.Top.Glue.PollRoutesClock
 
 /-! # Link and IP at rest
 
 `LowerAtRest state t`: the wake of Link and that of IP is never or past the millisecond `t`, and the stack's clock is not past
-`t`. A stack at rest has that (`Stood.lower`), and one whose poll ended at the most packets it has to send inside the host. -/
+`t`. A stack at rest has that (`AtRest.lower`), and one whose poll ended at the most packets it has to send inside the host. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop LinkLayerTop
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
@@ -55,8 +59,21 @@ theorem AtRest.lower (rest : AtRest state t) (reached : PublicReached p state m)
   obtain ⟨_, _, _, run, past, -⟩ := rest.layers selected
   exact ⟨rest.clock, fun _ also => Library.ok_inj (run.symm.trans also) ▸ past⟩
 
-theorem Stood.lower {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : Records} (stood : Stood o s n state m g r)
-    (rest : AtRest state t) : LowerAtRest state t :=
-  rest.lower stood.with_.reached stood.with_.table.ready
+/-- **At rest** neither the time of Link's next request nor that of a route comes before the rest. -/
+theorem AtRest.lower_waits {u : U64} (rest : AtRest state u.val) (reached : PublicReached p state m)
+    (table : TcpTableReady p.tcp state.sockets.tcp) (link : LinkStand state m) (small : u.val < U64.max) :
+    u.val < state.ifaceState.stack.link.arp_due.val ∧ RoutesRest (ipMem p.ip) state.ifaceState.stack.ip u := by
+  obtain ⟨_, _, due, linkPast, ip, ipPast⟩ := (rest.lower reached table).layers reached
+  obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [link.called.never_deferred]; exact nofun) due
+    (linkPast.elim (small.trans_eq ·.symm) id)
+  exact ⟨timer, .of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)⟩
+
+/-- So IP reads its routes as at the clock of the stack. -/
+theorem AtRest.routes_now {u : U64} (rest : AtRest state u.val) (reached : PublicReached p state m)
+    (table : TcpTableReady p.tcp state.sockets.tcp) (link : LinkStand state m) (small : u.val < U64.max) :
+    IpRoutesNow state.ifaceState.stack :=
+  ⟨rest.clock.trans_lt small, (rest.lower_waits reached table link small).2.at_ reached.lower.ready.ipClock rest.clock⟩
+
+#print axioms AtRest.lower_waits
 
 end StackAccept

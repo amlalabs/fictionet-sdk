@@ -59,7 +59,8 @@ structure LookedUp (a b : lm.State) : Prop where
   owed : b.owed_len = a.owed_len
   due : b.due = a.due
   wanted : ∀ n ∈ b.neighbours.val, isPending n.kept → n.want = .Yes
-  ready : a.unreachable_ms.val ≤ 3000 → ∀ n ∈ b.neighbours.val, restsUntil n ≤ whenReady n.asked 1000
+  holds : a.unreachable_ms.val ≤ 3000 → ∀ n ∈ b.neighbours.val,
+    HoldEnds b.now.val 3000 n ∧ (isPending n.kept → n.sent.val ≤ 3 ∧ (0 < n.sent.val → n.asked ≠ .Never))
 
 private theorem lookedUp (inv : StateInv c a q) {address : U32} (ran : Link.resolve4 lm.mem a a.now address = ok b) :
     LookedUp a b := by
@@ -67,7 +68,13 @@ private theorem lookedUp (inv : StateInv c a q) {address : U32} (ran : Link.reso
   obtain rfl := Library.ok_inj (ran.symm.trans post.run)
   exact ⟨rowsDue post.inv, congrArg (·.addresses_len) post.frame, congrArg (·.now) post.frame,
     congrArg (·.owed_len) post.frame, congrArg (·.due) post.frame, post.inv.nb_arp_unresolved_wanted,
-    fun hold _ => rests_until_ready post.inv ((congrArg (·.unreachable_ms.val) post.frame).trans_le hold)⟩
+    fun hold n member =>
+      have hold := (congrArg (·.unreachable_ms.val) post.frame).trans_le hold
+      ⟨(post.inv.nb_hold_ends n member).imp (·.trans (Nat.add_le_add_left hold _)) fun ends open_ some_ last asked =>
+        (ends open_ some_ last asked).trans (Nat.add_le_add_left hold _), fun open_ =>
+        (post.inv.nb_arp_attempts n member open_).imp_right fun history some_ never => by
+          obtain ⟨_, asked⟩ := (history some_).2
+          exact nomatch never.symm.trans asked.asked⟩⟩
 
 theorem EthernetAt.want (eth : EthernetAt a) (same : now.val ≤ a.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)

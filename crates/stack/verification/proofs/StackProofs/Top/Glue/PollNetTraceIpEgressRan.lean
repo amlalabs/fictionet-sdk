@@ -15,29 +15,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
 
-theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : stackOn! p.link p.ip} {dev dev' : p.D}
-    {marked continues changed : Bool} (run : LowerDrain p.driver now s dev marked s' dev' continues changed) :
-    ∃ steps, LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) s.ip s'.ip := by
-  induction run with
-  | idle step | retry step | blocked step =>
-    obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
-    exact ⟨_, .last (s := ⟨{ i with stack := _ }, _, set⟩) step (by simp [GoesOn, Eased.not_pressed, *]) made, ran.step⟩
-  | sent step _ ih | dropped step _ _ ih =>
-    obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
-    obtain ⟨_, then_, after⟩ := ih
-    exact ⟨_, .next (s := ⟨{ i with stack := _ }, _, set⟩) step (by simp [GoesOn, *]) made then_,
-      (ran.step (kind := .lower _)).steps after⟩
-
-/-- A lower step, and the drain after it if it sent. -/
-theorem lower_step_then (set : p.Sockets) {i : p.Iface} {s' s'' : stackOn! p.link p.ip} {dev dev' dev'' : p.D}
-    {continues changed : Bool}
-    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (.Sent, s', dev'))
-    (drain : LowerDrain p.driver now s' dev' true s'' dev'' continues changed) :
-    ∃ steps, RetrySteps p now ⟨i, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) i.stack.ip s''.ip := by
-  obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
-  obtain ⟨_, then_, after⟩ := lower_drain_steps i set drain
-  exact ⟨_, .drain (s := ⟨i, dev, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
-
 theorem tcp_turn_run_steps {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set sent s' dev' set' finalSent went) :
     ∃ steps, TcpTurnSteps p isIp now udpMay ⟨s, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) s.stack.ip s'.stack.ip := by
@@ -78,107 +55,123 @@ private theorem tcp_turn_steps {udpMay changed changed' : Bool} {s s' : p.State}
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
     ∃ steps, TcpTurnSteps p isIp now udpMay s steps ∧
       IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
+  obtain ⟨_, _, _⟩ := s'
   obtain ⟨_, _, _, run, _⟩ := tcp_turn_to_run run
-  exact tcp_turn_run_steps run
+  exact have ⟨_, made, ran⟩ := tcp_turn_run_steps run; ⟨_, made, ran⟩
 
 private theorem udp_turn_steps {tcpDue changed changed' : Bool} {s s' : p.State} {went : iface.Went}
     (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets tcpDue changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
     ∃ steps, UdpTurnSteps p isIp now tcpDue s steps ∧
       IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
+  obtain ⟨_, _, _⟩ := s'
   obtain ⟨_, run, _⟩ := udp_turn_to_run run
-  exact udp_turn_run_steps run
+  exact have ⟨_, made, ran⟩ := udp_turn_run_steps run; ⟨_, made, ran⟩
 
-theorem turn_steps {due may changed marked : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may) changed =
-      ok (went, s'.ifaceState, s'.dev, s'.sockets, marked)) :
-    ∃ steps, TurnSteps p isIp now due may changed s steps ∧
-      IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
-  unfold iface.egress.InterfaceOf.turn at run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨first, order, run⟩ := Library.bind_ok_inv run
-  cases first with
+/-- A leg of a turn makes its steps where it is asked. -/
+private theorem leg_steps {asked changed marked : Bool} {leg} {s out : p.State} {went : iface.Went}
+    {Made : List (IpStepMade p.ip p.TransportTurn) → Prop}
+    (run : (if asked then leg else ok (.Nothing, s.ifaceState, s.dev, s.sockets, changed)) =
+      ok (went, out.ifaceState, out.dev, out.sockets, marked))
+    (steps : leg = ok (went, out.ifaceState, out.dev, out.sockets, marked) →
+      ∃ steps, Made steps ∧ IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip) :
+    ∃ steps, StepsWhen (asked = true) Made steps ∧
+      IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  cases asked with
   | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨⟨i, d, set, ch, went₁⟩, one, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨a, whenA, ranA, half⟩ : ∃ a, StepsWhen (due = true) (TcpTurnSteps p isIp now may s) a ∧
-        IpCallsRan (ipCallsOf a) s.ifaceState.stack.ip i.stack.ip ∧
-        (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
-          changed else ok (.Nothing, s.ifaceState, s.dev, s.sockets, changed)) = ok (went₁, i, d, set, ch) := by
-      cases due with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at one ⊢
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
-        exact ⟨[], ⟨nofun, fun _ => rfl⟩, .none _, rfl, rfl, rfl, rfl, rfl⟩
-      | true =>
-        simp only [↓reduceIte] at one ⊢
-        obtain ⟨⟨_, _, _, _, _⟩, ran, one⟩ := Library.bind_ok_inv one
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at one
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
-        obtain ⟨a, made, after⟩ := tcp_turn_steps (s' := ⟨_, _, _⟩) ran
-        exact ⟨a, ⟨fun _ => made, fun no => (no trivial).elim⟩, after, ran⟩
-    obtain ⟨b, whenB, ranB⟩ : ∃ b, StepsWhen (went₁ = .Nothing ∧ may = true) (UdpTurnSteps p isIp now false ⟨i, d, set⟩) b ∧
-        IpCallsRan (ipCallsOf b) i.stack.ip s'.ifaceState.stack.ip := by
-      have stays (no : ¬ (went₁ = .Nothing ∧ may = true)) (same : i = s'.ifaceState) :
-          ∃ b, StepsWhen (went₁ = .Nothing ∧ may = true) (UdpTurnSteps p isIp now false ⟨i, d, set⟩) b ∧
-            IpCallsRan (ipCallsOf b) i.stack.ip s'.ifaceState.stack.ip :=
-        ⟨[], ⟨fun yes => (no yes).elim, fun _ => rfl⟩, same ▸ .none _⟩
-      cases went₁ with
-      | Nothing =>
-        cases may with
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨b, made, after⟩ := udp_turn_steps (s := ⟨i, d, set⟩) run
-          exact ⟨b, ⟨fun _ => made, fun no => (no ⟨rfl, rfl⟩).elim⟩, after⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
-          exact stays (by exact nofun) run.2.1
-      | Sent | Retry | Full =>
-        simp only [ok.injEq, Prod.mk.injEq] at run
-        exact stays (by exact nofun) run.2.1
-    exact ⟨_, .tcpFirst (mid := ⟨i, d, set⟩) order half whenA whenB, ranA.steps ranB⟩
+    obtain ⟨_, made, ran⟩ := steps run
+    exact ⟨_, ⟨fun _ => made, fun no => (no rfl).elim⟩, ran⟩
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨⟨i, d, set, ch, went₁⟩, one, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨a, whenA, ranA, half⟩ : ∃ a, StepsWhen (may = true) (UdpTurnSteps p isIp now due s) a ∧
-        IpCallsRan (ipCallsOf a) s.ifaceState.stack.ip i.stack.ip ∧
-        (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
-          changed else ok (.Nothing, s.ifaceState, s.dev, s.sockets, changed)) = ok (went₁, i, d, set, ch) := by
-      cases may with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at one ⊢
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
-        exact ⟨[], ⟨nofun, fun _ => rfl⟩, .none _, rfl, rfl, rfl, rfl, rfl⟩
-      | true =>
-        simp only [↓reduceIte] at one ⊢
-        obtain ⟨⟨_, _, _, _, _⟩, ran, one⟩ := Library.bind_ok_inv one
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at one
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
-        obtain ⟨a, made, after⟩ := udp_turn_steps (s' := ⟨_, _, _⟩) ran
-        exact ⟨a, ⟨fun _ => made, fun no => (no trivial).elim⟩, after, ran⟩
-    obtain ⟨b, whenB, ranB⟩ : ∃ b, StepsWhen (went₁ = .Nothing ∧ due = true) (TcpTurnSteps p isIp now false ⟨i, d, set⟩) b ∧
-        IpCallsRan (ipCallsOf b) i.stack.ip s'.ifaceState.stack.ip := by
-      have stays (no : ¬ (went₁ = .Nothing ∧ due = true)) (same : i = s'.ifaceState) :
-          ∃ b, StepsWhen (went₁ = .Nothing ∧ due = true) (TcpTurnSteps p isIp now false ⟨i, d, set⟩) b ∧
-            IpCallsRan (ipCallsOf b) i.stack.ip s'.ifaceState.stack.ip :=
-        ⟨[], ⟨fun yes => (no yes).elim, fun _ => rfl⟩, same ▸ .none _⟩
-      cases went₁ with
-      | Nothing =>
-        cases due with
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨b, made, after⟩ := tcp_turn_steps (s := ⟨i, d, set⟩) run
-          exact ⟨b, ⟨fun _ => made, fun no => (no ⟨rfl, rfl⟩).elim⟩, after⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
-          exact stays (by exact nofun) run.2.1
-      | Sent | Retry | Full =>
-        simp only [ok.injEq, Prod.mk.injEq] at run
-        exact stays (by exact nofun) run.2.1
-    exact ⟨_, .udpFirst (mid := ⟨i, d, set⟩) order half whenA whenB, ranA.steps ranB⟩
+    have same : s.ifaceState = out.ifaceState := congrArg (·.2.1) (Library.ok_inj run)
+    exact ⟨[], ⟨nofun, fun _ => rfl⟩, same ▸ .none _⟩
 
-#print axioms turn_steps
+/-- The second leg goes where the first gave nothing. -/
+private theorem second_steps {first went : iface.Went} {asked changed marked : Bool} {leg} {s out : p.State}
+    {Made : List (IpStepMade p.ip p.TransportTurn) → Prop}
+    (run : (match first with
+      | .Nothing => if asked then leg else ok (.Nothing, s.ifaceState, s.dev, s.sockets, changed)
+      | other => ok (other, s.ifaceState, s.dev, s.sockets, changed)) = ok (went, out.ifaceState, out.dev, out.sockets, marked))
+    (steps : leg = ok (went, out.ifaceState, out.dev, out.sockets, marked) →
+      ∃ steps, Made steps ∧ IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip) :
+    ∃ steps, StepsWhen (first = .Nothing ∧ asked = true) Made steps ∧
+      IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  cases first with
+  | Nothing =>
+    obtain ⟨_, made, ran⟩ := leg_steps run steps
+    exact ⟨_, ⟨fun yes => made.1 yes.2, fun no => made.2 fun yes => no ⟨rfl, yes⟩⟩, ran⟩
+  | _ =>
+    have same : s.ifaceState = out.ifaceState := congrArg (·.2.1) (Library.ok_inj run)
+    exact ⟨[], ⟨nofun, fun _ => rfl⟩, same ▸ .none _⟩
+
+theorem turn_steps {one due may changed marked : Bool} {s s' : p.State} {went : iface.Went}
+    (run : iface.egress.InterfaceOf.turn isIp one p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may) changed =
+      ok (went, s'.ifaceState, s'.dev, s'.sockets, marked)) :
+    ∃ steps, TurnSteps p isIp one now due may changed s steps ∧
+      IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
+  cases order : s.ifaceState.stack.turn with
+  | First =>
+    rw [turn_tcp_first _ _ _ _ _ _ _ _ _ _ _ _ order] at run
+    obtain ⟨⟨gave, face, dev, set, _⟩, first, second⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at second
+    obtain ⟨_, tcp, ranTcp⟩ := leg_steps (out := ⟨face, dev, set⟩) first tcp_turn_steps
+    obtain ⟨_, udp, ranUdp⟩ := second_steps (s := ⟨face, dev, set⟩) (first := gave) (by cases gave <;> exact second) udp_turn_steps
+    exact ⟨_, .tcpFirst (mid := ⟨face, dev, set⟩) order first tcp udp, ranTcp.steps ranUdp⟩
+  | Second =>
+    rw [turn_udp_first _ _ _ _ _ _ _ _ _ _ _ _ order] at run
+    obtain ⟨⟨gave, face, dev, set, _⟩, first, second⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at second
+    obtain ⟨_, udp, ranUdp⟩ := leg_steps (out := ⟨face, dev, set⟩) first udp_turn_steps
+    obtain ⟨_, tcp, ranTcp⟩ := second_steps (s := ⟨face, dev, set⟩) (first := gave) (by cases gave <;> exact second) tcp_turn_steps
+    exact ⟨_, .udpFirst (mid := ⟨face, dev, set⟩) order first udp tcp, ranUdp.steps ranTcp⟩
+
+private theorem between_steps {s out : p.State} {went : iface.Went}
+    (run : betweenFrames isIp p.driver now p.tcp p.udp s = ok (went, out)) :
+    ∃ steps, BetweenSteps p isIp now s steps ∧ IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  cases between_ran.mp run with
+  | still asks none_ => exact ⟨[], .still asks none_, .none _⟩
+  | @turn _ _ _ _ sent asks some_ left clocked turned =>
+    obtain ⟨_, made, ran⟩ := turn_steps turned
+    refine ⟨_, .turn asks some_ left clocked made, ?_⟩
+    obtain ⟨_, ticks, drops⟩ := clocked
+    have ran := ((IpCallsRan.one (.clocks ticks drops)).step (kind := .clocks)).steps ran
+    cases sent <;> exact ran
+
+private theorem drain_step_steps {s out : p.State} {went : iface.Went}
+    (run : drainStep isIp p.driver now p.tcp p.udp s = ok (went, out)) :
+    ∃ steps, DrainStepMade p isIp now s steps ∧
+      IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  obtain ⟨⟨gave, mid⟩, first, second⟩ := Library.bind_ok_inv run
+  obtain ⟨_, between, ran⟩ : ∃ steps, StepsWhen (s.ifaceState.stack.own_last = true) (BetweenSteps p isIp now s) steps ∧
+      IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip mid.ifaceState.stack.ip := by
+    have asked := first
+    unfold transportsFirst at asked
+    split at asked
+    · obtain ⟨_, made, ran⟩ := between_steps asked
+      exact ⟨_, ⟨fun _ => made, fun no => absurd ‹_› no⟩, ran⟩
+    · cases Library.ok_inj asked; exact ⟨[], ⟨fun yes => absurd yes ‹_›, fun _ => rfl⟩, .none _⟩
+  obtain ⟨_, lower, after⟩ : ∃ steps, StepsWhen (gave = .Nothing) (LowerStepMade p now mid) steps ∧
+      IpCallsRan (ipCallsOf steps) mid.ifaceState.stack.ip out.ifaceState.stack.ip := by
+    cases gave with
+    | Nothing =>
+      obtain ⟨⟨_, _, _⟩, step, same⟩ := Library.bind_ok_inv second
+      cases Library.ok_inj same
+      obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
+      exact ⟨_, ⟨fun _ => ⟨_, _, _, _, step, made, rfl⟩, fun no => (no rfl).elim⟩, ran.step⟩
+    | _ => cases Library.ok_inj second; exact ⟨[], ⟨nofun, fun _ => rfl⟩, .none _⟩
+  exact ⟨_, ⟨_, _, _, _, first, between, lower, rfl⟩, ran.steps after⟩
+
+theorem lower_drain_steps {s out : p.State} {before changed : Bool} {went : iface.Went}
+    (run : LowerDrain isIp p.driver now p.tcp p.udp s before went out changed) :
+    ∃ steps, DrainSteps p isIp now s steps ∧ IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  induction run with
+  | idle step | stop step =>
+    obtain ⟨_, made, ran⟩ := drain_step_steps step
+    exact ⟨_, .last step (by simp [GoesOn, Eased.not_pressed, *]) made, ran⟩
+  | sent step _ ih | dropped step _ _ ih =>
+    obtain ⟨_, made, ran⟩ := drain_step_steps step
+    obtain ⟨_, then_, after⟩ := ih
+    exact ⟨_, .next step (by simp [GoesOn, *]) made then_, ran.steps after⟩
+
+#print axioms lower_drain_steps
 
 end StackGlue.Poll

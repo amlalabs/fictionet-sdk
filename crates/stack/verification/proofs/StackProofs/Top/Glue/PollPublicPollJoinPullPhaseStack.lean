@@ -29,7 +29,7 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
     (synced : PublicSynced p before m) (tcp : next.tcp = before.sockets.tcp) (udp : next.udp = before.sockets.udp)
     (marks : SocketMarksKept before.sockets next) :
     PublicPollRan p before (before.withSockets next) m (PublicNoDevice before (before.withSockets next))
-      (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
+      (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBelowStill m last) := by
   refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
     ⟨synced.sameTables tcp, .same⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
     (stood := .same (congrArg (·.host) tcp))
@@ -38,10 +38,9 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
 /-- TCP's reports, then UDP's unless it owes none and nothing waits. -/
 theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
     (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp before.sockets before.ifaceState.stack.last_now =
-      ok pulled) : PublicSyncedStep p PublicBookStill before (before.withSockets pulled) := by
+      ok pulled) : PublicSyncedStep p PublicBelowStill before (before.withSockets pulled) := by
   obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
-  refine PublicSyncedStep.then .trans (fun m at_ synced =>
-    (public_tcp_reports_ran first m at_ synced).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩) ?_
+  refine PublicSyncedStep.then .trans (public_tcp_reports_ran first) ?_
   rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, all, rfl⟩
   · exact fun m at_ synced => same_tables_ran (before := before.withSockets _) at_ synced rfl rfl ⟨id, id, id⟩
   · exact PublicSyncedStep.then .trans (public_udp_pull_law p (before := before.withSockets _) all)
@@ -58,7 +57,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p
   | false => rw [kept rfl]; exact .still at_ ⟨synced, .same⟩
   | true =>
     have copy := copy rfl
-    obtain ⟨link, ip, _, clock, due, _⟩ := copied_preserves_layers copy
+    obtain ⟨link, ip, _, clock, due, lookups, -⟩ := copied_preserves_layers copy
     have sources : StackUdpSourcesValid copied :=
       (IpNativeUnifiedRel.stack_copied_udpSourcesValid (source := unlimitedStack before.ifaceState.stack)
         (copied := unlimitedStack copied) at_.lower.lower.ip (copied_unlimited copy).1).of_cache_eq rfl rfl
@@ -66,7 +65,8 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p
       refine { at_.lower with
         lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := (stack_copied_any_ip copy).trans (by rw [ip])
         sizesCopied := stack_copied_sizes copy (m.base.device_mtus at_.lower.lower).1 (m.base.device_mtus at_.lower.lower).2
-        medium := ?_, marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
+        medium := ?_, bare := by rw [link, lookups]; exact at_.lower.bare
+        marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
         owed := ?_, called := StackStep.keeps_linkCalled (.untouched link) at_.lower.called
         held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg givenGateways ip)
           (configured6 := congrArg ipConfiguredCidrs6 ip)

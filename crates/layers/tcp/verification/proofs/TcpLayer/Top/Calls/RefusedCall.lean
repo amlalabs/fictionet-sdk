@@ -30,8 +30,14 @@ theorem TcpRel.refused_steps (rel : TcpRel mem laws config key cookieKey deviceM
     ∃ es, TcpRel mem laws config key cookieKey deviceMtu (stepped s now) (log ++ es)
         (h ++ [.above (.call (.inl q)), .up (.answer (.inl (.Refused err, out)))]) ∧
       r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) ∧ OnlyAborts (project es) := by
+  have dials : ¬ MayOpen (.above (.call q)) := by
+    obtain ⟨call, _⟩ := q
+    cases call with
+    | OpenActive => exact nomatch asks []
+    | _ => exact id
   have rows : (stepped s now).rows = s.rows := by rw [stepped_eq]
-  refine OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0))
+  refine OpenResolutionRelWithSettle.of_in_place now rel dials
+    (by rw [stepped_eq]; exact .of_same rfl rfl rfl) (.of_rows rows) ((RowsKept.of_rows rows).taken (taken := 0))
     (.of_rows (fun _ _ => rfl) rows)
     fun lasting base names => ?_
   obtain ⟨cs, reads, inv, notBefore, due, records⟩ := base.witness_records

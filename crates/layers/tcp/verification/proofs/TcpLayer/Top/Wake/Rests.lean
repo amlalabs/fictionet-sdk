@@ -92,10 +92,10 @@ theorem RestsAt.frame (rests : RestsAt mem s t) (step : GivesNoWork mem s next)
       rw [owes, same, step.mask, step.owed, step.length]
       exact this
 
-/-- After a `prepare` that offers no segment the host is at rest, at a time no earlier than that of the call. -/
+/-- After a `prepare` that offers no segment the host is at rest at the clock of the call. -/
 theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
-    (quiet : (tcpTakes mem).LayerInst.prepare s now = ok (none, next)) (early : now.val < U64.max) :
-    ∃ t, now.val ≤ t ∧ RestsAt mem next t := by
+    (quiet : (tcpTakes mem).LayerInst.prepare s now = ok (none, next)) :
+    RestsAt mem next (max s.clock.val (callTime now)) := by
   obtain ⟨_, _, base⟩ := rel
   have before := base.1.toRel
   obtain ⟨_, _, rows, _, _⟩ := before.witness
@@ -106,7 +106,7 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, owed, putOff, -, -⟩ := none_ rfl
   obtain ⟨_, after⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps base.1 quiet
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
-  refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed, putOff,
+  refine ⟨time, owed, putOff,
     fun some_ i row slot => (putOff some_).1 ▸ TcpLayerLetGo.no_user_timeout_reached before quiet after.toRel slot,
     fun i row slot => ?_⟩
   obtain ⟨owes, later⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet_of_tick mem now before quiet i row slot

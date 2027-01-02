@@ -87,7 +87,7 @@ theorem plain_unsent_step
             rows := back (some (TcpLayerSentFrame.setPath pm
               (TcpLayerTopTimersBurst.unsentAfterSent
                 (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after))),
-            turn := turn', prepared := .Nothing }
+            reply_last := false, turn := turn', prepared := .Nothing }
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
@@ -117,7 +117,7 @@ theorem plain_unsent_step
     { s' with
       rows := back (some (TcpLayerTopTimersBurst.unsentAfterSent
         (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after)),
-      turn := turn', prepared := .Nothing }
+      reply_last := false, turn := turn', prepared := .Nothing }
   set inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc [.entry (.sent tx more)]
   have hclk_form : r.clock (l ++ es) now = t := by
@@ -167,6 +167,6 @@ theorem plain_unsent_step
     have kept := sized cs tx more hR
     rw [is] at kept
     exact fits_of_kept hR ((names_after P.step _).mp P.matched.in_names) hcs_nm kept.2 P.fits,
-    .of_slot P.step hR P.reads P.rows P.skips, fun _ => .of_noSyn, fun _ => .of_noSyn⟩
+    .of_slot P.step hR P.reads P.rows P.skips, fun _ => .of_noSyn, fun _ _ => .of_noSyn⟩
 
 end TcpLayerTopAssemblyDischarges

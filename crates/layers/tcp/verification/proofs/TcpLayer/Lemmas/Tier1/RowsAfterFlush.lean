@@ -74,6 +74,27 @@ theorem ResetsTaken.no_conflict (laws : TcpStorageLaws mem) (step : ResetsTaken 
     · obtain rfl := Option.some.inj (Library.ok_inj (last.symm.trans read))
       exact ⟨j, d, other, ⟨n, step.count ▸ counted', inside, before⟩, four, same⟩
 
+/-- A segment is for the same row as before. -/
+theorem ResetsTaken.find_for (step : ResetsTaken mem s t) {network : fictionet_proto_tcp.segment.Network}
+    {source destination : U16} {found : Option Usize} (run : Tcp.find_for mem t network source destination = ok found) :
+    Tcp.find_for mem s network source destination = ok found := by
+  have answers : TcpLayerFindFor.Answers mem t.rows network source destination =
+      TcpLayerFindFor.Answers mem s.rows network source destination := by
+    funext j answer
+    unfold TcpLayerFindFor.Answers
+    obtain same | ⟨_, before, after⟩ := step.row j
+    · rw [same]
+    · simp [before, after]
+      rfl
+  have unbound : TcpLayerFindFor.Unbound mem t.rows = TcpLayerFindFor.Unbound mem s.rows := by
+    funext j
+    unfold TcpLayerFindFor.Unbound
+    obtain same | ⟨_, before, after⟩ := step.row j
+    · rw [same]
+    · simp [before, after, flushed]
+  obtain ⟨count, counted, picks⟩ := (TcpLayerFindFor.find_for_effect ..).mp run
+  exact (TcpLayerFindFor.find_for_effect ..).mpr ⟨count, step.count.symm.trans counted, by rwa [← answers, ← unbound]⟩
+
 theorem resetsTaken_of_flush (laws : TcpStorageLaws mem) (run : Tcp.flush_row_reset mem s i = ok t) :
     ResetsTaken mem s t ∧ OwesNone mem t i := by
   obtain ⟨_, _, read, slot⟩ := laws.rows.1 s.rows i
@@ -116,9 +137,12 @@ theorem row_of_flush (laws : TcpStorageLaws mem) (run : Tcp.flush_row_reset mem 
     obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
     exact ((laws.rows.2.1 _ _ _ _ slot _).2 j).trans (ite_eq_right other)
 
-theorem resetsTaken_of_flush_first (laws : TcpStorageLaws mem) (run : Tcp.flush_resets_first mem s at_ ends = ok t) :
+theorem resetsTaken_of_flush_first (laws : TcpStorageLaws mem) {opens : Bool}
+    (run : Tcp.flush_resets_first mem s at_ ends opens = ok t) :
     ResetsTaken mem s t :=
   TcpEffect.flush_resets_first_induct (P := ResetsTaken mem s) run
-    (fun one before => before.trans (resetsTaken_of_flush laws one).1) ⟨rfl, rfl, fun _ => .inl rfl⟩
+    (fun one before => before.trans (resetsTaken_of_flush laws one).1)
+    (fun marked before => by obtain ⟨_, rfl⟩ := TcpEffect.owed_go_first_frame marked; exact { before with })
+      ⟨rfl, rfl, fun _ => .inl rfl⟩
 
 end TcpLayerTier1

@@ -105,16 +105,28 @@ def Tcp.choose_len
       else ok self1
     if self2.owed_len > 0#usize
     then
-      let (o, self3) ← Tcp.next_owed memoryMemoryInst self2
-      match o with
-      | none =>
-        let (o1, self4) ← Tcp.choose_rows_cold memoryMemoryInst self3 eff
-        match o1 with
+      let (reply, self3) ← Tcp.next_owed memoryMemoryInst self2
+      if self3.reply_last
+      then
+        let b := core.option.Option.is_some reply
+        let (o, self4) ← Tcp.choose_rows_cold memoryMemoryInst self3 eff b
+        match o with
         | none => Tcp.next_owed memoryMemoryInst self4
         | some p =>
           let («at», len) := p
           ok (some len, { self4 with prepared := (Prepared.Row «at») })
-      | some _ => ok (o, self3)
+      else
+        let b := core.option.Option.is_some reply
+        if b
+        then ok (reply, self3)
+        else
+          let b1 := core.option.Option.is_some reply
+          let (o, self4) ← Tcp.choose_rows_cold memoryMemoryInst self3 eff b1
+          match o with
+          | none => Tcp.next_owed memoryMemoryInst self4
+          | some p =>
+            let («at», len) := p
+            ok (some len, { self4 with prepared := (Prepared.Row «at») })
     else
       let count ←
         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count

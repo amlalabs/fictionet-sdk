@@ -21,18 +21,19 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
     (below : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice Std.U8))
       (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    (laws : Machines.Storage.RowsLawful
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws memoryMemoryInst)
     {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
-    (hL : belowLen below ≤ L) :
+    (hL : belowLen below ≤ L) {O : Nat}
+    (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p → p.length ≤ O) :
     Bounded (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       memoryMemoryInst self now below)
-      (11 * belowLen below + 57 * n.val + 4 * K + 18 * F + 6060) := by
+      (11 * belowLen below + 57 * n.val + 8 * O + 4 * K + 18 * F + 6062) := by
   have dlen := DatagramsWork.datagram_run_len
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
+  have rows := laws.rows
   bound_walk
-  all_goals (try (exact Tcp.resets_before_answer_held laws rw ‹_› hh))
+  all_goals (try (exact Tcp.resets_before_answer_held laws.rows rw ‹_› hh))
   all_goals (try assumption)
   bound_prep
   all_goals scalar_tac

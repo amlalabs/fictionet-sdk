@@ -37,43 +37,43 @@ abbrev socketTransports
 
 /-! ## Unconditional stack field preservation across `deliver_frame` -/
 
-/-- `Stack.deliver_frame` keeps `last_now`, `turn`, and `link.medium` for any `Upper`. -/
+/-- `Stack.deliver_frame` keeps `last_now`, `turn`, `own_last` and `link.medium` for any `Upper`. -/
 theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
     {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
     (run : Stack.deliver_frame lm.mem im.mem upper st u frame = ok (st', u')) :
-    st'.last_now = st.last_now ∧ st'.turn = st.turn ∧ st'.link.medium = st.link.medium := by
+    st'.last_now = st.last_now ∧ st'.turn = st.turn ∧ st'.own_last = st.own_last ∧ st'.link.medium = st.link.medium := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, l⟩, hlink, run⟩ := Library.bind_ok_inv run
   have hmed : l.medium = st.link.medium := (LinkLayerTop.Later.arrive hlink).medium
   obtain ⟨⟨st1, u1⟩, hstep, hsync⟩ := Library.bind_ok_inv run
-  have h1 : st1.last_now = st.last_now ∧ st1.turn = st.turn ∧ st1.link.medium = st.link.medium := by
+  have h1 : st1.last_now = st.last_now ∧ st1.turn = st.turn ∧ st1.own_last = st.own_last ∧ st1.link.medium = st.link.medium := by
     cases a with
     | Done =>
       unfold Stack.link_took at hstep
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases Library.ok_inj hstep
-      exact ⟨rfl, rfl, hmed⟩
+      exact ⟨rfl, rfl, rfl, hmed⟩
     | Up packet =>
       obtain ⟨⟨o, i, u2⟩, -, hstep⟩ := Library.bind_ok_inv hstep
       cases o with
       | none =>
         cases Library.ok_inj hstep
-        exact ⟨rfl, rfl, hmed⟩
+        exact ⟨rfl, rfl, rfl, hmed⟩
       | some why =>
         unfold Stack.ip_refused at hstep
         simp only [uncurry_apply_pair] at hstep
         obtain ⟨l', href, hstep⟩ := Library.bind_ok_inv hstep
         obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
         cases Library.ok_inj hstep
-        exact ⟨rfl, rfl, (LinkLayerTop.Later.refused (now := st.last_now) (why := why) href).medium.trans hmed⟩
+        exact ⟨rfl, rfl, rfl, (LinkLayerTop.Later.refused (now := st.last_now) (why := why) href).medium.trans hmed⟩
     | Held =>
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases Library.ok_inj hstep
-      exact ⟨rfl, rfl, hmed⟩
+      exact ⟨rfl, rfl, rfl, hmed⟩
     | Refused _ =>
       cases Library.ok_inj hstep
-      exact ⟨rfl, rfl, hmed⟩
+      exact ⟨rfl, rfl, rfl, hmed⟩
   obtain ⟨st2, hdue, hret⟩ := Library.bind_ok_inv hsync
   cases Library.ok_inj hret
   rw [StackEffect.sync_link_due_eq] at hdue

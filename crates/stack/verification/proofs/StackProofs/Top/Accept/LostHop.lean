@@ -1,5 +1,4 @@
 import LinkLayer.Top.OpenLookup
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.InForceCalls
 import StackProofs.Top.Accept.SegmentInFrame

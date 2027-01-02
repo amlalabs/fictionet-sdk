@@ -1,3 +1,4 @@
+import LinkLayer.Effect.LoopCongr
 import LinkLayer.Effect.ReceiveLimit.TimersBase
 import FictionetLayerLink
 
@@ -22,38 +23,6 @@ theorem readyDad_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A 
   unfold readyDadN
   limit_free [discovery.Link.ready_dad]
 
-/-- `discovery.Link.ready_ns_loop` with the receive limit zero in its arguments. -/
-def readyNsLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : O) (y15 : Usize) (y16 : N6) (y17 : R6) (y18 : U64) (y19 : U64) (y20 : U64) (y21 : U8) (y22 : U32) (y23 : U8) (y24 : U8) (y25 : U64) (y26 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y27 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y28 : U64) (y29 : U128) (y30 : Usize) (y31 : D6) (y32 : nd.Enabled) (y33 : U64) (y34 : U64) (y35 : When) (y36 : unheld.Unheld) (y37 : Usize) (y38 : Ow) (y39 : Usize) (y40 : Usize) (y41 : OU) (y42 : Usize) (y43 : Usize) (y44 : Usize) (y45 : U64) (y46 : U64) (y47 : U64) (y48 : When) (y49 : When) (y50 : When) (y51 : U64) (y52 : Usize) (y53 : Slice nd.Neighbour6) (y54 : Usize) : Result Usize :=
-  discovery.Link.ready_ns_loop mem y0 0#usize y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54
-
-theorem readyNsLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y51 : U64) (y52 : Usize) (y53 : Slice nd.Neighbour6) :
-    ∀ (k : Nat) (y54 : Usize) (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : O) (y15 : Usize) (y16 : N6) (y17 : R6) (y18 : U64) (y19 : U64) (y20 : U64) (y21 : U8) (y22 : U32) (y23 : U8) (y24 : U8) (y25 : U64) (y26 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y27 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y28 : U64) (y29 : U128) (y30 : Usize) (y31 : D6) (y32 : nd.Enabled) (y33 : U64) (y34 : U64) (y35 : When) (y36 : unheld.Unheld) (y37 : Usize) (y38 : Ow) (y39 : Usize) (y40 : Usize) (y41 : OU) (y42 : Usize) (y43 : Usize) (y44 : Usize) (y45 : U64) (y46 : U64) (y47 : U64) (y48 : When) (y49 : When) (y50 : When), Usize.max - y54.val ≤ k →
-      discovery.Link.ready_ns_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 = readyNsLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 := by
-  intro k
-  induction k with
-  | zero =>
-    intro y54 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 hm
-    conv_lhs => rw [discovery.Link.ready_ns_loop]
-    conv_rhs => rw [readyNsLoopN, discovery.Link.ready_ns_loop]
-    have hno : ∀ i : Usize, ¬ (y54 < i) := fun i hi => by scalar_tac
-    limit_free [discovery.Link.ns_ready, hno]
-  | succ k ih =>
-    intro y54 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 hm
-    conv_lhs => rw [discovery.Link.ready_ns_loop]
-    conv_rhs => rw [readyNsLoopN, discovery.Link.ready_ns_loop]
-    by_cases hlt : y54.val < Usize.max
-    · obtain ⟨next, step, after⟩ := Library.ok_of_spec (Usize.add_spec (x := y54) (y := 1#usize) (by scalar_tac))
-      have rest : ∀ (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : O) (y15 : Usize) (y16 : N6) (y17 : R6) (y18 : U64) (y19 : U64) (y20 : U64) (y21 : U8) (y22 : U32) (y23 : U8) (y24 : U8) (y25 : U64) (y26 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y27 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y28 : U64) (y29 : U128) (y30 : Usize) (y31 : D6) (y32 : nd.Enabled) (y33 : U64) (y34 : U64) (y35 : When) (y36 : unheld.Unheld) (y37 : Usize) (y38 : Ow) (y39 : Usize) (y40 : Usize) (y41 : OU) (y42 : Usize) (y43 : Usize) (y44 : Usize) (y45 : U64) (y46 : U64) (y47 : U64) (y48 : When) (y49 : When) (y50 : When), discovery.Link.ready_ns_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 next = readyNsLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 next :=
-        fun y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 => ih next y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 (by scalar_tac)
-      limit_free [discovery.Link.ns_ready, step, rest]
-    · have hno : ∀ i : Usize, ¬ (y54 < i) := fun i hi => hlt (by scalar_tac)
-      limit_free [discovery.Link.ns_ready, hno]
-
-/-- `discovery.Link.ready_ns_loop` reads no receive limit. -/
-theorem readyNsLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : O) (y15 : Usize) (y16 : N6) (y17 : R6) (y18 : U64) (y19 : U64) (y20 : U64) (y21 : U8) (y22 : U32) (y23 : U8) (y24 : U8) (y25 : U64) (y26 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y27 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (y28 : U64) (y29 : U128) (y30 : Usize) (y31 : D6) (y32 : nd.Enabled) (y33 : U64) (y34 : U64) (y35 : When) (y36 : unheld.Unheld) (y37 : Usize) (y38 : Ow) (y39 : Usize) (y40 : Usize) (y41 : OU) (y42 : Usize) (y43 : Usize) (y44 : Usize) (y45 : U64) (y46 : U64) (y47 : U64) (y48 : When) (y49 : When) (y50 : When) (y51 : U64) (y52 : Usize) (y53 : Slice nd.Neighbour6) (y54 : Usize) :
-    discovery.Link.ready_ns_loop mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 = readyNsLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 y51 y52 y53 y54 := by
-  exact readyNsLoop_limit_meas mem y51 y52 y53 _ y54 y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30 y31 y32 y33 y34 y35 y36 y37 y38 y39 y40 y41 y42 y43 y44 y45 y46 y47 y48 y49 y50 (le_refl _)
-
 /-- `discovery.Link.ready_ns` on the link: it reads no receive limit. -/
 def readyNsN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result Usize :=
   discovery.Link.ready_ns mem self now
@@ -61,8 +30,20 @@ def readyNsN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 
 /-- `discovery.Link.ready_ns` reads no receive limit. -/
 theorem readyNs_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) :
     discovery.Link.ready_ns mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now = readyNsN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now := by
-  unfold readyNsN
-  limit_free [discovery.Link.ready_ns, readyNsLoop_limit]
+  unfold readyNsN discovery.Link.ready_ns
+  refine bind_congr' fun count => bind_congr' fun _ => ite_congr' (fun _ => rfl) fun _ => bind_congr' fun cache => ?_
+  refine LinkEffect.loop_congr (α := Usize × U64) count (f := fun place best => discovery.Link.ready_ns_loop mem f0 d _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ now count cache best.1 best.2 place)
+    (g := fun place best => discovery.Link.ready_ns_loop mem f0 0#usize _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ now count cache best.1 best.2 place) ?_ ?_ 0#usize (count, 0#u64)
+  · intro place best past
+    conv_lhs => rw [discovery.Link.ready_ns_loop, ite_eq_right past]
+    conv_rhs => rw [discovery.Link.ready_ns_loop, ite_eq_right past]
+  · intro place place1 best _ inc rest
+    have rest := fun next next_at => rest (next, next_at)
+    conv_lhs => rw [discovery.Link.ready_ns_loop]
+    conv_rhs => rw [discovery.Link.ready_ns_loop]
+    limit_free [discovery.Link.ns_ready, discovery.Link.ns_ready_at, inc, rest]
 
 /-- `discovery.Link.ready_rs` on the link: it reads no receive limit. -/
 def readyRsN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result Bool :=

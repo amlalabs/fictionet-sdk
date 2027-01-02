@@ -57,7 +57,7 @@ inductive ProbesAfter (now : U64) (row : conn.Conn B E) (plan : output.Plan) : c
       ProbesAfter now row plan (TcpEffect.sentProbeRow row now)
   | timed (time : U64) (later : timerReached time now ≤ timerReached row.incarnation.timers.persist now)
       (other : TcpEffect.probing row = true → ¬ plan.seq < row.incarnation.send.una) :
-      ProbesAfter now row plan (TcpEffect.withPersist row time)
+      ProbesAfter now row plan (TcpEffect.withPersist (TcpEffect.probeNext row) time)
 
 theorem probesAfter (rto : 1000 ≤ row.incarnation.rtt.rto.val)
     (cap : ∀ cap, (RttProofs.config row.incarnation.rtt_config).maximum = some cap →
@@ -134,7 +134,8 @@ theorem ProbesAfter.work_le {after : conn.Conn B E} (probes : ProbesAfter now ro
     · exact (probeWork_of_no_tuple four).trans_le (Nat.zero_le _)
   | timed time later _ =>
     by_cases empty : endSeq = plan.seq
-    · refine probeWork_le state (fun on => (steps.probing empty).symm.trans on) steps.wait steps.owed ack ?_ fun _ =>
+    · refine probeWork_le state (fun on => (steps.probing empty).symm.trans on) steps.wait
+        (TcpEffect.probeNext_no.trans (by rw [steps.owed])) ack ?_ fun _ =>
         later.trans ?_
       · refine le_of_eq (congrArg UScalar.val (Eq.symm ?_))
         change core.num.U64.saturating_add row.incarnation.retrans.una_since (TcpEffect.rtoMs row) = _

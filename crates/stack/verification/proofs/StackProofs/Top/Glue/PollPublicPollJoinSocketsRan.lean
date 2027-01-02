@@ -23,9 +23,9 @@ section Side
 
 variable {Bl Ab Rq Ur Rd Rf Q A N : Type}
 
-/-- The item passed between a layer and the layer or the sockets above it. -/
+/-- The item passed between a layer and the layer or the sockets above it, or tells the layer that its output waits. -/
 def EvAboveOnly : Ev Bl Ab Rq Ur Rd Rf Q A N → Prop
-  | .above (.call _) | .up (.record _) | .up (.answer _) => True
+  | .above (.call _) | .up (.record _) | .up (.answer _) | .deferred _ => True
   | _ => False
 
 theorem above_only_lifted {items : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (above : ∀ e ∈ items, EvAboveOnly e)
@@ -41,6 +41,7 @@ theorem above_only_lifted {items : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (above : �
     cases head with
     | above a => cases a with | call => exact tail | _ => cases first
     | up u => cases u with | record => exact tail | answer => exact tail | _ => cases first
+    | deferred => exact tail
     | _ => cases first
 
 theorem above_only_below {items : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (above : ∀ e ∈ items, EvAboveOnly e) :
@@ -53,6 +54,7 @@ theorem above_only_below {items : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (above : �
     cases head with
     | above a => cases a with | call => exact tail | _ => cases first
     | up u => cases u with | record => exact tail | answer => exact tail | _ => cases first
+    | deferred => exact tail
     | _ => cases first
 
 end Side
@@ -129,7 +131,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     (stood : PublicTcpStood model before.sockets.tcp.host next.host steps)
     (micros : next.host.micros = before.sockets.tcp.host.micros) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => last.base = model.base ∧ PublicBookStill model last ∧
+      (fun last => last.base = model.base ∧ PublicBelowStill model last ∧
         PublicTransportsLogged model last steps items [] []) := by
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,

@@ -28,12 +28,6 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-section BoundedIntro
-unseal _root_.Counted.Bounded
-private theorem emit_bounded_of_run {α : Type _} {t : C α} {K : Nat}
-    (h : ∀ r c, t.run = ok (r, c) → c ≤ K) : Bounded t K := h
-end BoundedIntro
-
 private theorem places_owned_len_le_e (n : PNd) (rows : Slice nd.Own)
     (h : nd.Nd.owned Effect.Places.placesMem n = ok rows) : (Slice.len rows).val ≤ 8 :=
   (Work.Interface.places_owned_success_bounds n rows h).2
@@ -77,7 +71,8 @@ theorem places_ready_ns_work (s : PLink) (now : U64) :
   have has := fictionet_layer_link.Counted.nd.Nd.assigned_source.work (N := 8)
     Effect.Places.placesMem s.nd (places_owned_len_le_e s.nd)
   have hcost : 1 + (2 + ((1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) + (1 +
-      8 * (1 + fictionet_layer_link.Counted.discovery.Link.ns_ready.cost)))) ≤ 64 := by
+      8 * (1 + fictionet_layer_link.Counted.discovery.Link.ns_ready.cost +
+        fictionet_layer_link.Counted.discovery.Link.ns_ready_at.cost)))) ≤ 64 := by
     cost_norm; omega
   refine Bounded.mono ?_ hcost
   unfold fictionet_layer_link.Counted.discovery.Link.ready_ns
@@ -94,7 +89,7 @@ theorem places_ready_ns_work (s : PLink) (now : U64) :
   · apply Bounded.bind_storage; intro cache _
     exact (fictionet_layer_link.Counted.discovery.Link.ready_ns_loop_rounds_le Effect.Places.placesMem
       _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      now 8#usize cache 0#usize).mono (Nat.le_refl _)
+      now 8#usize cache 8#usize 0#u64 0#usize).mono (Nat.le_refl _)
 
 theorem places_nd_ready_len_work (s : PLink) (now : U64) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.nd_ready_len Effect.Places.placesMem s now)
@@ -263,194 +258,6 @@ theorem places_write_nd_ready_work (s : PLink) (now : U64) (out : Slice U8) (hou
         rcases pair with ⟨_, _⟩; exact Bounded.pure_le _ _
       · exact Bounded.pure_le _ _
 
-/-- Work bound for `Link::emit` when `s.owed_len ≠ 0` (`owed_len ≤ 8`, `out.length ≤ 102`). -/
-theorem places_emit_work_owed (s : PLink) (now : U64) (out : Slice U8)
-    (hinv : Effect.Interface.PlacesLinkInv s) (hpos : s.owed_len ≠ 0#usize) (hout : out.length ≤ 102) :
-    Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Effect.Places.placesMem s now out) 2540 := by
-  have hadvC : fictionet_layer_link.Counted.Link.advance.cost ≤ 8 := by cost_norm; omega
-  have hpopC : fictionet_layer_link.Counted.popBound 8 ≤ 40 := by
-    unfold fictionet_layer_link.Counted.popBound; omega
-  unfold fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-  refine Bounded.bind_tick_sub ?_ (by omega)
-  refine Bounded.bind_sub
-    (fictionet_layer_link.Counted.Link.advance.bounded Effect.Places.placesMem s now)
-    (fun s1 c1 h1 => ?_) (by omega)
-  have hs1eq : s1 = LinkEffect.advancedLink s now := by
-    have hnat := (fictionet_layer_link.Counted.Link.advance.erase Effect.Places.placesMem s now s1).mpr
-      ⟨c1, h1⟩
-    rw [LinkEffect.advance_eq] at hnat; exact (Library.ok_inj hnat).symm
-  have hne1 : ¬ s1.owed_len = 0#usize := by rw [hs1eq]; exact hpos
-  have howed1 : s1.owed_len.val ≤ 8 := by rw [hs1eq]; exact hinv.owed_len_le
-  rw [ite_eq_right hne1]
-  refine Bounded.bind_sub
-    ((fictionet_layer_link.Counted.Link.pop_owed_bounded Effect.Places.placesMem s1 0#usize howed1).mono
-      hpopC) (fun pair _ _ => ?_) (by omega)
-  rcases pair with ⟨owed, s2⟩
-  cases owed with
-  | Arp arp =>
-    exact (Bounded.bind (places_write_arp_work s2 arp out hout) fun _ => Bounded.pure _).mono
-      (by omega)
-  | Nd msg =>
-    refine Bounded.bind_sub (Work.Interface.places_write_header_work out msg.to s2.address IPV6)
-      (fun out1 c2 h2 => ?_) (by omega)
-    have ho1 : out1.length ≤ 102 := by rw [write_header_out_len h2]; exact hout
-    apply Bounded.bind_lift; rintro ⟨sl, _⟩ hsl
-    exact (Bounded.bind (ndwire_write_places_work msg s2.address sl ((slice_mut_from_len_le hsl).trans ho1))
-      fun _ => Bounded.pure _).mono (by omega)
-
-/-- Work bound for `Link::emit` when `s.owed_len = 0` (`out.length ≤ 102`).
-When `write_nd_ready` emits an ND frame, `write_request` is skipped; when it does not,
-only the light `ready_*` checks plus `write_request` run. -/
-theorem places_emit_work_nd_ready (s : PLink) (now : U64) (out : Slice U8)
-    (hzero : s.owed_len = 0#usize) (hout : out.length ≤ 102) :
-    Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Effect.Places.placesMem s now out) 2920 := by
-  have hadvC : fictionet_layer_link.Counted.Link.advance.cost ≤ 8 := by cost_norm; omega
-  have hcl : ∀ n : PNd, Bounded (fictionet_layer_link.Counted.nd.Nd.cache_len
-      Effect.Places.placesMem n) 2 := fun n => by
-    unfold fictionet_layer_link.Counted.nd.Nd.cache_len; bound_done
-  have hrs : ∀ l : PLink, ∀ t, Bounded (fictionet_layer_link.Counted.discovery.Link.ready_rs
-      Effect.Places.placesMem l t) 8 := fun l t => by
-    have hc : 1 + fictionet_layer_link.Counted.elapsed.cost +
-        fictionet_layer_link.Counted.when_elapsed.cost ≤ 8 := by cost_norm; omega
-    refine Bounded.mono ?_ hc
-    unfold fictionet_layer_link.Counted.discovery.Link.ready_rs; bound_done_split
-  unfold fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-  refine Bounded.bind_tick_sub ?_ (by omega)
-  refine Bounded.bind_sub
-    (fictionet_layer_link.Counted.Link.advance.bounded Effect.Places.placesMem s now)
-    (fun s1 c1 h1 => ?_) (by omega)
-  have hs1eq : s1 = LinkEffect.advancedLink s now := by
-    have hnat := (fictionet_layer_link.Counted.Link.advance.erase Effect.Places.placesMem s now s1).mpr
-      ⟨c1, h1⟩
-    rw [LinkEffect.advance_eq] at hnat; exact (Library.ok_inj hnat).symm
-  have hz1 : s1.owed_len = 0#usize := by rw [hs1eq]; exact hzero
-  rw [ite_eq_left hz1]
-  have hstep : ∀ triple c2,
-      (fictionet_layer_link.Counted.discovery.Link.write_nd_ready Effect.Places.placesMem
-        s1 s1.now out).run = ok (triple, c2) →
-      (triple.1 = true ∧ c2 ≤ 2900) ∨ (triple.1 = false ∧ triple.2 = (s1, out) ∧ c2 ≤ 120) := by
-    intro triple c2 h2
-    have hc2 := (places_write_nd_ready_work s1 s1.now out hout).run_le h2
-    rcases triple with ⟨wrote, s2, out1⟩
-    cases wrote with
-    | true => exact Or.inl ⟨rfl, hc2⟩
-    | false =>
-      right
-      unfold fictionet_layer_link.Counted.discovery.Link.write_nd_ready at h2
-      obtain ⟨_, ct, hr0, htick, h2, hce0⟩ := _root_.Counted.run_bind_inv_explicit h2
-      have hct : ct ≤ 1 := Bounded.tick.run_le htick
-      obtain ⟨dad, cd, hr1, hd, h2, hce1⟩ := _root_.Counted.run_bind_inv_explicit h2
-      have hcd := (places_ready_dad_work s1 s1.now).run_le hd
-      by_cases hdl : dad < s1.nd.own_len
-      · rw [ite_eq_left hdl] at h2
-        obtain ⟨_, _, _, _, hpure, _⟩ := _root_.Counted.run_bind_inv_explicit h2
-        obtain ⟨heq, _⟩ := _root_.Counted.run_pure_value_ok hpure
-        cases (Prod.mk.inj heq).1
-      · rw [ite_eq_right hdl] at h2
-        obtain ⟨ns, cn, hr2, hn, h2, hce2⟩ := _root_.Counted.run_bind_inv_explicit h2
-        have hcn := (places_ready_ns_work s1 s1.now).run_le hn
-        obtain ⟨cl, ccl, hr3, hcl_r, h2, hce3⟩ := _root_.Counted.run_bind_inv_explicit h2
-        have hccl := (hcl s1.nd).run_le hcl_r
-        by_cases hnl : ns < cl
-        · rw [ite_eq_left hnl] at h2
-          obtain ⟨_, _, _, _, hpure, _⟩ := _root_.Counted.run_bind_inv_explicit h2
-          obtain ⟨heq, _⟩ := _root_.Counted.run_pure_value_ok hpure
-          cases (Prod.mk.inj heq).1
-        · rw [ite_eq_right hnl] at h2
-          obtain ⟨b, cb, hr4, hb, h2, hce4⟩ := _root_.Counted.run_bind_inv_explicit h2
-          have hcb := (hrs s1 s1.now).run_le hb
-          cases b with
-          | true =>
-            simp only [↓reduceIte] at h2
-            obtain ⟨_, _, _, _, hpure, _⟩ := _root_.Counted.run_bind_inv_explicit h2
-            obtain ⟨heq, _⟩ := _root_.Counted.run_pure_value_ok hpure
-            cases (Prod.mk.inj heq).1
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at h2
-            obtain ⟨heq, hcr⟩ := _root_.Counted.run_pure_value_ok h2
-            exact ⟨rfl, (Prod.mk.inj heq).2, by omega⟩
-  apply emit_bounded_of_run
-  intro res c hrun
-  obtain ⟨⟨wrote, s2, out1⟩, c2, c3, h2, h3, rfl⟩ := _root_.Counted.run_bind_inv_explicit hrun
-  rcases hstep (wrote, s2, out1) c2 h2 with ⟨rfl, hc2⟩ | ⟨rfl, hp, hc2⟩
-  · simp only [↓reduceIte] at h3
-    obtain ⟨_, hc3⟩ := _root_.Counted.run_pure_value_ok h3; omega
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp.symm
-    simp only [Bool.false_eq_true, ↓reduceIte] at h3
-    have hc3 := (places_write_request_work s1 out hout).run_le h3; omega
-
-/-- Tight work bound for `Link::emit` when `s.owed_len = 0` and no ND frame is ready
-(only ARP `write_request` runs; `out.length ≤ 102`). -/
-theorem places_emit_work_arp_only (s : PLink) (now : U64) (out : Slice U8)
-    (hzero : s.owed_len = 0#usize) (hout : out.length ≤ 102)
-    (hno_nd : ∀ s1, s1 = LinkEffect.advancedLink s now →
-      discovery.Link.ready_dad Effect.Places.placesMem s1 s1.now = ok s1.nd.own_len ∧
-      discovery.Link.ready_ns Effect.Places.placesMem s1 s1.now = ok 8#usize ∧
-      discovery.Link.ready_rs Effect.Places.placesMem s1 s1.now = ok false) :
-    Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      Effect.Places.placesMem s now out) 475 := by
-  have hadvC : fictionet_layer_link.Counted.Link.advance.cost ≤ 8 := by cost_norm; omega
-  have hcl : ∀ n : PNd, Bounded (fictionet_layer_link.Counted.nd.Nd.cache_len
-      Effect.Places.placesMem n) 2 := fun n => by
-    unfold fictionet_layer_link.Counted.nd.Nd.cache_len; bound_done
-  have hrs : ∀ l : PLink, ∀ t, Bounded (fictionet_layer_link.Counted.discovery.Link.ready_rs
-      Effect.Places.placesMem l t) 8 := fun l t => by
-    have hc : 1 + fictionet_layer_link.Counted.elapsed.cost +
-        fictionet_layer_link.Counted.when_elapsed.cost ≤ 8 := by cost_norm; omega
-    refine Bounded.mono ?_ hc
-    unfold fictionet_layer_link.Counted.discovery.Link.ready_rs; bound_done_split
-  unfold fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-  refine Bounded.bind_tick_sub ?_ (by omega)
-  refine Bounded.bind_sub
-    (fictionet_layer_link.Counted.Link.advance.bounded Effect.Places.placesMem s now)
-    (fun s1 c1 h1 => ?_) (by omega)
-  have hs1eq : s1 = LinkEffect.advancedLink s now := by
-    have hnat := (fictionet_layer_link.Counted.Link.advance.erase Effect.Places.placesMem s now s1).mpr
-      ⟨c1, h1⟩
-    rw [LinkEffect.advance_eq] at hnat; exact (Library.ok_inj hnat).symm
-  have hz1 : s1.owed_len = 0#usize := by rw [hs1eq]; exact hzero
-  rw [ite_eq_left hz1]
-  obtain ⟨hndad, hnns, hnrs⟩ := hno_nd s1 hs1eq
-  have hwnr : Bounded (fictionet_layer_link.Counted.discovery.Link.write_nd_ready
-      Effect.Places.placesMem s1 s1.now out) 120 := by
-    unfold fictionet_layer_link.Counted.discovery.Link.write_nd_ready
-    refine Bounded.bind_tick_sub ?_ (by omega)
-    refine Bounded.bind_sub (places_ready_dad_work s1 s1.now) (fun dad cd hd => ?_) (by omega)
-    have hdeq : dad = s1.nd.own_len := Library.ok_inj
-      (((fictionet_layer_link.Counted.discovery.Link.ready_dad.erase Effect.Places.placesMem
-        s1 s1.now dad).mpr ⟨cd, hd⟩).symm.trans hndad)
-    rw [hdeq, ite_eq_right (by scalar_tac)]
-    refine Bounded.bind_sub (places_ready_ns_work s1 s1.now) (fun ns cn hn => ?_) (by omega)
-    have hneq : ns = 8#usize := Library.ok_inj
-      (((fictionet_layer_link.Counted.discovery.Link.ready_ns.erase Effect.Places.placesMem
-        s1 s1.now ns).mpr ⟨cn, hn⟩).symm.trans hnns)
-    refine Bounded.bind_sub (hcl s1.nd) (fun cl cc hc => ?_) (by omega)
-    have hceq : cl = 8#usize := Library.ok_inj
-      (((fictionet_layer_link.Counted.nd.Nd.cache_len.erase Effect.Places.placesMem
-        s1.nd cl).mpr ⟨cc, hc⟩).symm.trans (Effect.Interface.places_cache_len_eq s1.nd))
-    rw [hneq, hceq, ite_eq_right (by decide)]
-    refine Bounded.bind_sub (hrs s1 s1.now) (fun b cb hb => ?_) (by omega)
-    have hbeq : b = false := Library.ok_inj
-      (((fictionet_layer_link.Counted.discovery.Link.ready_rs.erase Effect.Places.placesMem
-        s1 s1.now b).mpr ⟨cb, hb⟩).symm.trans hnrs)
-    rw [hbeq]; exact Bounded.pure_le _ _
-  refine Bounded.bind_sub hwnr (fun triple c2 h2 => ?_) (by omega)
-  rcases triple with ⟨wrote, s2, out1⟩
-  have hres : wrote = false ∧ s2 = s1 ∧ out1 = out := by
-    have hnat := (fictionet_layer_link.Counted.discovery.Link.write_nd_ready.erase
-      Effect.Places.placesMem s1 s1.now out (wrote, s2, out1)).mpr ⟨c2, h2⟩
-    unfold discovery.Link.write_nd_ready at hnat
-    simp only [hndad, hnns, Effect.Interface.places_cache_len_eq, hnrs, Std.bind_ok,
-      lt_irrefl, Bool.false_eq_true, ↓reduceIte] at hnat
-    have heq := Library.ok_inj hnat
-    exact ⟨(Prod.mk.inj heq).1.symm, (Prod.mk.inj (Prod.mk.inj heq).2).1.symm,
-      (Prod.mk.inj (Prod.mk.inj heq).2).2.symm⟩
-  obtain ⟨rfl, hs2, hout1⟩ := hres
-  rw [hs2, hout1]; simp only [Bool.false_eq_true, ↓reduceIte]
-  exact (places_write_request_work s1 out hout).mono (by omega)
-
 theorem places_emit_expire_anycast_owed_work (s : PLink) (now : U64) (held : s.owed_len.val ≤ 8) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.expire_anycast_owed Effect.Places.placesMem
       s now) 285 := by
@@ -467,7 +274,7 @@ theorem places_emit_expire_anycast_owed_work (s : PLink) (now : U64) (held : s.o
   exact Bounded.pure_le _ _
 
 theorem places_request_header_work (s : PLink) :
-    Bounded (fictionet_layer_link.Counted.Link.request_header Effect.Places.placesMem s) 360 := by
+    Bounded (fictionet_layer_link.Counted.Link.request_header Effect.Places.placesMem s) 424 := by
   have hfail := Work.Interface.places_fail_due_arp_work
   have hw := fun (l : PLink) (t : U64) => fictionet_layer_link.Counted.Link.wanted.work (N := 8)
     Effect.Places.placesMem l t (places_nbs_len_le_e l)
@@ -491,15 +298,15 @@ theorem places_request_header_work (s : PLink) :
     · exact hff
   have hc : 1 + Work.Interface.placesFailDueArpCost +
       (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
-        8 * (2 + fictionet_layer_link.Counted.pending.cost +
-          fictionet_layer_link.Counted.spaced.cost))) +
+        8 * (2 + fictionet_layer_link.Counted.pending.cost + fictionet_layer_link.Counted.spaced.cost +
+          2 * fictionet_layer_link.Counted.Link.ready_at.cost))) +
       fictionet_layer_link.Counted.Link.neighbours_len.cost +
       (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
         8 * (2 + fictionet_layer_link.Counted.pending.cost +
           fictionet_layer_link.Counted.Link.ready_at.cost))) +
       (1 + ((1 + (1 + 8)) + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
         (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
-          8 * (1 + fictionet_layer_link.Counted.Link.free.cost)))))) ≤ 360 := by
+          8 * (1 + fictionet_layer_link.Counted.Link.free.cost)))))) ≤ 424 := by
     unfold Work.Interface.placesFailDueArpCost; cost_norm; omega
   unfold fictionet_layer_link.Counted.Link.request_header
   refine Bounded.bind_tick_sub ?_ (by omega)
@@ -619,6 +426,33 @@ theorem places_request_header_len_le {s s' : PLink}
       obtain rfl := Option.some.inj ho
       unfold MIN_FRAME; decide
 
+/-- Every header length that `Link::prepare_ask` returns is at most `102`. -/
+private theorem places_prepare_ask_len_le {s s' : PLink}
+    {own : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (h : Link.prepare_ask Effect.Places.placesMem s = ok (some own, s')) : own.len.val ≤ 102 := by
+  have asks {start : PLink} (h : (do
+      let held ← Link.deferred_now Effect.Places.placesMem start
+      if held then ok (none, start) else Link.request_header Effect.Places.placesMem start) = ok (some own, s')) :
+      own.len.val ≤ 102 := by
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    split at h
+    · cases Library.ok_inj h
+    · exact places_request_header_len_le h
+  unfold Link.prepare_ask at h
+  split at h
+  · obtain ⟨_, ready, h⟩ := Library.bind_ok_inv h
+    split at h
+    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      split at h <;> cases Library.ok_inj h
+      exact places_nd_ready_len_le ready
+    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      split at h
+      · cases Library.ok_inj h
+      · exact asks h
+  · split at h
+    · cases Library.ok_inj h
+    · exact asks h
+
 /-- Every header length returned by `Link::prepare` is at most `102`. -/
 theorem places_prepare_header_len_le {s s' : PLink} {now : U64}
     {own : fictionet_core.layer.Header fictionet_interface_frames.Device}
@@ -629,37 +463,23 @@ theorem places_prepare_header_len_le {s s' : PLink} {now : U64}
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨len, hlen, h⟩ := Library.bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        split at h
-        · obtain ⟨hb, _⟩ := Library.ok_pair_inj h; cases hb
-        · obtain ⟨ho, _⟩ := Library.ok_pair_inj h
-          obtain rfl := Option.some.inj ho
-          exact places_nd_ready_len_le hlen
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        split at h
-        · obtain ⟨hb, _⟩ := Library.ok_pair_inj h; cases hb
-        · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-          split at h
-          · obtain ⟨hb, _⟩ := Library.ok_pair_inj h; cases hb
-          · exact places_request_header_len_le h
-    · split at h
-      · obtain ⟨hb, _⟩ := Library.ok_pair_inj h; cases hb
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        split at h
-        · obtain ⟨hb, _⟩ := Library.ok_pair_inj h; cases hb
-        · exact places_request_header_len_le h
-  · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨asks, _⟩, ask, h⟩ := Library.bind_ok_inv h
+  cases asks with
+  | some =>
+    cases Library.ok_inj h
+    exact places_prepare_ask_len_le ask
+  | none =>
+    simp only [uncurry_apply_pair] at h
+    rw [ite_eq_right (show ¬ core.option.Option.is_some none = true from Bool.false_ne_true)] at h
     split at h
-    · obtain ⟨hb, _⟩ := Library.ok_pair_inj h; cases hb
+    · cases Library.ok_inj h
     · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h
-      obtain ⟨ho, _⟩ := Library.ok_pair_inj h
-      obtain rfl := Option.some.inj ho
-      exact places_owed_len_of_le hi
+      split at h
+      · cases Library.ok_inj h
+      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+        obtain ⟨_, size, h⟩ := Library.bind_ok_inv h
+        cases Library.ok_inj h
+        exact places_owed_len_of_le size
 
 end RouterProofs.Top

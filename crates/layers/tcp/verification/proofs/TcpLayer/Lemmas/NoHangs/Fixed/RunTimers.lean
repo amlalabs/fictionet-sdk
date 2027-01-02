@@ -36,9 +36,10 @@ private theorem timersAt_kept (laws : TcpStorageLaws mem) {at_ : Usize} (run : T
 theorem run_timers_kept (laws : TcpStorageLaws mem) (run : Tcp.run_timers mem s now = ok s') :
     ∃ fresh drained ready, (tcpTakes mem).LayerInst.unblocked s = ok fresh ∧
       Tcp.put_off_firsts mem fresh now = ok drained ∧
-      (tcpTakes mem).LayerInst.unblocked drained = ok ready ∧ HostKept mem scope ready s' := by
+      (tcpTakes mem).LayerInst.unblocked drained = ok ready ∧
+      ∀ scope, HostKept mem scope ready s' := by
   obtain ⟨fresh, drained, ready, _, _, _, free, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  exact ⟨fresh, drained, ready, free, putOff, told, walk (HostKept mem scope ready) (step_clock_kept clock (.refl _))
+  exact ⟨fresh, drained, ready, free, putOff, told, fun scope => walk (HostKept mem scope ready) (step_clock_kept clock (.refl _))
     fun _ _ _ _ => timersAt_kept laws⟩
 
 end TcpLayerNoHangs

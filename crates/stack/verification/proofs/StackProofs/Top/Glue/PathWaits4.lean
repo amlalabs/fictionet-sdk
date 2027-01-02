@@ -33,7 +33,7 @@ def Away4 (destination : U32) : Prop := destination.val / 2 ^ 24 ≠ 0 ∧ desti
 def PathWaits4 {im : IpMemory} (s : stackOn! lm im) (t : U64) (source destination : U32) (tos : U8) : Prop :=
   ∀ view hop, IpReads (ipMem im) s.ip view → view.holds4 source = true →
     view.nextHop4 t source destination tos = some hop →
-      StillAsks s.link hop t ∨ s.lookups = .PutOff
+      StillAsks s.link hop t ∨ StackEffect.Tx.putOff s.lookups
 
 theorem PathWaits4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source destination : U32} {tos : U8}
     (waits : PathWaits4 a t source destination tos) (untold : Untold a b) : PathWaits4 b t source destination tos := by
@@ -92,7 +92,7 @@ theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
 
 /-- A deferred frame keeps Link's request for the IPv4 hop the header named. -/
 theorem frame_still_asks4 (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
-    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) {header : layer.Header (fictionet_interface_packets.Frame U32)}
+    (settled : LinkSettled i.stack.last_now i.stack.link i.stack.link) {header : layer.Header (fictionet_interface_packets.Frame U32)}
     {next : U32} (goes : header.requested.next_hop = .V4 (core.num.U32.to_be_bytes next)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
@@ -103,17 +103,16 @@ theorem frame_still_asks4 (there : PublicLowerReached p i m) (at_ : LowerAt m (u
   have medium : m.base.medium = .Ethernet := related.medium.symm.trans
     ((LinkLayerTop.limited_medium ..).trans (later_ethernet hop))
   have eth : EthernetAt headed := .of_limited <| (related.header_unlimited hop).ethernet medium
-  have now_ : i.stack.link.now = i.stack.last_now :=
-    UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
-  have asks := there.called.still_asks eth (LinkReceiveLimit.limited_unreachable_ms .. ▸ related.hold medium) none_.idle
+  have now_ := there.settled_clock settled
+  have asks := there.called.still_asks eth (now_ ▸ settled) (LinkReceiveLimit.limited_unreachable_ms .. ▸ related.hold medium)
     (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
   rw [AddressOctets.u32_from_to, now_] at asks
   exact asks
 
-/-- **The start.** IP has a header for the datagram, Link has nothing to do and has to look the hop up first. The stack
+/-- **The start.** IP has a header for the datagram, Link is settled and has to look the hop up first. The stack
 asks Link for it, as a transport's step does. -/
 theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
-    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
+    (settled : LinkSettled i.stack.last_now i.stack.link i.stack.link) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
     {ip} (ready : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
@@ -130,7 +129,7 @@ theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
   obtain ⟨_, is, goes⟩ := answers
   cases is
   rw [same.1]
-  exact .inl (frame_still_asks4 there at_ none_ goes hop want resolving)
+  exact .inl (frame_still_asks4 there at_ settled goes hop want resolving)
 
 #print axioms PathWaits4.untold
 #print axioms PathWaits4.no_hop

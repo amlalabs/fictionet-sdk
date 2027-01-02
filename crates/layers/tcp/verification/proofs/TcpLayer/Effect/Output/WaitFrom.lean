@@ -66,7 +66,8 @@ theorem wait_from_eq (self : conn.Conn B E) (since : U64) :
         retrans := { self.incarnation.retrans with probe_owed := .No } } } : conn.Conn B E) = self := by rw [← owed]
     simp only [same, waits_eq, delay, lift, settle_eq, bind_ok, uncurry_apply_pair, ↓reduceIte, true_and]
     split_ifs <;> first | rfl | tauto | rw [← owed]
-  · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_and, and_false]
+  all_goals
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_and, and_false]
     rw [← owed]
     split_ifs <;> rfl
 

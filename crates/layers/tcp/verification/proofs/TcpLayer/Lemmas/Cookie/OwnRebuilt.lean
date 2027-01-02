@@ -47,22 +47,19 @@ theorem mem_subLog_of_conn_mem' {nm : Nat} {y : Tagged Message} {log : List (Hos
       | _ => simpa only [subLog] using ih later
 
 /-- **No rebuilt event in a quiet extension.** A record's events appended
-after `log` that take nothing from IP (`below = []`) hold no rebuilt entry,
+after `log` that take no segment hold no rebuilt entry,
 at any tag: a rebuilt <SYN> or <SYN,ACK> is followed, in the same record,
 by the <ACK> it was rebuilt from (`CookieOpensOk`), which IP gave. -/
 theorem no_rebuilt_of_quiet_suffix {tag : Option Cookie.Tag} {log ext : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat} (h : CookieOpensOk tag (log ++ ext) cs)
-    (quiet : ∀ x ∈ subLog nm ext, x.ev.below = []) :
+    (quiet : ∀ x ∈ subLog nm ext, ∀ r m, x.ev ≠ .entry (.received r m)) :
     ∀ x ∈ subLog nm ext, ∀ en, x.ev ≠ .rebuilt en := by
   -- the <ACK> of an open at index `j` of the whole log, at or past `log`, is in `ext`
   have ackInExt : ∀ j (y : Tagged Message) (r : Rx) (m : RecvMore), log.length ≤ j →
       (log ++ ext)[j]? = some (.conn nm y) → y.ev = .entry (.received r m) → False := by
     intro j y r m le at_j recv
     rw [List.getElem?_append_right le] at at_j
-    have mem := mem_subLog_of_conn_mem' (List.mem_of_getElem? at_j)
-    have below := quiet y mem
-    rw [recv] at below
-    simp [Ev.below] at below
+    exact quiet y (mem_subLog_of_conn_mem' (List.mem_of_getElem? at_j)) r m recv
   intro x member en rebuilt
   obtain ⟨k, at_k⟩ := List.mem_iff_getElem?.mp (conn_mem_of_mem_subLog member)
   have at_j : (log ++ ext)[log.length + k]? = some (.conn nm x) := by

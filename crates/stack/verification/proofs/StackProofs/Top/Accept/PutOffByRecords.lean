@@ -2,7 +2,6 @@ import LinkLayer.Top.WaitsAnyLimit
 import LinkLayer.Top.BareWaits
 import LinkLayer.Top.StillAsks
 import LinkLayer.Top.WaitsOnRecord
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Glue.HopWaits
@@ -73,13 +72,9 @@ theorem still_asked_waits (stood : Stood o s n state m g r) (rest : LowerAtRest 
     (asks : StillAsks state.ifaceState.stack.link address t) :
     Waits4 state.ifaceState.stack.link address t := by
   have reached := stood.with_.reached
-  rcases asks with none_ | owed
-  · exact none_.waits (reached.lower.ready.linkClock.trans rest.clock)
-  · obtain ⟨_, _, wakes, past, -⟩ := rest.layers reached
-    have due := rows_due reached
-    have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by
-      rw [stood.link.called.never_deferred]; exact nofun
-    exact owed.waits due free wakes (past.resolve_left (owed.wakes due free wakes).ne)
+  obtain ⟨_, _, wakes, past, -⟩ := rest.layers reached
+  exact asks.waits (reached.lower.ready.linkClock.trans rest.clock) (rows_due reached)
+    (by rw [stood.link.called.never_deferred]; exact nofun) wakes past
 
 /-- So does one that Link still asks for. -/
 theorem still_asked (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) {address : U32}

@@ -95,11 +95,11 @@ theorem ClosedHost.step
         (by simpa using below.symm) (by rw [above]; cases own <;> rfl)
         (by rw [up]; cases own <;> exact .nil) (by simpa using down) }
 
-/-- `s'` is `s` after the chosen reply left it: only the queue and what was prepared differ. -/
+/-- `s'` is `s` after the chosen reply left it: only the queue, whose turn it is and what was prepared differ. -/
 def ReplyLeft (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst) (s s' : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ owed start len, TcpEffect.OwedTaken lw s owed start len ∧
-    s' = { s with owed := owed, owed_start := start, owed_len := len, prepared := .Nothing }
+    s' = { s with owed := owed, owed_start := start, owed_len := len, reply_last := true, prepared := .Nothing }
 
 /-- A reply that left the queue is one event of the log. -/
 theorem ClosedHost.replyLeft

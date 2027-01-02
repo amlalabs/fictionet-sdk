@@ -13,8 +13,8 @@ import TcpLayer.Top.Join.RowsKept
 
 /-! # When the record of a listener has a new SYN
 
-In a call the connection of a listener stays half open, and then its record has no new SYN (`untaken_while_open`). Or the
-listener took the SYN in this call, and then its record has the SYN there (`taken_in_call`). -/
+A listener that took a SYN in this call has the SYN there on its record (`taken_in_call`). A connection that stays half open has
+none (`stays_half_open`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -63,11 +63,6 @@ private theorem put_off_since (unsent : row.incarnation.send.max.val ≤ row.inc
 
 end Row
 
-private theorem mem_rxs {record : List (Tagged Msg)} {x : Tagged Msg} {rx : Rx} {more : RecvMore} (inside : x ∈ record)
-    (is : x.ev = .entry (.received rx more)) : rx ∈ rxs (proj (entries (record.map Tagged.ev))) := by
-  refine List.mem_filterMap.mpr ⟨.received rx, List.mem_filterMap.mpr ⟨.received rx more, ?_, rfl⟩, rfl⟩
-  exact TcpLayerTopCloseReopen.mem_entries_of_entry (is ▸ List.mem_map_of_mem (f := Tagged.ev) inside)
-
 /-- The first SYN of the peer that a log processed. -/
 theorem first_syn {Message : Type} {log : List (Entry Message)} (shape : ShapeOk log) {rx : Rx} (first : peerSyn (proj log) = some rx) :
     ∃ before more after, log = before ++ .received rx more :: after ∧ peerSyn (proj before) = none := by
@@ -104,49 +99,6 @@ variable {config₀ : TcpHostConfig} (rel : TcpTopInvPlus mem laws config₀ key
   (sizes : SameFor (names (toHostLog l)) (tcpNamedConfigOf config₀.receive_bytes deviceMtu)
     (tcpNamedConfigOf config.receive_bytes deviceMtu))
 include rel rel' prior slot same named sizes
-
-/-- **A listener's connection that stays half open** takes no SYN in the call. -/
-theorem untaken_while_open (state₀ : old.incarnation.state = .SynReceived) (state : row.incarnation.state = .SynReceived)
-    (passive : row.incarnation.opened = .Passive) (stays : Stays default row old) {t : Nat}
-    (times : ∀ e ∈ entries ((subLog (slotRecordId i row) (toHostLog es)).map Tagged.ev), (∀ tx more, e ≠ .sent tx more) → e.time = t)
-    (quiet : ourSyns (proj (entries ((subLog (slotRecordId i row) (toHostLog es)).map Tagged.ev))) = [])
-    (single : (rxs (proj (entries ((subLog (slotRecordId i row) (toHostLog es)).map Tagged.ev)))).length ≤ 1) :
-    ∀ x ∈ subLog (slotRecordId i row) (toHostLog es), ∀ rx, ¬ TakenSyn rx x := by
-  rintro x inside rx ⟨⟨more, is⟩, syn, process⟩
-  have here : slotRecordId i row = slotRecordId i old := by unfold slotRecordId; rw [same]
-  have named' := toHostLog_append l es ▸ TcpLayerTopFrameToListen.mem_names_append.mpr (.inl named)
-  obtain ⟨_, reads₀, rows₀, -⟩ := rel.witness
-  obtain ⟨_, reads, rows, -⟩ := rel'.witness
-  obtain ⟨c₀, active₀, -⟩ := active_of_open rows₀.1 prior (by rw [show old.state = _ from state₀]; nofun)
-  obtain ⟨c, active, -⟩ := active_of_open rows.1 slot (by rw [show row.state = _ from state]; nofun)
-  obtain ⟨number, lasts⟩ := stays passive (.inr state)
-  have iss := congrArg (·.2.1) number
-  have two := CodeRead.of_host rel'.only_logged rel'.opened reads rows.1 named'
-  rw [record_append] at two
-  have ack := no_syn_while_open (sizes.own named ▸ CodeRead.of_host rel.only_logged rel.opened reads₀ rows₀.1 named) two times
-    quiet single (here ▸ active₀.2.2.1) active₀.2.2.2.not_ended (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ (active₀.2.2.2.phase_eq.trans (by
-      unfold rowPhase; rw [show old.state = _ from state₀]))) active.2.2.1
-    (begun_of_match active.2.2.2 active.2.1) (fun none_ => ?_) rx (mem_rxs inside is) process
-  · simp [Segment.isInitialSyn, ack] at syn
-  have unsent := (unsent_iff rows active state).mp none_
-  have unsent₀ : old.incarnation.send.max.val ≤ old.incarnation.send.iss.val :=
-    lasts.sent.trans (unsent.trans_eq (congrArg UScalar.val iss))
-  refine ⟨(unsent_iff rows₀ active₀ state₀).mpr unsent₀, fun o origin => ?_⟩
-  obtain ⟨put, since⟩ := (put_off_since rows₀ active₀ state₀ unsent₀ o.time).mp ⟨o, origin, rfl⟩
-  have four : HasFourTuple row.state := by rw [show row.state = _ from state]; trivial
-  have wf := (rows.1.slot_wf i row slot).connected four
-  have := wf.una_le_next; have := wf.next_le_max
-  have unsent : row.send.max.val ≤ row.send.iss.val := unsent
-  have wf₀ := (rows₀.1.slot_wf i old prior).connected (by rw [show old.state = _ from state₀]; trivial)
-  have := wf₀.iss_le_una
-  have iss : row.send.iss.val = old.send.iss.val := congrArg UScalar.val iss
-  obtain ⟨put', since'⟩ := ((((lasts.waits.resolve_left id).resolve_left id) (.inr state)).resolve_left (by
-    rintro (acked | acked)
-    · have acked : old.send.una.val < row.send.una.val := acked
-      omega
-    · have acked : row.send.iss.val < row.send.una.val := acked
-      omega)).2 _ ⟨put, rfl⟩
-  exact (put_off_since rows active state unsent o.time).mpr ⟨put', since' ▸ since⟩
 
 /-- **A listener's connection that took its SYN in this call**: its record has the SYN there. -/
 theorem taken_in_call (plain : cookieKey = none) (was : TcpEffect.MayListen now old)
@@ -196,7 +148,7 @@ theorem taken_in_call (plain : cookieKey = none) (was : TcpEffect.MayListen now 
   obtain rfl : j = i := congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj id₀)
   obtain rfl := SlotSome.unique prior slot₀
   have active₀ : ActiveRowInc deviceMtu mem laws s _ l j old c₀ := ⟨slot₀, open₀, id₀ ▸ last₀, id₀ ▸ matched₀⟩
-  rcases was with listens | ⟨state₀, reached, put₀⟩
+  rcases was with listens | ⟨state₀, -, reached, put₀⟩
   · simp [(matched₀.listen_sync listens).2.2.1, peerSyn, rxs] at known₀
   have none₀ : ourSyns c₀.proto = [] := by
     rw [← whole, Uniq.ourSyns_append] at none_

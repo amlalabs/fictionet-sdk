@@ -136,21 +136,21 @@ theorem resend_row (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config k
 transmission, the last ACK of new data, or one of the others `startsTimer` lists. Under every reading of the log
 that takes the Window Scale value the host takes. -/
 theorem wake_before_resend (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.wake s = ok w)
+    {nm : Nat} (wakes : RowWakes mem s nm w)
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {y : UInt32}
     (waits : earliestRtoPosition inc.agreed (entries inc.log) = some y)
     {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option inc.agreed inc.proto) :
     StartedBy tcpEndpointConfig.rto inc.agreed (entries inc.log) (startsTimer inc.agreed · y ·) (w.val : Rat) ∨
       TcpTop.PutOff mem s nm := by
-  obtain ⟨at_, row, slot, same, open_, started⟩ := resend_row inv reads named member live waits first took
+  obtain ⟨at_, row, slot, rfl, open_, started⟩ := resend_row inv reads named member live waits first took
   obtain ⟨_, -, rows, notBefore, -⟩ := inv.witness
   by_cases putOff : RowPutOff s row
-  · exact .inr ⟨putOff.2, at_, row, slot, same, open_, putOff.1⟩
-  obtain ⟨timers, -⟩ := (wake_row rows.rows inv.host_queue slot open_ run).1 putOff
+  · exact .inr ⟨putOff.2, at_, row, slot, rfl, open_, putOff.1⟩
+  obtain ⟨timers, -⟩ := wakes slot rfl open_ putOff
   have wakes := notBefore.timers_wake_eq at_ row slot
   exact .inl (started.mono (by exact_mod_cast (by omega : w.val ≤ row.timers.retransmit.val)) fun _ _ => id)
 

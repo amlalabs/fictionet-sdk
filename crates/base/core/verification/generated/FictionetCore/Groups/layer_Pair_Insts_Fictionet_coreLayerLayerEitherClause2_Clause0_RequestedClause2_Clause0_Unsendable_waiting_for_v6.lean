@@ -55,7 +55,7 @@ def
     Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
     Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request)
   := do
-  match self.turn with
+  match self.chosen with
   | layer.Turn.First =>
     let t ← TakesInst1.LayerInst.waiting_for_v6 self.first hop
     ok { self with first := t }

@@ -68,11 +68,11 @@ theorem failed6 (c : CallRan codeOffsets s n call m next seen entries calls item
 /-- **The router that Link named last**, at a step of a call whose clock Link has, is listed. -/
 theorem listed6 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) (within : part <+: seen)
     (follows : m.Follows part at_) {link : p.link.State} (rel : LinkConfigRel at_.base.linkCfg link at_.linkLog at_.linkEvents)
-    {now : U64} (calm : LinkLayerTop.LinkCalm now link) (soon : now.val < U64.max) (is : now.val = msOf step.now) {hop : U128}
+    {now : U64} (rests : LinkLayerTop.RestsAt now link) (soon : now.val < U64.max) (is : now.val = msOf step.now) {hop : U128}
     (last : routerNamed at_.base.linkCfg at_.linkLog = some (natBytes 16 hop.val)) :
     Listed s r (recordsSeen seen items) step.now hop.val := by
   obtain ⟨_, a, till, runs, named, there, lives⟩ :=
-    rel.router_listed (follows.base ▸ c.stood.routers.bound) calm soon last
+    rel.router_listed (follows.base ▸ c.stood.routers.bound) rests soon last
   obtain ⟨rest, rfl⟩ := within
   rw [follows.base, follows.linkLog] at runs
   obtain ⟨q, reads, same⟩ := (c.link_at (List.filterMap_append ..) runs).1

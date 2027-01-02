@@ -59,7 +59,7 @@ structure UdpSocketOccupiedTable (udp : sockets.UdpMemory UM UE U P Rows Addr)
           sockets.tag_of us.set entry.generation = ok entry.tag ∧ entry.tag ≠ 0#u64
       | .Free => entry.tag = 0#u64 ∧
           ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize
-      | .Leaving => entry.tag = 0#u64 ∧ entry.error = none ∧ entry.pending = sockets.udp.Pending.NONE
+      | .Leaving => entry.generation ≠ 0#u32 ∧ entry.tag = 0#u64 ∧ entry.error = none ∧ entry.pending = sockets.udp.Pending.NONE
   /-- A handle can name every row. -/
   few : capacity.val ≤ 2 ^ 32
   leaving : ∀ entries, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok entries →

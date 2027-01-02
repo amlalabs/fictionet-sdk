@@ -125,12 +125,6 @@ theorem nsOfWeight_sent_lt (k : Nat) (hk : k < 3) :
   unfold nsOfWeight
   split_ifs <;> omega
 
-theorem linkBurst_advance_eq (s : lm.State) (now' : U64) :
-    linkBurst { s with now := now' } = linkBurst s := rfl
-
-theorem linkBurst_with_due_eq (s : lm.State) (d : U64) :
-    linkBurst { s with due := d } = linkBurst s := rfl
-
 theorem linkBurst_with_arp_due_eq (s : lm.State) (d : U64) :
     linkBurst { s with arp_due := d } = linkBurst s := rfl
 
@@ -459,22 +453,31 @@ private theorem ownSum_timers_loop0_le {c : _root_.Link.Calls.Config} (f : nd.Ow
       simp only [hst, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1] at hlp
       exact ih inv at1 (by omega) (by omega) hlp
 
-/-- What `discovery.Link.timers` and `prune_owed` do to the parts of the
-measures of the work at one time: none of them grows, and the ARP table is
-kept. -/
-structure TimersParts (s s' : lm.State) : Prop where
+/-- From `s` to `s'` no part of the measures of the work at one time grows. -/
+structure NoMore (s s' : lm.State) : Prop where
   burst_le : linkBurst s' ≤ linkBurst s
   core_le : coreWakeRank s' ≤ coreWakeRank s
   owed_le : s'.owed_len.val ≤ s.owed_len.val
   own_le : ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s
   rs_le : rsBurst s' ≤ rsBurst s
-  arp_eq : arpBurst s' = arpBurst s
+  arp_le : arpBurst s' ≤ arpBurst s
   ns_le : nsSum s' ≤ nsSum s
 
+theorem NoMore.refl (s : lm.State) : NoMore s s :=
+  ⟨le_rfl, le_rfl, le_rfl, fun _ _ => le_rfl, le_rfl, le_rfl, le_rfl⟩
+
+theorem NoMore.trans {s t u : lm.State} (first : NoMore s t) (next : NoMore t u) : NoMore s u :=
+  ⟨next.burst_le.trans first.burst_le, next.core_le.trans first.core_le, next.owed_le.trans first.owed_le,
+    fun f tent => (next.own_le f tent).trans (first.own_le f tent), next.rs_le.trans first.rs_le,
+    next.arp_le.trans first.arp_le, next.ns_le.trans first.ns_le⟩
+
+theorem NoMore.tight_le {s s' : lm.State} (less : NoMore s s') : tightCore s' ≤ tightCore s :=
+  Nat.add_le_add (Nat.add_le_add (Nat.add_le_add less.owed_le less.arp_le) less.rs_le) less.ns_le
+
 /-- `discovery.Link.timers` never increases the parts of the measures. -/
-theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : lm.State}
+theorem timers_no_more {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (htm : discovery.Link.timers lm.mem s s.now = ok s') : TimersParts s s' := by
+    (htm : discovery.Link.timers lm.mem s s.now = ok s') : NoMore s s' := by
   obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
   have hl0 := timers_loop0_rank_post_post.run
@@ -537,33 +540,22 @@ theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : lm.State}
     have e3 : nsSum s_out = nsSum s2 := by unfold nsSum; rw [e1]
     omega
   exact { burst_le := by unfold linkBurst; omega, core_le := by omega, owed_le := hol_all,
-          own_le := hdr_all, rs_le := hrs_all, arp_eq := harp_all, ns_le := hns_all }
-
-/-- `discovery.Link.timers` never increases `linkBurst`. -/
-theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : lm.State}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (htm : discovery.Link.timers lm.mem s s.now = ok s') :
-    linkBurst s' ≤ linkBurst s ∧ coreWakeRank s' ≤ coreWakeRank s ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-      ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s :=
-  have parts := timers_parts inv htm
-  ⟨parts.burst_le, parts.core_le, parts.owed_le, parts.own_le⟩
+          own_le := hdr_all, rs_le := hrs_all, arp_le := harp_all.le, ns_le := hns_all }
 
 /-- `discovery.Link.prune_owed` never increases the parts of the measures. -/
-theorem prune_owed_parts {c : _root_.Link.Calls.Config} {s s' : lm.State}
+theorem prune_owed_no_more {c : _root_.Link.Calls.Config} {s s' : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') : TimersParts s s' := by
+    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') : NoMore s s' := by
   have hst0 : ∃ s1 q1,
       (if s.now ≥ s.due then discovery.Link.timers lm.mem s s.now else ok s) = ok s1 ∧
-      s1.now = s.now ∧ TimersParts s s1 ∧ StateInv c s1 q1 := by
+      s1.now = s.now ∧ NoMore s s1 ∧ StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, q1, timers_post⟩ := timers_spec inv
       have htm := timers_post.run
       have hnow1 := timers_post.now_eq
       have inv1 := timers_post.inv
-      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, timers_parts inv htm, inv1⟩
-    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl,
-        { burst_le := le_refl _, core_le := le_refl _, owed_le := le_refl _,
-          own_le := fun _ _ => le_refl _, rs_le := le_refl _, arp_eq := rfl, ns_le := le_refl _ }, inv⟩
+      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, timers_no_more inv htm, inv1⟩
+    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, .refl s, inv⟩
   obtain ⟨s1, q1, hs1_exec, hnow1, parts1, inv1⟩ := hst0
   have hb1 := parts1.burst_le
   have hdr1 := parts1.own_le
@@ -588,20 +580,12 @@ theorem prune_owed_parts {c : _root_.Link.Calls.Config} {s s' : lm.State}
   have harp2 : arpBurst s2 = arpBurst s1 := by unfold arpBurst; rw [hs2_eq]
   have hns2 : nsSum s2 = nsSum s1 := by unfold nsSum; rw [hs2_eq]
   have hrs1 := parts1.rs_le
-  have harp1 := parts1.arp_eq
+  have harp1 := parts1.arp_le
   have hns1 := parts1.ns_le
   have hol1 := parts1.owed_le
   have hcore1 := parts1.core_le
   exact { burst_le := by omega, core_le := by omega,
           own_le := fun f hf => by have := hdr1 f hf; rw [hdr21 f]; exact this,
-          owed_le := by omega, rs_le := by omega, arp_eq := harp2.trans harp1, ns_le := by omega }
-
-/-- `discovery.Link.prune_owed` never increases `linkBurst`. -/
-theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : lm.State}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed lm.mem s s.now = ok s') :
-    linkBurst s' ≤ linkBurst s ∧ ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s :=
-  have parts := prune_owed_parts inv hpr
-  ⟨parts.burst_le, parts.own_le⟩
+          owed_le := by omega, rs_le := by omega, arp_le := by omega, ns_le := by omega }
 
 end LinkLayerWakeProgress

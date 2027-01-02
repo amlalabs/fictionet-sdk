@@ -72,7 +72,7 @@ theorem take_kept {mtu : U32} (laws : TcpStorageLaws mem) (takes : scope.takes) 
           have hq := take_predicted_kept laws hb hq)))
 
 /-- The arrival once the resets of its pair are on their way keeps the arena counts. -/
-private theorem arrive_ready_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem arrive_ready_kept (laws : TcpStorageLaws mem) (takes : scope.takes) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))}
     {a : fictionet_core.layer.Arrival

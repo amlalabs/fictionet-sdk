@@ -30,12 +30,6 @@ theorem lower_step_keeps_medium {s next : stackOn! lm im} {dev nextDev : D} {wen
     next.link.medium = s.link.medium :=
   lower_step_keeps_link (medium_keeps _).toLinkDrains step rfl
 
-theorem lower_drain_keeps_medium {s out : stackOn! lm im} {dev outDev : D} {before continues marked : Bool}
-    (run : LowerDrain driver now s dev before out outDev continues marked) : out.link.medium = s.link.medium := by
-  induction run with
-  | idle step | blocked step | retry step => exact lower_step_keeps_medium step
-  | sent step _ ih | dropped step _ _ ih => exact ih.trans (lower_step_keeps_medium step)
-
 theorem tcp_step_keeps_medium {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :

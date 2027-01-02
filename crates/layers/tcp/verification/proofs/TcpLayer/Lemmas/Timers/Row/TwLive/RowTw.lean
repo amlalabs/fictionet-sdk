@@ -86,7 +86,7 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     have hft := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due'
     have prem := TcpLayerTopTimersTickCloseRow.tick_premises inv hft
     refine ⟨TcpLayerTopTimersTickRelCalm.output_tick_exists _ _ _ _ eff inv hft, fun r1 ht => ?_⟩
-    have quiet := tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock eff r r1 (quietRowWf_of_rel rel hslot) le hbit ht
+    have quiet := tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock eff r r1 (quietRowWf_of_rel rel hslot) le ht
     refine ⟨fun _ => (quiet.2.1 before).1, TcpLayerTopTimersTickTwLive.tick_tw_live _ _ _ _ r r1 eff prem (fun htw => ?_) ht,
       TcpEffect.tick_probePast ht before ?_ fun four => Nat.zero_lt_of_lt (quiet.2.2.1 four)⟩
     swap

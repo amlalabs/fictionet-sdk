@@ -114,10 +114,6 @@ theorem udp_waiting_returns (storage : StackEffect.StorageSliceVec.UdpStorageLaw
 
 variable (p : PublicProfile)
 
-theorem udp_pull_returns_tables : UdpPullReturns p := fun now tables => by
-  obtain ⟨_, _, run, _, reads, _⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries tables.udp now
-  exact ⟨_, _, run, reads⟩
-
 theorem udp_waiting_returns_tables : UdpWaitingReturns p := fun tables =>
   udp_waiting_returns p.storage.udpLayer tables.udp
 
@@ -142,7 +138,6 @@ theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => 
     exact ⟨_, StackEffect.socketSet_pull_transports_iff.mpr ⟨_, first, .inl ⟨not_not.mp free, reads, rfl⟩⟩, kept,
       tables.udp⟩
 
-#print axioms udp_pull_returns_tables
 #print axioms udp_waiting_returns_tables
 #print axioms udp_pull_work_falls
 #print axioms reports_pull_returns

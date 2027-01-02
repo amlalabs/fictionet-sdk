@@ -1,13 +1,13 @@
 import LinkLayer.Lemmas.Nd.InOrder
 import LinkLayer.Lemmas.Nd.ToldListed
-import LinkLayer.Top.Calm
+import LinkLayer.Top.RestsAt
 import LinkLayer.Top.Form.Ethernet.Rel
 import LinkLayer.Top.ParametersTold
 
 /-! # The router that Link named to IP last is on its Default Router List
 
 A router whose lifetime ends, or that says it is no router, leaves the list, and IP is told of the next one, or of none, in the
-link's parameters. While no timer of Link runs out and no parameters wait for IP (`LinkCalm`), the router in the last parameters
+link's parameters. While no timer of Link runs out and no parameters wait for IP (`RestsAt`), the router in the last parameters
 that Link handed up is on the list with lifetime left (`LinkConfigRel.router_listed`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -49,8 +49,8 @@ private theorem told_in_order (runs : Machines.Rfc.Runs (fun x => x = linkConfig
     | directSetIpv4Broadcasts | directSetAddress => obtain rfl := step; exact (List.append_nil _).symm ▸ ih
     | directLearn4 => obtain ⟨-, rfl⟩ := step; exact (List.append_nil _).symm ▸ ih
 
-/-- Of a calm link IP waits for no parameters, and one more notice has a place. -/
-private theorem calm_owes (settled : LinkSettled t start (LinkEffect.advancedLink s t))
+/-- Of a settled link IP waits for no parameters, and one more notice has a place. -/
+private theorem settled_owes (settled : LinkSettled t start (LinkEffect.advancedLink s t))
     {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
     (inv : StateInv c { s with now } q) : parametersIn q.nd.owedUp = [] ∧ c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
   have few : (toldUp s).length + _ ≤ 2 := settled.cache.few
@@ -65,13 +65,13 @@ private theorem calm_owes (settled : LinkSettled t start (LinkEffect.advancedLin
 
 /-- **The router in the last parameters that Link handed up is on its Default Router List**, with lifetime left at `t`. -/
 theorem LinkConfigRel.router_listed (rel : LinkConfigRel c₀ { s with now } l h) (bound : c₀.configuredMtuBound = true)
-    (calm : LinkCalm t s) (early : t.val < U64.max)
+    (rests : RestsAt t s) (early : t.val < U64.max)
     (named : routerNamed c₀ l = some router) :
     ∃ cs a till, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ a.toList = router ∧
       cs.state.nd.routers a = some till ∧ t.val < till := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨_, settled⟩ := calm
-  obtain ⟨silent, room⟩ := calm_owes settled body.inv
+  obtain ⟨_, settled⟩ := rests
+  obtain ⟨silent, room⟩ := settled_owes settled body.inv
   have local_ := (linkConfigRuns_parameters bound body.runs).1
   have listed := told_listed (c₀ := c₀) body.inv.bareIp_false body.runs
   obtain ⟨a, told, is⟩ : ∃ a, cs.state.nd.routerTold = some a ∧ a.toList = router := by

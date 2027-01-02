@@ -177,7 +177,7 @@ theorem rowBurstLe_of_persist {B E : Type} {clk persist wake : U64} {row : conn.
       { row with owes := owes, incarnation.timers.persist := persist, incarnation.timers.wake := wake } :=
   rowBurstLe_of_ticking_le clk _ _ rfl
     (tickingCount_le_of_probes clk _ _ rfl rfl id rfl rfl rfl rfl rfl
-      (probeWork_le id id rfl rfl (.inr rfl) le_rfl sooner)) rfl le_rfl
+      (probeWork_le id id rfl .rfl (.inr rfl) le_rfl sooner)) rfl le_rfl
 
 /-- Denial cleanup can clear persist and settle wake. The other timers are kept. -/
 theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)

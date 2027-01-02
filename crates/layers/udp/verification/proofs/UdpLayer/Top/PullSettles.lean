@@ -39,6 +39,35 @@ private theorem next_turn_again {s s1 : Udp X M P R AD} {now : U64} {turn : Opti
   obtain ⟨_, _, rfl, _⟩ := retry_at_writes next.retried
   exact ⟨rfl, rfl⟩
 
+/-- **A settled UDP that was asked stays settled**: asked again at the same time, it answers the same and changes nothing. -/
+theorem UdpSettled.again {s s' : Udp X M P R AD} {now : U64} {offered} (settled : UdpSettled mem now s)
+    (gave : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (offered, s')) :
+    UdpSettled mem now s' := by
+  have turned {s1 : Udp X M P R AD} {turn : Option Usize} (chosen : Usize) (free : s.send_error = none)
+      (next : NextTurn mem s now turn s1) : ({ s1 with chosen } : Udp X M P R AD).send_error = none ∧
+      NextTurn mem { s1 with chosen } now turn { s1 with chosen } := by
+    have time := retry_at_time next.retried
+    exact ⟨(next_turn_again next).2.1.trans free, retry_at_current (s := { s1 with chosen }) time, next.next⟩
+  have goes {s1 : Udp X M P R AD} {m : Meta} {may : Bool} (chosen : Usize) (can : CanGo mem s1 m may) :
+      CanGo mem { s1 with chosen } m may := by
+    cases can with
+    | acquiring source can => exact .acquiring source can
+    | sourced source can => exact .sourced source can
+  have still : Prepares mem s' now offered s' := by
+    cases prepares_of_prepare mem gave with
+    | owed owes => exact .owed owes
+    | idle free next => obtain ⟨free, next⟩ := turned core.num.Usize.MAX free next; exact (Prepares.idle free next :)
+    | empty free next first => obtain ⟨free, next⟩ := turned core.num.Usize.MAX free next; exact (Prepares.empty free next first :)
+    | unfit free next first cannot =>
+      obtain ⟨free, next⟩ := turned core.num.Usize.MAX free next
+      exact (Prepares.unfit free next first (goes _ cannot) :)
+    | @ready at_ _ _ _ _ _ _ free next first can unspecified from_ total asked =>
+      obtain ⟨free, next⟩ := turned at_ free next
+      exact (Prepares.ready free next first (goes at_ can) unspecified from_ total asked :)
+  intro next again
+  cases Library.ok_inj ((prepare_of_prepares mem still).symm.trans again)
+  exact settled _ gave
+
 /-- UDP is settled when the next datagram of the socket whose turn it is can go. -/
 private theorem settled_of_turn (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD}
     {now : U64} {turn : Option Usize} (free : s.send_error = none) (again : NextTurn mem s now turn s)
@@ -230,6 +259,7 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
           exact rechecked_settles (.of_chain metas) laws (kept.trans free) again first plain found (from_ ▸ reads)
             (fun sock row => views s1 at_ sock turn row) checked firsts
 
+#print axioms UdpSettled.again
 #print axioms udp_first_is_next
 #print axioms udp_pull_settles
 

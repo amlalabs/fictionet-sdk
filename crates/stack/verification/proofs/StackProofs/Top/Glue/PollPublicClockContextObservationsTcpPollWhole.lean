@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Effect.Sockets.EndEgressPoll
@@ -35,7 +36,7 @@ private theorem advance_time_bound {s timed : ifaceOn! lm im} {timestamp eff : f
     (run : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed)) :
     timed.stack.last_now.val ≤ U64.max / 1000 ∧ timed.stack.link.medium = s.stack.link.medium := by
   obtain ⟨_, timed', ran, _, _, _, stack, _, _, kept, _⟩ :=
-    advance_time_related s timestamp ss (control := ⟨.First, .Nothing, .Nothing⟩) rfl
+    advance_time_related s timestamp ss (control := ⟨.First, .First, .First, .Nothing, .Nothing⟩) rfl
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
   exact ⟨(kept bound clock).2.1, by rw [stack]⟩
 

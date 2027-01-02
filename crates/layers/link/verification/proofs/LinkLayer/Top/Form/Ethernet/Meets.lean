@@ -140,69 +140,8 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
       rw [post.run, ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨rfl, rfl⟩ := hpull
       exact post.rank_le rfl
-  · intro s _ _ now s' hrel hprep
-    obtain ⟨cs, body⟩ := hrel
-    let c := effectiveConfig c₀ cs
-    let deps := LinkLayerNdBridge.topDeps (lm := lm) c
-    let now1 : U64 := if callNow now > s.now then callNow now else s.now
-    let s1 : lm.State := { s with now := now1 }
-    have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
-    have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-    have inv1 : StateInv c s1 (cs.state.at now1.val) := body.inv.tick now1 hle
-    have hrk1 : deps.rank s1 ≤ deps.rank s := deps.rank_advance_le s now1 hle
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem s now = _ at hprep
-    have run := (LinkEffect.prepare_effect lm.mem s now none s').mp hprep
-    obtain ⟨s2, q2, htm, inv2, hs2_now, hrk2⟩ : ∃ s2 q2,
-        LinkEffect.PrepareTimers lm.mem s1 s2 ∧
-        StateInv c s2 q2 ∧ s2.now = now1 ∧ deps.rank s2 ≤ deps.rank s1 := by
-      by_cases hge : s1.now >= s1.due
-      · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, hrk2, -⟩ :=
-          deps.timers_spec inv1 hge
-        exact ⟨s2, q2, .due hge htm, inv2, hs2n, hrk2⟩
-      · exact ⟨s1, cs.state.at now1.val, .early hge, inv1, rfl, le_refl _⟩
-    obtain ⟨s3, q3, hpr, inv3, hrk3⟩ : ∃ s3 q3,
-        LinkEffect.PreparePrune lm.mem s2 s1.now s3 ∧
-        StateInv c s3 q3 ∧ deps.rank s3 ≤ deps.rank s2 := by
-      by_cases hpos : s2.owed_len > 0#usize
-      · have : s1.now = s2.now := hs2_now.symm; rw [this]
-        obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, -, -, -, -, -, -, hrk3, -⟩ :=
-          deps.prune_owed_spec inv2
-        exact ⟨s3, q3, .owed hpos hpr, inv3, hrk3⟩
-      · exact ⟨s2, q2, .empty hpos, inv2, le_refl _⟩
-    have settle : LinkEffect.PrepareSettle lm.mem s now s1 s2 s3 :=
-      { advance := LinkLayerState.advance_spec s now, timers := htm, prune := hpr }
-    by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-    · obtain ⟨-, held⟩ := run.held_of settle hheld
-      rcases held.eq_or_due with rfl | ⟨_, _, -, -, -, -, hd_ok, rfl⟩
-      · exact Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)
-      · exact Nat.le_trans (deps.rank_next_due_le inv3.own_len_le hd_ok)
-          (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1))
-    have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
-    have howed0 : s3.owed_len = 0#usize := by
-      by_contra hne
-      obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
-          (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
-      obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec (lm := lm) item
-      cases (run.owed_of settle hdef hne (mem_owed_ref s3.owed) hitem owed_len_of_post.run).1
-    obtain ⟨s3d, inv3d, hrk3d, hreq_branch⟩ : ∃ s3d, StateInv c s3d q3 ∧
-        deps.rank s3d ≤ deps.rank s3 ∧ LinkEffect.PrepareArp lm.mem s1.now s3d none s' := by
-      by_cases hge : s1.now >= s3.due
-      · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
-          LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
-        by_cases hpos : len > 0#usize
-        · cases (run.nd_of settle hdef howed0 hge nd_ready_len_post.len_run hpos).1
-        · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-          exact ⟨{ s3 with due := d }, inv3.with_due hd_bound,
-            deps.rank_next_due_le inv3.own_len_le hd_ok,
-            run.due_of settle hdef howed0 hge nd_ready_len_post.len_run hpos hd_ok⟩
-      · exact ⟨s3, inv3, le_refl _, run.idle_of settle hdef howed0 hge⟩
-    cases hreq_branch with
-    | quiet _ =>
-      exact Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1))
-    | request _ hrequest =>
-      exact Nat.le_trans (deps.rank_request_header_none_le inv3d hrequest)
-        (Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)))
+  · intro s _ _ now s' ⟨cs, body⟩ hprep
+    exact (LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)).rank_prepare_none_le body.inv hprep
   · intro s l _ now s' s'' w hrel hprep hpull hwake hw_ne hhalf
     obtain ⟨cs, body⟩ := hrel
     let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
@@ -211,7 +150,7 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
   · intro s _ _ now hd s' out s'' out' hrel hprep hout hemit
     obtain ⟨cs, body⟩ := hrel
     let deps := LinkLayerNdBridge.topDeps (lm := lm) (effectiveConfig c₀ cs)
-    have hlt := (prepare_some_burst_lt deps now hd body.inv body.solicit_at hprep).1 out s'' out' hout hemit
+    have hlt := emit_burst_lt deps body.inv body.cap_fresh.1 hprep hout hemit
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only; omega
@@ -221,9 +160,8 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only
-    rcases (prepare_some_burst_lt deps now hd body.inv body.solicit_at hprep).2.1 f s'' huns with hlt | ⟨hle, hrr, -⟩
-    · omega
-    · omega
+    have := unsent_burst_lt deps body.inv body.solicit_at body.cap_fresh.1 hprep huns
+    omega
 
 /-- What each call of an Ethernet link with IPv6 gives and logs. -/
 theorem linkConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :

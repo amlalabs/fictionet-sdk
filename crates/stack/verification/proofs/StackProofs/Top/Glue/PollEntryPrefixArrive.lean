@@ -228,17 +228,17 @@ theorem socket_dispatch_of_entries
       udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
     SocketDispatchHyp tcp udp s ss control := by
-  refine ⟨StackGlue.socket_unblocked_eq tcp udp ss s.stack.turn control.holder, ?_, ?_⟩
+  refine ⟨StackGlue.socket_unblocked_eq tcp udp ss control.turn control.chosen control.holder, ?_, ?_⟩
   · intro record
     obtain ⟨number, hproto⟩ := upward_protocol_total record
     by_cases hUdp : number = fictionet_layer_udp.PROTOCOL
     · subst hUdp
-      exact StackGlue.socket_arrive_udp_pair_eq tcp udp udpEntriesLaw ss s.stack.turn control.holder
+      exact StackGlue.socket_arrive_udp_pair_eq tcp udp udpEntriesLaw ss control.turn control.chosen control.holder
         s.stack.last_now record hproto
-    · exact StackGlue.socket_arrive_except_udp_eq tcp udp ss s.stack.turn control.holder
+    · exact StackGlue.socket_arrive_except_udp_eq tcp udp ss control.turn control.chosen control.holder
         s.stack.last_now record number hproto hUdp
   · intro ss1 holder1
-    exact StackGlue.socket_too_big_taken_eq tcp udp ss1 s.stack.turn holder1
+    exact StackGlue.socket_too_big_taken_eq tcp udp ss1 control.turn control.chosen holder1
 
 #print axioms udp_report_ne_held
 #print axioms udp_arrive_ne_held

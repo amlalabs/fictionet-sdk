@@ -102,9 +102,9 @@ theorem queue_owed_only : OwedOnly mem (OwedRing lw) where
     exacts [hq.start_lt, hq.len_le]
   owe := fun h hq => owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ h hq
 
-theorem choose_rows_cold_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
-    (hq : OwedRing lw s) (h : Tcp.choose_rows_cold mem s now = ok (o, s')) : OwedRing lw s' :=
-  choose_rows_cold_keeps (queue_owed_only lw) s now o s' hq h
+theorem choose_rows_cold_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) reply o s'
+    (hq : OwedRing lw s) (h : Tcp.choose_rows_cold mem s now reply = ok (o, s')) : OwedRing lw s' :=
+  choose_rows_cold_keeps (queue_owed_only lw) s now reply o s' hq h
 
 theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : OwedRing lw s) (h : Tcp.choose_len mem s now = ok (o, s')) : OwedRing lw s' :=

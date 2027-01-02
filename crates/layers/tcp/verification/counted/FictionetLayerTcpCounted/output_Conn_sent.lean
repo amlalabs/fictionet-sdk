@@ -1202,14 +1202,33 @@ def output.Conn.sent
         _root_.Counted.C.pure (self9, true)
       else
         counted_do
-        let (i24, b8) ←
+        let (p, b8) ←
+          match self7.incarnation.retrans.probe_owed with
+          | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, false)
+          | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, true)
+          | conn.Probe.Next => _root_.Counted.C.pure (conn.Probe.Next, false)
+        let p1 ← if b8
+                   then _root_.Counted.C.pure conn.Probe.Next
+                   else _root_.Counted.C.pure p
+        let (i24, b9) ←
           if self7.incarnation.timers.persist = seq.FAR
           then
             counted_do
             let i25 ←
               output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self7
+                coreconvertAsMutESliceRunInst
+                {
+                  self7
+                    with
+                    incarnation :=
+                      {
+                        self7.incarnation
+                          with
+                          retrans :=
+                            { self7.incarnation.retrans with probe_owed := p1 }
+                      }
+                }
             let i26 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i25))
             _root_.Counted.C.pure (i26, true)
           else _root_.Counted.C.pure (self7.incarnation.timers.persist, timer_changed1)
@@ -1221,9 +1240,11 @@ def output.Conn.sent
                  {
                    self7.incarnation
                      with
-                     timers := { self7.incarnation.timers with persist := i24 }
+                     timers := { self7.incarnation.timers with persist := i24 },
+                     retrans :=
+                       { self7.incarnation.retrans with probe_owed := p1 }
                  }
-           }, b8)
+           }, b9)
   let self9 ←
     if idle
     then

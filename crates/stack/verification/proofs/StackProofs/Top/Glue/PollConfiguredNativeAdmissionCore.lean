@@ -80,6 +80,10 @@ structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory
     Stage link t g h →
     t.val ≤ (Machines.callNow now).val →
     lm.layer.prepare link now = lm.layer.prepare (atTarget link t) now
+  advance_bridge : ∀ {link : lm.State} {t now : U64} {g h},
+    Stage link t g h →
+    t.val ≤ (Machines.callNow now).val →
+    fictionet_layer_link.Link.advance lm.mem link now = fictionet_layer_link.Link.advance lm.mem (atTarget link t) now
   prepare_lower_bridge : ∀ {stack : stackOn! lm im} {t : U64} {g h},
     Stage stack.link t g h →
     t.val ≤ (Machines.callNow stack.last_now).val →
@@ -115,6 +119,7 @@ def linkStagedClockLaws_of_direct (im : IpMemory)
   arrive_bridge _ _ _ := rfl
   pull_bridge _ _ := Or.inr rfl
   prepare_bridge _ _ := rfl
+  advance_bridge _ _ := rfl
   prepare_lower_bridge _ _ := rfl
 
 /-- Concrete IPv6-capable Ethernet instance of `LinkStagedClockLaws` for
@@ -145,6 +150,7 @@ def linkStagedClockLaws_of_ethernetClock (lm : _root_.Link.Calls.LinkMemory) (im
     LinkLayerTop.ReachedClock.arrive body.clock_le reach body.at_target.inv.medium below
   pull_bridge := fun ⟨_, body⟩ reach => LinkLayerTop.ReachedClock.pull body.clock_le reach
   prepare_bridge := fun ⟨_, body⟩ reach => LinkLayerTop.ReachedClock.prepare body.clock_le reach
+  advance_bridge := fun ⟨_, body⟩ reach => LinkLayerTop.ReachedClock.advance body.clock_le reach
   prepare_lower_bridge := fun ⟨_, body⟩ hreach =>
     stack_prepare_lower_eq_at_link_target _ body.clock_le hreach
 

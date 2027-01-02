@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
+import TcpLayer.Lemmas.NoHangs.Fixed.Silent
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Join.InPlace.Step
@@ -37,7 +38,9 @@ theorem held_text_waits_step (rel : TcpRel mem laws config key cookieKey deviceM
   | true =>
     have ⟨_, _, base, _⟩ := rel
     obtain ⟨s', run, kept, -⟩ := held_text_waits_plus now untimed base
+    have host := TcpLayerNoHangs.held_text_waits_kept (scope := .still) laws run (Nat.zero_le _) (.refl _)
     obtain ⟨es, after, timed, onTime⟩ := OpenResolutionRelWithSettle.of_rows_step now rel (crossed := []) rfl nofun rfl
+      (List.forall_mem_nil _) (host.stays id) (NumbersKept.of_kept host).settled
       (kept.taken (taken := 0))
       (held_text_waits_rows laws (R := fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
         (fun _ _ => rfl) (fun _ _ _ => heldRow_marker) run)

@@ -24,17 +24,16 @@ local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 
 /-- A transport selection changes the scheduling control alone. -/
 def chooseTransport (s : Layers) (turn : layer.Turn) : Layers :=
-  { s with upper := { s.upper with turn } }
+  { s with upper := { s.upper with turn, chosen := turn } }
 
-/-- Use the same selected transport in the proof's concrete view. -/
-def EgressState.chooseTransport (s : EgressState lm im D TM UM TE UE B G C O U P Rows Addr)
-    (turn : layer.Turn) : EgressState lm im D TM UM TE UE B G C O U P Rows Addr :=
-  { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with turn } } }
+/-- The join's own turn, at the transport that poll asks next. -/
+def Control.choose (control : Control) (turn : layer.Turn) : Control :=
+  { control with turn, chosen := turn }
 
-/-- The selected point keeps the two views related, including the actual TCP row table. -/
+/-- The point with that turn. The host's state is as it was. -/
 def EgressPoint.chooseTransport (p : EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr)
     (turn : layer.Turn) : EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr :=
-  { p with concrete := p.concrete.chooseTransport turn, joined := StackGlue.Poll.chooseTransport p.joined turn }
+  { p with control := p.control.choose turn, joined := StackGlue.Poll.chooseTransport p.joined turn }
 
 /-- The joined layers with IP's part replaced. -/
 def joinedWithIp (s : Layers) (ip : StackEffect.StackIp im) : Layers :=

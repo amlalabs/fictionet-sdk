@@ -26,6 +26,7 @@ namespace fictionet_layer_tcp
 inductive conn.Probe where
 | No : conn.Probe
 | Owed : conn.Probe
+| Next : conn.Probe
 
 /-- [fictionet_layer_tcp::conn::RetransLimits]
     Source: 'crates/layers/tcp/src/conn.rs'

@@ -56,11 +56,11 @@ def
     Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
     Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request))
   := do
-  let (t, first_go) ←
+  let (t, b) ←
     match self.turn with
     | layer.Turn.First => ok (layer.Turn.First, true)
     | layer.Turn.Second => ok (layer.Turn.Second, false)
-  if first_go
+  if b
   then
     let (o, t1) ← TakesInst1.LayerInst.prepare self.first now
     match o with
@@ -70,8 +70,13 @@ def
       | none => ok (none, { self with first := t1, second := t2, turn := t })
       | some _ =>
         ok (o1,
-          { self with first := t1, second := t2, turn := layer.Turn.Second })
-    | some _ => ok (o, { self with first := t1, turn := t })
+          {
+            self
+              with
+              first := t1, second := t2, turn := t, chosen := layer.Turn.Second
+          })
+    | some _ =>
+      ok (o, { self with first := t1, turn := t, chosen := layer.Turn.First })
   else
     let (o, t1) ← LayerInst.prepare self.second now
     match o with
@@ -81,7 +86,13 @@ def
       | none => ok (none, { self with first := t2, second := t1, turn := t })
       | some _ =>
         ok (o1,
-          { self with first := t2, second := t1, turn := layer.Turn.First })
-    | some _ => ok (o, { self with second := t1, turn := t })
+          {
+            self
+              with
+              first := t2, second := t1, turn := t, chosen := layer.Turn.First
+          })
+    | some _ =>
+      ok (o,
+        { self with second := t1, turn := t, chosen := layer.Turn.Second })
 
 end fictionet_core

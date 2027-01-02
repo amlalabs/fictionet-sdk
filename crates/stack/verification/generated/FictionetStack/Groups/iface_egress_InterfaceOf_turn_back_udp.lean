@@ -12,6 +12,7 @@ public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.tx_Stack_deliver_local_scratch
 public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
+public import FictionetStack.Groups.tx_Stack_pressed
 public import FictionetStack.Groups.tx_Stack_emit_local_udp_into
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -79,25 +80,31 @@ def iface.egress.InterfaceOf.turn_back_udp
   if self.local_turns >= iface.egress.LOCAL_TURN_LIMIT
   then ok (iface.Went.Full, self, socket_set)
   else
-    let (o, s, u) ←
-      tx.Stack.emit_local_udp_into fictionet_layer_linkmemoryMemoryInst
-        fictionet_layer_ipmemoryMemoryInst
-        socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.stack
-        socket_set.udp.udp plan
-    match o with
-    | none =>
-      ok (iface.Went.Full, { self with stack := s },
-        { socket_set with udp := { socket_set.udp with udp := u } })
-    | some «from» =>
-      let i ← self.local_turns + 1#u8
-      let (s1, socket_set1) ←
-        tx.Stack.deliver_local_scratch fictionet_layer_linkmemoryMemoryInst
+    let b ←
+      tx.Stack.pressed fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst self.stack
+    if b
+    then ok (iface.Went.Nothing, self, socket_set)
+    else
+      let (o, s, u) ←
+        tx.Stack.emit_local_udp_into fictionet_layer_linkmemoryMemoryInst
           fictionet_layer_ipmemoryMemoryInst
-          (sockets.SocketSet.Insts.Fictionet_stackUpper socketsTcpMemoryInst
-          socketsUdpMemoryInst) s
-          { socket_set with udp := { socket_set.udp with udp := u } } «from»
-          plan.total
-      ok (iface.Went.Sent, { self with local_turns := i, stack := s1 },
-        socket_set1)
+          socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.stack
+          socket_set.udp.udp plan
+      match o with
+      | none =>
+        ok (iface.Went.Full, { self with stack := s },
+          { socket_set with udp := { socket_set.udp with udp := u } })
+      | some «from» =>
+        let i ← self.local_turns + 1#u8
+        let (s1, socket_set1) ←
+          tx.Stack.deliver_local_scratch fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst
+            (sockets.SocketSet.Insts.Fictionet_stackUpper socketsTcpMemoryInst
+            socketsUdpMemoryInst) s
+            { socket_set with udp := { socket_set.udp with udp := u } }
+            «from» plan.total
+        ok (iface.Went.Sent, { self with local_turns := i, stack := s1 },
+          socket_set1)
 
 end fictionet_stack

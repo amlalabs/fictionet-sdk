@@ -31,7 +31,8 @@ theorem Spare.asks {q : State} (spare : Spare q.owed) {n : Nat} (short : n ≤ 5
     simp only [List.length_map, smul_eq_mul] at most
     omega
 
-private theorem short_answer {a : StackBoundary.Frame} (echo : octet p 9 = 1 → p.length ≤ 576)
+/-- The answer to a plain packet is short. -/
+theorem short_answer {a : StackBoundary.Frame} (echo : octet p 9 = 1 → p.length ≤ 576)
     (answers : ∀ b, a.bytes = ipWire b → Answers4 p b) : ShortMessage a := by
   obtain ⟨b, bytes⟩ : ∃ b, a.bytes = ipWire b := ⟨toWire a.bytes, (ipWire_toWire _).symm⟩
   have answer := answers b bytes
@@ -45,7 +46,7 @@ private theorem short_answer {a : StackBoundary.Frame} (echo : octet p 9 = 1 →
   rw [← bytes] at whole
   exact ⟨by simp [wholeMessage, endsMessage, laterFragment, frameKey, key4, four, whole.1, whole.2], by simpa [bytes] using least⟩
 
-/-- The answer to a plain packet is short. -/
+/-- So is each that IP owes once such a packet was read. -/
 theorem Leaves.short {host : StackDifftest.StackHost im} (leaves : Leaves host p (Answers4 p) owed owed')
     (echo : octet p 9 = 1 → p.length ≤ 576) (short : ∀ a ∈ owed, ShortMessage a) : ∀ a ∈ owed', ShortMessage a := by
   rcases leaves with ⟨f, rfl, answers, -⟩ | ⟨rfl, -⟩

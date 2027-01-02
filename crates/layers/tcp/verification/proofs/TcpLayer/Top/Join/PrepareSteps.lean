@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.PlanRowWaiter
+import TcpLayer.Effect.Tcp.TickIfNotDeferred
 import TcpLayer.Top.Join.RowSteps
 
 /-! # The writes `prepare` makes to a row
@@ -39,13 +40,19 @@ theorem OfferPlanSteps.markers {t : U64} :
   planned _ := TcpEffect.plan_row_marker
   reset _ _ _ := rfl
 
-/-- `R` also holds across the timer and deferral writes of `prepare`. -/
-structure PrepareSteps (mem : memory.Memory M Bf Rn Rw Ow) (t : U64)
+/-- `R` also holds across the tick of an offer. -/
+structure OfferRowSteps (mem : memory.Memory M Bf Rn Rw Ow) (t : U64)
     (R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop extends OfferPlanSteps mem t R where
-  walked : ∀ marked row, R row (TcpLayerTopTimersDeferred.walkRow marked row)
-  ticked : ∀ {row out}, output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  /-- A row is ticked only when a timer of it is reached, and if it is put off, when that is its user timeout. -/
+  ticked : ∀ {row out}, TcpEffect.TickRuns row t → row.incarnation.timers.wake.val ≤ t.val →
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row t = ok out → R row out
+
+/-- `R` also holds across the deferral writes of `prepare`. -/
+structure PrepareSteps (mem : memory.Memory M Bf Rn Rw Ow) (t : U64)
+    (R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop extends OfferRowSteps mem t R where
+  walked : ∀ marked row, R row (TcpLayerTopTimersDeferred.walkRow marked row)
 
 theorem PrepareSteps.holders {t : U64} : PrepareSteps mem t (SameHolder · ·) where
   toOfferPlanSteps :=
@@ -53,6 +60,6 @@ theorem PrepareSteps.holders {t : U64} : PrepareSteps mem t (SameHolder · ·) w
       planned := fun _ run => .of_waiter (TcpEffect.plan_row_waiter run)
       reset := fun _ _ _ => .of_waiter (by keeps_row) }
   walked := .of_walk
-  ticked run := .of_waiter (TcpEffect.tick_waiter run)
+  ticked _ _ run := .of_waiter (TcpEffect.tick_waiter run)
 
 end TcpLayerTopJoin

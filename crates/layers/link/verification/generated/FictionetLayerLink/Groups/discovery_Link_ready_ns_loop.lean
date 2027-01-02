@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
+public import FictionetLayerLink.Groups.discovery_Link_ns_ready_at
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,7 +57,8 @@ def discovery.Link.ready_ns_loop
   (i23 : Std.Usize) (i24 : Std.Usize) (t8 : Clause0_OwedUp) (i25 : Std.Usize)
   (i26 : Std.Usize) (i27 : Std.Usize) (i28 : Std.U64) (i29 : Std.U64)
   (i30 : Std.U64) (w1 : When) (w2 : When) (w3 : When) (now : Std.U64)
-  (count : Std.Usize) (cache : Slice nd.Neighbour6) (place : Std.Usize) :
+  (count : Std.Usize) (cache : Slice nd.Neighbour6) (next : Std.Usize)
+  (next_at : Std.U64) (place : Std.Usize) :
   Result Std.Usize
   := do
   if place < count
@@ -125,15 +127,80 @@ def discovery.Link.ready_ns_loop
           last_deferral := w2,
           prior_deferral := w3
         } n.ns_spaced_from now
-    if ((n.address != 0#u128) && (¬ b)) && b1
-    then ok place
-    else
-      let place1 ← place + 1#usize
-      discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2
-        i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19
-        t6 e i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now
-        count cache place1
-  else ok count
+    let «at» ←
+      discovery.Link.ns_ready_at memoryMemoryInst
+        {
+          medium := m,
+          receive_limit := i,
+          device_mtu := i1,
+          address := a,
+          addresses := t,
+          addresses_len := i2,
+          ipv4_broadcasts := t1,
+          broadcasts_capacity := i3,
+          broadcasts_len := i4,
+          neighbours := t2,
+          neighbours_used := i5,
+          neighbour_hint := nh,
+          keep_ms := i6,
+          unreachable_ms := i7,
+          nd :=
+            {
+              own := t3,
+              own_len := i8,
+              cache := t4,
+              routers := t5,
+              base_reachable_ms := i9,
+              reachable_ms := i10,
+              retrans_ms := i11,
+              cur_hop_limit := i12,
+              link_mtu := i13,
+              dad_transmits := i14,
+              solicitations := i15,
+              solicit_at := i16,
+              random := s,
+              nonces := s1,
+              generation := i17,
+              router_told := i18,
+              router_next := i19,
+              dests := t6,
+              enabled := e,
+              enabled_at := i20,
+              rs_delay := i21,
+              last_rs := w,
+              ns_unheld := u,
+              dest_next := i22
+            },
+          owed := t7,
+          owed_start := i23,
+          owed_len := i24,
+          owed_up := t8,
+          owed_up_start := i25,
+          owed_up_len := i26,
+          upward_notices := i27,
+          now := i28,
+          due := i29,
+          arp_due := i30,
+          deferred := w1,
+          last_deferral := w2,
+          prior_deferral := w3
+        } n.ns_spaced_from
+    let (next1, next_at1) ←
+      if ((n.address != 0#u128) && (¬ b)) && b1
+      then
+        if next = count
+        then ok (place, «at»)
+        else
+          if «at» < next_at
+          then ok (place, «at»)
+          else ok (next, next_at)
+      else ok (next, next_at)
+    let place1 ← place + 1#usize
+    discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5
+      nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 i18 i19 t6 e
+      i20 i21 w u i22 t7 i23 i24 t8 i25 i26 i27 i28 i29 i30 w1 w2 w3 now count
+      cache next1 next_at1 place1
+  else ok next
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_ns]:
@@ -172,6 +239,6 @@ def discovery.Link.ready_ns
       self.nd.dest_next self.owed self.owed_start self.owed_len self.owed_up
       self.owed_up_start self.owed_up_len self.upward_notices self.now 
       self.due self.arp_due self.deferred self.last_deferral
-      self.prior_deferral now count cache 0#usize
+      self.prior_deferral now count cache count 0#u64 0#usize
 
 end fictionet_layer_link

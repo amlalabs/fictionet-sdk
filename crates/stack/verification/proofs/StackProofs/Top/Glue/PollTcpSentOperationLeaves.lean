@@ -35,16 +35,15 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
       (header : layer.Header (fictionet_interface_packets.Frame U32))
       (total : Usize) (prepared : fictionet_layer_tcp.Tcp TM B G C O)
       (grant frame : Slice U8) (back : Option (Slice U8) → D),
-      let staged := { s.stack with turn := layer.Turn.First }
       let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
       (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal
         tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested = ok (.Now header) ∧
       header.len + unit.len = ok total ∧
       iface.egress.lent driver dev ts total = ok (some grant, back) ∧
-      tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
-        ok (s'.stack, set'.tcp.host, frame) ∧
+      (∃ out, tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s.stack prepared plan grant =
+        ok (out, set'.tcp.host, frame) ∧ s'.stack = { out with sent := true }) ∧
       driver.send (back (some frame)) = ok dev' ∧
       s' = { s with stack := s'.stack } ∧
       set' = { set with tcp := { set.tcp with host := set'.tcp.host } } := by
@@ -65,7 +64,7 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
     | sent lent emitted sends =>
       cases Library.ok_inj step
       cases StackEffect.Tx.PrepareTcpIp.of_run ranPrepare with
-      | emit offered headed size => exact .inr ⟨_, _, _, _, _, _, _, offered, headed, size, lent, emitted, sends, rfl, rfl⟩
+      | emit offered headed size => exact .inr ⟨_, _, _, _, _, _, _, offered, headed, size, lent, ⟨_, emitted, rfl⟩, sends, rfl, rfl⟩
 
 /-- A successful Ethernet TCP step keeps its segment inside the host, or exposes the prepared neighbour, lengths
 including the padding minimum, exact device grant and emitted frame. -/
@@ -81,18 +80,18 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
       (link : lm.State) (mac : Std.Array U8 6#usize) (offset total : Usize)
       (prepared : fictionet_layer_tcp.Tcp TM B G C O)
       (grant frame : Slice U8) (back : Option (Slice U8) → D),
-      let staged := { s.stack with turn := layer.Turn.First, link }
+      let staged := { s.stack with link }
       let plan : tx.EthPlan := ⟨offset, total, if total < fictionet_layer_link.MIN_FRAME
         then fictionet_layer_link.MIN_FRAME else total, mac, unit.requested, header.requested⟩
       (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal
         tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := .First } unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem s.stack unit.requested = ok (.Now header) ∧
       fictionet_layer_link.Link.send_to lm.mem s.stack.link header.requested = ok (.Now mac, link) ∧
       fictionet_layer_link.HEADER + header.len = ok offset ∧ offset + unit.len = ok total ∧
       iface.egress.lent driver dev ts plan.frame_len = ok (some grant, back) ∧
-      tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
-        ok (s'.stack, set'.tcp.host, frame) ∧
+      (∃ out, tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
+        ok (out, set'.tcp.host, frame) ∧ s'.stack = { out with sent := true }) ∧
       driver.send (back (some frame)) = ok dev' ∧
       s' = { s with stack := s'.stack } ∧
       set' = { set with tcp := { set.tcp with host := set'.tcp.host } } := by
@@ -114,6 +113,6 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
       cases Library.ok_inj step
       cases StackEffect.Tx.PrepareTcpEth.of_run ranPrepare with
       | emit offered headed hop headers size =>
-        exact .inr ⟨_, _, _, _, _, _, _, _, _, _, offered, headed, hop, headers, size, lent, emitted, sends, rfl, rfl⟩
+        exact .inr ⟨_, _, _, _, _, _, _, _, _, _, offered, headed, hop, headers, size, lent, ⟨_, emitted, rfl⟩, sends, rfl, rfl⟩
 
 end StackGlue.Poll

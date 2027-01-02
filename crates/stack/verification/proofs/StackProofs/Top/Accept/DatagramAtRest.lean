@@ -1,6 +1,6 @@
 import IpLayer.Top.RoutesRest
 import LinkLayer.Top.OpenLookup
-import StackProofs.Top.Accept.AtRestLower
+import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Accept.LinkStand
 import StackProofs.Top.Accept.StandsWith
@@ -36,15 +36,6 @@ theorem _root_.StackGlue.Poll.DatagramWaits.later {a : stackOn! p.link p.ip} {so
       (·.later ready.linkClock timer),
     fun view reads held => (hop view reads held).imp fun _ => (same reads).trans⟩
 
-/-- **At rest** neither the time of Link's next request nor that of a route comes before the rest. -/
-theorem AtRest.lower_waits (rest : AtRest state t.val) (reached : PublicReached p state m)
-    (table : TcpTableReady p.tcp state.sockets.tcp) (link : LinkStand state m) (small : t.val < U64.max) :
-    t.val < state.ifaceState.stack.link.arp_due.val ∧ RoutesRest (ipMem p.ip) state.ifaceState.stack.ip t := by
-  obtain ⟨_, _, due, linkPast, ip, ipPast⟩ := (rest.lower reached table).layers reached
-  obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [link.called.never_deferred]; exact nofun) due
-    (linkPast.elim (small.trans_eq ·.symm) id)
-  exact ⟨timer, .of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)⟩
-
 /-- UDP put the oldest datagram of a slot off at the clock of the stack, and it waits since, over IPv4 or IPv6. -/
 theorem StandsWith.datagram_path_waits {o : Offsets} (stands : StandsWith o s n state m g r)
     (paths : WaitsStand (DatagramsWait p) state.ifaceState.stack state.sockets) (rest : AtRest state t.val)
@@ -67,7 +58,6 @@ theorem StandsWith.datagram_waits {o : Offsets} (stands : StandsWith o s n state
   obtain ⟨timer, routes⟩ := rest.lower_waits reached stands.table.ready link small
   exact (stands.datagram_path_waits paths rest waits).held4.later reached.lower.ready rest.clock timer routes
 
-#print axioms AtRest.lower_waits
 #print axioms StandsWith.datagram_waits
 
 end StackAccept

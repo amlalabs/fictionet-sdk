@@ -12,7 +12,7 @@ TCP's record, with its addresses and its type of service. -/
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTop TcpLayerTopInv TcpLayerTopJoin
-open TcpLayerNoHangs (FirstOwed)
+open TcpLayerNoHangs (FirstOwed owedNth_iff)
 
 set_option autoImplicit false
 
@@ -43,7 +43,8 @@ theorem TcpRel.first_reply_path (rel : TcpRel mem laws config key cookieKey devi
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     GoesOver owed.ends.network owed.tos q := by
-  obtain ⟨some_, _, view, at_⟩ := native
+  obtain ⟨some_, native⟩ := native
+  obtain ⟨_, at_, rfl⟩ := Option.map_eq_some_iff.mp ((owedNth_iff (owedLaw laws)).mp native)
   obtain ⟨-, _, inv, -⟩ := id rel
   obtain ⟨_, same, length, places, -⟩ := inv.toRel.host_queue.owed_match
   obtain rfl := Option.some.inj (state.symm.trans same)
@@ -52,8 +53,6 @@ theorem TcpRel.first_reply_path (rel : TcpRel mem laws config key cookieKey devi
   rw [replies] at first head
   obtain rfl := (List.cons.inj first).1
   obtain rfl := Option.some.inj head
-  obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s.owed).symm.trans view)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt inv.toRel.clock_inv.owed_start_lt] at there
   obtain rfl := Option.some.inj (there.symm.trans at_)
   cases reply with
   | reply => exact ⟨matches_.destination, matches_.source, matches_.tos⟩
@@ -68,8 +67,8 @@ theorem TcpRel.first_reply_of_nonempty (rel : TcpRel mem laws config key cookieK
   obtain ⟨st, state, length, places, -⟩ := inv.toRel.host_queue.owed_match
   obtain ⟨owed, _, physical, _, _⟩ := places 0 nonempty
   obtain ⟨q, tail, replies⟩ := List.exists_cons_of_length_pos (length ▸ nonempty)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt inv.toRel.clock_inv.owed_start_lt] at physical
-  exact ⟨owed, st, q, tail ++ st.aborts.map Prod.snd, ⟨nonempty, _, (owedLaw laws).as_ref s.owed, physical⟩, state, by simp [replies]⟩
+  exact ⟨_, st, q, tail ++ st.aborts.map Prod.snd, ⟨nonempty, (owedNth_iff (owedLaw laws)).mpr (congrArg _ physical)⟩,
+    state, by simp [replies]⟩
 
 /-- What holds of every segment put off at the host's clock holds of the first reset on the record, once it is put off. -/
 theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)

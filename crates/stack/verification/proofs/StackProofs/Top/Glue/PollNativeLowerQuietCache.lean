@@ -34,7 +34,7 @@ private theorem prepare_lower_ip_ends {P : StackDriven.IpState im → Prop} {s n
   obtain ⟨⟨answer, afterIp⟩, prep, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨-, clock⟩ := StackEffect.Tx.prepare_ip_link (P := fun _ => True) prep trivial (fun _ => trivial) fun _ _ => trivial
-  have ended := StackEffect.Tx.prepare_ip_ip prep prepared unsent
+  have ended := StackEffect.Tx.prepare_ip_ip prep prepared fun _ => unsent
   cases answer with
   | none => cases Library.ok_inj run; exact ⟨clock, _, ended, rfl⟩
   | some step =>

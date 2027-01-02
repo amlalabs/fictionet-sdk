@@ -71,7 +71,7 @@ private theorem una_le_max_after_ack (env : OpenEnv deviceMtu lwB lwE c inc.agre
 private theorem not_probes_of_ended (ended : TcpLayerArrive.ackProbe c' = TcpEffect.noProbe) :
     c'.retrans.probe_ms = 0#u64 ∧ ¬ Probes c' := by
   simp only [TcpLayerArrive.ackProbe, Prod.mk.injEq] at ended
-  exact ⟨ended.2.1, not_or.mpr ⟨not_not.mpr ended.2.1, fun owed => nomatch ended.2.2.1.symm.trans owed⟩⟩
+  exact ⟨ended.2.1, not_or.mpr ⟨not_not.mpr ended.2.1, (· ended.2.2.1)⟩⟩
 
 /-- An ACK starts no probes. -/
 private theorem probes_before_ack (probes : TcpEffect.AckProbes c c') (running : Probes c') : Probes c :=
@@ -82,6 +82,11 @@ private theorem probes_before_ack (probes : TcpEffect.AckProbes c c') (running :
 theorem asked_before_ack (probes : TcpEffect.AckProbes c c') (probed : c'.retrans.probe_ms ≠ 0#u64) :
     c.retrans.probe_ms ≠ 0#u64 :=
   probes.step.elim (·.ms ▸ probed) fun none_ => absurd (not_probes_of_ended none_.2).1 probed
+
+/-- A probe that goes next after an ACK went next before it. -/
+private theorem next_before_ack (probes : TcpEffect.AckProbes c c') (next : c'.retrans.probe_owed = .Next) :
+    c.retrans.probe_owed = .Next :=
+  probes.step.elim (·.owed.symm.trans next) fun none_ => nomatch (congrArg (·.2.2.1) none_.2).symm.trans next
 
 /-- An ACK on a row that does not probe leaves none that asks. -/
 theorem asks_after_ack_of_quiet (asks : Asks c) (quiet : TcpEffect.probing c = false)
@@ -125,6 +130,7 @@ arrival and its reactions. -/
 theorem probe_sync_of_ackProbes (ackFlag : x.seg.header.flags.ack = true) (processed : x.d.action = .process)
     (sent : c'.send.iss.val < c'.send.max.val) (asks : Asks c') (probes : TcpEffect.AckProbes c c')
     (asked : c.retrans.probe_ms ≠ 0#u64 → (windowProbesAnswer inc.agreed (entries inc.log)).isSome = true)
+    (next : c.retrans.probe_owed = .Next → AckWent (entries inc.log))
     (after : TcpLayerTopFrame.Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (.received x m :: es)))
     (reactions : ∀ e ∈ es, ReactEntry e) :
     TcpLayerTopFrame.Fld.window_probe_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (.received x m :: es)) := by
@@ -143,7 +149,8 @@ theorem probe_sync_of_ackProbes (ackFlag : x.seg.header.flags.ack = true) (proce
       (syn : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true) :
       adoptedZero inc.agreed (inc.proto ++ [.received x]) = true ↔ c'.send.window = 0#u64 :=
     TcpLayerTopStreamProbeRto.adoptedZero_iff_of_wnd syn fun wl1 wl2 wnd set => (width up wl1 wl2 wnd set).2.2
-  refine .acked ackFlag processed (fun _ _ => asks) (fun _ up probed => ?_) ?_
+  refine .acked ackFlag processed (fun _ _ => asks) (fun _ up probed => ?_)
+    (fun _ _ => next ∘ next_before_ack probes) ?_
   · obtain ⟨shut, -, past, -⟩ := TcpEffect.probing_iff.mp (asks.probing (.inl probed))
     rw [windowProbesAnswer_acked x m ackFlag processed,
       ite_eq_left (show adoptedZero inc.agreed (proj (entries inc.log) ++ [.received x]) = true from
@@ -171,7 +178,7 @@ theorem probe_fields_after_ack (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc
   have probes := (TcpEffect.open_ack_probes env.state ack).congr kept.send kept.retrans kept.answered
   exact probe_sync_of_ackProbes ackFlag processed (by rw [kept.send, iss, max_]; exact sent)
     (asks_after_ack env (matched.window_probe_sync.asks four notTw) ack unaMax kept probes) probes
-    (matched.window_probe_sync.asked four notTw) after reactions
+    (matched.window_probe_sync.asked four notTw) (matched.window_probe_sync.next four notTw) after reactions
 
 /-- **`probe_sync` after an ACK**: with the window closed after it the ACK keeps the probe mark, as the log keeps its
 effective probe; with the window open neither is left. Before our SYN is acknowledged no probe was seen. -/

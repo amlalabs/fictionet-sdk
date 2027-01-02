@@ -1,5 +1,6 @@
 import RfcFormTcpCalls.ResolutionAllowed
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
+import TcpLayer.Lemmas.NoHangs.Fixed.Silent
 import TcpLayer.Lemmas.Refusals.Finish
 import TcpLayer.Lemmas.ResolutionOnTime
 import TcpLayer.Lemmas.Sack.SkipsReported
@@ -351,8 +352,9 @@ theorem OpenResolutionRelOf.pairsOnce
 theorem OpenResolutionRelOf.leads_of_silent
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
-    (free : PairsFree mem next) (silent : downs crossed = [] := by rfl) : ResetsLead mem next (log ++ es) :=
-  before.leads.silent before.1 after free (by rw [downs_append, silent, List.append_nil])
+    (free : PairsFree mem next) (waits : OpeningWaits mem next (log ++ es)) (known : TcpTop.HandshakesKnown mem next (log ++ es))
+    (silent : downs crossed = [] := by rfl) : ResetsLead mem next (log ++ es) :=
+  before.leads.silent before.1 after free waits known (by rw [downs_append, silent, List.append_nil])
 
 /-- What a step of the host sends. -/
 theorem OpenResolutionRelOf.skips_of_kept
@@ -368,12 +370,13 @@ theorem OpenResolutionRelOf.of_silent {opens : conn.Ends → Prop}
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
     (names : NamesOk mem settled next (log ++ es))
     (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next opens) (free : PairsFree mem next)
+    (waits : OpeningWaits mem next (log ++ es)) (known : TcpTop.HandshakesKnown mem next (log ++ es))
     (retired : RetiresWaits mem s next es)
     (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
   before.of_ordinary after names quiet (·.of_rowsKept rows) (·.of_retired · rows retired)
     (.of_crossed rfl before.1.kept after.kept whole) (before.skips_of_silent after silent)
-    (before.leads_of_silent after free silent)
+    (before.leads_of_silent after free waits known silent)
 
 /-- `of_silent` of a step that opens no connection. -/
 theorem OpenResolutionRelOf.of_rowsKept
@@ -381,11 +384,13 @@ theorem OpenResolutionRelOf.of_rowsKept
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
     (names : NamesOk mem settled next (log ++ es))
     (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
-    (cleared : ClearsWaits mem s next es)
-    (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
+    (owed : OwedAfter laws s next log es) (settles : TcpTop.SettledKept mem s next) (cleared : ClearsWaits mem s next es)
+    (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl)
+    (closed : ∀ x ∈ crossed, ¬ MayOpen x := by simp [MayOpen]) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
-  before.of_silent after names quiet rows (before.leads.free.of_rows before.pairsOnce rows.pairs) cleared.toRetiresWaits
-    whole silent
+  before.of_silent after names quiet rows (before.leads.free.of_rows before.pairsOnce rows.pairs)
+    (before.leads.waits.owed_after before.1 after closed owed rows.connections)
+    (before.leads.known.kept before.1 after settles fun _ _ inside => closed _ inside trivial) cleared.toRetiresWaits whole silent
 
 /-- What can be finished in the strict form can be finished in the open one. -/
 theorem recoverable_open {t : Nat} (base : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
@@ -421,11 +426,17 @@ theorem OpenResolutionRelOf.failed
     failed_v6_keeps_open now token nonzero base trace agrees accounted
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
-  have free := leads.free.of_rows rows.1.unique_tcb (.of_failed_rows laws (fun row => by split <;> exact .refl _) counted run)
+  have pairs : RowsRel mem (fun _ old row => HeldAs old row ∧
+      TcpEffect.PairKept (fun _ => False) (TcpEffect.pairOf row) (TcpEffect.pairOf old)) s next :=
+    .of_failed_rows laws (fun row => by split <;> exact ⟨.of_eq rfl, .refl _⟩) counted run
+  have free := leads.free.of_rows rows.1.unique_tcb (pairs.mono fun _ _ _ => And.right)
+  have host := TcpLayerNoHangs.HostKept.of_failed (scope := .still) laws (.refl _) run
   have rows := RowsRel.of_failed laws counted run
   refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept kept.only_logged (by simp [tookAbove])
     (rows.mono fun _ _ _ same => same.1.toHeldAs) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_,
-    lost.append (by simp [LossesDue, LossDue]), skips.resolution, free, leads.syns.append .of_noSyn⟩
+    lost.append (by simp [LossesDue, LossDue]), skips.resolution, free, leads.syns.append .of_noSyn,
+    leads.waits.quiet base kept (by simp [MayOpen]) (host.stays id) (pairs.connections id),
+    leads.known.kept base kept (TcpTop.NumbersKept.of_kept host).settled (by simp)⟩
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same.toHeldAs, ?_⟩
   by_cases ended : old.incarnation.wait_v6 = token

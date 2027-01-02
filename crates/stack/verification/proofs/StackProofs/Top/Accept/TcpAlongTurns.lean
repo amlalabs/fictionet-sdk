@@ -52,12 +52,17 @@ private theorem stood_walk {isIp : Bool} {now : fictionet_core.Time} : EgressWal
     (first.2 bound).trans (first.1 ▸ second.2 (first.1.symm ▸ bound))⟩
   counted host := ⟨rfl, fun _ => by dsimp only; rw [host]; exact ⟨.refl _, fun _ => .refl _⟩⟩
   lower_step ran := ⟨lower_step_keeps_last_now ran, fun _ => ⟨.refl _, fun _ => .refl _⟩⟩
+  clocks clocked := by cases clocked; exact ⟨rfl, fun _ => ⟨.refl _, fun _ => .refl _⟩⟩
+  between := ⟨rfl, fun _ => ⟨.refl _, fun _ => .refl _⟩⟩
   settles ran := (ran.tcp_polled p.storage.tcpLayer.rows).stood
   tcp_step ran := let polled := tcp_step_polled p.storage.tcpLayer.rows ran
     ⟨polled.clock, fun bound => (polled.tcp bound).stood⟩
   udp_step ran := (udp_step_tcp_polled p.storage.tcpLayer.rows ran).stood
   tcp_turn ran := (tcp_turn_polled p.storage.tcpLayer.rows ran).stood
-  udp_turn ran := let ⟨_, turns, _⟩ := udp_turn_to_run ran; (udp_turn_run_polled p.storage.tcpLayer.rows turns).stood
+  udp_turn {_ after _ _ _ _} ran := by
+    obtain ⟨_, _, _⟩ := after
+    obtain ⟨_, turns, _⟩ := udp_turn_to_run ran
+    exact (udp_turn_run_polled p.storage.tcpLayer.rows turns).stood
   turn ran := (turn_polled p.storage.tcpLayer.rows ran).stood
   round {_ _ _ _ advance} ran := by
     have polled := egress_round_polled p.storage.tcpLayer.rows ran
