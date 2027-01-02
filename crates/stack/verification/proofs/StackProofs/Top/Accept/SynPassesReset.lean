@@ -3,6 +3,7 @@ import IpLayer.Top.Runs.OneRoute4
 import IpLayer.Top.Runs.OwedFamily
 import IpLayer.Top.SameHop
 import IpLayer.Top.Settings.NextHop4
+import IpLayer.Top.WrapProtocol
 import StackProofs.Acceptance.ResetsFirst
 import StackProofs.Top.Accept.PacketOf
 import StackProofs.Top.Accept.ReadsStored
@@ -32,23 +33,6 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {s : Settings} {m : PublicModel p} {start : stackOn! p.link p.ip} {unit : PublicTransportUnit}
   {es : List IpNativeRoutedEv} {reset : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
-
-/-- The two addresses of a packet that IP takes are of one family. -/
-theorem one_family {host} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head}
-    (goes : fictionet_layer_ip.Host.header_for (ipMem p.ip) host rq = ok (.Now head)) :
-    (∃ a b, rq.source = .V4 a ∧ rq.destination = .V4 b) ∨ ∃ a b, rq.source = .V6 a ∧ rq.destination = .V6 b := by
-  cases (IpEffect.header_for_effect _ _ _ _).mp goes with
-  | unspecified to_ from_ | held to_ from_ | anyIp to_ from_ => exact .inl ⟨_, _, from_, to_⟩
-  | v6 to_ found =>
-    cases (IpEffect.hop6_for_effect _ _ _ _ _).mp found with
-    | noHop route | fits route =>
-      cases (IpEffect.route6_for_effect _ _ _ _ _).mp route with
-      | checked from_ => exact .inr ⟨_, _, from_, to_⟩
-  | v6Refused to_ found =>
-    cases (IpEffect.hop6_for_effect _ _ _ _ _).mp found with
-    | refused route =>
-      cases (IpEffect.route6_for_effect _ _ _ _ _).mp route with
-      | checked from_ => exact .inr ⟨_, _, from_, to_⟩
 
 /-- **The segment and the reset of its pair go by two next hops**, in every run of IP's record. -/
 theorem hops_apart (sends : PublicIpSends m start unit es)
@@ -82,7 +66,7 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
   have apart {header} (lacks : LinkLayerTop.LacksHop start.link header) : head.requested.next_hop ≠ header :=
     (lacks.kept (.set_receive_limit (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX))).not_now took
   have v4 : ∃ a b, unit.1.source = .V4 a ∧ unit.1.destination = .V4 b := by
-    obtain ⟨_, _, from_, to_⟩ | ⟨a, b, from_, to_⟩ := one_family goes
+    obtain ⟨_, _, from_, to_⟩ | ⟨a, b, from_, to_, _⟩ := ready_same_family goes
     · exact ⟨_, _, from_, to_⟩
     · have ⟨now_, same⟩ := same_hop6 to_ (destination.trans to_) from_ (source.trans from_) (specified a from_) protocol bare goes
       obtain later | ⟨_, goes', lacks⟩ := waits
