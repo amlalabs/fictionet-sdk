@@ -18,7 +18,8 @@ use super::plan::{Rng, Scenario};
 use crate::stack::{Stack, Way};
 use crate::wire::{self, Packet, Transport};
 
-/// The polls after the last of the senders, in which what waits is settled.
+/// The polls after the last of the senders, in which what waits is settled,
+/// beside those that two answers of a neighbor take.
 const SETTLE: u32 = 400;
 
 /// A socket that sends behind the router, in a place of its own or in that
@@ -334,7 +335,8 @@ pub fn judge(route: &WithdrawnRoute, host: &mut dyn Stack) -> Option<Finding> {
         .map(|v| v.from + v.stays.unwrap_or(0))
         .chain(route.turns.iter().copied())
         .max()?;
-    for poll in 0..last + SETTLE {
+    let end = last + SETTLE + (2 * route.answer_us / route.gap_us) as u32;
+    for poll in 0..end {
         if poll < last {
             senders.keep_busy(route, poll, host);
         }
@@ -363,7 +365,7 @@ pub fn judge(route: &WithdrawnRoute, host: &mut dyn Stack) -> Option<Finding> {
             senders.refused(poll);
         }
         senders.ask(..VISITORS, host);
-        if !route.asks_late || poll + 1 == last + SETTLE {
+        if !route.asks_late || poll + 1 == end {
             senders.ask(VISITORS.., host);
         }
         // At the end too: what a socket was told of may have gone since.

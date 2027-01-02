@@ -135,3 +135,27 @@ fn a_socket_that_closes_is_told_before() {
         assert_eq!(found(0, leaves, late, || Sound), [None; 2], "control");
     }
 }
+
+/// 300065002806: a neighbor that answers late, while the host polls often.
+#[test]
+fn a_datagram_waits_for_a_late_answer() {
+    for v6 in [false, true] {
+        let route = WithdrawnRoute {
+            v6,
+            known: 2,
+            busy: 0,
+            asks: Some(0),
+            room: 1,
+            gap_us: 100,
+            answer_us: 45_000,
+            asks_late: false,
+            visitors: vec![Visitor {
+                stays: Some(2),
+                ..ONE
+            }],
+            turns: vec![],
+        };
+        let mut host = ours::Host::new(&subject_host(1), 0);
+        assert_eq!(judge(&route, &mut host).map(|found| found.rule), None);
+    }
+}
