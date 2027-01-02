@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedModel
-import IpLayer.Lemmas.WireMut
+import LayerJoin.Contract
 
 /-! # The first fourteen octets of a frame, read off the writers
 
@@ -18,13 +18,15 @@ theorem range_back {out part : Slice U8} {back : Slice U8 → Slice U8} {start s
       { start, «end» := stop } = ok (part, back)) :
     start.val ≤ stop.val ∧ stop.val ≤ out.length ∧ part.length = stop.val - start.val ∧
       ∀ t, (back t).val = out.val.setSlice! start.val t.val := by
+  rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst] at run
   by_cases inside : start.val ≤ stop.val ∧ stop.val ≤ out.length
-  · obtain ⟨part', back', taken, post⟩ :=
-      IpLayerWire.slice_range_mut_ok out { start, «end» := stop } inside.1 inside.2
+  · obtain ⟨_, _, taken, read, write⟩ := Machines.Calls.index_range_mut out start stop inside
     cases Library.ok_inj (taken.symm.trans run)
-    exact ⟨inside.1, inside.2, post.length_eq, post.back_eq⟩
-  · rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst] at run
-    unfold core.slice.index.SliceIndexRangeUsizeSlice.index_mut at run
+    refine ⟨inside.1, inside.2, ?_, write⟩
+    have fits : stop.val ≤ out.val.length := inside.2
+    simp [Slice.length, read, List.slice]
+    omega
+  · unfold core.slice.index.SliceIndexRangeUsizeSlice.index_mut at run
     split at run
     · rename_i fits; exact absurd fits inside
     · simp at run
@@ -36,9 +38,9 @@ theorem from_back {out part : Slice U8} {back : Slice U8 → Slice U8} {start : 
       ∀ t, (back t).val = out.val.setSlice! start.val t.val := by
   rw [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] at run
   by_cases inside : start.val ≤ out.length
-  · obtain ⟨part', back', taken, post⟩ := IpLayerWire.range_from_index_mut_ok out { start } inside
+  · obtain ⟨_, taken, write⟩ := Machines.Calls.index_from out start inside
     cases Library.ok_inj (taken.symm.trans run)
-    exact ⟨inside, post.length_eq, post.back_eq⟩
+    exact ⟨inside, by simp [Slice.length], write⟩
   · unfold core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut at run
     split at run
     · rename_i fits; exact absurd fits inside
@@ -51,9 +53,11 @@ theorem to_back {out part : Slice U8} {back : Slice U8 → Slice U8} {stop : Usi
       ∀ t, (back t).val = out.val.setSlice! 0 t.val := by
   rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] at run
   by_cases inside : stop.val ≤ out.length
-  · obtain ⟨part', back', taken, post⟩ := IpLayerWire.range_to_index_mut_ok out { «end» := stop } inside
+  · obtain ⟨_, _, taken, read, write⟩ := Machines.Calls.index_to_mut out stop inside
     cases Library.ok_inj (taken.symm.trans run)
-    exact ⟨inside, post.length_eq, by rw [post.val_eq]; simp [List.slice], post.back_eq⟩
+    have fits : stop.val ≤ out.val.length := inside
+    simp only [List.slice, List.drop_zero, Nat.sub_zero] at read
+    exact ⟨inside, by rw [Slice.length, read, List.length_take, Nat.min_eq_left fits], read, write⟩
   · unfold core.slice.index.SliceIndexRangeToUsizeSlice.index_mut at run
     split at run
     · rename_i fits; exact absurd fits inside
