@@ -179,20 +179,28 @@ inductive UdpCall where
   /-- `octets` is the data, and `options` what the IP header had beyond its fixed part. -/
   | received (slot : Usize) (held : fictionet_interface_datagrams_with_ports.Held Usize) (octets options : List U8)
   | closed (slot : Usize)
+  /-- A bind, a close or a datagram that is not one of the call, or is of another socket. -/
+  | else_ (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An)
+  /-- A call without its answer right after it. UDP answers a call before anything else passes. -/
+  | unanswered (call : UdpLayerSim.Qy)
 
-/-- The socket is the one that the call names, as in `udpReading.above`, by which `rfc/udp` judges the answer. -/
+/-- The socket is the one that the call names, and the answer names it too: `udpReading.above` takes a socket's port from the
+answers. What neither binds, closes nor gives a datagram is left out. -/
 def udpCallOf (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An) : Option UdpCall :=
   match call, answer with
   | (.Bind request, _), (some (.Bound (.Bound port) (some slot)), _) => some (.bound request port slot)
-  | (.Receive slot, _), (some (.Received _ (some held)), out) =>
-    some (.received slot held (out.val.take held.datagram.data.val)
-      ((out.val.drop held.datagram.data.val).take held.options.val))
-  | (.Close slot, _), (some (.Closed _), _) => some (.closed slot)
+  | (.Receive slot, _), (some (.Received named (some held)), out) =>
+    some (if named = slot then .received slot held (out.val.take held.datagram.data.val)
+      ((out.val.drop held.datagram.data.val).take held.options.val) else .else_ call answer)
+  | (.Close slot, _), (some (.Closed named), _) => some (if named = slot then .closed slot else .else_ call answer)
+  | _, (some (.Bound (.Bound _) _), _) | _, (some (.Closed _), _) | _, (some (.Received _ (some _)), _) =>
+    some (.else_ call answer)
   | _, _ => none
 
 def udpCalls : List UdpEv → List UdpCall
   | .above (.call (.inl (.inl call))) :: .up (.answer (.inl (.inl answer))) :: rest =>
     (udpCallOf call answer).toList ++ udpCalls rest
+  | .above (.call (.inl (.inl call))) :: rest => .unanswered call :: udpCalls rest
   | _ :: rest => udpCalls rest
   | [] => []
 
