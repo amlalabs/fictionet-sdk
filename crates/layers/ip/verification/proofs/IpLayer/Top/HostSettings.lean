@@ -114,6 +114,15 @@ def Ev.SetsHost : Ev → Prop
   | .setLoopback _ | .setReassemblyTimeout _ _ | .setGateway4 .. => True
   | _ => False
 
+/-- The events that the rules of IP with settings that change say by arms of their own (`IpLayerTop.IpEvolvedEv`): a call that
+sets the host, and a SEND that went to the link, where one of the routes that the program set may be its way. -/
+def Ev.OwnArm : Ev → Prop
+  | .setLoopback _ | .setReassemblyTimeout _ _ | .setGateway4 .. | .send4 .. | .send4Unsent .. | .send6 .. | .send6Unsent .. => True
+  | _ => False
+
+theorem Ev.SetsHost.ownArm {e : Ev} (sets : e.SetsHost) : e.OwnArm := by
+  cases e <;> trivial
+
 /-- A `Step` keeps the IPv4 default gateway: only `HostStep` sets it. -/
 theorem step_gateway4 {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
     (step : Step cfg ch q e q') : q'.gateway4 = q.gateway4 := by
@@ -279,12 +288,18 @@ theorem not_setsHost_of_above_nil {H : Hosts} {ch : Choices} {e : Ev}
   | setGateway4 g learned => exact fun _ => List.cons_ne_nil _ _ h
   | _ => exact id
 
-/-- Close `¬ e.SetsHost` for an event that is not one of the two setters. -/
+/-- Nor has it an arm of its own. -/
+theorem not_ownArm_of_above_nil {H : Hosts} {ch : Choices} {e : Ev}
+    (h : (wholeAnyIds4 H ch).above e = []) : ¬ e.OwnArm := by
+  cases e <;> first | exact id | exact fun _ => List.cons_ne_nil _ _ h
+
+/-- Close `¬ e.SetsHost` or `¬ e.OwnArm` for an event that is not one of those. -/
 macro "not_sets_host" : tactic =>
   `(tactic| first
     | exact id
     | (intro hs; cases hs)
     | exact FictionetSpec.Ip.Host.Whole.not_setsHost_of_above_nil (by assumption)
+    | exact FictionetSpec.Ip.Host.Whole.not_ownArm_of_above_nil (by assumption)
     | (intro hs; simp_all [FictionetSpec.Ip.Host.Whole.Ev.SetsHost]))
 
 end FictionetSpec.Ip.Host.Whole

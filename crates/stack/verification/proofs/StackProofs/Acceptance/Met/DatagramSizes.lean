@@ -31,7 +31,7 @@ private def asked : SendRequest where
 
 private def frame (octets : Nat) : StackBoundary.Frame := ⟨asked.destination, List.replicate octets 0, 0⟩
 private noncomputable def sent (frames : List StackBoundary.Frame) : IpNativeRoutedEv :=
-  .evolved (.normal (.send4 0 0 (asked.send []) .refused frames .sent))
+  .evolved (.routedWrap4 (.send4 0 0 (asked.send []) .refused frames .sent) 0 {} none none)
 private def refused : IpNativeRoutedEv := .evolved (.normal (.send4Refused 0 0 asked .tooLarge))
 
 example : ¬ RecordsHold o settings { ipLog := [sent [frame 1500, frame 21]] } :=

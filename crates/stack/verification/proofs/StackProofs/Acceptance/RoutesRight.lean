@@ -15,13 +15,13 @@ from which it looks for one. It is 0 when routes are set. With another place, an
 use, and all else is the same. Which one it is, IP's rules say (`rfc/ip/DEVIATIONS.md`).
 
 This is said of the lookup in the table, not of the frames that go out. For IPv4 the frames are judged by the same list, by
-`StationsRight` of `NextHop.lean`, whose rule `Leads` is this one (`leadsTo_v4`): `hop4_right` proves that the router of the
-lookup is the hop it asks for, and `CallRan.stationsRight` proves it of the calls. For IPv6 `RoutedOwn` says that the messages of
-the host itself (ICMP) go to the router of the table, and `StationsRight6` of `NextHop6.lean` judges the packets of UDP and TCP by
-`ByTheList`.
+`StationsRight` of `NextHop.lean`, whose rule `Leads` is this one (`leadsTo_v4`): `goesRight_of_goesBy4` proves that the
+router of the lookup is the hop it asks for, or one that Redirects lead to from there, and `CallRan.stationsRight` proves it
+of the calls. For IPv6 `RoutedOwn` says that the messages of the host itself (ICMP) go to the router of the table, and
+`StationsRight6` of `NextHop6.lean` judges the packets of UDP and TCP by `ByTheList`.
 
-Not asked: whether the destination needs a router at all, a Redirect, and a router that is a broadcast address, which IP
-does not use. -/
+Not asked: whether the destination needs a router at all, a Redirect (`GoesBy` of `NextHop.lean` asks of it), and a router
+that is a broadcast address, which IP does not use. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip fictionet_layer_ip.given

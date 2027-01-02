@@ -115,8 +115,8 @@ theorem first_wrong (began : Began g step sent) (routes : g.routes = [byItself])
   have away := (to_one_station began.held).1
   rw [← dst] at away
   unfold RightStation
-  simp only [ite_eq_right first, ite_eq_right away, src, dst, began.held, began.named, began.got, began.quiet, routes, only_inside,
-    List.map_nil, List.append_nil, List.filterMap_nil, List.not_mem_nil, false_and, exists_false, and_false, or_false]
+  simp only [ite_eq_right first, ite_eq_right away, src, dst, began.held, began.named, began.got, began.quiet, routes, List.map_nil,
+    List.append_nil, goesBy_none, only_inside, List.filterMap_nil, List.not_mem_nil, false_and, exists_false, and_false, or_false]
   rintro ⟨_, claimed, rfl⟩
   simp at claimed
 

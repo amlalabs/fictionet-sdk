@@ -79,16 +79,15 @@ def RedirectAnswer4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (p : List 
   let host := redirectHost (hostConfigWithStatic (st.hostConfig c₀) sg none) taken
   Answer4 host ipChoices now st.q.paths st.q.pmtu4 (emtu4Of host st.q.reassembly_data4 - 20) p link act [] paths'
 
-/-- Each owed message as it was, or with the first hop the host has at `now`, from that
-message's own source, held or taken in. The rest of a datagram that has begun to leave,
-which stands in front, is as it was (`Whole.OwedHop`). -/
+/-- Each owed message as it was, or with the first hop that its own path has at `now`, from its source, held or taken in. The rest
+of a datagram that has begun to leave, which stands in front, is as it was (`Whole.OwedHop`). -/
 def RedirectRerouted4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (paths' : HostPaths)
     (owed owed' : List StackBoundary.Frame) : Prop :=
   ∃ others, owed' = owed.takeWhile laterFragment ++ others ∧
   List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧ (f'.nextHop = f.nextHop ∨
-    FirstHopWithStatic (st.hostConfig c₀) st.routes4 st.routes6 paths' now (Whole.frameKey f) f'.nextHop ∨
-    ∃ (clock : U64) (source destination : U32), clock.val = now ∧
-      FirstHop (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) (selectRoute4 st.tried4 destination clock) none)
-        (st.takenFrom4 clock source destination)) paths' (Whole.frameKey f) f'.nextHop)) (owed.dropWhile laterFragment) others
+    ∃ (clock : U64) (source destination : U32) (tos : U8), clock.val = now ∧
+      Whole.frameKey f = ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ ∧
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (st.takenFrom4 clock source destination)) st.tried4 st.tried6
+        paths' now (Whole.frameKey f) f'.nextHop)) (owed.dropWhile laterFragment) others
 
 end IpLayerTop

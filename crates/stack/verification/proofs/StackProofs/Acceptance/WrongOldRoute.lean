@@ -68,7 +68,7 @@ theorem old_route_wrong {g : Program} {step : Step} (got : g.got = []) (routes :
   rw [← dst] at one two_
   unfold RightStation
   rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, held, routes, got]
-  rintro ⟨hop, _, goes | ⟨_, came, mem, _, made, from_, _, goes⟩⟩
+  rintro ⟨hop, _, ⟨_, goes, -⟩ | ⟨_, came, mem, _, made, from_, _, _, goes, -⟩⟩
   · exact none_leads late not_straight goes
   · rw [List.nil_append] at mem
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp mem
@@ -134,13 +134,7 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
     exact Int.le_trans (by decide) (Int.le_max_right ..)
   have wrote : (byOldRoute z).wrote = [repliesFar] := by simp only [byOldRoute]; rw [called]
   refine old_route_wrong k.got k.routes held late
-    (shown.stations ethernet_ ?_ [] _ [] wrote (by decide) ?_)
-  · rw [k.got, show (byOldRoute z).read = [asksFromFar] from read]
-    refine List.forall_mem_singleton.mpr ?_
-    rintro ⟨_, carries, redirect⟩
-    cases asks_carried.symm.trans carries
-    exact absurd redirect (by decide +kernel)
-  · rw [held]; decide
+    (shown.stations ethernet_ [] _ [] wrote (by decide) (by rw [held]; decide))
 
 end
 

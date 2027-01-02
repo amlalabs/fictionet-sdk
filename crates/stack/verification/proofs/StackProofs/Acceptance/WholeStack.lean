@@ -29,7 +29,8 @@ link, IP, UDP and TCP that start empty and for which, after every call:
 * the frames on record are the ones the device gave and took in that very call, and a packet that
   Link took is in a frame that went out (`CallShows.frames`, `carried`);
 * an IPv4 frame on Ethernet goes to the hardware address of the next hop, by the addresses and the routes the
-  program set and the neighbours that it or the wire named (`StationsRight`);
+  program set, the neighbours that it or the wire named, and the Redirects that came: each counts only for the destination that it
+  quotes, and only from the router that the host uses for it (`StationsRight`);
 * every event is at the clock of its call, and no deadline is missed that the call could still meet
   (`OnClock`);
 * a poll that sends does all that is due at its time, however late the program polls and whatever was
@@ -162,6 +163,7 @@ is handed one datagram for a closed port and answers with those frames. No theor
 statement. `WrongEcho.lean` and `WrongUnreachable.lean` refute such stacks from the program's calls, for the
 messages of `MessagesAnswered`, and `WrongHop.lean` one whose datagram goes to a station that is not the next hop.
 `WrongLeftAnswers.lean` has polls in which an answer stays behind too long.
+`WrongRedirect.lean` has one that sends every datagram to one router after a Redirect for a single destination.
 `WrongOldRoute.lean` has one that answers by a route that had expired before the packet came.
 
 No wrong stack breaks a duty that needs an open connection with data in flight (`TcpLate.again`, `ack`,

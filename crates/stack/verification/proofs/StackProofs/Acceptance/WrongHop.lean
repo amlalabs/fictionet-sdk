@@ -107,6 +107,20 @@ theorem knows_next {o : Offsets} {s : Settings} {steps : List Step} {step : Step
 
 /-! ## The next hop -/
 
+/-- With no Redirect from the router that the routes give, a packet goes by the routes. -/
+theorem GoesBy.plain {came : List (List U8)} {held : List (Nat × Nat)} {routes : List GivenRoute} {clock : Int} {src dst hop : Nat}
+    (goes : GoesBy came held routes clock src dst hop)
+    (none_ : ∀ first to_, NextHop held routes clock src dst first → ¬ RedirectedTo came dst first to_) :
+    NextHop held routes clock src dst hop := by
+  obtain ⟨first, next, rfl | ⟨-, steps⟩⟩ := goes
+  · exact next
+  · obtain ⟨_, one, -⟩ := Relation.TransGen.head'_iff.mp steps
+    exact (none_ _ _ next one).elim
+
+theorem goesBy_none {held : List (Nat × Nat)} {routes : List GivenRoute} {clock : Int} {src dst hop : Nat} :
+    GoesBy [] held routes clock src dst hop ↔ NextHop held routes clock src dst hop :=
+  ⟨(·.plain fun _ _ _ ⟨_, no, _⟩ => List.not_mem_nil no), fun next => ⟨_, next, .inl rfl⟩⟩
+
 /-- The network of the interface does not reach 198.51.100.5, and the route does. -/
 theorem not_straight : ¬ Straight [(3221225985, 24)] 3221225985 3325256709 := by
   rintro (no | no | ⟨c, mem, _, no⟩)
@@ -153,29 +167,37 @@ theorem right_station {g : Program} {step : Step} (k : Set g) (held : heldBy ste
   rw [← dst] at one two_
   unfold RightStation
   rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, station_, held, k.routes, k.named]
-  refine ⟨3221225991, List.mem_append_left _ List.mem_cons_self, .inl (.inr ⟨not_straight, byRouter, List.mem_singleton.mpr rfl,
-    route_leads _, value_there.symm, fun other mem _ => ?_⟩)⟩
+  refine ⟨3221225991, List.mem_append_left _ List.mem_cons_self, .inl ⟨_, .inr ⟨not_straight, byRouter, List.mem_singleton.mpr rfl,
+    route_leads _, value_there.symm, fun other mem _ => ?_⟩, .inl rfl⟩⟩
   rw [List.mem_singleton.mp mem]
 
-theorem wrong_station {g : Program} {step : Step} (k : Set g) (held : heldBy step.addressing false = [(3221225985, 24)])
-    (quiet : step.read = []) : ¬ RightStation g step [] (datagramTo 8#u8) := by
+/-- The router of the route, and no other, is the first hop. -/
+theorem first_hop {clock : Int} {hop : Nat} (next : NextHop [(3221225985, 24)] [byRouter] clock 3221225985 3325256709 hop) :
+    hop = 3221225991 := by
+  rcases next with ⟨no, _⟩ | ⟨_, r, mem, _, is, _⟩
+  · exact absurd no not_straight
+  · rw [is, List.mem_singleton.mp mem]; exact value_there
+
+/-- The frame is for the wrong station, whatever frames came, if none was an ARP packet or a Redirect of that router for this
+destination. -/
+theorem to_other_station {g : Program} {step : Step} {came : List (List U8)} (routes : g.routes = [byRouter])
+    (named : g.named = [(3221225991, (stationOf 7#u8).val), (3221225992, (stationOf 8#u8).val)])
+    (held : heldBy step.addressing false = [(3221225985, 24)]) (is : g.got.map Prod.snd ++ step.read = came)
+    (silent : came.filterMap claims = []) (none_ : ∀ to_, ¬ RedirectedTo came 3325256709 3221225991 to_) :
+    ¬ RightStation g step [] (datagramTo 8#u8) := by
   obtain ⟨src, dst, _, protocol, station_⟩ := reads_as 8#u8 (.inr rfl)
   obtain ⟨one, two_⟩ := to_one_station held
   rw [← dst] at one two_
   unfold RightStation
-  rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, protocol, station_, held, k.routes, k.named, k.got,
-      quiet]
+  rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, protocol, station_, held, routes, named, is, silent]
   rintro ⟨hop, mem, goes | ⟨no, _⟩⟩
-  · have hop_ : hop = 3221225992 := by
-      simp only [List.map_nil, List.append_nil, List.filterMap_nil, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at mem
-      rcases mem with ⟨_, no⟩ | ⟨is, _⟩
-      · exact absurd no (by decide)
-      · exact is
-    rcases goes with ⟨no, _⟩ | ⟨_, r, mem, _, no, _⟩
-    · exact not_straight no
-    · rw [List.mem_singleton.mp mem, hop_] at no
-      exact absurd (no.trans value_there) (by decide)
+  · rw [first_hop (goes.plain fun _ to_ next => first_hop next ▸ none_ to_)] at mem
+    revert mem; decide
   · revert no; decide
+
+theorem wrong_station {g : Program} {step : Step} (k : Set g) (held : heldBy step.addressing false = [(3221225985, 24)])
+    (quiet : step.read = []) : ¬ RightStation g step [] (datagramTo 8#u8) :=
+  to_other_station k.routes k.named held (by rw [k.got, quiet]; rfl) rfl fun _ ⟨_, no, _⟩ => List.not_mem_nil no
 
 /-! ## The run -/
 
@@ -258,9 +280,8 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
     exact held.trans k.held
   have wrote : (wrongHop z).wrote = [datagramTo 8#u8] := by simp only [wrongHop]; rw [called]
   obtain ⟨src, _, type, _, _⟩ := reads_as 8#u8 (.inr rfl)
-  refine wrong_station k held quiet (shown.stations ethernet_ ?_ [] _ [] wrote type ?_)
-  · rw [k.got, quiet]; exact fun _ no => absurd no List.not_mem_nil
-  · rw [src, held]; exact List.mem_singleton.mpr rfl
+  refine wrong_station k held quiet (shown.stations ethernet_ [] _ [] wrote type ?_)
+  rw [src, held]; exact List.mem_singleton.mpr rfl
 
 end
 

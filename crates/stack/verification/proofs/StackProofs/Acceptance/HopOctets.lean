@@ -250,7 +250,9 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     (step : IpEvolvedMove c₀ st e st') : Four st' := by
   have routers := four.routers c₀
   cases e with
-  | normal ev => obtain ⟨quiet, _, ⟨q', step, rfl⟩, rfl⟩ := step; exact four.next (host_step (q := { st.q with sent4 := [] }) quiet routers four.named step :)
+  | normal ev =>
+    obtain ⟨quiet, _, ⟨q', step, rfl⟩, rfl⟩ := step
+    exact four.next (host_step (q := { st.q with sent4 := [] }) (quiet ·.ownArm) routers four.named step :)
   | routed ev now sg4 sg6 =>
     obtain ⟨-, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
     exact four.next ⟨(step_names (q := { st.q with sent4 := [] }) (static_four routers sg4 sg6) four.named step :), (Whole.step_gateway4 step :)⟩

@@ -1,4 +1,5 @@
 import Ip.Witnesses.HostPaths
+import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Form.Draws4
 import IpLayer.Top.Runs.TakenStep
@@ -138,23 +139,40 @@ theorem wholeExceptIds4_refuses_twice (counter : BitVec 32 → BitVec 32 → Nat
     exact counted_refuses_back_to_back counter first second ⟨rfl, rfl, rfl, rfl⟩ nonLoop_fragments nonLoop_fragments
       (by decide) (by decide : 1 < 0 + 120000)
 
-/-- The routed form refuses the second of two sends in a row with one identity, neither atomic, while the first may be alive:
-from every state of the host and every start of its counters. -/
+/-- A datagram that goes to the link draws its number, and leaves at its time, to live the host's MDL. -/
+private theorem wrap4_draws {keeps : IdRule4} {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {a a' : Draws4}
+    {t c lookup : Nat} {req : Send} {x : List UInt8} {d : Ipv4Datagram} {frames : List StackBoundary.Frame}
+    {u : StackBoundary.SendResult} {address : TakenAddress} {selected redirect}
+    (step : RoutedDraws4 keeps c₀ (st, a)
+      (.evolved (.routedWrap4 (.send4 t c req (.sent x [d]) frames u) lookup address selected redirect)) (st', a')) :
+    keeps (a.drawn ++ [d]) (a.sent ++ [(t, (st.hostConfig c₀).mdl, a.drawn.length)]) ∧
+      a'.drawn = a.drawn ++ [d] ∧ a'.sent = a.sent ++ [(t, (st.hostConfig c₀).mdl, a.drawn.length)] := by
+  obtain ⟨⟨⟨_, _, _, _, _, _, _, is, -, -, -, -, ⟨_, ⟨_, one, rfl⟩, rfl⟩, rfl⟩, -⟩, rfl, kept⟩ := step
+  obtain ⟨_, sent⟩ := step_send4_facts one
+  obtain rfl := sent.state_eq
+  have draws {to_ : IpEvolvedState} (grows : to_.q.sent4 = st.q.sent4 ++ [(t, (st.hostConfig c₀).mdl, d)]) :
+      st.routedDraws4 c₀ (.evolved (.routedWrap4 (.send4 t c req (.sent x [d]) frames u) lookup address selected redirect)) to_ a =
+        a.send [(t, (st.hostConfig c₀).mdl, d)] :=
+    congrArg (a.send ·) (grows ▸ List.drop_left ..)
+  rw [draws] at kept ⊢
+  · exact ⟨kept, rfl, rfl⟩
+  all_goals rfl
+
+/-- The routed form refuses the second of two datagrams to the link in a row with one identity, neither atomic, while the first
+may be alive: from every state of the host and every start of its counters. -/
 theorem countedIds4_refuses_twice (c₀ : fictionet_layer_ip.Config) {st st₁ st₂ : IpEvolvedState} {a a₁ a₂ : Draws4}
-    {t₁ c₁ t₂ c₂ : Nat} {req₁ req₂ : Send} {x₁ x₂ : List UInt8} {d₁ d₂ : Ipv4Datagram}
-    {fr₁ fr₂ : List StackBoundary.Frame} {u₁ u₂ : StackBoundary.SendResult}
-    (first : RoutedDraws4 (countedIds4 c₀) c₀ (st, a) (.evolved (.normal (.send4 t₁ c₁ req₁ (.sent x₁ [d₁]) fr₁ u₁))) (st₁, a₁))
-    (second : RoutedDraws4 (countedIds4 c₀) c₀ (st₁, a₁) (.evolved (.normal (.send4 t₂ c₂ req₂ (.sent x₂ [d₂]) fr₂ u₂))) (st₂, a₂))
+    {t₁ c₁ t₂ c₂ l₁ l₂ : Nat} {req₁ req₂ : Send} {x₁ x₂ : List UInt8} {d₁ d₂ : Ipv4Datagram}
+    {fr₁ fr₂ : List StackBoundary.Frame} {u₁ u₂ : StackBoundary.SendResult} {own₁ own₂ : TakenAddress} {by₁ by₂ re₁ re₂}
+    (first : RoutedDraws4 (countedIds4 c₀) c₀ (st, a)
+      (.evolved (.routedWrap4 (.send4 t₁ c₁ req₁ (.sent x₁ [d₁]) fr₁ u₁) l₁ own₁ by₁ re₁)) (st₁, a₁))
+    (second : RoutedDraws4 (countedIds4 c₀) c₀ (st₁, a₁)
+      (.evolved (.routedWrap4 (.send4 t₂ c₂ req₂ (.sent x₂ [d₂]) fr₂ u₂) l₂ own₂ by₂ re₂)) (st₂, a₂))
     (same : SameIpv4Datagram d₁ d₂) (fragments₁ : ¬ Ipv4Atomic d₁) (fragments₂ : ¬ Ipv4Atomic d₂) (later : t₁ ≤ t₂) :
     t₁ + (st.hostConfig c₀).mdl ≤ t₂ := by
-  obtain ⟨⟨⟨⟨-, q₁, one, rfl⟩, table⟩, -⟩, draws, kept⟩ := first
-  obtain ⟨⟨⟨⟨-, q₂, two, rfl⟩, -⟩, -⟩, draws', kept'⟩ := second
-  have slots : q₁.slots = st.q.slots := by
-    obtain ⟨_, step, rfl⟩ := one
-    exact (step_slots ((hostStep_iff id).1 step) :)
-  have hosts : ({ st with q := q₁ } : IpEvolvedState).hosts c₀ = st.hosts c₀ := by
-    simp only [IpEvolvedState.hosts, IpEvolvedState.settings, show q₁.six = st.q.six from table, slots]
-  refine Nat.le_of_not_lt fun alive => counted_refuses_back_to_back _ (H := st.hosts c₀) (ch := IpLayerHost.ipChoices)
-    ⟨one, draws, fun _ => kept⟩ ⟨hosts ▸ two, hosts ▸ draws', fun _ => kept'⟩ same fragments₁ fragments₂ later alive
+  obtain ⟨-, drawn, sent⟩ := wrap4_draws first
+  have counted := (wrap4_draws second).1.2 a.sent.length (a.sent.length + 1) t₁ t₂ (st.hostConfig c₀).mdl (st₁.hostConfig c₀).mdl
+    a.drawn.length (a.drawn.length + 1) d₁ d₂ (Nat.ne_of_lt (Nat.lt_succ_self _)) (by simp [sent]) (by simp [drawn, sent])
+    (by simp [drawn]) (by simp [drawn]) fragments₁ fragments₂ later
+  exact Nat.le_of_not_lt fun alive => by simpa using counted alive same
 
 end IpLayerTop.SentTwice

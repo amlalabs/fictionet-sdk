@@ -162,14 +162,23 @@ def IpEvolvedState.ReportsFirst (st : IpEvolvedState) (call : MulticastCall) (f 
     (rest : List MulticastCall) : Prop :=
   st.due = call :: rest ∧ ∃ addrs6 : List Cidr6, st.q.six.held = addrs6.map cidr6Of ∧ f = call.frameFrom st.addrs4 addrs6
 
+/-- `ev` is a SEND that the link refused. IP asked it for the router that the routes give for the destination, of IPv4 or of
+IPv6, or for the host's own first hop where no route leads there. -/
+def IpEvolvedState.LinkRefuses (st : IpEvolvedState) (lookup : Nat) (sg4 : Option U32) (sg6 : Option U128) : Whole.Ev → Prop
+  | .send4Unsent _ _ req .. =>
+      LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination) lookup (sg4.map UScalar.bv)
+  | .send6Unsent _ req .. =>
+      LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 req.destination) lookup (sg6.map UScalar.bv)
+  | _ => False
+
 /-- What each event does to the host, grounded 1-to-1 in native IP operations. Of a report of the
 link it says what follows from the IPv6 table after it, not which table that is. Of the IPv4 Identifications it says
 nothing (`AnyIds4`). -/
 def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .normal ev, st' =>
-      ¬ ev.SetsHost ∧ ∃ q', AnyIds4 (Whole.HostStep (st.hosts c₀) ipChoices) st.q ev q' ∧ st' = st.after ev q'
+      ¬ ev.OwnArm ∧ ∃ q', AnyIds4 (Whole.HostStep (st.hosts c₀) ipChoices) st.q ev q' ∧ st' = st.after ev q'
   | .routed ev lookupNow sg4 sg6, st' =>
-      ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧
+      ¬ ev.OwnArm ∧ ¬ ev.Reconfig ∧
       (lookupNow = st.q.aged ∨ (refWhole c₀).time ev = some lookupNow) ∧
       (∀ gw, sg4 = some gw → ∃ dst4,
         LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst4 lookupNow (some gw.bv)) ∧
@@ -178,7 +187,7 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
       ∃ q', AnyIds4 (Whole.Step (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices) st.q ev q' ∧
         st' = st.after ev q'
   | .taken ev lookup address sg4 sg6, st' =>
-      ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧
+      (ev.OwnArm → st.LinkRefuses lookup.val sg4 sg6 ev) ∧ ¬ ev.Reconfig ∧
       (lookup.val = st.q.aged ∨ (refWhole c₀).time ev = some lookup.val) ∧
       st.Taking c₀ lookup address (arrivingDatagram ev) ∧
       (∀ gw, sg4 = some gw → ∃ dst4,
@@ -326,7 +335,7 @@ theorem AnyIds4.of_host {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev} (
 
 /-- Such a step of the host is a step of the form: it leaves the IPv6 table (`Whole.step_six`). -/
 theorem IpEvolvedStep.any {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
-    (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
+    (quiet : ¬ ev.OwnArm) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : AnyIds4 (Whole.Step ((st.hosts c₀).now st.q) ipChoices) st.q ev q') :
     IpEvolvedStep c₀ st (.normal ev) (st.after ev q') := by
   obtain ⟨q₁, one, rfl⟩ := step
@@ -334,7 +343,7 @@ theorem IpEvolvedStep.any {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
 
 /-- A plain step of the host is a step of the form. -/
 theorem IpEvolvedStep.normal {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
-    (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
+    (quiet : ¬ ev.OwnArm) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q') :
     IpEvolvedStep c₀ st (.normal ev) (st.after ev q') :=
   .any quiet q' ordinary (.of_step step)

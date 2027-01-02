@@ -12,7 +12,15 @@ import StackProofs.Acceptance.Program
   IP destination address bits extracted by the address mask match the IP source address bits extracted by the same
   mask, then the destination is on the corresponding connected network, and the datagram is to be transmitted
   directly to the destination host"), and with an end in 169.254/16 (RFC 3927 2.7). Else it is the router of a
-  route the program set: of the longest prefix among those that lead there now.
+  route the program set: of the longest prefix among those that lead there now. Or it is the router that this one named for
+  the destination in an ICMP Redirect that came, or the one that router named, and so on (`GoesBy`).
+
+A Redirect counts only for the destination it quotes, and only from the router that the host uses for it. A Redirect "SHOULD
+be silently discarded if the new gateway address it specifies is not on the same connected (sub-) net through which the
+Redirect arrived ..., or if the source of the Redirect is not the current first-hop gateway for the specified destination"
+(RFC 1122 3.2.2.2). The second half is asked here and the first is not: Linux asks it only with `shared_media` off, and it is on
+by default (`__ip_do_redirect`). Our stack asks both. A host that follows no Redirect passes: the routes alone are right
+here at all times.
 
 An ICMP message is made with its route, as Linux looks the route up once for a packet: one that waited, for the link
 address of its hop, for a place among the neighbours or for the device, may go there when the route has expired
@@ -24,8 +32,8 @@ the correct next hop for each datagram it sends" (RFC 1122 3.3.1), and Linux cho
 So none goes of a datagram of which no fragment went before.
 
 Not asked: which of two hardware addresses that came for one hop is the one in force (Link's rules judge it); the hop
-of a frame whose source the interface does not hold now; anything after an ICMP Redirect came, which changes the hop of
-a path. IPv6 is in `NextHop6.lean`. -/
+of a frame whose source the interface does not hold now; of a Redirect its checksum, its code, the source and the type of service
+that it quotes, and when it came. IPv6 is in `NextHop6.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip.given (GivenRoute)
@@ -49,6 +57,23 @@ def NextHop (held : List (Nat × Nat)) (routes : List GivenRoute) (clock : Int) 
   (Straight held src dst ∧ hop = dst) ∨
   (¬ Straight held src dst ∧ ∃ r ∈ routes, Leads clock dst r ∧ hop = valueOf r.via_router ∧
     ∀ other ∈ routes, Leads clock dst other → other.cidr.length.val ≤ r.cidr.length.val)
+
+/-- One of the frames `came` brings an ICMP Redirect in which the router `from_` says that datagrams to `dst` go by `to_`: type 5,
+"Gateway Internet Address", "Internet Header + 64 bits of Original Data Datagram" (RFC 792). The first fragment of a Redirect
+may end before the quoted destination, which then came in another. -/
+def RedirectedTo (came : List (List U8)) (dst from_ to_ : Nat) : Prop :=
+  ∃ frame ∈ came, ∃ packet, _root_.Link.Eth.carried (frame.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
+    let message := (packet.take (_root_.Link.be16At packet 2)).drop (_root_.Link.byteAt packet 0 % 16 * 4)
+    _root_.Link.byteAt packet 9 = 1 ∧ _root_.Link.be16At packet 6 % 2 ^ 13 = 0 ∧ _root_.Link.byteAt message 0 = 5 ∧
+      _root_.Link.be32At packet 12 = from_ ∧ 8 ≤ message.length ∧ _root_.Link.be32At message 4 = to_ ∧
+      (28 ≤ message.length ∧ _root_.Link.be32At message 24 = dst ∨
+        _root_.Link.be16At packet 6 / 2 ^ 13 % 2 = 1 ∧ message.length < 28)
+
+/-- `hop` is where a packet from `src` to the station `dst` goes first, by the routes and the Redirects that came. -/
+def GoesBy (came : List (List U8)) (held : List (Nat × Nat)) (routes : List GivenRoute) (clock : Int) (src dst hop : Nat) :
+    Prop :=
+  ∃ first, NextHop held routes clock src dst first ∧
+    (hop = first ∨ ¬ Straight held src dst ∧ Relation.TransGen (RedirectedTo came dst) first hop)
 
 /-- What an ARP packet in the frame says of its sender. -/
 def claims (frame : List U8) : Option (Nat × List U8) :=
@@ -116,23 +141,19 @@ def RightStation (g : Program) (step : Step) (before : List (List U8)) (frame : 
   let held := heldBy step.addressing false
   let src := long frame 26
   let dst := long frame 30
-  let claimed := g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims
+  let came := g.got.map Prod.snd ++ step.read
+  let claimed := g.named ++ came.filterMap claims
   if word frame 20 % 2 ^ 13 ≠ 0 then GoesAlong held claimed (g.sent.map Prod.snd ++ before) frame
   else if ToAll held dst then ToEvery frame
   else if dst / 2 ^ 28 = 14 then (frame.take 6).map (·.val) = groupStation dst
   else ∃ hop, (hop, frame.take 6) ∈ claimed ∧
-    (NextHop held g.routes step.now src dst hop ∨
-      (octet frame 23 = 1 ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·), RepliesTo came.2 frame ∧
-        ∃ made ≥ came.1, made ≤ step.now ∧ NextHop held g.routes made src dst hop))
-
-/-- The frame brings an ICMP Redirect (RFC 792, type 5). -/
-def Redirects (frame : List U8) : Prop :=
-  ∃ packet, _root_.Link.Eth.carried (frame.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
-    _root_.Link.byteAt packet 9 = 1 ∧ _root_.Link.byteAt packet (_root_.Link.byteAt packet 0 % 16 * 4) = 5
+    (GoesBy came held g.routes step.now src dst hop ∨
+      (octet frame 23 = 1 ∧ ∃ asked ∈ g.got ++ step.read.map (step.now, ·), RepliesTo asked.2 frame ∧
+        ∃ made ≥ asked.1, made ≤ step.now ∧ GoesBy came held g.routes made src dst hop))
 
 /-- Every IPv4 packet from an address of the interface goes to the right station. -/
 def StationsRight (s : Settings) (g : Program) (step : Step) : Prop :=
-  s.medium = .Ethernet → (∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f) →
+  s.medium = .Ethernet →
     ∀ before frame after, step.wrote = before ++ frame :: after → word frame 12 = 0x0800 →
       long frame 26 ∈ (heldBy step.addressing false).map Prod.fst → RightStation g step before frame
 
