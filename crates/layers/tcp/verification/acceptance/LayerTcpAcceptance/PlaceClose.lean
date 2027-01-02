@@ -172,7 +172,7 @@ theorem GivesOf.closeAt (given : GivesOf mem laws c s l h) (right : Answered mem
   given.place_call right now place TcpEffect.closeSaid (call := .Close) (asked := .close) (fun _ => rfl)
     (fun _ => rfl) (fun _ _ => rfl) nofun nofun
     (TcpEffect.close_at_vacant mem s now place) (TcpEffect.close_at_seated mem s now place)
-    (fun select closed => ⟨_, TcpEffect.close_at_closed mem s now place select closed, rfl⟩)
+    (fun select closed => ⟨_, TcpEffect.close_at_gone mem s now place select (.inl closed), rfl⟩)
     fun read closed owned fin run =>
       (close_answer laws.rows read (in_place_call run)).2.2.1 ⟨rfl, owned⟩ fin closed
 
@@ -186,7 +186,7 @@ theorem GivesOf.abortAt (given : GivesOf mem laws c s l h) (right : Answered mem
   given.place_call right now place TcpEffect.abortSaid (call := .Abort) (asked := .abort) (fun _ => rfl)
     (fun _ => rfl) (fun _ _ => rfl) nofun nofun
     (TcpEffect.abort_at_vacant mem s now place) (TcpEffect.abort_at_seated mem s now place)
-    (fun select closed => ⟨_, TcpEffect.abort_at_closed mem s now place select closed, rfl⟩)
+    (fun select closed => ⟨_, TcpEffect.abort_at_gone mem s now place select (.inl closed), rfl⟩)
     fun read closed _ _ run => (abort_answer laws.rows read (in_place_call run)).1 fun live => live.1 closed
 
 end TcpLayerAcceptance

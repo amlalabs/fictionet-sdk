@@ -59,15 +59,6 @@ theorem GivesOf.made_in_place (given : GivesOf mem laws c s l h) {who : TcpName}
     rw [settleForm_clock]
     exact onTime
 
-/-- Tables that read alike at every place hold the same rows. -/
-theorem rowsHeld_of_reads {rows : Rw}
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) : RowsHeld mem laws s rows :=
-  ⟨count, fun i r found => ⟨r, (reads i).symm.trans found, .refl r⟩,
-    fun i r found => ⟨r, (reads i).trans found, .refl r⟩⟩
-
 theorem tablesAlike_of_rowsHeld {rows : Rw} (held : RowsHeld mem laws s rows) : TablesAlike mem s.rows rows := by
   refine ⟨held.count, fun i => ?_⟩
   obtain ⟨seat, -, read, -⟩ := laws.rows.1 s.rows i
@@ -130,7 +121,7 @@ theorem GivesOf.write_made (given : GivesOf mem laws c s l h) (now : U64) (untim
   obtain ⟨count₃, reads₃⟩ := laws.rows.2.1 s.rows place row back select next
   have last : RowsHeld mem laws { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }
       (back (some next)) :=
-    rowsHeld_of_reads (count₃.trans (count₂.trans count₁).symm) fun i => by
+    .of_reads (count₃.trans (count₂.trans count₁).symm) fun i => by
       dsimp only
       rw [reads₂, reads₃, reads₁]
       split <;> rfl
