@@ -15,6 +15,7 @@ use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
 use crate::dst::frames::{ethernet, icmp_error};
 use crate::link::Direction;
 use crate::monitor::Event;
+use crate::probe_text::{self, Stream};
 use crate::scenarios::{SUBJECT_MAC, SUBJECT_V6, peer_host};
 use crate::stack::{Stack, TcpOptions, TcpState};
 use crate::suite::{Cell, Options, Pairing};
@@ -51,6 +52,7 @@ fn ts_option(tsval: u32, tsecr: u32) -> Vec<u8> {
 
 impl Ctx {
     pub(crate) fn seg(&self, flags: u8, seq: u32, ack: u32, payload: usize) -> Segment {
+        let text = seq.wrapping_add(u32::from(flags & flag::SYN != 0));
         Segment {
             sport: self.ours,
             dport: self.theirs,
@@ -59,7 +61,7 @@ impl Ctx {
             flags,
             window: 65535,
             options: Vec::new(),
-            payload: vec![b'x'; payload],
+            payload: probe_text::octets(text, payload),
             bad_checksum: false,
         }
     }
@@ -991,6 +993,11 @@ pub(crate) trait Target {
         let frames = self.frames(window_ms);
         frames.iter().filter_map(|f| tcp_to(f, port)).collect()
     }
+    /// What its program read on the probe's one connection, if the target can
+    /// tell.
+    fn read_so_far(&mut self) -> Option<&[u8]> {
+        None
+    }
     /// The frames it sent and was sent so far.
     fn take_events(&mut self) -> Vec<Event>;
 }
@@ -1051,6 +1058,8 @@ pub(crate) struct SimTarget {
     role: Role,
     now: i64,
     closed: bool,
+    /// What its program read.
+    text: Vec<u8>,
     events: Vec<Event>,
 }
 
@@ -1063,6 +1072,7 @@ impl SimTarget {
             role,
             now: 0,
             closed: false,
+            text: Vec::new(),
             events: Vec::new(),
         };
         // Its address settles first (IPv6's duplicate test runs at start).
@@ -1103,6 +1113,13 @@ impl SimTarget {
         })
     }
 
+    fn read_all(&mut self, socket: usize) {
+        let mut buffer = [0u8; 4096];
+        while let crate::stack::Received::Data(n) = self.stack.tcp_recv(socket, &mut buffer) {
+            self.text.extend_from_slice(&buffer[..n]);
+        }
+    }
+
     fn app(&mut self) {
         let Some(s) = self.socket else { return };
         if matches!(self.role, Role::UdpEcho { .. }) {
@@ -1112,8 +1129,7 @@ impl SimTarget {
             return;
         }
         if self.role != Role::ListenHold {
-            let mut sink = [0u8; 4096];
-            while let crate::stack::Received::Data(_) = self.stack.tcp_recv(s, &mut sink) {}
+            self.read_all(s);
         }
         let (octets, reopens) = match self.role {
             Role::ListenCloseFirst => (0, false),
@@ -1186,6 +1202,18 @@ impl Target for SimTarget {
             // One that is refused does not go, and the case misses it.
             let _ = self.stack.udp_send(socket, b"to", to);
         }
+    }
+
+    fn read_so_far(&mut self) -> Option<&[u8]> {
+        // Another connection follows on the same port.
+        if matches!(
+            self.role,
+            Role::ListenCloseFirstReopen | Role::ListenSendReopen { .. }
+        ) {
+            return None;
+        }
+        self.read_all(self.socket?);
+        Some(&self.text)
     }
 
     fn take_events(&mut self) -> Vec<Event> {
@@ -1278,13 +1306,17 @@ fn run_probe(
 ) -> (Vec<String>, Vec<String>) {
     let mut lines = Vec::new();
     let mut problems = Vec::new();
+    let mut stream = Stream::new(ctx.snd_nxt);
     for step in &probe.steps {
         if let Some(make) = step.make {
-            target.send(frame_of(&make(ctx)));
+            let segment = make(ctx);
+            stream.sent(&segment);
+            target.send(frame_of(&segment));
         } else if step.label.starts_with("fill") {
-            fill_window(target, ctx, window_ms);
+            fill_window(target, ctx, &mut stream, window_ms);
         }
         let answer = target.collect(ctx.ours, window_ms);
+        stream.heard(&answer);
         let verdict = (step.judge)(ctx, &answer);
         lines.push(format!(
             "{}: {}{}",
@@ -1304,15 +1336,19 @@ fn run_probe(
         }
         (step.after)(ctx, &answer);
     }
+    problems.extend(target.read_so_far().and_then(|read| stream.problem(read)));
     (lines, problems)
 }
 
 /// Sends in-order data until the stack offers a zero window.
-fn fill_window(target: &mut dyn Target, ctx: &mut Ctx, window_ms: u64) {
+fn fill_window(target: &mut dyn Target, ctx: &mut Ctx, stream: &mut Stream, window_ms: u64) {
     for _ in 0..80 {
-        target.send(frame_of(&ctx.data(1000)));
+        let segment = ctx.data(1000);
+        stream.sent(&segment);
+        target.send(frame_of(&segment));
         ctx.snd_nxt = ctx.snd_nxt.wrapping_add(1000);
         let answer = target.collect(ctx.ours, window_ms / 4);
+        stream.heard(&answer);
         if let Some(t) = answer.last() {
             ctx.snd_nxt = t.ack;
             if t.window == 0 {

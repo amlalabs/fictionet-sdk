@@ -54,6 +54,7 @@ pub mod nohangs;
 #[cfg(feature = "packetdrill")]
 pub mod packetdrill;
 pub mod probe;
+mod probe_text;
 #[cfg(feature = "rattle")]
 pub mod rattle;
 pub mod reassemble;
