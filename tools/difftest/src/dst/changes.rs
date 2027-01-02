@@ -1,6 +1,6 @@
 //! Plans aimed at one change of the stack, drawn from a seed as
 //! [`generate`](super::plan::generate) draws a whole scenario, and what
-//! they check (`--plans late-reader`, `--plans two-falls`).
+//! they check (`--plans late-reader`, `--plans two-falls`, `--plans part-acks`).
 //!
 //! - `late-reader`: a reader that stops reading for 0.5 to 400 s (12 s
 //!   against the guest) with data waiting at the sender, then reads, and
@@ -8,9 +8,12 @@
 //! - `two-falls`: the path's size falls twice while data is on its way, on
 //!   half the connections with the peer's window small until after the
 //!   first.
+//! - `part-acks`: readers with room for less than a segment or a few, on a
+//!   link that loses segments and ACKs, so that an ACK often ends inside the
+//!   last packet sent, and a loss probe, a timeout or the FIN comes next.
 //!
-//! The link loses nothing else and keeps the order, so what goes again and
-//! when is the sender's own doing.
+//! In the first two the link loses nothing else and keeps the order, so what
+//! goes again and when is the sender's own doing.
 
 use std::collections::BTreeMap;
 
@@ -31,6 +34,8 @@ pub enum Plans {
     LateReader,
     /// Two falls of the path's size.
     TwoFalls,
+    /// ACKs of a part of the last packet.
+    PartAcks,
 }
 
 impl std::str::FromStr for Plans {
@@ -40,7 +45,8 @@ impl std::str::FromStr for Plans {
         match s {
             "late-reader" => Ok(Self::LateReader),
             "two-falls" => Ok(Self::TwoFalls),
-            _ => Err(format!("{s}: late-reader or two-falls")),
+            "part-acks" => Ok(Self::PartAcks),
+            _ => Err(format!("{s}: late-reader, two-falls or part-acks")),
         }
     }
 }
@@ -86,6 +92,7 @@ impl Plans {
             match self {
                 Self::LateReader => late_reader(&mut r, &mut c, &mut s, linux),
                 Self::TwoFalls => two_falls(&mut r, &mut c, &mut s, linux),
+                Self::PartAcks => part_acks(&mut r, &mut c, &mut s),
             }
             s.conns.push(c);
         }
@@ -218,6 +225,30 @@ fn two_falls(r: &mut Rng, c: &mut Conn, s: &mut Scenario, linux: bool) {
     }
 }
 
+fn part_acks(r: &mut Rng, c: &mut Conn, s: &mut Scenario) {
+    s.chaos.loss_ppm = r.range(50_000, 300_000) as u32;
+    s.chaos.until = r.range(1, 20) as i64 * 1_000_000;
+    s.finish_at = s.finish_at.max(s.chaos.until + 2_000_000);
+    for t in [&mut c.tcp, &mut c.peer.tcp] {
+        t.rx_bytes = r.log(150, 3000) as usize;
+        t.nagle = r.chance(30);
+    }
+    let bytes = r.log(500, 60_000);
+    c.peer.mode = match r.weighted(&[4, 4, 2]) {
+        0 => Mode::Sink,
+        1 => Mode::Duplex(bytes),
+        _ => Mode::Trickle(bytes, r.log(50, 3000)),
+    };
+    // Writes of every size some time apart, so the last packet is often short.
+    for _ in 0..r.range(5, 60) {
+        let at = r.range(0, s.chaos.until as u64) as i64;
+        c.actions.push(on_open(at, Act::Send(r.log(1, 3000))));
+    }
+    if r.chance(50) {
+        c.actions.push(on_open(s.chaos.until, Act::Close));
+    }
+}
+
 /// A segment a side sent, or one delivered to it.
 struct Seg {
     at: i64,
@@ -339,6 +370,9 @@ pub fn rules(
                     first_window: None,
                 });
             };
+            for next in after_part_acks(&heard(c, out, way)) {
+                *reached.entry(next.name(way)).or_default() += 1;
+            }
             if c.extra.lose_after_open.is_some_and(|l| l.way == way) {
                 let items = heard(c, out, way);
                 let lost = out.edge.get(i).is_some_and(|e| e.lost_after_open > 0);
@@ -381,6 +415,86 @@ pub fn rules(
         }
     }
     found
+}
+
+/// What a sender sends first after an ACK that ends inside the last packet it
+/// sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AfterPart {
+    /// Text again, sooner than a timeout can be.
+    Early,
+    /// Text again, later: a timeout, or a loss probe that waited as long.
+    Late,
+    /// New text.
+    New,
+    /// The FIN, with new text or none.
+    Fin,
+}
+
+impl AfterPart {
+    const fn name(self, way: Direction) -> &'static str {
+        match (self, way) {
+            (Self::Early, Direction::Out) => "part ACK to subject, text again within 200 ms",
+            (Self::Late, Direction::Out) => "part ACK to subject, text again later",
+            (Self::New, Direction::Out) => "part ACK to subject, new text",
+            (Self::Fin, Direction::Out) => "part ACK to subject, FIN",
+            (Self::Early, Direction::In) => "part ACK to peer, text again within 200 ms",
+            (Self::Late, Direction::In) => "part ACK to peer, text again later",
+            (Self::New, Direction::In) => "part ACK to peer, new text",
+            (Self::Fin, Direction::In) => "part ACK to peer, FIN",
+        }
+    }
+}
+
+/// What came after each ACK that ends inside the packet with the last octet sent.
+fn after_part_acks(items: &[Item]) -> Vec<AfterPart> {
+    let mut all = Vec::new();
+    // SND.UNA and SND.MAX, the start of the last packet, and when an ACK ended
+    // inside it, until the next segment with text or a FIN.
+    let mut sent: Option<(u32, u32)> = None;
+    let mut last = 0;
+    let mut part: Option<i64> = None;
+    for item in items {
+        let Item::Seg(g) = item else { continue };
+        let t = &g.t;
+        let end = t.seq.wrapping_add(t.len());
+        if t.has(flag::RST) {
+            return all;
+        }
+        let Some((una, max)) = &mut sent else {
+            if g.sent && t.has(flag::SYN) {
+                (sent, last) = (Some((t.seq, end)), t.seq);
+            }
+            continue;
+        };
+        if !g.sent {
+            if t.has(flag::ACK) && past(t.ack, *una) > 0 && past(t.ack, *max) <= 0 {
+                *una = t.ack;
+                let is_inside = past(t.ack, last) > 0 && t.ack != *max;
+                part = is_inside.then_some(g.at);
+            }
+            continue;
+        }
+        // A probe below SND.UNA carries nothing that is owed.
+        if t.is_empty() || past(end, *una) <= 0 {
+            continue;
+        }
+        if let Some(at) = part.take() {
+            all.push(if t.has(flag::FIN) {
+                AfterPart::Fin
+            } else if t.seq == *max {
+                AfterPart::New
+            } else if g.at - at < TIMER_US {
+                AfterPart::Early
+            } else {
+                AfterPart::Late
+            });
+        }
+        if past(end, *max) >= 0 {
+            (*max, last) = (end, t.seq);
+        }
+    }
+    all
 }
 
 type Broken = (&'static str, &'static str, String);
@@ -645,4 +759,56 @@ fn after_falls(items: &[Item], v6: bool, round_trip: i64) -> Vec<Broken> {
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two packets of 300 octets, an ACK, and what the sender sends then.
+    #[test]
+    fn what_follows_an_ack_inside_the_last_packet_is_told_apart() {
+        let seg = |at, sent, seq, ack, flags, len: usize| {
+            Item::Seg(Seg {
+                at,
+                sent,
+                len: 40 + len,
+                t: Tcp {
+                    sport: 1,
+                    dport: 2,
+                    seq,
+                    ack,
+                    flags,
+                    window: 600,
+                    options: wire::TcpOptions::default(),
+                    options_len: 0,
+                    payload: vec![0; len],
+                    checksum_ok: true,
+                },
+            })
+        };
+        let then = |ack: u32, at, seq, flags, len| {
+            after_part_acks(&[
+                seg(0, true, 0, 0, flag::SYN, 0),
+                seg(100, false, 0, 1, flag::SYN | flag::ACK, 0),
+                seg(200, true, 1, 1, flag::ACK, 300),
+                seg(200, true, 301, 1, flag::ACK, 300),
+                seg(1000, false, 1, ack, flag::ACK, 0),
+                // An ACK of this side owes nothing.
+                seg(1000, true, 601, 1, flag::ACK, 0),
+                seg(at, true, seq, 1, flags, len),
+            ])
+        };
+        assert_eq!(then(306, 51_000, 306, flag::ACK, 295), [AfterPart::Early]);
+        assert_eq!(then(306, 51_000, 301, flag::ACK, 300), [AfterPart::Early]);
+        assert_eq!(then(306, 201_000, 306, flag::ACK, 295), [AfterPart::Late]);
+        assert_eq!(then(306, 1000, 601, flag::ACK, 300), [AfterPart::New]);
+        assert_eq!(
+            then(306, 1000, 601, flag::ACK | flag::FIN, 0),
+            [AfterPart::Fin]
+        );
+        assert_eq!(then(301, 51_000, 301, flag::ACK, 300), []);
+        assert_eq!(then(601, 1000, 601, flag::ACK, 300), []);
+        assert_eq!(then(6, 51_000, 6, flag::ACK, 295), []);
+    }
 }

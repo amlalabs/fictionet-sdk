@@ -6,7 +6,7 @@
 //!          [--only NAME] [--seed N] [--seeds N] [--judge-one-in N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
 //!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
-//!          [--plans late-reader|two-falls] [--seed-list N,N,..] [--threads N]
+//!          [--plans late-reader|two-falls|part-acks] [--seed-list N,N,..] [--threads N]
 //!          [--tick-us N] [--one-frame-per-poll] [--out DIR] [--verbose]
 //!          [--http-peer go|node|nginx=PATH]... [--http-client curl|go=PATH]...
 //! ```

@@ -1164,7 +1164,7 @@ pub struct Summary {
     /// Every run.
     pub log: RunLog,
     /// What the plans reached, counted.
-    pub reached: BTreeMap<&'static str, u64>,
+    pub reached: BTreeMap<String, u64>,
     /// Each finding of each run with ours on an end, a line each: the
     /// grouped findings name the first run only.
     pub each: Vec<String>,
@@ -1186,6 +1186,7 @@ impl Summary {
         for (p, j) in runs {
             *self.runs.entry(p.name()).or_default() += 1;
             for (what, n) in &j.reached {
+                let what = format!("{}: {what}", p.name());
                 *self.reached.entry(what).or_default() += n;
             }
         }
@@ -2023,7 +2024,7 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
         );
     }
     for (what, n) in &summary.reached {
-        let _ = writeln!(t, "  reached: {what:<40} {n:>10}");
+        let _ = writeln!(t, "  reached: {what:<60} {n:>10}");
     }
     let ran = summary.log.render(summary.boots);
     t.push_str(&ran);
