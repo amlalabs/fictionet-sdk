@@ -164,7 +164,7 @@ theorem icmpPathMtuOk_append_explicit_reading {cfg : LocalConfig} {a : Agreed}
     intro ipv4
     simp [ipv4] at floor
     omega
-  apply icmpPathMtuOk_append_icmp old
+  refine icmpPathMtuOk_append_icmp old _ _ [_] ?_ ?_
   · intro i t' error entry
     cases i <;> cases entry
   · dsimp only
@@ -462,7 +462,8 @@ theorem icmpPathMtuOk_append_from_non_mtu_reading {M : Type} {cfg : LocalConfig}
     (other : ∀ mtu, said ≠ .TooBig mtu)
     (version : v6 = ie.ipv6) (kind : msg.kind.val = ie.type) (code : msg.code.val = ie.code)
     (notIcmp : ∀ (i ti : Nat) (e : IcmpError M), tail[i]? ≠ some (.icmp ti e))
-    (notReduction : ∀ ti limit, tail[0]? ≠ some (.wire (.pathMtuReduced ti limit))) :
+    (notReduction : ∀ ti limit, tail[0]? ≠ some (.wire (.pathMtuReduced ti limit)))
+    (short : tail.length ≤ 1 := by simp) :
     IcmpPathMtuOk cfg a (tr ++ .icmp t ie :: tail) := by
   obtain ⟨ipv6, ipv4⟩ := icmp_reading_not_mtu msg v6 reading other
   have noFeedback : ∀ limit, ie.pathMtuFeedback a (proj tr) limit = none := by
@@ -470,7 +471,7 @@ theorem icmpPathMtuOk_append_from_non_mtu_reading {M : Type} {cfg : LocalConfig}
     apply icmpPathMtuFeedback_none_of_non_mtu ie a (proj tr) limit
     · simpa only [← version, ← kind] using ipv6
     · simpa only [← version, ← kind, ← code] using ipv4
-  apply icmpPathMtuOk_append_icmp old t ie tail notIcmp
+  refine icmpPathMtuOk_append_icmp old t ie tail notIcmp ?_ short
   dsimp only
   rw [noFeedback]
   exact notReduction

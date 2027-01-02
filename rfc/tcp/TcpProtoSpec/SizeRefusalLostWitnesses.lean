@@ -59,7 +59,9 @@ theorem ignored_icmp_then_lost_size_refusal :
     IcmpPathMtuOk exWireConfig agreed
       (flight ++ [.icmp 22 ignoredNotice, .sizeRefusal 23 1000,
         .wire (.pathMtuReduced 23 1000), .sent refused sMore]) := by
-  intro i t e found
+  refine ⟨fun i t e found => ?_, fun i t limit found => by
+    rcases i with _ | _ | _ | _ | _ | _ | _ | i <;> cases found
+    exact ⟨_, rfl, .inr rfl⟩⟩
   have bound : i < 7 := (List.getElem?_eq_some_iff.mp found).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases found

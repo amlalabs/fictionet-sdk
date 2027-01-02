@@ -412,7 +412,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
   have oldPath := before.icmp_path_mtu
   have appendedPath : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (flooredLimit (reported.val - 20)))]) := by
-    apply TcpLayerTopHandshakeIcmpTrace.icmpPathMtuOk_append_icmp oldPath
+    refine TcpLayerTopHandshakeIcmpTrace.icmpPathMtuOk_append_icmp oldPath _ _ [_] ?_ ?_
     · intro i stamp error found
       cases i <;> cases found
     · dsimp only

@@ -148,7 +148,8 @@ theorem icmp_seat (cfg : EndpointConfig) (lcfg : LocalConfig) (a : Agreed)
     (clean : ∀ e ∈ tr, ListenEntry e) :
     IcmpOk cfg a (tr ++ [Entry.received r rm, .sent s sm]) ∧
       IcmpPathMtuOk lcfg a (tr ++ [Entry.received r rm, .sent s sm]) := by
-  refine ⟨⟨fun i t c h => ?_, fun i t e h => ?_⟩, fun i t e h => ?_⟩
+  refine ⟨⟨fun i t c h => ?_, fun i t e h => ?_⟩, fun i t e h => ?_, fun i t limit h => ?_⟩
+  · split2 h using clean
   · split2 h using clean
   · split2 h using clean
   · split2 h using clean

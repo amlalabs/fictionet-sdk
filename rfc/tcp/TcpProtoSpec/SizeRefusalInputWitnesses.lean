@@ -78,7 +78,7 @@ theorem feedback_icmp_still_requires_its_reduction :
   -- Name the trace, so reading `ok` at entry 4 evaluates nothing.
   generalize trace : flight ++ [Entry.icmp 22 feedbackNotice, .sizeRefusal 23 1000,
     .wire (.pathMtuReduced 23 1000)] = tr at ok
-  have reaction := ok 4 22 feedbackNotice (trace ▸ at_icmp _ _)
+  have reaction := ok.1 4 22 feedbackNotice (trace ▸ at_icmp _ _)
   dsimp only at reaction
   rw [← trace, take_icmp,
     show exWireConfig.pathVersion (if feedbackNotice.ipv6 = true then .v6 else .v4) =
@@ -91,7 +91,9 @@ theorem feedback_icmp_with_its_reduction_is_allowed :
     IcmpPathMtuOk exWireConfig agreed
       (flight ++ [.icmp 22 feedbackNotice, .wire (.pathMtuReduced 22 532),
         .sizeRefusal 23 500]) := by
-  intro i t e found
+  refine ⟨fun i t e found => ?_, fun i t limit found => by
+    rcases i with _ | _ | _ | _ | _ | _ | _ | i <;> cases found
+    exact ⟨_, rfl, .inl ⟨_, rfl⟩⟩⟩
   have bound : i < 7 := (List.getElem?_eq_some_iff.mp found).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases found
@@ -108,7 +110,7 @@ theorem ignored_icmp_still_forbids_a_reduction :
   -- Name the trace, so reading `ok` at entry 4 evaluates nothing.
   generalize trace : flight ++ [Entry.icmp 22 ignoredNotice, .wire (.pathMtuReduced 23 1000)] = tr
     at ok
-  have reaction := ok 4 22 ignoredNotice (trace ▸ at_icmp _ _)
+  have reaction := ok.1 4 22 ignoredNotice (trace ▸ at_icmp _ _)
   dsimp only at reaction
   rw [← trace, take_icmp,
     show exWireConfig.pathVersion (if ignoredNotice.ipv6 = true then .v6 else .v4) =
@@ -124,7 +126,9 @@ theorem ignored_icmp_then_size_refusal_allows_the_reduction :
       .wire (.pathMtuReduced 23 1000)]
     IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 1000 := by
   refine ⟨?_, by decide +kernel⟩
-  intro i t e found
+  refine ⟨fun i t e found => ?_, fun i t limit found => by
+    rcases i with _ | _ | _ | _ | _ | _ | _ | i <;> cases found
+    exact ⟨_, rfl, .inr rfl⟩⟩
   have bound : i < 7 := (List.getElem?_eq_some_iff.mp found).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases found

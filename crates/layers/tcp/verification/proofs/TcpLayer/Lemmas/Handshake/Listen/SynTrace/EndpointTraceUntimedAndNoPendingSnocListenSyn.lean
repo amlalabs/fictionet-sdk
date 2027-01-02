@@ -303,7 +303,8 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
       cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · exact ⟨⟨fun i t c present => absurd present (noReport i t (.icmp false 4 c)),
         fun i t problem present => absurd present (noIcmp i t problem)⟩,
-        fun i t problem present => absurd present (noIcmp i t problem)⟩
+        fun i t problem present => absurd present (noIcmp i t problem),
+        fun i _ _ present => absurd present (noWire i _)⟩
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
       cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
@@ -641,7 +642,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
     -- 23. IcmpOk
     · exact ⟨⟨fun i t0 c hi => absurd hi (hno_rep i t0 (.icmp false 4 c)),
         fun i t0 e hi => absurd hi (hno_icmp i t0 e)⟩,
-        fun i t0 e hi => absurd hi (hno_icmp i t0 e)⟩
+        fun i t0 e hi => absurd hi (hno_icmp i t0 e),
+        fun i _ _ hi => absurd hi (hno_wire i _)⟩
     -- 24. IpFieldsOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
       · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢

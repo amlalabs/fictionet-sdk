@@ -236,7 +236,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro _ pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     -- IcmpOk
     · exact ⟨⟨fun i t' c hi => by cases i <;> simp at hi, fun i t' e hi => by cases i <;> simp at hi⟩,
-        fun i t' e hi => by cases i <;> simp at hi⟩
+        fun i t' e hi => by cases i <;> simp at hi,
+        fun i t' n hi => by cases i <;> simp at hi⟩
     -- IpFieldsOk
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     -- LossRecoveryOk
@@ -364,7 +365,8 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
       · cases h; exact ⟨rfl, hvalid⟩
   · intro _ pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · exact ⟨⟨fun i t' c hi => by cases i <;> simp at hi, fun i t' e hi => by cases i <;> simp at hi⟩,
-      fun i t' e hi => by cases i <;> simp at hi⟩
+      fun i t' e hi => by cases i <;> simp at hi,
+      fun i t' n hi => by cases i <;> simp at hi⟩
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun i t' y hi => by cases i <;> simp at hi,
       by rfl,

@@ -46,16 +46,11 @@ theorem endpointTrace_snoc_size_reduction {Secret M : Type} (cfgOf : Secret → 
     change EventOk net (cfgOf secret) a (proj (tr ++ [Entry.sizeRefusal t limit]), _)
     rw [proj_snoc_input]
     exact next
-  have notAfterIcmp : ∀ t' (ie : IcmpError M), tr₁.getLast? ≠ some (.icmp t' ie) := by
-    intro t' ie
-    change (tr ++ [Entry.sizeRefusal t limit]).getLast? ≠ _
-    rw [List.getLast?_append, List.getLast?_singleton]
-    simp
   obtain ⟨-, -, -, -, valid, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ⟨-, pmtuOld⟩, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := id htr₁
   have ptime : ∀ ev ∈ proj tr₁, ev.time ≤ t :=
     TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht₁
   have pmtu : IcmpPathMtuOk (cfgOf secret) a (tr₁ ++ [Entry.wire (.pathMtuReduced t limit)]) :=
-    icmpPathMtuOk_snoc_size t limit pmtuOld notAfterIcmp
+    icmpPathMtuOk_snoc_size t limit pmtuOld (by simp [tr₁])
   exact endpointTraceUntimed_and_noPending_snoc_size_reduction cfgOf secret net tolPpm cfg a
     tr₁ reopened t limit htr₁ hno₁ ht₁
     (validTraceUntimed_snoc_size_reduction t limit valid ptime next₁) pmtu

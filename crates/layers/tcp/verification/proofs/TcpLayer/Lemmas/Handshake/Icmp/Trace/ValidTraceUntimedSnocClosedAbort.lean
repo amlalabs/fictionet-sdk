@@ -239,44 +239,67 @@ theorem icmpPathMtuOk_append_icmp {M : Type} {cfg : LocalConfig} {a : Agreed}
       | some (.legacy current alreadyBelowQuote) =>
         (∃ limit, minPathMtu4 - 20 ≤ limit ∧ limit < current ∧ tail[0]? = some (.wire (.pathMtuReduced t limit))) ∨
         (alreadyBelowQuote = true ∧ ∀ t' limit, tail[0]? ≠ some (.wire (.pathMtuReduced t' limit)))
-      | none => ∀ t' limit, tail[0]? ≠ some (.wire (.pathMtuReduced t' limit))) :
+      | none => ∀ t' limit, tail[0]? ≠ some (.wire (.pathMtuReduced t' limit)))
+    (short : tail.length ≤ 1 := by simp) :
     IcmpPathMtuOk cfg a (tr ++ .icmp t ie :: tail) := by
-  intro i ti error atEntry
-  dsimp only
-  by_cases before : i < tr.length
-  · rw [List.getElem?_append_left before] at atEntry
-    have history := old i ti error atEntry
-    dsimp only at history
-    rw [List.take_append_of_le_length (Nat.le_of_lt before)]
-    by_cases beforeNext : i + 1 < tr.length
-    · rw [List.getElem?_append_left beforeNext]
-      exact history
-    · have boundary : i + 1 = tr.length := by omega
-      rw [boundary, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
-      have absent : tr[i + 1]? = none := List.getElem?_eq_none (by omega)
-      rw [absent] at history
-      cases feedback : error.pathMtuFeedback a (proj (tr.take i))
-          (pathLimit (cfg.pathVersion (if error.ipv6 then .v6 else .v4)) (proj (tr.take i))) with
-      | none => intro _ _ h; cases h
-      | some detail =>
-        rw [feedback] at history
-        cases detail with
-        | explicit limit => cases history
-        | legacy current below =>
-          rcases history with ⟨limit, _, _, impossible⟩ | ⟨already, _⟩
-          · cases impossible
-          · exact Or.inr ⟨already, fun _ _ h => by cases h⟩
-  · rw [List.getElem?_append_right (Nat.le_of_not_gt before)] at atEntry
-    by_cases boundary : i = tr.length
-    · subst i
-      simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.icmp.injEq] at atEntry
-      obtain ⟨rfl, rfl⟩ := atEntry
-      rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length,
-        List.getElem?_append_right (by omega), show tr.length + 1 - tr.length = 1 by omega]
-      exact next
-    · have positive : 0 < i - tr.length := by omega
-      rw [show i - tr.length = (i - tr.length - 1) + 1 by omega, List.getElem?_cons_succ] at atEntry
-      exact (notIcmp _ ti error atEntry).elim
+  refine ⟨fun i ti error atEntry => ?_, fun i ti limit reduced => ?_⟩
+  · dsimp only
+    by_cases before : i < tr.length
+    · rw [List.getElem?_append_left before] at atEntry
+      have history := old.1 i ti error atEntry
+      dsimp only at history
+      rw [List.take_append_of_le_length (Nat.le_of_lt before)]
+      by_cases beforeNext : i + 1 < tr.length
+      · rw [List.getElem?_append_left beforeNext]
+        exact history
+      · have boundary : i + 1 = tr.length := by omega
+        rw [boundary, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
+        have absent : tr[i + 1]? = none := List.getElem?_eq_none (by omega)
+        rw [absent] at history
+        cases feedback : error.pathMtuFeedback a (proj (tr.take i))
+            (pathLimit (cfg.pathVersion (if error.ipv6 then .v6 else .v4)) (proj (tr.take i))) with
+        | none => intro _ _ h; cases h
+        | some detail =>
+          rw [feedback] at history
+          cases detail with
+          | explicit limit => cases history
+          | legacy current below =>
+            rcases history with ⟨limit, _, _, impossible⟩ | ⟨already, _⟩
+            · cases impossible
+            · exact Or.inr ⟨already, fun _ _ h => by cases h⟩
+    · rw [List.getElem?_append_right (Nat.le_of_not_gt before)] at atEntry
+      by_cases boundary : i = tr.length
+      · subst i
+        simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.icmp.injEq] at atEntry
+        obtain ⟨rfl, rfl⟩ := atEntry
+        rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length,
+          List.getElem?_append_right (by omega), show tr.length + 1 - tr.length = 1 by omega]
+        exact next
+      · have positive : 0 < i - tr.length := by omega
+        rw [show i - tr.length = (i - tr.length - 1) + 1 by omega, List.getElem?_cons_succ] at atEntry
+        exact (notIcmp _ ti error atEntry).elim
+  · by_cases before : i < tr.length
+    · rw [List.getElem?_append_left before] at reduced
+      obtain ⟨j, rfl, cause⟩ := old.2 i ti limit reduced
+      exact ⟨j, rfl, by rwa [List.getElem?_append_left (by omega)]⟩
+    · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt before)
+      rw [List.getElem?_append_right (Nat.le_add_right ..), Nat.add_sub_cancel_left] at reduced
+      match n with
+      | 0 => cases reduced
+      | 1 =>
+        obtain rfl : ti = t := by
+          change tail[0]? = _ at reduced
+          dsimp only at next
+          split at next
+          · cases reduced.symm.trans next
+            rfl
+          · rcases next with ⟨_, _, _, here⟩ | ⟨_, none⟩
+            · cases reduced.symm.trans here
+              rfl
+            · exact (none ti limit reduced).elim
+          · exact (next ti limit reduced).elim
+        exact ⟨tr.length, rfl, .inl ⟨ie, by simp⟩⟩
+      | n + 2 => simp [List.getElem?_eq_none (show tail.length ≤ n + 1 by omega)] at reduced
 
 def icmpCloseCause : Option Bool → CloseCause
   | none => .abort

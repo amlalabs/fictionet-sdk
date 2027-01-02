@@ -540,7 +540,7 @@ theorem cookieWit_valid :
    cookieWit_caPerRtt, cookieWit_cwndBound, cookieWit_eceTimer, cookieWit_ecnResponse,
    cookieWit_cwndReduced, cookieWit_closeReport, cookieWit_urgentReport, cookieWit_sendUrgent,
    cookieWit_windowUpdateBacked, cookieWit_userCallsState, cookieWit_open, cookieWit_push,
-   ⟨cookieWit_icmp, fun i _ _ h => by cookie_at i h⟩, cookieWit_ipFields,
+   ⟨cookieWit_icmp, (fun i _ _ h => by cookie_at i h), fun i _ _ h => by cookie_at i h⟩, cookieWit_ipFields,
    cookieWit_lossRecovery, cookieWit_localAddress, cookieWit_returnRoute, cookieWit_sendData,
    cookieWit_sendAfterClose, cookieWit_finAfterClose, cookieWit_abortCall, cookieWit_receiveData,
    cookieWit_abortClose, cookieWit_refused, cookieWit_closeCall,

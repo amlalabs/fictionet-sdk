@@ -394,36 +394,8 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
                   obtain ⟨t', r, hj⟩ := hrep j hij hjk
                   exact ⟨t', r, by rwa [List.getElem?_append_left (by omega)] at hj⟩
               exact ((hIcmp.2 i ti ie hi hi1).2 hsoft k hik hrep').2 tk hk
-      · intro i ti ie hi
-        have hilt := lt_of_getElem?_snoc_ne_local hi (hne_icmp ti ie)
-        rw [List.getElem?_append_left hilt] at hi
-        have h0 := hIcmpPmtu i ti ie hi
-        dsimp only at h0 ⊢
-        rw [List.take_append_of_le_length (by omega)]
-        have hno_ext : ∀ (noReduction : ∀ t' limit, tr[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit))),
-            ∀ t' limit, (tr ++ [Entry.idleRestart t cv])[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit)) := by
-          intro hnr t' limit hget
-          by_cases hk : i + 1 < tr.length
-          · rw [List.getElem?_append_left hk] at hget; exact hnr t' limit hget
-          · have hkeq : i + 1 = tr.length := by omega
-            rw [hkeq, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero] at hget
-            cases hget
-        cases hm : ie.pathMtuFeedback a (proj (tr.take i))
-            (pathLimit ((cfgOf secret).pathVersion (if ie.ipv6 then .v6 else .v4)) (proj (tr.take i))) with
-        | none =>
-          rw [hm] at h0
-          exact hno_ext h0
-        | some fb =>
-          rw [hm] at h0
-          cases fb with
-          | explicit limit =>
-            have hlen : i + 1 < tr.length := (List.getElem?_eq_some_iff.mp h0).1
-            rwa [List.getElem?_append_left hlen]
-          | legacy current alreadyBelowQuote =>
-            rcases h0 with ⟨limit, h48, hlt_c, hget⟩ | ⟨hab, hnr⟩
-            · have hlen : i + 1 < tr.length := (List.getElem?_eq_some_iff.mp hget).1
-              exact Or.inl ⟨limit, h48, hlt_c, by rwa [List.getElem?_append_left hlen]⟩
-            · exact Or.inr ⟨hab, hno_ext hnr⟩
+      · exact hIcmpPmtu.append_neutral [Entry.idleRestart t cv]
+          (fun i _ _ => by cases i <;> simp) (fun i _ _ => by cases i <;> simp)
     -- IpFieldsOk
     · exact forall_prefixes_snoc_local hIpFields trivial
     -- LossRecoveryOk

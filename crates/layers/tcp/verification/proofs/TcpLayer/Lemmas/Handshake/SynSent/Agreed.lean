@@ -68,13 +68,13 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
   obtain ⟨c15, c16, c17, c18, c19, c20, c30, c41⟩ :=
     congRules_agreed (cfgOf secret) net cfg.rto a a' h ⟨h15, h16, h17, h18, h19, h20, h30, h41⟩
   have hpath : IcmpPathMtuOk (cfgOf secret) a' tr := by
-    intro i t e found
+    refine ⟨fun i t e found => ?_, h28.2.2⟩
     have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i
     have feedback (limit : Nat) : e.pathMtuFeedback a (proj (tr.take i)) limit =
         e.pathMtuFeedback a' (proj (tr.take i)) limit := by
       simp only [IcmpError.pathMtuFeedback, TcpLayerTopHandshakeSynSentAgreedUserCommon.seqInFlight_noProc a a' hn,
         tsOkNow_noProc a hn, tsOkNow_noProc a' hn, sendMssNow_noProc .v4 a a' hn]
-    simpa only [IcmpPathMtuOk, feedback] using h28.2 i t e found
+    simpa only [feedback] using h28.2.1 i t e found
   refine ⟨h1, h2, h3, h4,
     validTraceUntimed_agreed cfgOf secret net tolPpm a a' h h5 hclk,
     rttClearOk_agreed_noProc a a' cfg.rto h h6,

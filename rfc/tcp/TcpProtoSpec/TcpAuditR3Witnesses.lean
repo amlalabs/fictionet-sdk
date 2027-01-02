@@ -210,7 +210,9 @@ theorem fragmentation_needed_updates_limit :
     let tr := pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .wire (.pathMtuReduced 22 532)]
     IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 532 := by
   refine ⟨?_, by decide +kernel⟩
-  intro i t e hi
+  refine ⟨fun i t e hi => ?_, fun i t limit found => by
+    rcases i with _ | _ | _ | _ | _ | _ | i <;> cases found
+    exact ⟨_, rfl, .inl ⟨_, rfl⟩⟩⟩
   have hlt : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
@@ -227,7 +229,7 @@ theorem fragmentation_needed_old_limit_rejected :
   intro h
   -- Name the trace, so reading `h` at entry 4 evaluates nothing.
   generalize trace : pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice, .user 23 .status] = tr at h
-  have missing := h 4 22 pathFeedbackNotice (trace ▸ pathFeedbackFlight_next _ _)
+  have missing := h.1 4 22 pathFeedbackNotice (trace ▸ pathFeedbackFlight_next _ _)
   dsimp only at missing
   rw [show tr.take 4 = pathFeedbackFlight by rw [← trace]; rfl,
     show exWireConfig.pathVersion (if pathFeedbackNotice.ipv6 = true then .v6 else .v4) =
@@ -261,7 +263,8 @@ theorem nonreducing_ipv4_mtu_reports_are_ignored (mtu : Nat)
     let tr := pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu mtu), .user 23 .status]
     IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 1500 := by
   refine ⟨?_, ?_⟩
-  · intro i t e found
+  · refine ⟨fun i t e found => ?_, fun i t limit found => by
+      rcases i with _ | _ | _ | _ | _ | _ | i <;> cases found⟩
     obtain ⟨rfl, rfl, rfl⟩ := pathNoticeIndex _ _ (by intro _ _ impossible; cases impossible) found
     dsimp only
     have ignored : (pathNoticeWithMtu mtu).pathMtuFeedback agreed (proj pathFeedbackFlight)
@@ -284,7 +287,7 @@ theorem nonreducing_ipv4_mtu_report_does_not_authorize_reduction :
   -- Name the trace, so reading `ok` at entry 4 evaluates nothing.
   generalize trace : pathFeedbackFlight ++
     [Entry.icmp 22 (pathNoticeWithMtu 1600), .wire (.pathMtuReduced 22 900)] = tr at ok
-  have reaction := ok 4 22 (pathNoticeWithMtu 1600) (trace ▸ pathFeedbackFlight_next _ _)
+  have reaction := ok.1 4 22 (pathNoticeWithMtu 1600) (trace ▸ pathFeedbackFlight_next _ _)
   dsimp only at reaction
   have ignored : (pathNoticeWithMtu 1600).pathMtuFeedback agreed (proj pathFeedbackFlight)
       (pathLimit exWireConfig (proj pathFeedbackFlight)) = none := by decide +kernel
@@ -305,7 +308,9 @@ theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 532 �
     let tr := pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)]
     IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = limit := by
   refine ⟨?_, ?_⟩
-  · intro i t e found
+  · refine ⟨fun i t e found => ?_, fun i t limit found => by
+      rcases i with _ | _ | _ | _ | _ | _ | i <;> cases found
+      exact ⟨_, rfl, .inl ⟨_, rfl⟩⟩⟩
     obtain ⟨rfl, rfl, rfl⟩ := pathNoticeIndex _ _ (by intro _ _ impossible; cases impossible) found
     dsimp only
     rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 0),
@@ -326,7 +331,7 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
   -- Name the trace, so reading `ok` at entry 4 evaluates nothing.
   generalize trace : pathFeedbackFlight ++
     [Entry.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)] = tr at ok
-  have reaction := ok 4 22 (pathNoticeWithMtu 0) (trace ▸ pathFeedbackFlight_next _ _)
+  have reaction := ok.1 4 22 (pathNoticeWithMtu 0) (trace ▸ pathFeedbackFlight_next _ _)
   dsimp only at reaction
   rw [show tr.take 4 = pathFeedbackFlight by rw [← trace]; rfl,
     show exWireConfig.pathVersion (if (pathNoticeWithMtu 0).ipv6 = true then .v6 else .v4) =

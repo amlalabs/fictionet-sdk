@@ -466,7 +466,7 @@ theorem peerWit_valid :
    peerWit_r2, peerWit_timeoutClose, peerWit_keepAlive, peerWit_congestion, peerWit_caPerRtt,
    peerWit_cwndBound, peerWit_eceTimer, peerWit_ecnResponse, peerWit_cwndReduced,
    peerWit_closeReport, peerWit_urgentReport, peerWit_sendUrgent, peerWit_windowUpdateBacked,
-   peerWit_userCallsState, peerWit_open, peerWit_push, ⟨peerWit_icmp, fun i _ _ h => by peer_at i h⟩, peerWit_ipFields,
+   peerWit_userCallsState, peerWit_open, peerWit_push, ⟨peerWit_icmp, (fun i _ _ h => by peer_at i h), fun i _ _ h => by peer_at i h⟩, peerWit_ipFields,
    peerWit_lossRecovery, peerWit_localAddress, peerWit_returnRoute, peerWit_sendData,
    peerWit_sendAfterClose, peerWit_finAfterClose, peerWit_abortCall, peerWit_receiveData,
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
