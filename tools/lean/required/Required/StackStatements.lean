@@ -218,7 +218,7 @@ StackProofs.Acceptance.PublicCall 15686940841427369626
 StackProofs.Acceptance.PublicNetStart 11440769555129166186
 StackProofs.Acceptance.PublicProfile 3429458765677396029
 StackProofs.Acceptance.Reads 76345972642239593
-StackProofs.Acceptance.Refused 3142928458643237094
+StackProofs.Acceptance.Refused 5829819632548572240
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 16414984194704698550
