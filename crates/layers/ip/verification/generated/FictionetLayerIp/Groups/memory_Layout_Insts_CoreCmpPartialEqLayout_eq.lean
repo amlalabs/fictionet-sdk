@@ -40,14 +40,17 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
               then
                 if self.messages = other.messages
                 then
-                  if self.message_bytes = other.message_bytes
+                  if self.kept_bytes = other.kept_bytes
                   then
                     if self.messages_bytes = other.messages_bytes
                     then
-                      let (i, i1) := self.path_mtu_entries
-                      let (i2, i3) := other.path_mtu_entries
-                      if i = i2
-                      then ok (i1 = i3)
+                      if self.first_messages_bytes = other.first_messages_bytes
+                      then
+                        let (i, i1) := self.path_mtu_entries
+                        let (i2, i3) := other.path_mtu_entries
+                        if i = i2
+                        then ok (i1 = i3)
+                        else ok false
                       else ok false
                     else ok false
                   else ok false

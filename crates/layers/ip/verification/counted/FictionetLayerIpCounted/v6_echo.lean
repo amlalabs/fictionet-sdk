@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v6_echo
 import all FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIpCounted.Host_source_for6_loop
+public import FictionetLayerIpCounted.LENGTH_MAX
 public import FictionetLayerIpCounted.v6_multicast
 public import FictionetLayerIpCounted.v6_send
 public import CoreProofs.Lemmas.CountedBound
@@ -51,22 +52,36 @@ def v6.echo
           _root_.Counted.lift (core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
             { start := i, «end» := h.end })
-        let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
-        let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
-        v6.send memoryMemoryInst host (h.source, own)
-          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-          (Array.make 3#usize [ data, s, s1 ])
+        let i1 ← _root_.Counted.lift (v6.HEADER + 8#usize)
+        let i2 := Slice.len data
+        let i3 ← _root_.Counted.lift (i1 + i2)
+        let i4 ← icmp.Icmp.longest memoryMemoryInst host.icmp
+        if i3 > i4
+        then _root_.Counted.C.pure host
+        else
+          let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+          let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+          v6.send memoryMemoryInst host (h.source, own)
+            (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+            (Array.make 3#usize [ data, s, s1 ])
     else
       let i ← _root_.Counted.lift («at» + 8#usize)
       let data ←
         _root_.Counted.lift (core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
           { start := i, «end» := h.end })
-      let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
-      let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
-      v6.send memoryMemoryInst host (h.source, h.destination)
-        (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-        (Array.make 3#usize [ data, s, s1 ])
+      let i1 ← _root_.Counted.lift (v6.HEADER + 8#usize)
+      let i2 := Slice.len data
+      let i3 ← _root_.Counted.lift (i1 + i2)
+      let i4 ← icmp.Icmp.longest memoryMemoryInst host.icmp
+      if i3 > i4
+      then _root_.Counted.C.pure host
+      else
+        let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+        let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+        v6.send memoryMemoryInst host (h.source, h.destination)
+          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+          (Array.make 3#usize [ data, s, s1 ])
 
 theorem v6.echo.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -85,6 +100,7 @@ theorem v6.echo.up
     Up (fictionet_layer_ip.v6.echo memoryMemoryInst host h «at» request p) (v6.echo memoryMemoryInst host h «at» request p) := by
   have := @fictionet_layer_ip.Counted.v6.multicast.up
   have := @fictionet_layer_ip.Counted.Host.source_for6.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.longest.up
   have := @fictionet_layer_ip.Counted.v6.send.up
   unfold fictionet_layer_ip.v6.echo v6.echo
   count_walk
@@ -106,6 +122,7 @@ theorem v6.echo.down
     Down (fictionet_layer_ip.v6.echo memoryMemoryInst host h «at» request p) (v6.echo memoryMemoryInst host h «at» request p) := by
   have := @fictionet_layer_ip.Counted.v6.multicast.down
   have := @fictionet_layer_ip.Counted.Host.source_for6.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.longest.down
   have := @fictionet_layer_ip.Counted.v6.send.down
   unfold fictionet_layer_ip.v6.echo v6.echo
   count_walk

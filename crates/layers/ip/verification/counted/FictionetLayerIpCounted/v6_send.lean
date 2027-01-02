@@ -57,110 +57,96 @@ def v6.send
   match o with
   | none => _root_.Counted.C.pure host
   | some hop =>
-    let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
+    let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp length
     match o1 with
     | none => let i6 := slot_back none
               _root_.Counted.C.pure { host with icmp := i6 }
-    | some place =>
-      let i6 := Slice.len place
-      if length > i6
-      then let i7 := slot_back o1
-           _root_.Counted.C.pure { host with icmp := i7 }
-      else
-        let (out, index_mut_back) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) place
-            { «end» := length })
-        let i7 := Slice.len s
-        let i8 ← _root_.Counted.lift (i + i7)
-        let (s3, index_mut_back1) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-            { start := i, «end» := i8 })
-        let s4 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s3 s
-        let i9 := Slice.len s
-        let «at» ← _root_.Counted.lift (i + i9)
-        let out1 := index_mut_back1 s4
-        let i10 := Slice.len s1
-        let i11 ← _root_.Counted.lift («at» + i10)
-        let (s5, index_mut_back2) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-            { start := «at», «end» := i11 })
-        let s6 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s5 s1
-        let i12 := Slice.len s1
-        let at1 ← _root_.Counted.lift («at» + i12)
-        let out2 := index_mut_back2 s6
-        let (s7, index_mut_back3) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
-            { start := at1 })
-        let s8 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s7 s2
-        let out3 := index_mut_back3 s8
-        let (s9, index_mut_back4) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
-            { start := v6.HEADER })
-        let (r, s10) ←
-          fictionet_proto_ip.Counted.icmp.write { checksum := 0#u16, message } s9
-        match r with
-        | core.result.Result.Ok i13 =>
-          match i13.val with
-          | 8 =>
-            let out4 := index_mut_back4 s10
-            let (s11, index_mut_back5) ←
-              _root_.Counted.lift (core.slice.index.Slice.index_mut
-                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out4
-                { start := v6.HEADER })
-            let (_, s12) ← fictionet_proto_ip.Counted.icmp.seal6 «from» «to» s11
-            let out5 := index_mut_back5 s12
-            let (b, out6) ←
-              fictionet_proto_ip.Counted.ipv6.write out5
-                {
-                  traffic_class := 0#u8,
-                  flow_label := 0#u32,
-                  next_header := v6.ICMP6,
-                  hop_limit := host.config.hop_limit,
-                  source := «from»,
-                  destination := «to»
-                }
-            if b
+    | some out =>
+      let i6 := Slice.len s
+      let i7 ← _root_.Counted.lift (i + i6)
+      let (s3, index_mut_back) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+          { start := i, «end» := i7 })
+      let s4 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s3 s
+      let i8 := Slice.len s
+      let «at» ← _root_.Counted.lift (i + i8)
+      let out1 := index_mut_back s4
+      let i9 := Slice.len s1
+      let i10 ← _root_.Counted.lift («at» + i9)
+      let (s5, index_mut_back1) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
+          { start := «at», «end» := i10 })
+      let s6 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s5 s1
+      let i11 := Slice.len s1
+      let at1 ← _root_.Counted.lift («at» + i11)
+      let out2 := index_mut_back1 s6
+      let (s7, index_mut_back2) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
+          { start := at1 })
+      let s8 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s7 s2
+      let out3 := index_mut_back2 s8
+      let (s9, index_mut_back3) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
+          { start := v6.HEADER })
+      let (r, s10) ←
+        fictionet_proto_ip.Counted.icmp.write { checksum := 0#u16, message } s9
+      match r with
+      | core.result.Result.Ok i12 =>
+        match i12.val with
+        | 8 =>
+          let out4 := index_mut_back3 s10
+          let (s11, index_mut_back4) ←
+            _root_.Counted.lift (core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out4
+              { start := v6.HEADER })
+          let (_, s12) ← fictionet_proto_ip.Counted.icmp.seal6 «from» «to» s11
+          let out5 := index_mut_back4 s12
+          let (b, out6) ←
+            fictionet_proto_ip.Counted.ipv6.write out5
+              {
+                traffic_class := 0#u8,
+                flow_label := 0#u32,
+                next_header := v6.ICMP6,
+                hop_limit := host.config.hop_limit,
+                source := «from»,
+                destination := «to»
+              }
+          if b
+          then
+            let i13 := slot_back (some out6)
+            let i14 ←
+              Host.payload_max6 memoryMemoryInst { host with icmp := i13 }
+                «to»
+            let path ← _root_.Counted.lift (lift (UScalar.cast .Usize i14))
+            let i15 ← _root_.Counted.lift (length - v6.HEADER)
+            if i15 > path
             then
-              let place1 := index_mut_back out6
-              let i14 := slot_back (some place1)
-              let i15 ←
-                Host.payload_max6 memoryMemoryInst { host with icmp := i14 }
-                  «to»
-              let path ← _root_.Counted.lift (lift (UScalar.cast .Usize i15))
-              let i16 ← _root_.Counted.lift (length - v6.HEADER)
-              if i16 > path
-              then
-                let i17 ← _root_.Counted.lift (path - 8#usize)
-                let i18 ← _root_.Counted.lift (i17 / 8#usize)
-                let piece ← _root_.Counted.lift (i18 * 8#usize)
-                let (identification, i19) ←
-                  id6.Identifications.take host.ident6 «from» «to»
-                let i20 ←
-                  icmp.Icmp.push_fragmented memoryMemoryInst i14 length hop
-                    piece identification
-                _root_.Counted.C.pure { host with icmp := i20, ident6 := i19 }
-              else
-                let i17 ← icmp.Icmp.push memoryMemoryInst i14 length hop
-                _root_.Counted.C.pure { host with icmp := i17 }
+              let i16 ← _root_.Counted.lift (path - 8#usize)
+              let i17 ← _root_.Counted.lift (i16 / 8#usize)
+              let piece ← _root_.Counted.lift (i17 * 8#usize)
+              let (identification, i18) ←
+                id6.Identifications.take host.ident6 «from» «to»
+              let i19 ←
+                icmp.Icmp.push_fragmented memoryMemoryInst i13 length hop piece
+                  identification
+              _root_.Counted.C.pure { host with icmp := i19, ident6 := i18 }
             else
-              let place1 := index_mut_back out6
-              let i14 := slot_back (some place1)
-              _root_.Counted.C.pure { host with icmp := i14 }
-          | _ =>
-            let out4 := index_mut_back4 s10
-            let place1 := index_mut_back out4
-            let i14 := slot_back (some place1)
-            _root_.Counted.C.pure { host with icmp := i14 }
-        | core.result.Result.Err _ =>
-          let out4 := index_mut_back4 s10
-          let place1 := index_mut_back out4
-          let i13 := slot_back (some place1)
+              let i16 ← icmp.Icmp.push memoryMemoryInst i13 length hop
+              _root_.Counted.C.pure { host with icmp := i16 }
+          else let i13 := slot_back (some out6)
+               _root_.Counted.C.pure { host with icmp := i13 }
+        | _ =>
+          let out4 := index_mut_back3 s10
+          let i13 := slot_back (some out4)
           _root_.Counted.C.pure { host with icmp := i13 }
+      | core.result.Result.Err _ =>
+        let out4 := index_mut_back3 s10
+        let i12 := slot_back (some out4)
+        _root_.Counted.C.pure { host with icmp := i12 }
 
 theorem v6.send.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

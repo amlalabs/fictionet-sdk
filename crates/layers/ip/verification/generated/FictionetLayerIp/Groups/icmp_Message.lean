@@ -23,6 +23,7 @@ namespace fictionet_layer_ip
     Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Message where
+  offset : Std.Usize
   len : Std.Usize
   hop : fictionet_core.addresses.Address
   piece : Std.Usize

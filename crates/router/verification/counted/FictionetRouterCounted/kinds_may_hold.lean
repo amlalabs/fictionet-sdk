@@ -22,8 +22,11 @@ def kinds.may_hold
   := counted_do
   _root_.Counted.tick.{0}
   fictionet_layer_ip.Counted.Ip.addrs_valid
-    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A
-    fictionet_block.region.Borrowed) addrs4 addrs6
+    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABBoxedArrayPathMtu461ABoxedArrayPmtu661A
+    fictionet_block.region.Borrowed
+    (fictionet_net.iface.heap.OnHeapU8AH.Insts.Fictionet_layer_ipMemoryMessageOctets
+    (fictionet_net.iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap
+    fictionet_block.region.Borrowed))) addrs4 addrs6
 
 theorem kinds.may_hold.up
   (addrs4 : Slice fictionet_layer_ip.Cidr4)

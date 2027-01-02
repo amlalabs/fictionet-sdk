@@ -53,9 +53,17 @@ def icmp.Icmp.push_fragmented
         self.queue
     let s1 ←
       Slice.update s «at»
-        ({ len, hop, piece, gone := 0#usize, identification } : icmp.Message)
+        ({
+           offset := self.tail,
+           len,
+           hop,
+           piece,
+           gone := 0#usize,
+           identification
+         } : icmp.Message)
     let i ← self.len + 1#usize
+    let i1 ← self.tail + len
     let t := as_mut_back s1
-    ok { self with queue := t, len := i }
+    ok { self with queue := t, len := i, tail := i1 }
 
 end fictionet_layer_ip

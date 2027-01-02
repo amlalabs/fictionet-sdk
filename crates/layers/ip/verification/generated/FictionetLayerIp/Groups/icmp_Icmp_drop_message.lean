@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
+public import FictionetLayerIp.Groups.icmp_Icmp_keep
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,6 +44,6 @@ def icmp.Icmp.drop_message
              then ok i
              else ok 0#usize
   let i2 ← self.len - 1#usize
-  ok { self with start := i1, len := i2 }
+  icmp.Icmp.keep memoryMemoryInst { self with start := i1 } i2 self.tail
 
 end fictionet_layer_ip

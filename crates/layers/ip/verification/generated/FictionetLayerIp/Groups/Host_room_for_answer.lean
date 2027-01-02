@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_is_full
+public import FictionetLayerIp.Groups.icmp_Icmp_make_room
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.Host_place_for_answer
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,17 +35,18 @@ def Host.room_for_answer
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (len : Std.Usize) :
   Result (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let b ← icmp.Icmp.is_full memoryMemoryInst self.icmp
-  let self1 ←
-    if b
-    then Host.settle_owed memoryMemoryInst self now
-    else ok self
-  let b1 ← icmp.Icmp.is_full memoryMemoryInst self1.icmp
-  ok (¬ b1, self1)
+  let (b, self1) ← Host.place_for_answer memoryMemoryInst self now
+  if b
+  then
+    let (b1, i) ←
+      icmp.Icmp.make_room memoryMemoryInst self1.icmp self1.icmp.kept len
+    ok (b1, { self1 with icmp := i })
+  else ok (false, self1)
 
 end fictionet_layer_ip

@@ -5,12 +5,13 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp_make_room
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_send
 public import FictionetLayerIp.Groups.v4_may_report4
 public import FictionetLayerIp.Groups.v4_is_icmp_error
-public import FictionetLayerIp.Groups.v4_cut_to_fit
+public import FictionetLayerIp.Groups.v4_ERROR_MAX
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
@@ -99,13 +100,30 @@ def v4.timed_out
               let «from» ←
                 v4.source_for_error4 memoryMemoryInst host dst src
               let quote ← v4.cut_to_fit memoryMemoryInst host src first
-              v4.send memoryMemoryInst host («from», src)
-                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+              let i1 ← v4.HEADER + 8#usize
+              let i2 := Slice.len quote
+              let i3 ← i1 + i2
+              let (b3, i4) ←
+                icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize i3
+              if b3
+              then
+                v4.send memoryMemoryInst { host with icmp := i4 } («from»,
+                  src) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8)
+                  quote
+              else ok { host with icmp := i4 }
           else
             let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
             let quote ← v4.cut_to_fit memoryMemoryInst host src first
-            v4.send memoryMemoryInst host («from», src)
-              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+            let i1 ← v4.HEADER + 8#usize
+            let i2 := Slice.len quote
+            let i3 ← i1 + i2
+            let (b2, i4) ←
+              icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize i3
+            if b2
+            then
+              v4.send memoryMemoryInst { host with icmp := i4 } («from», src)
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+            else ok { host with icmp := i4 }
         else ok host
   else ok host
 

@@ -79,12 +79,17 @@ def memory.Arenas.fit
               if i6 < layout.messages
               then _root_.Counted.C.pure false
               else
+                let b ← _root_.Counted.storage (MemoryInst.MESSAGE_BYTES_GROW)
+                let message_bytes ←
+                  if b
+                  then _root_.Counted.C.pure layout.first_messages_bytes
+                  else _root_.Counted.C.pure layout.messages_bytes
                 let s7 ←
                   _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
                     self.message_bytes)
                 let i7 := Slice.len s7
                 if (layout.messages_bytes = core.num.Usize.MAX) || (i7 <
-                  layout.messages_bytes)
+                  message_bytes)
                 then _root_.Counted.C.pure false
                 else
                   let s8 ←

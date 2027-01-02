@@ -7,7 +7,9 @@ public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_room_for_answer
@@ -86,27 +88,44 @@ def v4.icmp
           | v4.Cast4.Acquiring => ok false
         if b
         then
-          let (b1, host1) ← Host.room_for_answer memoryMemoryInst host now
-          if b1
+          let i2 := Slice.len message
+          let i3 ← v4.HEADER + i2
+          let i4 ← icmp.Icmp.longest memoryMemoryInst host.icmp
+          if i3 <= i4
           then
-            let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-            let host3 ←
-              if host2.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host2 now1
-              else ok host2
-            let i2 ← Slice.index_usize message 4#usize
-            let i3 ← Slice.index_usize message 5#usize
-            let i4 ←
-              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i2, i3 ]))
-            let i5 ← Slice.index_usize message 6#usize
-            let i6 ← Slice.index_usize message 7#usize
-            let i7 ←
-              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i5, i6 ]))
-            let host4 ←
-              v4.echo memoryMemoryInst host3 h
-                { identifier := i4, sequence := i7 } d
-            ok (fictionet_core.layer.Arrival.Done, host4)
-          else ok (fictionet_core.layer.Arrival.Done, host1)
+            let i5 := Slice.len message
+            let i6 ← v4.HEADER + i5
+            let (b1, host1) ←
+              Host.room_for_answer memoryMemoryInst host now i6
+            if b1
+            then
+              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+              let host3 ←
+                if host2.routes4_len != 0#usize
+                then Host.set_now memoryMemoryInst host2 now1
+                else ok host2
+              let i7 ← Slice.index_usize message 4#usize
+              let i8 ← Slice.index_usize message 5#usize
+              let i9 ←
+                lift (core.num.U16.from_be_bytes
+                  (Array.make 2#usize [ i7, i8 ]))
+              let i10 ← Slice.index_usize message 6#usize
+              let i11 ← Slice.index_usize message 7#usize
+              let i12 ←
+                lift (core.num.U16.from_be_bytes
+                  (Array.make 2#usize [ i10, i11 ]))
+              let host4 ←
+                v4.echo memoryMemoryInst host3 h
+                  { identifier := i9, sequence := i12 } d
+              ok (fictionet_core.layer.Arrival.Done, host4)
+            else ok (fictionet_core.layer.Arrival.Done, host1)
+          else
+            let (now1, host1) ← Host.tick memoryMemoryInst host now
+            if host1.routes4_len != 0#usize
+            then
+              let host2 ← Host.set_now memoryMemoryInst host1 now1
+              ok (fictionet_core.layer.Arrival.Done, host2)
+            else ok (fictionet_core.layer.Arrival.Done, host1)
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           if host1.routes4_len != 0#usize

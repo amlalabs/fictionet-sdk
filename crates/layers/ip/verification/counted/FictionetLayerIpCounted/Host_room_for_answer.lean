@@ -2,8 +2,8 @@
 module
 public import FictionetLayerIp.Groups.Host_room_for_answer
 import all FictionetLayerIp.Groups.Host_room_for_answer
-public import FictionetLayerIpCounted.Host_settle_owed
-public import FictionetLayerIpCounted.icmp_Icmp_is_full
+public import FictionetLayerIpCounted.Host_place_for_answer
+public import FictionetLayerIpCounted.icmp_Icmp_make_room
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,19 +27,20 @@ def Host.room_for_answer
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (len : Std.Usize) :
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let b ← icmp.Icmp.is_full memoryMemoryInst self.icmp
-  let self1 ←
-    if b
-    then Host.settle_owed memoryMemoryInst self now
-    else _root_.Counted.C.pure self
-  let b1 ← icmp.Icmp.is_full memoryMemoryInst self1.icmp
-  _root_.Counted.C.pure (Bool.not b1, self1)
+  let (b, self1) ← Host.place_for_answer memoryMemoryInst self now
+  if b
+  then
+    let (b1, i) ←
+      icmp.Icmp.make_room memoryMemoryInst self1.icmp self1.icmp.kept len
+    _root_.Counted.C.pure (b1, { self1 with icmp := i })
+  else _root_.Counted.C.pure (false, self1)
 
 theorem Host.room_for_answer.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -52,10 +53,11 @@ theorem Host.room_for_answer.up
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
-    Up (fictionet_layer_ip.Host.room_for_answer memoryMemoryInst self now) (Host.room_for_answer memoryMemoryInst self now) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.is_full.up
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (len : Std.Usize)  :
+    Up (fictionet_layer_ip.Host.room_for_answer memoryMemoryInst self now len) (Host.room_for_answer memoryMemoryInst self now len) := by
+  have := @fictionet_layer_ip.Counted.Host.place_for_answer.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.make_room.up
   unfold fictionet_layer_ip.Host.room_for_answer Host.room_for_answer
   count_walk
 
@@ -70,10 +72,11 @@ theorem Host.room_for_answer.down
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
-    Down (fictionet_layer_ip.Host.room_for_answer memoryMemoryInst self now) (Host.room_for_answer memoryMemoryInst self now) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.is_full.down
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (len : Std.Usize)  :
+    Down (fictionet_layer_ip.Host.room_for_answer memoryMemoryInst self now len) (Host.room_for_answer memoryMemoryInst self now len) := by
+  have := @fictionet_layer_ip.Counted.Host.place_for_answer.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.make_room.down
   unfold fictionet_layer_ip.Host.room_for_answer Host.room_for_answer
   count_walk
 
@@ -88,8 +91,9 @@ theorem Host.room_for_answer.erase
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
-    Erases (fictionet_layer_ip.Host.room_for_answer memoryMemoryInst self now) (Host.room_for_answer memoryMemoryInst self now) :=
-  Erases.of (Host.room_for_answer.up memoryMemoryInst self now) (Host.room_for_answer.down memoryMemoryInst self now)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (len : Std.Usize)  :
+    Erases (fictionet_layer_ip.Host.room_for_answer memoryMemoryInst self now len) (Host.room_for_answer memoryMemoryInst self now len) :=
+  Erases.of (Host.room_for_answer.up memoryMemoryInst self now len) (Host.room_for_answer.down memoryMemoryInst self now len)
 
 end fictionet_layer_ip.Counted

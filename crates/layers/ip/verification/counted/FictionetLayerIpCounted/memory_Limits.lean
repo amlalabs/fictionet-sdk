@@ -3,7 +3,9 @@ module
 public import FictionetLayerIp.Groups.memory_Limits
 import all FictionetLayerIp.Groups.memory_Limits
 public import FictionetCoreCounted.sizes_sat_mul_usize
-public import FictionetLayerIpCounted.memory_reply_bytes
+public import FictionetLayerIpCounted.memory_error_bytes
+public import FictionetLayerIpCounted.memory_first_messages_bytes
+public import FictionetLayerIpCounted.memory_messages_bytes
 public import FictionetLayerIpCounted.reasm_HEAD
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -30,8 +32,10 @@ def memory.layout (limits : memory.Limits) :
   let i1 ← _root_.Counted.lift (lift (core.num.Usize.saturating_add limits.slots 1#usize))
   let i2 ← reasm.slot_bytes data_max
   let i3 ← fictionet_core.Counted.sizes.sat_mul_usize i1 i2
-  let i4 ← memory.reply_bytes data_max
-  let i5 ← fictionet_core.Counted.sizes.sat_mul_usize limits.messages i4
+  let i4 ← memory.error_bytes data_max
+  let i5 ← fictionet_core.Counted.sizes.sat_mul_usize limits.slots i4
+  let i6 ← memory.messages_bytes data_max limits.slots limits.messages
+  let i7 ← memory.first_messages_bytes data_max limits.slots
   _root_.Counted.C.pure
     {
       addresses4 := limits.addresses4,
@@ -42,8 +46,9 @@ def memory.layout (limits : memory.Limits) :
       data_max,
       reassembly_bytes := i3,
       messages := limits.messages,
-      message_bytes := i4,
-      messages_bytes := i5,
+      kept_bytes := i5,
+      messages_bytes := i6,
+      first_messages_bytes := i7,
       path_mtu_entries := limits.path_mtu_entries
     }
 
@@ -51,7 +56,9 @@ theorem memory.layout.up (limits : memory.Limits)  :
     Up (fictionet_layer_ip.memory.layout limits) (memory.layout limits) := by
   have := @fictionet_layer_ip.Counted.reasm.slot_bytes.up
   have := @fictionet_core.Counted.sizes.sat_mul_usize.up
-  have := @fictionet_layer_ip.Counted.memory.reply_bytes.up
+  have := @fictionet_layer_ip.Counted.memory.error_bytes.up
+  have := @fictionet_layer_ip.Counted.memory.messages_bytes.up
+  have := @fictionet_layer_ip.Counted.memory.first_messages_bytes.up
   unfold fictionet_layer_ip.memory.layout memory.layout
   count_walk
 
@@ -59,7 +66,9 @@ theorem memory.layout.down (limits : memory.Limits)  :
     Down (fictionet_layer_ip.memory.layout limits) (memory.layout limits) := by
   have := @fictionet_layer_ip.Counted.reasm.slot_bytes.down
   have := @fictionet_core.Counted.sizes.sat_mul_usize.down
-  have := @fictionet_layer_ip.Counted.memory.reply_bytes.down
+  have := @fictionet_layer_ip.Counted.memory.error_bytes.down
+  have := @fictionet_layer_ip.Counted.memory.messages_bytes.down
+  have := @fictionet_layer_ip.Counted.memory.first_messages_bytes.down
   unfold fictionet_layer_ip.memory.layout memory.layout
   count_walk
 

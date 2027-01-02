@@ -12,7 +12,7 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.Host_room_for_answer
+public import FictionetLayerIp.Groups.Host_place_for_answer
 public import FictionetLayerIp.Groups.v6_deliver
 public import FictionetLayerIp.Groups.v6_source_ok
 public import FictionetLayerIp.Groups.v6_Host_for_us6_loop
@@ -99,7 +99,7 @@ def v6.arrive
           | core.result.Result.Err _ =>
             ok (fictionet_core.layer.Arrival.Done, ip)
         | some problem =>
-          let (b2, h) ← Host.room_for_answer memoryMemoryInst ip.host now
+          let (b2, h) ← Host.place_for_answer memoryMemoryInst ip.host now
           if b2
           then
             let (now1, h1) ← Host.tick memoryMemoryInst h now

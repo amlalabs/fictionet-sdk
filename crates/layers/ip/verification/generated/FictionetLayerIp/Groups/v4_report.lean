@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv4_Header
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit_take
 public import FictionetLayerIp.Groups.Acquiring
@@ -14,7 +15,7 @@ public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_may_report4
 public import FictionetLayerIp.Groups.v4_Host_addressed4_from_loop
 public import FictionetLayerIp.Groups.v4_is_icmp_error
-public import FictionetLayerIp.Groups.v4_cut_to_fit
+public import FictionetLayerIp.Groups.v4_ERROR_MAX
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -89,7 +90,12 @@ def v4.report
           match hop with
           | none => ok host1
           | some hop1 =>
-            let (b2, host2) ← Host.room_for_answer memoryMemoryInst host1 now
+            let quote ← v4.cut_to_fit memoryMemoryInst host1 h.source d
+            let i ← v4.HEADER + 8#usize
+            let i1 := Slice.len quote
+            let i2 ← i + i1
+            let (b2, host2) ←
+              Host.room_for_answer memoryMemoryInst host1 now i2
             if b2
             then
               let (host3, allowed) ←
@@ -101,7 +107,6 @@ def v4.report
                   ok ({ host2 with limit4 := l }, allowed1)
               if allowed
               then
-                let quote ← v4.cut_to_fit memoryMemoryInst host3 h.source d
                 v4.reply_to memoryMemoryInst host3 (h.destination, h.source)
                   hop1 error quote
               else ok host3
@@ -119,7 +124,12 @@ def v4.report
         match hop with
         | none => ok host1
         | some hop1 =>
-          let (b1, host2) ← Host.room_for_answer memoryMemoryInst host1 now
+          let quote ← v4.cut_to_fit memoryMemoryInst host1 h.source d
+          let i ← v4.HEADER + 8#usize
+          let i1 := Slice.len quote
+          let i2 ← i + i1
+          let (b1, host2) ←
+            Host.room_for_answer memoryMemoryInst host1 now i2
           if b1
           then
             let (host3, allowed) ←
@@ -131,7 +141,6 @@ def v4.report
                 ok ({ host2 with limit4 := l }, allowed1)
             if allowed
             then
-              let quote ← v4.cut_to_fit memoryMemoryInst host3 h.source d
               v4.reply_to memoryMemoryInst host3 (h.destination, h.source) hop1
                 error quote
             else ok host3

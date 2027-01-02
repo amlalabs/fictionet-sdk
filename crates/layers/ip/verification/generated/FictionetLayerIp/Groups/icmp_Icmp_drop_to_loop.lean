@@ -5,7 +5,9 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Icmp_place
+public import FictionetLayerIp.Groups.icmp_Icmp_head
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
+public import FictionetLayerIp.Groups.icmp_Icmp_keep
 public import FictionetLayerIp.Groups.icmp_same_hop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,9 +42,11 @@ def icmp.Icmp.drop_to_loop
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize) :
+  (hop : fictionet_core.addresses.Address) («end» : Std.Usize)
+  (kept : Std.Usize) (i : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize
+    × Std.Usize)
   := do
   if i < self.len
   then
@@ -52,25 +56,21 @@ def icmp.Icmp.drop_to_loop
         self.queue
     let m ← Slice.index_usize s «from»
     let b ← icmp.same_hop m.hop hop
-    let (self1, kept1) ←
+    let (self1, end1, kept1) ←
       if b
-      then ok (self, kept)
+      then ok (self, «end», kept)
       else
         do
-        let self2 ←
-          if kept != i
-          then
-            do
-            let «to» ← icmp.Icmp.place memoryMemoryInst self kept
-            icmp.Icmp.move_message memoryMemoryInst self «from» «to»
-          else ok self
+        let «to» ← icmp.Icmp.place memoryMemoryInst self kept
+        let (end2, self2) ←
+          icmp.Icmp.move_message memoryMemoryInst self «from» «to» «end»
         let kept2 ← kept + 1#usize
-        ok (self2, kept2)
+        ok (self2, end2, kept2)
     let i1 ← i + 1#usize
-    icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop kept1 i1
+    icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop end1 kept1 i1
   else
-    ok (self.queue, self.bytes, self.count, self.most, self.size, self.start,
-      kept)
+    ok (self.queue, self.bytes, self.count, self.most, self.kept, self.limit,
+      self.start, self.len, self.tail, «end», kept)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::drop_to]:
@@ -93,17 +93,20 @@ def icmp.Icmp.drop_to
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let (t, t1, i, i1, i2, i3, kept) ←
-    icmp.Icmp.drop_to_loop memoryMemoryInst self hop 0#usize 0#usize
-  ok
+  let «end» ← icmp.Icmp.head memoryMemoryInst self
+  let (t, t1, i, i1, i2, i3, i4, i5, i6, end1, kept) ←
+    icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» 0#usize 0#usize
+  icmp.Icmp.keep memoryMemoryInst
     {
       queue := t,
       bytes := t1,
       count := i,
       most := i1,
-      size := i2,
-      start := i3,
-      len := kept
-    }
+      kept := i2,
+      limit := i3,
+      start := i4,
+      len := i5,
+      tail := i6
+    } kept end1
 
 end fictionet_layer_ip

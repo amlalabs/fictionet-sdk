@@ -8,6 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_rejoin
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.Host_room_for_answer
@@ -130,8 +131,10 @@ def v4.reassembled
                   let i8 ←
                     lift (core.num.U16.from_be_bytes
                       (Array.make 2#usize [ i6, i7 ]))
+                  let i9 := Slice.len message
+                  let i10 ← v4.HEADER + i9
                   let (b4, h2) ←
-                    Host.room_for_answer memoryMemoryInst ip.host now
+                    Host.room_for_answer memoryMemoryInst ip.host now i10
                   if b4
                   then
                     v4.echo memoryMemoryInst h2 h1

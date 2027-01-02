@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_Packet
+public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_room_for_answer
@@ -72,10 +74,16 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-      let (b, host1) ← Host.room_for_answer memoryMemoryInst host now
-      if b
-      then v6.echo memoryMemoryInst host1 h «at» request d
-      else ok host1
+      let i ← lift (core.num.Usize.saturating_sub h.end «at»)
+      let reply ← v6.HEADER + i
+      let i1 ← icmp.Icmp.longest memoryMemoryInst host.icmp
+      if reply > i1
+      then v6.echo memoryMemoryInst host h «at» request d
+      else
+        let (b, host1) ← Host.room_for_answer memoryMemoryInst host now reply
+        if b
+        then v6.echo memoryMemoryInst host1 h «at» request d
+        else ok host1
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok host

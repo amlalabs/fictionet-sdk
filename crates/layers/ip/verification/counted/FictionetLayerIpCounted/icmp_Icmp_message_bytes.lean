@@ -34,13 +34,12 @@ def icmp.Icmp.message_bytes
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue)
   let m ← _root_.Counted.lift (Slice.index_usize s «at»)
-  let «from» ← _root_.Counted.lift («at» * self.size)
   let s1 ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
       self.bytes)
-  let i ← _root_.Counted.lift («from» + m.len)
+  let i ← _root_.Counted.lift (m.offset + m.len)
   core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-    Std.U8) s1 { start := «from», «end» := i }
+    Std.U8) s1 { start := m.offset, «end» := i }
 
 theorem icmp.Icmp.message_bytes.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

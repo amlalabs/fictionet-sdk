@@ -15,7 +15,7 @@ public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit_new
 public import FictionetLayerIp.Groups.id4_Identifications_new
 public import FictionetLayerIp.Groups.id6_Identifications_new
-public import FictionetLayerIp.Groups.LENGTH_MAX
+public import FictionetLayerIp.Groups.payload_limits
 public import FictionetLayerIp.Groups.configured6_of
 public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU4

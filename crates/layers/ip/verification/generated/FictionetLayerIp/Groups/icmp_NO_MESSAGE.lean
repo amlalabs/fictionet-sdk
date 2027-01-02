@@ -27,6 +27,7 @@ namespace fictionet_layer_ip
 def icmp.NO_MESSAGE : icmp.Message :=
   let a := Array.repeat 4#usize 0#u8
   {
+    offset := 0#usize,
     len := 0#usize,
     hop := (fictionet_core.addresses.Address.V4 a),
     piece := 0#usize,

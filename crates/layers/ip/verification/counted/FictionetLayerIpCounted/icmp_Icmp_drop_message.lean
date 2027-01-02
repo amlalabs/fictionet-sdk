@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_drop_message
 import all FictionetLayerIp.Groups.icmp_Icmp_drop_message
+public import FictionetLayerIpCounted.icmp_Icmp_keep
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,7 +37,7 @@ def icmp.Icmp.drop_message
              then _root_.Counted.C.pure i
              else _root_.Counted.C.pure 0#usize
   let i2 ← _root_.Counted.lift (self.len - 1#usize)
-  _root_.Counted.C.pure { self with start := i1, len := i2 }
+  icmp.Icmp.keep memoryMemoryInst { self with start := i1 } i2 self.tail
 
 theorem icmp.Icmp.drop_message.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -51,6 +52,7 @@ theorem icmp.Icmp.drop_message.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.icmp.Icmp.drop_message memoryMemoryInst self) (icmp.Icmp.drop_message memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.keep.up
   unfold fictionet_layer_ip.icmp.Icmp.drop_message icmp.Icmp.drop_message
   count_walk
 
@@ -67,6 +69,7 @@ theorem icmp.Icmp.drop_message.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.icmp.Icmp.drop_message memoryMemoryInst self) (icmp.Icmp.drop_message memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.keep.down
   unfold fictionet_layer_ip.icmp.Icmp.drop_message icmp.Icmp.drop_message
   count_walk
 

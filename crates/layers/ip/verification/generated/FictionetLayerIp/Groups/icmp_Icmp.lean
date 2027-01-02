@@ -31,9 +31,11 @@ structure icmp.Icmp (M : Type _) (Clause0_Addresses4 : Type _)
   bytes : Clause0_MessageBytes
   count : Std.Usize
   most : Std.Usize
-  size : Std.Usize
+  kept : Std.Usize
+  limit : Std.Usize
   start : Std.Usize
   len : Std.Usize
+  tail : Std.Usize
 
 /-- [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Icmp<M, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::clone]:
     Source: 'crates/layers/ip/src/icmp.rs'
@@ -60,18 +62,22 @@ def icmp.Icmp.Insts.CoreCloneClone.clone
   let t1 ← corecloneCloneInst2.clone self.bytes
   let i ← lift (core.clone.impls.CloneUsize.clone self.count)
   let i1 ← lift (core.clone.impls.CloneUsize.clone self.most)
-  let i2 ← lift (core.clone.impls.CloneUsize.clone self.size)
-  let i3 ← lift (core.clone.impls.CloneUsize.clone self.start)
-  let i4 ← lift (core.clone.impls.CloneUsize.clone self.len)
+  let i2 ← lift (core.clone.impls.CloneUsize.clone self.kept)
+  let i3 ← lift (core.clone.impls.CloneUsize.clone self.limit)
+  let i4 ← lift (core.clone.impls.CloneUsize.clone self.start)
+  let i5 ← lift (core.clone.impls.CloneUsize.clone self.len)
+  let i6 ← lift (core.clone.impls.CloneUsize.clone self.tail)
   ok
     {
       queue := t,
       bytes := t1,
       count := i,
       most := i1,
-      size := i2,
-      start := i3,
-      len := i4
+      kept := i2,
+      limit := i3,
+      start := i4,
+      len := i5,
+      tail := i6
     }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Icmp<M, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}]

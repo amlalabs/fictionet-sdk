@@ -29,5 +29,6 @@ structure net.limits.Layout where
   reassembly : Std.Usize
   messages : Std.Usize
   message_bytes : Std.Usize
+  first_message_bytes : Std.Usize
 
 end fictionet_net

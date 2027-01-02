@@ -69,19 +69,20 @@ def net.builder.Builder.build_on
   (ifaceheapHeapInst : iface.heap.Heap H B) (ifaceheapHeapInst1 :
   iface.heap.Heap G B) (self : net.builder.Builder M ACQUIRE)
   (limits : net.limits.Limits) (octets : Option Std.Usize) (heap : H)
-  (later : (G × G)) (device : D) (now : fictionet_core.Time) :
+  (later : (G × (G × G))) (device : D) (now : fictionet_core.Time) :
   Result ((core.result.Result (net.Net (iface.owned.OwnedTcp B G)
     (iface.owned.OwnedUdp B G ACQUIRE) (fictionet_layer_link.memory.OwnedLink
-    B) (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table
-    fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8 B)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
-    (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
+    B) (fictionet_layer_ip.memory.OwnedIp B (iface.heap.OnHeap Std.U8 B G))
+    (fictionet_block.table.Table fictionet_stack.sockets.TcpEntry B)
     (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run B)) B G) (fictionet_block.block.Block
-    fictionet_layer_tcp.Owed B) (fictionet_block.table.Table
-    fictionet_stack.sockets.UdpEntry B) (fictionet_block.block.Block
-    fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)
-    (iface.heap.OnHeap (fictionet_layer_udp.Socket (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run B) (iface.heap.OnHeap
+    (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 B)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)) B G)
+    (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+    (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry B)
+    (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+    (fictionet_block.block.Block Std.U8 B) (iface.heap.OnHeap
+    (fictionet_layer_udp.Socket (fictionet_block.block.Block
     fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)) B G)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)) (Array Std.U32 4#usize) (fictionet_block.block.Block
@@ -98,7 +99,7 @@ def net.builder.Builder.build_on
     fictionet_layer_ip.routes.Route6 8#usize) B) (fictionet_block.boxed.Boxed
     (Array fictionet_layer_ip.reasm.Slot 4#usize) B)
     (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
-    fictionet_layer_ip.icmp.Message B) (fictionet_block.block.Block Std.U8 B)
+    fictionet_layer_ip.icmp.Message B) (iface.heap.OnHeap Std.U8 B G)
     (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.PathMtu4 61#usize)
     B) (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
     B)) error.BuildError) × H × D)
@@ -154,13 +155,14 @@ def net.builder.Builder.build_on
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (net.Net (iface.owned.OwnedTcp B G) (iface.owned.OwnedUdp B G
             ACQUIRE) (fictionet_layer_link.memory.OwnedLink B)
-            (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table
-            fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block
-            Std.U8 B) (fictionet_block.block.Block
-            fictionet_layer_tcp.assemble.Run B) (iface.heap.OnHeap
-            (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8
-            B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
-            B)) B G) (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+            (fictionet_layer_ip.memory.OwnedIp B (iface.heap.OnHeap Std.U8 B
+            G)) (fictionet_block.table.Table fictionet_stack.sockets.TcpEntry
+            B) (fictionet_block.block.Block Std.U8 B)
+            (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
+            (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
+            (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+            fictionet_layer_tcp.assemble.Run B)) B G)
+            (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
             (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry B)
             (fictionet_block.block.Block fictionet_layer_udp.Meta B)
             (fictionet_block.block.Block Std.U8 B) (iface.heap.OnHeap
@@ -185,8 +187,8 @@ def net.builder.Builder.build_on
             (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.reasm.Slot
             4#usize) B) (fictionet_block.block.Block Std.U8 B)
             (fictionet_block.block.Block fictionet_layer_ip.icmp.Message B)
-            (fictionet_block.block.Block Std.U8 B) (fictionet_block.boxed.Boxed
-            (Array fictionet_layer_ip.PathMtu4 61#usize) B)
+            (iface.heap.OnHeap Std.U8 B G) (fictionet_block.boxed.Boxed (Array
+            fictionet_layer_ip.PathMtu4 61#usize) B)
             (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6
             61#usize) B)) error.BuildError.Insts.CoreConvertFromLayoutError
             residual
@@ -196,19 +198,19 @@ def net.builder.Builder.build_on
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (net.Net (iface.owned.OwnedTcp B G) (iface.owned.OwnedUdp B G ACQUIRE)
         (fictionet_layer_link.memory.OwnedLink B)
-        (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table
-        fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8
-        B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
-        (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
+        (fictionet_layer_ip.memory.OwnedIp B (iface.heap.OnHeap Std.U8 B G))
+        (fictionet_block.table.Table fictionet_stack.sockets.TcpEntry B)
         (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
-        fictionet_layer_tcp.assemble.Run B)) B G) (fictionet_block.block.Block
-        fictionet_layer_tcp.Owed B) (fictionet_block.table.Table
-        fictionet_stack.sockets.UdpEntry B) (fictionet_block.block.Block
-        fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)
-        (iface.heap.OnHeap (fictionet_layer_udp.Socket
+        fictionet_layer_tcp.assemble.Run B) (iface.heap.OnHeap
+        (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 B)
+        (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)) B G)
+        (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+        (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry B)
         (fictionet_block.block.Block fictionet_layer_udp.Meta B)
-        (fictionet_block.block.Block Std.U8 B)) B G)
-        (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
+        (fictionet_block.block.Block Std.U8 B) (iface.heap.OnHeap
+        (fictionet_layer_udp.Socket (fictionet_block.block.Block
+        fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)) B
+        G) (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
         Std.U128 4#usize)) (Array Std.U32 4#usize) (fictionet_block.block.Block
         fictionet_layer_link.Neighbour B) (fictionet_block.boxed.Boxed (Array
         fictionet_layer_link.nd.Own 4#usize) B) (fictionet_block.block.Block
@@ -224,10 +226,10 @@ def net.builder.Builder.build_on
         8#usize) B) (fictionet_block.boxed.Boxed (Array
         fictionet_layer_ip.reasm.Slot 4#usize) B) (fictionet_block.block.Block
         Std.U8 B) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message
-        B) (fictionet_block.block.Block Std.U8 B) (fictionet_block.boxed.Boxed
-        (Array fictionet_layer_ip.PathMtu4 61#usize) B)
-        (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
-        B)) (core.convert.FromSame error.BuildError) residual
+        B) (iface.heap.OnHeap Std.U8 B G) (fictionet_block.boxed.Boxed (Array
+        fictionet_layer_ip.PathMtu4 61#usize) B) (fictionet_block.boxed.Boxed
+        (Array fictionet_layer_ip.Pmtu6 61#usize) B)) (core.convert.FromSame
+        error.BuildError) residual
     ok (r1, heap, device)
 
 end fictionet_net

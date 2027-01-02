@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 import all FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIpCounted.Host_mtu6
-public import FictionetLayerIpCounted.LENGTH_MAX
+public import FictionetLayerIpCounted.payload_limits
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

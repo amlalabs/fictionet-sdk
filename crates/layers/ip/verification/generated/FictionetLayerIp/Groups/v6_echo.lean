@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_Packet
+public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.v6_send
@@ -61,21 +63,35 @@ def v6.echo
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
             { start := i, «end» := h.end }
-        let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-        let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-        v6.send memoryMemoryInst host (h.source, own)
-          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-          (Array.make 3#usize [ data, s, s1 ])
+        let i1 ← v6.HEADER + 8#usize
+        let i2 := Slice.len data
+        let i3 ← i1 + i2
+        let i4 ← icmp.Icmp.longest memoryMemoryInst host.icmp
+        if i3 > i4
+        then ok host
+        else
+          let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+          let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+          v6.send memoryMemoryInst host (h.source, own)
+            (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+            (Array.make 3#usize [ data, s, s1 ])
     else
       let i ← «at» + 8#usize
       let data ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
           { start := i, «end» := h.end }
-      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      v6.send memoryMemoryInst host (h.source, h.destination)
-        (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-        (Array.make 3#usize [ data, s, s1 ])
+      let i1 ← v6.HEADER + 8#usize
+      let i2 := Slice.len data
+      let i3 ← i1 + i2
+      let i4 ← icmp.Icmp.longest memoryMemoryInst host.icmp
+      if i3 > i4
+      then ok host
+      else
+        let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        v6.send memoryMemoryInst host (h.source, h.destination)
+          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+          (Array.make 3#usize [ data, s, s1 ])
 
 end fictionet_layer_ip

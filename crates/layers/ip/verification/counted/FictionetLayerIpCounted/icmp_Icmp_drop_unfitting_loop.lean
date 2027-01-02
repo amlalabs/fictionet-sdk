@@ -33,7 +33,7 @@ def icmp.Icmp.drop_unfitting_loop
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (pmtu6 : Slice Pmtu6)
   (link : Std.U32) (now : Std.U64) (expiry_ms : Std.U64) (dropped : Bool) :
   C (Bool × Clause0_Messages × Clause0_MessageBytes × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
   := counted_do
   if self.len > 0#usize
   then
@@ -42,8 +42,8 @@ def icmp.Icmp.drop_unfitting_loop
     let o ← fictionet_proto_ip.Counted.ipv6.fixed s
     match o with
     | none =>
-      _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.most, self.size,
-        self.start, self.len)
+      _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.most, self.kept,
+        self.limit, self.start, self.len, self.tail)
     | some f =>
       let i ← path_payload6 pmtu6 link f.destination now expiry_ms
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .Usize i))
@@ -55,15 +55,15 @@ def icmp.Icmp.drop_unfitting_loop
       let i2 ← icmp.Message.next_len m
       if i2 <= most
       then
-        _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.most, self.size,
-          self.start, self.len)
+        _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.most, self.kept,
+          self.limit, self.start, self.len, self.tail)
       else
         let self1 ← icmp.Icmp.drop_message memoryMemoryInst self
         icmp.Icmp.drop_unfitting_loop memoryMemoryInst self1 pmtu6 link now
           expiry_ms true
   else
-    _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.most, self.size,
-      self.start, self.len)
+    _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.most, self.kept,
+      self.limit, self.start, self.len, self.tail)
 partial_fixpoint
 
 def icmp.Icmp.drop_unfitting
@@ -85,7 +85,7 @@ def icmp.Icmp.drop_unfitting
   := counted_do
   _root_.Counted.tick.{0}
   let (now, expiry_ms) := clock
-  let (b, t, t1, i, i1, i2, i3, i4) ←
+  let (b, t, t1, i, i1, i2, i3, i4, i5, i6) ←
     icmp.Icmp.drop_unfitting_loop memoryMemoryInst self pmtu6 link now
       expiry_ms false
   _root_.Counted.C.pure (b,
@@ -94,9 +94,11 @@ def icmp.Icmp.drop_unfitting
       bytes := t1,
       count := i,
       most := i1,
-      size := i2,
-      start := i3,
-      len := i4
+      kept := i2,
+      limit := i3,
+      start := i4,
+      len := i5,
+      tail := i6
     })
 
 theorem icmp.Icmp.drop_unfitting_loop.up

@@ -27,15 +27,18 @@ def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
   (self : icmp.Message) (other : icmp.Message) : Result Bool := do
   if self.identification = other.identification
   then
-    if self.len = other.len
+    if self.offset = other.offset
     then
-      let b ←
-        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-          self.hop other.hop
-      if b
+      if self.len = other.len
       then
-        if self.piece = other.piece
-        then ok (self.gone = other.gone)
+        let b ←
+          fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
+            self.hop other.hop
+        if b
+        then
+          if self.piece = other.piece
+          then ok (self.gone = other.gone)
+          else ok false
         else ok false
       else ok false
     else ok false

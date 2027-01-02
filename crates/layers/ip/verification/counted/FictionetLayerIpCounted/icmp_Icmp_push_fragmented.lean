@@ -43,10 +43,18 @@ def icmp.Icmp.push_fragmented
         self.queue)
     let s1 ←
       _root_.Counted.lift (Slice.update s «at»
-        ({ len, hop, piece, gone := 0#usize, identification } : icmp.Message))
+        ({
+           offset := self.tail,
+           len,
+           hop,
+           piece,
+           gone := 0#usize,
+           identification
+         } : icmp.Message))
     let i ← _root_.Counted.lift (self.len + 1#usize)
+    let i1 ← _root_.Counted.lift (self.tail + len)
     let t := as_mut_back s1
-    _root_.Counted.C.pure { self with queue := t, len := i }
+    _root_.Counted.C.pure { self with queue := t, len := i, tail := i1 }
 
 theorem icmp.Icmp.push_fragmented.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

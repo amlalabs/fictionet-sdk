@@ -5,7 +5,9 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Icmp_place
+public import FictionetLayerIp.Groups.icmp_Icmp_head
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
+public import FictionetLayerIp.Groups.icmp_Icmp_keep
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.id6_Identifications
@@ -62,10 +64,11 @@ def Host.revalidate_owed_loop
   (i18 : id4.Identifications) (i19 : id6.Identifications) (i20 : Std.U32)
   (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
-  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
-  (index : Std.Usize) :
+  (family : reasm.Version) (now : Std.U64) («end» : Std.Usize)
+  (kept : Std.Usize) (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize
+    × Std.Usize)
   := do
   if index < i2.len
   then
@@ -127,13 +130,11 @@ def Host.revalidate_owed_loop
       let index1 ← index + 1#usize
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 gr t5 p2
-        b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index1
+        b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now «end» kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
-      let i21 ←
-        if kept != index
-        then icmp.Icmp.move_message memoryMemoryInst i2 «from» «to»
-        else ok i2
+      let (end1, i21) ←
+        icmp.Icmp.move_message memoryMemoryInst i2 «from» «to» «end»
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
           i21.queue
@@ -145,8 +146,10 @@ def Host.revalidate_owed_loop
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1
         { i21 with queue := t7 } p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13
         b i14 i15 i16 i17 a a1 gr t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family
-        now kept1 index1
-  else ok (i2.queue, i2.bytes, i2.count, i2.most, i2.size, i2.start, kept)
+        now end1 kept1 index1
+  else
+    ok (i2.queue, i2.bytes, i2.count, i2.most, i2.kept, i2.limit, i2.start,
+      i2.len, i2.tail, «end», kept)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::revalidate_owed]:
@@ -170,7 +173,8 @@ def Host.revalidate_owed
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let now1 ← lift (core.cmp.impls.OrdU64.max now self.now)
-  let (t, t1, i, i1, i2, i3, kept) ←
+  let «end» ← icmp.Icmp.head memoryMemoryInst self.icmp
+  let (t, t1, i, i1, i2, i3, i4, i5, i6, end1, kept) ←
     Host.revalidate_owed_loop memoryMemoryInst self.config self.v4 self.v4_len
       self.v6 self.v6_len self.last4 self.last6 self.limit self.limit4
       self.icmp self.payload_max self.routes4_len self.routes6_len
@@ -181,21 +185,20 @@ def Host.revalidate_owed
       self.groups4 self.groups6 self.reports self.pmtu6 self.path_mtu_entries
       self.has_pmtu4 self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6
       self.six self.acquiring4 self.pmtu4 self.address_limits self.route_limits
-      family now1 0#usize 0#usize
-  ok
-    {
-      self
-        with
-        icmp :=
-          {
-            queue := t,
-            bytes := t1,
-            count := i,
-            most := i1,
-            size := i2,
-            start := i3,
-            len := kept
-          }
-    }
+      family now1 «end» 0#usize 0#usize
+  let i7 ←
+    icmp.Icmp.keep memoryMemoryInst
+      {
+        queue := t,
+        bytes := t1,
+        count := i,
+        most := i1,
+        kept := i2,
+        limit := i3,
+        start := i4,
+        len := i5,
+        tail := i6
+      } kept end1
+  ok { self with icmp := i7 }
 
 end fictionet_layer_ip

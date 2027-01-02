@@ -2,6 +2,8 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_drop_to_loop
 import all FictionetLayerIp.Groups.icmp_Icmp_drop_to_loop
+public import FictionetLayerIpCounted.icmp_Icmp_head
+public import FictionetLayerIpCounted.icmp_Icmp_keep
 public import FictionetLayerIpCounted.icmp_Icmp_move_message_loop
 public import FictionetLayerIpCounted.icmp_Icmp_place
 public import FictionetLayerIpCounted.icmp_same_hop
@@ -29,9 +31,11 @@ def icmp.Icmp.drop_to_loop
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize) :
+  (hop : fictionet_core.addresses.Address) («end» : Std.Usize)
+  (kept : Std.Usize) (i : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize
+    × Std.Usize)
   := counted_do
   if i < self.len
   then
@@ -42,25 +46,21 @@ def icmp.Icmp.drop_to_loop
         self.queue)
     let m ← _root_.Counted.lift (Slice.index_usize s «from»)
     let b ← icmp.same_hop m.hop hop
-    let (self1, kept1) ←
+    let (self1, end1, kept1) ←
       if b
-      then _root_.Counted.C.pure (self, kept)
+      then _root_.Counted.C.pure (self, «end», kept)
       else
         counted_do
-        let self2 ←
-          if kept != i
-          then
-            counted_do
-            let «to» ← icmp.Icmp.place memoryMemoryInst self kept
-            icmp.Icmp.move_message memoryMemoryInst self «from» «to»
-          else _root_.Counted.C.pure self
+        let «to» ← icmp.Icmp.place memoryMemoryInst self kept
+        let (end2, self2) ←
+          icmp.Icmp.move_message memoryMemoryInst self «from» «to» «end»
         let kept2 ← _root_.Counted.lift (kept + 1#usize)
-        _root_.Counted.C.pure (self2, kept2)
+        _root_.Counted.C.pure (self2, end2, kept2)
     let i1 ← _root_.Counted.lift (i + 1#usize)
-    icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop kept1 i1
+    icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop end1 kept1 i1
   else
-    _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.most, self.size, self.start,
-      kept)
+    _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.most, self.kept, self.limit,
+      self.start, self.len, self.tail, «end», kept)
 partial_fixpoint
 
 def icmp.Icmp.drop_to
@@ -81,18 +81,21 @@ def icmp.Icmp.drop_to
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (t, t1, i, i1, i2, i3, kept) ←
-    icmp.Icmp.drop_to_loop memoryMemoryInst self hop 0#usize 0#usize
-  _root_.Counted.C.pure
+  let «end» ← icmp.Icmp.head memoryMemoryInst self
+  let (t, t1, i, i1, i2, i3, i4, i5, i6, end1, kept) ←
+    icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» 0#usize 0#usize
+  icmp.Icmp.keep memoryMemoryInst
     {
       queue := t,
       bytes := t1,
       count := i,
       most := i1,
-      size := i2,
-      start := i3,
-      len := kept
-    }
+      kept := i2,
+      limit := i3,
+      start := i4,
+      len := i5,
+      tail := i6
+    } kept end1
 
 theorem icmp.Icmp.drop_to_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -106,20 +109,21 @@ theorem icmp.Icmp.drop_to_loop.up
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize)  :
-    Up (fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i) (icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i) := by
+  (hop : fictionet_core.addresses.Address) («end» : Std.Usize)
+  (kept : Std.Usize) (i : Std.Usize)  :
+    Up (fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i) (icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.place.up
   have := @fictionet_layer_ip.Counted.icmp.same_hop.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message.up
   apply (up_iff_okThen _ _).mpr
-  revert self kept i
-  apply fictionet_layer_ip.icmp.Icmp.drop_to_loop.fixpoint_induct (motive := fun countedF => ∀ self kept i,
-    OkThen (countedF self kept i) (fun countedR => ∃ countedC, (icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i).run = ok (countedR, countedC)))
-  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert self «end» kept i
+  apply fictionet_layer_ip.icmp.Icmp.drop_to_loop.fixpoint_induct (motive := fun countedF => ∀ self «end» kept i,
+    OkThen (countedF self «end» kept i) (fun countedR => ∃ countedC, (icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i).run = ok (countedR, countedC)))
+  · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun self kept i => (up_iff_okThen (recF self kept i) _).mpr (recIh self kept i)
-    intro self kept i
+    have ih' := fun self «end» kept i => (up_iff_okThen (recF self «end» kept i) _).mpr (recIh self «end» kept i)
+    intro self «end» kept i
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [icmp.Icmp.drop_to_loop] | rw [icmp.Icmp.drop_to_loop.eq_def]
@@ -137,20 +141,21 @@ theorem icmp.Icmp.drop_to_loop.down
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize)  :
-    Down (fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i) (icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i) := by
+  (hop : fictionet_core.addresses.Address) («end» : Std.Usize)
+  (kept : Std.Usize) (i : Std.Usize)  :
+    Down (fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i) (icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.place.down
   have := @fictionet_layer_ip.Counted.icmp.same_hop.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message.down
   apply (down_iff_okThen _ _).mpr
-  revert self kept i
-  apply icmp.Icmp.drop_to_loop.fixpoint_induct (motive := fun countedG => ∀ self kept i,
-    OkThen (countedG self kept i).run (fun countedP => fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i = ok countedP.1))
-  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert self «end» kept i
+  apply icmp.Icmp.drop_to_loop.fixpoint_induct (motive := fun countedG => ∀ self «end» kept i,
+    OkThen (countedG self «end» kept i).run (fun countedP => fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i = ok countedP.1))
+  · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun self kept i => (down_iff_okThen _ (recG self kept i)).mpr (recIh self kept i)
-    intro self kept i
+    have ih' := fun self «end» kept i => (down_iff_okThen _ (recG self «end» kept i)).mpr (recIh self «end» kept i)
+    intro self «end» kept i
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_ip.icmp.Icmp.drop_to_loop] | rw [fictionet_layer_ip.icmp.Icmp.drop_to_loop.eq_def]
@@ -168,9 +173,10 @@ theorem icmp.Icmp.drop_to_loop.erase
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize)  :
-    Erases (fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i) (icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i) :=
-  Erases.of (icmp.Icmp.drop_to_loop.up memoryMemoryInst self hop kept i) (icmp.Icmp.drop_to_loop.down memoryMemoryInst self hop kept i)
+  (hop : fictionet_core.addresses.Address) («end» : Std.Usize)
+  (kept : Std.Usize) (i : Std.Usize)  :
+    Erases (fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i) (icmp.Icmp.drop_to_loop memoryMemoryInst self hop «end» kept i) :=
+  Erases.of (icmp.Icmp.drop_to_loop.up memoryMemoryInst self hop «end» kept i) (icmp.Icmp.drop_to_loop.down memoryMemoryInst self hop «end» kept i)
 
 theorem icmp.Icmp.drop_to.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -186,7 +192,9 @@ theorem icmp.Icmp.drop_to.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (hop : fictionet_core.addresses.Address)  :
     Up (fictionet_layer_ip.icmp.Icmp.drop_to memoryMemoryInst self hop) (icmp.Icmp.drop_to memoryMemoryInst self hop) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.head.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to_loop.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.keep.up
   unfold fictionet_layer_ip.icmp.Icmp.drop_to icmp.Icmp.drop_to
   count_walk
 
@@ -204,7 +212,9 @@ theorem icmp.Icmp.drop_to.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (hop : fictionet_core.addresses.Address)  :
     Down (fictionet_layer_ip.icmp.Icmp.drop_to memoryMemoryInst self hop) (icmp.Icmp.drop_to memoryMemoryInst self hop) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.head.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to_loop.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.keep.down
   unfold fictionet_layer_ip.icmp.Icmp.drop_to icmp.Icmp.drop_to
   count_walk
 

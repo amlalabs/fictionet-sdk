@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 import all FictionetLayerIp.Groups.icmp_Icmp_on_path4
+public import FictionetLayerIpCounted.icmp_Icmp_message_bytes
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,19 +31,9 @@ def icmp.Icmp.on_path4
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let s ←
-    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
-      self.queue)
-  let m ← _root_.Counted.lift (Slice.index_usize s «at»)
-  let base ← _root_.Counted.lift («at» * self.size)
-  let s1 ←
-    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
-      self.bytes)
-  let i ← _root_.Counted.lift (base + m.len)
-  let octets ←
-    _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) s1 { start := base, «end» := i })
-  if m.len < 20#usize
+  let octets ← icmp.Icmp.message_bytes memoryMemoryInst self «at»
+  let i := Slice.len octets
+  if i < 20#usize
   then _root_.Counted.C.pure false
   else
     let i1 ← _root_.Counted.lift (Slice.index_usize octets 0#usize)
@@ -81,6 +72,7 @@ theorem icmp.Icmp.on_path4.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
   (source : Std.U32) (destination : Std.U32) (tos : Std.U8)  :
     Up (fictionet_layer_ip.icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos) (icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.message_bytes.up
   unfold fictionet_layer_ip.icmp.Icmp.on_path4 icmp.Icmp.on_path4
   count_walk
 
@@ -98,6 +90,7 @@ theorem icmp.Icmp.on_path4.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
   (source : Std.U32) (destination : Std.U32) (tos : Std.U8)  :
     Down (fictionet_layer_ip.icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos) (icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.message_bytes.down
   unfold fictionet_layer_ip.icmp.Icmp.on_path4 icmp.Icmp.on_path4
   count_walk
 

@@ -19,18 +19,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::OwnedIp<A>}::clone]:
+/-- [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::OwnedIp<A, B>}::clone]:
     Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.OwnedIp.Insts.CoreCloneClone.clone
-  {A : Type _} (self : memory.OwnedIp A) : Result (memory.OwnedIp A) := do
+  {A : Type _} {B : Type _} (self : memory.OwnedIp A B) :
+  Result (memory.OwnedIp A B)
+  := do
   ok ()
 
-/-- Trait implementation: [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::OwnedIp<A>}]
+/-- Trait implementation: [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::OwnedIp<A, B>}]
     Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
-def memory.OwnedIp.Insts.CoreCloneClone (A : Type _) : core.clone.Clone
-  (memory.OwnedIp A) := {
+def memory.OwnedIp.Insts.CoreCloneClone (A : Type _) (B : Type _) :
+  core.clone.Clone (memory.OwnedIp A B) := {
   clone := memory.OwnedIp.Insts.CoreCloneClone.clone
 }
 

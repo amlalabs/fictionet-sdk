@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerLink.Groups.OWED_UP
+public import FictionetStack.Groups.first_message_arena
 public import FictionetStack.Groups.message_arena
 public import FictionetStack.Groups.reassembly_arena
 public import FictionetStack.Groups.sockets_layout_LayoutError
@@ -98,6 +99,8 @@ def net.limits.Limits.layout
                     ok (core.result.Result.Err
                       fictionet_stack.sockets.layout.LayoutError.Overflow)
                   else
+                    let i ←
+                      fictionet_stack.first_message_arena self.packet_bytes
                     ok (core.result.Result.Ok
                       {
                         sockets,
@@ -105,7 +108,8 @@ def net.limits.Limits.layout
                         link_notices,
                         reassembly,
                         messages,
-                        message_bytes
+                        message_bytes,
+                        first_message_bytes := i
                       })
         | core.result.Result.Err e => ok (core.result.Result.Err e)
 

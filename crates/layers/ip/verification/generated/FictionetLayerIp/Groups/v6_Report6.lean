@@ -6,6 +6,7 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_fixed
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp_make_room
 public import FictionetLayerIp.Groups.icmp_Limit_take
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
@@ -83,49 +84,49 @@ def v6.report
             if b3
             then ok host
             else
+              let i ← v6.MTU_MIN - v6.HEADER
+              let room ← i - 8#usize
+              let first ← v6.cut s room
+              let s1 ← Array.index_usize invoking 1#usize
+              let i1 := Slice.len first
+              let i2 ← room - i1
+              let second ← v6.cut s1 i2
+              let s2 ← Array.index_usize invoking 2#usize
+              let i3 := Slice.len first
+              let i4 ← room - i3
+              let i5 := Slice.len second
+              let i6 ← i4 - i5
+              let third ← v6.cut s2 i6
+              let i7 ← v6.HEADER + 8#usize
+              let i8 := Slice.len first
+              let i9 ← i7 + i8
+              let i10 := Slice.len second
+              let i11 ← i9 + i10
+              let i12 := Slice.len third
+              let length ← i11 + i12
               if report.timeout
               then
-                let (b4, l) ← icmp.Limit.take host.limit now
-                if b4
+                let (room1, i13) ←
+                  icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize length
+                if room1
                 then
-                  let i ← v6.MTU_MIN - v6.HEADER
-                  let room ← i - 8#usize
-                  let first ← v6.cut s room
-                  let s1 ← Array.index_usize invoking 1#usize
-                  let i1 := Slice.len first
-                  let i2 ← room - i1
-                  let second ← v6.cut s1 i2
-                  let s2 ← Array.index_usize invoking 2#usize
-                  let i3 := Slice.len first
-                  let i4 ← room - i3
-                  let i5 := Slice.len second
-                  let i6 ← i4 - i5
-                  let third ← v6.cut s2 i6
-                  v6.send memoryMemoryInst { host with limit := l }
-                    (fixed.source, fixed.destination) report.error
-                    (Array.make 3#usize [ first, second, third ])
-                else ok { host with limit := l }
-              else
-                let (b4, host1) ←
-                  Host.room_for_answer memoryMemoryInst host now
-                if b4
-                then
-                  let (b5, l) ← icmp.Limit.take host1.limit now
-                  if b5
+                  let (b4, l) ← icmp.Limit.take host.limit now
+                  if b4
                   then
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut s room
-                    let s1 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s1 i2
-                    let s2 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s2 i6
+                    v6.send memoryMemoryInst
+                      { host with limit := l, icmp := i13 } (fixed.source,
+                      fixed.destination) report.error
+                      (Array.make 3#usize [ first, second, third ])
+                  else ok { host with limit := l, icmp := i13 }
+                else ok { host with icmp := i13 }
+              else
+                let (room1, host1) ←
+                  Host.room_for_answer memoryMemoryInst host now length
+                if room1
+                then
+                  let (b4, l) ← icmp.Limit.take host1.limit now
+                  if b4
+                  then
                     v6.send memoryMemoryInst { host1 with limit := l }
                       (fixed.source, fixed.destination) report.error
                       (Array.make 3#usize [ first, second, third ])
@@ -143,49 +144,50 @@ def v6.report
               if b3
               then ok host
               else
+                let i ← v6.MTU_MIN - v6.HEADER
+                let room ← i - 8#usize
+                let first ← v6.cut s room
+                let s2 ← Array.index_usize invoking 1#usize
+                let i1 := Slice.len first
+                let i2 ← room - i1
+                let second ← v6.cut s2 i2
+                let s3 ← Array.index_usize invoking 2#usize
+                let i3 := Slice.len first
+                let i4 ← room - i3
+                let i5 := Slice.len second
+                let i6 ← i4 - i5
+                let third ← v6.cut s3 i6
+                let i7 ← v6.HEADER + 8#usize
+                let i8 := Slice.len first
+                let i9 ← i7 + i8
+                let i10 := Slice.len second
+                let i11 ← i9 + i10
+                let i12 := Slice.len third
+                let length ← i11 + i12
                 if report.timeout
                 then
-                  let (b4, l) ← icmp.Limit.take host.limit now
-                  if b4
+                  let (room1, i13) ←
+                    icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize
+                      length
+                  if room1
                   then
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut s room
-                    let s2 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s2 i2
-                    let s3 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s3 i6
-                    v6.send memoryMemoryInst { host with limit := l }
-                      (fixed.source, c.address) report.error
-                      (Array.make 3#usize [ first, second, third ])
-                  else ok { host with limit := l }
-                else
-                  let (b4, host1) ←
-                    Host.room_for_answer memoryMemoryInst host now
-                  if b4
-                  then
-                    let (b5, l) ← icmp.Limit.take host1.limit now
-                    if b5
+                    let (b4, l) ← icmp.Limit.take host.limit now
+                    if b4
                     then
-                      let i ← v6.MTU_MIN - v6.HEADER
-                      let room ← i - 8#usize
-                      let first ← v6.cut s room
-                      let s2 ← Array.index_usize invoking 1#usize
-                      let i1 := Slice.len first
-                      let i2 ← room - i1
-                      let second ← v6.cut s2 i2
-                      let s3 ← Array.index_usize invoking 2#usize
-                      let i3 := Slice.len first
-                      let i4 ← room - i3
-                      let i5 := Slice.len second
-                      let i6 ← i4 - i5
-                      let third ← v6.cut s3 i6
+                      v6.send memoryMemoryInst
+                        { host with limit := l, icmp := i13 } (fixed.source,
+                        c.address) report.error
+                        (Array.make 3#usize [ first, second, third ])
+                    else ok { host with limit := l, icmp := i13 }
+                  else ok { host with icmp := i13 }
+                else
+                  let (room1, host1) ←
+                    Host.room_for_answer memoryMemoryInst host now length
+                  if room1
+                  then
+                    let (b4, l) ← icmp.Limit.take host1.limit now
+                    if b4
+                    then
                       v6.send memoryMemoryInst { host1 with limit := l }
                         (fixed.source, c.address) report.error
                         (Array.make 3#usize [ first, second, third ])
@@ -204,49 +206,49 @@ def v6.report
             if b3
             then ok host
             else
+              let i ← v6.MTU_MIN - v6.HEADER
+              let room ← i - 8#usize
+              let first ← v6.cut s room
+              let s1 ← Array.index_usize invoking 1#usize
+              let i1 := Slice.len first
+              let i2 ← room - i1
+              let second ← v6.cut s1 i2
+              let s2 ← Array.index_usize invoking 2#usize
+              let i3 := Slice.len first
+              let i4 ← room - i3
+              let i5 := Slice.len second
+              let i6 ← i4 - i5
+              let third ← v6.cut s2 i6
+              let i7 ← v6.HEADER + 8#usize
+              let i8 := Slice.len first
+              let i9 ← i7 + i8
+              let i10 := Slice.len second
+              let i11 ← i9 + i10
+              let i12 := Slice.len third
+              let length ← i11 + i12
               if report.timeout
               then
-                let (b4, l) ← icmp.Limit.take host.limit now
-                if b4
+                let (room1, i13) ←
+                  icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize length
+                if room1
                 then
-                  let i ← v6.MTU_MIN - v6.HEADER
-                  let room ← i - 8#usize
-                  let first ← v6.cut s room
-                  let s1 ← Array.index_usize invoking 1#usize
-                  let i1 := Slice.len first
-                  let i2 ← room - i1
-                  let second ← v6.cut s1 i2
-                  let s2 ← Array.index_usize invoking 2#usize
-                  let i3 := Slice.len first
-                  let i4 ← room - i3
-                  let i5 := Slice.len second
-                  let i6 ← i4 - i5
-                  let third ← v6.cut s2 i6
-                  v6.send memoryMemoryInst { host with limit := l }
-                    (fixed.source, fixed.destination) report.error
-                    (Array.make 3#usize [ first, second, third ])
-                else ok { host with limit := l }
-              else
-                let (b4, host1) ←
-                  Host.room_for_answer memoryMemoryInst host now
-                if b4
-                then
-                  let (b5, l) ← icmp.Limit.take host1.limit now
-                  if b5
+                  let (b4, l) ← icmp.Limit.take host.limit now
+                  if b4
                   then
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut s room
-                    let s1 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s1 i2
-                    let s2 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s2 i6
+                    v6.send memoryMemoryInst
+                      { host with limit := l, icmp := i13 } (fixed.source,
+                      fixed.destination) report.error
+                      (Array.make 3#usize [ first, second, third ])
+                  else ok { host with limit := l, icmp := i13 }
+                else ok { host with icmp := i13 }
+              else
+                let (room1, host1) ←
+                  Host.room_for_answer memoryMemoryInst host now length
+                if room1
+                then
+                  let (b4, l) ← icmp.Limit.take host1.limit now
+                  if b4
+                  then
                     v6.send memoryMemoryInst { host1 with limit := l }
                       (fixed.source, fixed.destination) report.error
                       (Array.make 3#usize [ first, second, third ])
@@ -264,49 +266,50 @@ def v6.report
               if b3
               then ok host
               else
+                let i ← v6.MTU_MIN - v6.HEADER
+                let room ← i - 8#usize
+                let first ← v6.cut s room
+                let s2 ← Array.index_usize invoking 1#usize
+                let i1 := Slice.len first
+                let i2 ← room - i1
+                let second ← v6.cut s2 i2
+                let s3 ← Array.index_usize invoking 2#usize
+                let i3 := Slice.len first
+                let i4 ← room - i3
+                let i5 := Slice.len second
+                let i6 ← i4 - i5
+                let third ← v6.cut s3 i6
+                let i7 ← v6.HEADER + 8#usize
+                let i8 := Slice.len first
+                let i9 ← i7 + i8
+                let i10 := Slice.len second
+                let i11 ← i9 + i10
+                let i12 := Slice.len third
+                let length ← i11 + i12
                 if report.timeout
                 then
-                  let (b4, l) ← icmp.Limit.take host.limit now
-                  if b4
+                  let (room1, i13) ←
+                    icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize
+                      length
+                  if room1
                   then
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut s room
-                    let s2 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s2 i2
-                    let s3 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s3 i6
-                    v6.send memoryMemoryInst { host with limit := l }
-                      (fixed.source, c.address) report.error
-                      (Array.make 3#usize [ first, second, third ])
-                  else ok { host with limit := l }
-                else
-                  let (b4, host1) ←
-                    Host.room_for_answer memoryMemoryInst host now
-                  if b4
-                  then
-                    let (b5, l) ← icmp.Limit.take host1.limit now
-                    if b5
+                    let (b4, l) ← icmp.Limit.take host.limit now
+                    if b4
                     then
-                      let i ← v6.MTU_MIN - v6.HEADER
-                      let room ← i - 8#usize
-                      let first ← v6.cut s room
-                      let s2 ← Array.index_usize invoking 1#usize
-                      let i1 := Slice.len first
-                      let i2 ← room - i1
-                      let second ← v6.cut s2 i2
-                      let s3 ← Array.index_usize invoking 2#usize
-                      let i3 := Slice.len first
-                      let i4 ← room - i3
-                      let i5 := Slice.len second
-                      let i6 ← i4 - i5
-                      let third ← v6.cut s3 i6
+                      v6.send memoryMemoryInst
+                        { host with limit := l, icmp := i13 } (fixed.source,
+                        c.address) report.error
+                        (Array.make 3#usize [ first, second, third ])
+                    else ok { host with limit := l, icmp := i13 }
+                  else ok { host with icmp := i13 }
+                else
+                  let (room1, host1) ←
+                    Host.room_for_answer memoryMemoryInst host now length
+                  if room1
+                  then
+                    let (b4, l) ← icmp.Limit.take host1.limit now
+                    if b4
+                    then
                       v6.send memoryMemoryInst { host1 with limit := l }
                         (fixed.source, c.address) report.error
                         (Array.make 3#usize [ first, second, third ])
@@ -325,49 +328,49 @@ def v6.report
             if b3
             then ok host
             else
+              let i ← v6.MTU_MIN - v6.HEADER
+              let room ← i - 8#usize
+              let first ← v6.cut s room
+              let s1 ← Array.index_usize invoking 1#usize
+              let i1 := Slice.len first
+              let i2 ← room - i1
+              let second ← v6.cut s1 i2
+              let s2 ← Array.index_usize invoking 2#usize
+              let i3 := Slice.len first
+              let i4 ← room - i3
+              let i5 := Slice.len second
+              let i6 ← i4 - i5
+              let third ← v6.cut s2 i6
+              let i7 ← v6.HEADER + 8#usize
+              let i8 := Slice.len first
+              let i9 ← i7 + i8
+              let i10 := Slice.len second
+              let i11 ← i9 + i10
+              let i12 := Slice.len third
+              let length ← i11 + i12
               if report.timeout
               then
-                let (b4, l) ← icmp.Limit.take host.limit now
-                if b4
+                let (room1, i13) ←
+                  icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize length
+                if room1
                 then
-                  let i ← v6.MTU_MIN - v6.HEADER
-                  let room ← i - 8#usize
-                  let first ← v6.cut s room
-                  let s1 ← Array.index_usize invoking 1#usize
-                  let i1 := Slice.len first
-                  let i2 ← room - i1
-                  let second ← v6.cut s1 i2
-                  let s2 ← Array.index_usize invoking 2#usize
-                  let i3 := Slice.len first
-                  let i4 ← room - i3
-                  let i5 := Slice.len second
-                  let i6 ← i4 - i5
-                  let third ← v6.cut s2 i6
-                  v6.send memoryMemoryInst { host with limit := l }
-                    (fixed.source, fixed.destination) report.error
-                    (Array.make 3#usize [ first, second, third ])
-                else ok { host with limit := l }
-              else
-                let (b4, host1) ←
-                  Host.room_for_answer memoryMemoryInst host now
-                if b4
-                then
-                  let (b5, l) ← icmp.Limit.take host1.limit now
-                  if b5
+                  let (b4, l) ← icmp.Limit.take host.limit now
+                  if b4
                   then
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut s room
-                    let s1 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s1 i2
-                    let s2 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s2 i6
+                    v6.send memoryMemoryInst
+                      { host with limit := l, icmp := i13 } (fixed.source,
+                      fixed.destination) report.error
+                      (Array.make 3#usize [ first, second, third ])
+                  else ok { host with limit := l, icmp := i13 }
+                else ok { host with icmp := i13 }
+              else
+                let (room1, host1) ←
+                  Host.room_for_answer memoryMemoryInst host now length
+                if room1
+                then
+                  let (b4, l) ← icmp.Limit.take host1.limit now
+                  if b4
+                  then
                     v6.send memoryMemoryInst { host1 with limit := l }
                       (fixed.source, fixed.destination) report.error
                       (Array.make 3#usize [ first, second, third ])
@@ -385,49 +388,50 @@ def v6.report
               if b3
               then ok host
               else
+                let i ← v6.MTU_MIN - v6.HEADER
+                let room ← i - 8#usize
+                let first ← v6.cut s room
+                let s2 ← Array.index_usize invoking 1#usize
+                let i1 := Slice.len first
+                let i2 ← room - i1
+                let second ← v6.cut s2 i2
+                let s3 ← Array.index_usize invoking 2#usize
+                let i3 := Slice.len first
+                let i4 ← room - i3
+                let i5 := Slice.len second
+                let i6 ← i4 - i5
+                let third ← v6.cut s3 i6
+                let i7 ← v6.HEADER + 8#usize
+                let i8 := Slice.len first
+                let i9 ← i7 + i8
+                let i10 := Slice.len second
+                let i11 ← i9 + i10
+                let i12 := Slice.len third
+                let length ← i11 + i12
                 if report.timeout
                 then
-                  let (b4, l) ← icmp.Limit.take host.limit now
-                  if b4
+                  let (room1, i13) ←
+                    icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize
+                      length
+                  if room1
                   then
-                    let i ← v6.MTU_MIN - v6.HEADER
-                    let room ← i - 8#usize
-                    let first ← v6.cut s room
-                    let s2 ← Array.index_usize invoking 1#usize
-                    let i1 := Slice.len first
-                    let i2 ← room - i1
-                    let second ← v6.cut s2 i2
-                    let s3 ← Array.index_usize invoking 2#usize
-                    let i3 := Slice.len first
-                    let i4 ← room - i3
-                    let i5 := Slice.len second
-                    let i6 ← i4 - i5
-                    let third ← v6.cut s3 i6
-                    v6.send memoryMemoryInst { host with limit := l }
-                      (fixed.source, c.address) report.error
-                      (Array.make 3#usize [ first, second, third ])
-                  else ok { host with limit := l }
-                else
-                  let (b4, host1) ←
-                    Host.room_for_answer memoryMemoryInst host now
-                  if b4
-                  then
-                    let (b5, l) ← icmp.Limit.take host1.limit now
-                    if b5
+                    let (b4, l) ← icmp.Limit.take host.limit now
+                    if b4
                     then
-                      let i ← v6.MTU_MIN - v6.HEADER
-                      let room ← i - 8#usize
-                      let first ← v6.cut s room
-                      let s2 ← Array.index_usize invoking 1#usize
-                      let i1 := Slice.len first
-                      let i2 ← room - i1
-                      let second ← v6.cut s2 i2
-                      let s3 ← Array.index_usize invoking 2#usize
-                      let i3 := Slice.len first
-                      let i4 ← room - i3
-                      let i5 := Slice.len second
-                      let i6 ← i4 - i5
-                      let third ← v6.cut s3 i6
+                      v6.send memoryMemoryInst
+                        { host with limit := l, icmp := i13 } (fixed.source,
+                        c.address) report.error
+                        (Array.make 3#usize [ first, second, third ])
+                    else ok { host with limit := l, icmp := i13 }
+                  else ok { host with icmp := i13 }
+                else
+                  let (room1, host1) ←
+                    Host.room_for_answer memoryMemoryInst host now length
+                  if room1
+                  then
+                    let (b4, l) ← icmp.Limit.take host1.limit now
+                    if b4
+                    then
                       v6.send memoryMemoryInst { host1 with limit := l }
                         (fixed.source, c.address) report.error
                         (Array.make 3#usize [ first, second, third ])

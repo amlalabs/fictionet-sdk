@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
+public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,19 +38,9 @@ def icmp.Icmp.on_path4
   (source : Std.U32) (destination : Std.U32) (tos : Std.U8) :
   Result Bool
   := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
-      self.queue
-  let m ← Slice.index_usize s «at»
-  let base ← «at» * self.size
-  let s1 ←
-    memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
-      self.bytes
-  let i ← base + m.len
-  let octets ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) s1 { start := base, «end» := i }
-  if m.len < 20#usize
+  let octets ← icmp.Icmp.message_bytes memoryMemoryInst self «at»
+  let i := Slice.len octets
+  if i < 20#usize
   then ok false
   else
     let i1 ← Slice.index_usize octets 0#usize

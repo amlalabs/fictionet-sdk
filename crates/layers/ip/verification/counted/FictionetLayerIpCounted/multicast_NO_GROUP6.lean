@@ -3,11 +3,11 @@ module
 public import FictionetLayerIp.Groups.multicast_NO_GROUP6
 import all FictionetLayerIp.Groups.multicast_NO_GROUP6
 public import FictionetCoreCounted.siphash_fold_key
-public import FictionetLayerIpCounted.LENGTH_MAX
 public import FictionetLayerIpCounted.configured6_of
 public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetLayerIpCounted.id4_Identifications_new
 public import FictionetLayerIpCounted.id6_Identifications_new
+public import FictionetLayerIpCounted.payload_limits
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

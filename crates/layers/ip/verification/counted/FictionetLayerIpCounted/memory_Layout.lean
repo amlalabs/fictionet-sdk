@@ -41,9 +41,11 @@ def icmp.Icmp.new
       bytes,
       count := layout.messages,
       most := i,
-      size := layout.message_bytes,
+      kept := layout.kept_bytes,
+      limit := layout.messages_bytes,
       start := 0#usize,
-      len := 0#usize
+      len := 0#usize,
+      tail := 0#usize
     }
 
 theorem icmp.Icmp.new.up

@@ -65,7 +65,7 @@ namespace fictionet_net
 def iface.owned.owned_on
   {A : Type _} {H : Type _} {G : Type _} (ACQUIRE : Bool) (heapHeapInst :
   iface.heap.Heap H A) (heapHeapInst1 : iface.heap.Heap G A) (heap : H)
-  (later : (G × G)) (cfg : fictionet_stack.sockets.layout.SocketConfig)
+  (p : (G × (G × G))) (cfg : fictionet_stack.sockets.layout.SocketConfig)
   (need : net.limits.Layout) :
   Result ((Option (((fictionet_layer_link.memory.Arenas
     (fictionet_layer_link.memory.OwnedLink A) (Array Std.U32 4#usize)
@@ -76,36 +76,39 @@ def iface.owned.owned_on
     (Array fictionet_layer_link.nd.Dest6 8#usize) A)
     (fictionet_block.boxed.Boxed (Array fictionet_layer_link.Owed 8#usize) A)
     (fictionet_block.block.Block fictionet_layer_link.OwedUp A)) ×
-    (fictionet_layer_ip.memory.Arenas (fictionet_layer_ip.memory.OwnedIp A)
-    (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6
-    4#usize) (fictionet_block.boxed.Boxed (Array
-    fictionet_layer_ip.routes.Route4 8#usize) A) (fictionet_block.boxed.Boxed
-    (Array fictionet_layer_ip.routes.Route6 8#usize) A)
-    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.reasm.Slot 4#usize)
-    A) (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-    fictionet_layer_ip.icmp.Message A) (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.PathMtu4 61#usize)
-    A) (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
-    A))) × (iface.build.SetMemory (iface.owned.OwnedTcp A G)
-    (iface.owned.OwnedUdp A G ACQUIRE) (fictionet_block.table.Table
-    fictionet_stack.sockets.TcpEntry A) (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)
-    (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
+    (fictionet_layer_ip.memory.Arenas (fictionet_layer_ip.memory.OwnedIp A
+    (iface.heap.OnHeap Std.U8 A G)) (Array fictionet_layer_ip.Cidr4 4#usize)
+    (Array fictionet_layer_ip.Cidr6 4#usize) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_ip.routes.Route4 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.routes.Route6
+    8#usize) A) (fictionet_block.boxed.Boxed (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) A) (fictionet_block.block.Block
+    Std.U8 A) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message A)
+    (iface.heap.OnHeap Std.U8 A G) (fictionet_block.boxed.Boxed (Array
+    fictionet_layer_ip.PathMtu4 61#usize) A) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_ip.Pmtu6 61#usize) A))) × (iface.build.SetMemory
+    (iface.owned.OwnedTcp A G) (iface.owned.OwnedUdp A G ACQUIRE)
+    (fictionet_block.table.Table fictionet_stack.sockets.TcpEntry A)
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run A)) A G) (fictionet_block.block.Block
-    fictionet_layer_tcp.Owed A) (fictionet_block.table.Table
-    fictionet_stack.sockets.UdpEntry A) (fictionet_block.block.Block
-    fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)
-    (iface.heap.OnHeap (fictionet_layer_udp.Socket (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run A) (iface.heap.OnHeap
+    (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A G)
+    (fictionet_block.block.Block fictionet_layer_tcp.Owed A)
+    (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry A)
+    (fictionet_block.block.Block fictionet_layer_udp.Meta A)
+    (fictionet_block.block.Block Std.U8 A) (iface.heap.OnHeap
+    (fictionet_layer_udp.Socket (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A G)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize))))) × H)
   := do
+  let (later_ip, later) := p
   let (o, heap1) ← iface.owned.link_memory heapHeapInst heap need
   match o with
   | none => ok (none, heap1)
   | some link =>
-    let (ip, heap2) ← iface.owned.ip_memory heapHeapInst heap1 need
+    let (ip, heap2) ←
+      iface.owned.ip_memory heapHeapInst heapHeapInst1 heap1 later_ip need
     let (o1, heap3) ← iface.heap.with heapHeapInst heap2 link ip
     match o1 with
     | none => ok (none, heap3)

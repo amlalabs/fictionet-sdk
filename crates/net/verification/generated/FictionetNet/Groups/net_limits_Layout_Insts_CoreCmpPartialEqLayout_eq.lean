@@ -37,7 +37,10 @@ def net.limits.Layout.Insts.CoreCmpPartialEqLayout.eq
         if self.reassembly = other.reassembly
         then
           if self.messages = other.messages
-          then ok (self.message_bytes = other.message_bytes)
+          then
+            if self.message_bytes = other.message_bytes
+            then ok (self.first_message_bytes = other.first_message_bytes)
+            else ok false
           else ok false
         else ok false
       else ok false

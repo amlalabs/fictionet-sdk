@@ -4,8 +4,10 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Icmp_place
-public import FictionetLayerIp.Groups.icmp_Icmp_bytes_at
+public import FictionetLayerIp.Groups.icmp_Icmp_offset
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
+public import FictionetLayerIp.Groups.icmp_Icmp_bytes_at
+public import FictionetLayerIp.Groups.icmp_Icmp_keep
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,21 +40,23 @@ def icmp.Icmp.take_into_loop
   Clause0_PathMtu6)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (next : Std.Usize) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («end» : Std.Usize)
+  (next : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
   := do
   if next < self.len
   then
     let «from» ← icmp.Icmp.place memoryMemoryInst self next
     let i ← next - 1#usize
     let «to» ← icmp.Icmp.place memoryMemoryInst self i
-    let self1 ← icmp.Icmp.move_message memoryMemoryInst self «from» «to»
+    let (end1, self1) ←
+      icmp.Icmp.move_message memoryMemoryInst self «from» «to» «end»
     let next1 ← next + 1#usize
-    icmp.Icmp.take_into_loop memoryMemoryInst self1 next1
+    icmp.Icmp.take_into_loop memoryMemoryInst self1 end1 next1
   else
-    ok (self.queue, self.bytes, self.count, self.most, self.size, self.start,
-      self.len)
+    ok (self.queue, self.bytes, self.count, self.most, self.kept, self.limit,
+      self.start, self.len, self.tail, «end»)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::take_into]:
@@ -85,19 +89,24 @@ def icmp.Icmp.take_into
       if i1 = i2
       then core.slice.Slice.copy_from_slice core.marker.CopyU8 out message
       else ok out
+    let «end» ← icmp.Icmp.offset memoryMemoryInst self i
     let next ← i + 1#usize
-    let (t, t1, i3, i4, i5, i6, i7) ←
-      icmp.Icmp.take_into_loop memoryMemoryInst self next
-    let i8 ← i7 - 1#usize
-    ok
-      ({
-         queue := t,
-         bytes := t1,
-         count := i3,
-         most := i4,
-         size := i5,
-         start := i6,
-         len := i8
-       }, out1)
+    let (t, t1, i3, i4, i5, i6, i7, i8, i9, end1) ←
+      icmp.Icmp.take_into_loop memoryMemoryInst self «end» next
+    let i10 ← i8 - 1#usize
+    let self1 ←
+      icmp.Icmp.keep memoryMemoryInst
+        {
+          queue := t,
+          bytes := t1,
+          count := i3,
+          most := i4,
+          kept := i5,
+          limit := i6,
+          start := i7,
+          len := i8,
+          tail := i9
+        } i10 end1
+    ok (self1, out1)
 
 end fictionet_layer_ip

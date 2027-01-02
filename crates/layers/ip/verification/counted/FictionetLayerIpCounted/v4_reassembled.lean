@@ -116,8 +116,10 @@ def v4.reassembled
                   let i8 ←
                     _root_.Counted.lift (lift (core.num.U16.from_be_bytes
                       (Array.make 2#usize [ i6, i7 ])))
+                  let i9 := Slice.len message
+                  let i10 ← _root_.Counted.lift (v4.HEADER + i9)
                   let (b4, h2) ←
-                    Host.room_for_answer memoryMemoryInst ip.host now
+                    Host.room_for_answer memoryMemoryInst ip.host now i10
                   if b4
                   then
                     v4.echo memoryMemoryInst h2 h1

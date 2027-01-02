@@ -50,6 +50,7 @@ structure memory.Memory (Self : Type _) (Self_Addresses4 : Type _)
   (Self_Slots : Type _) (Self_Reassembly : Type _) (Self_Messages : Type _)
   (Self_MessageBytes : Type _) (Self_PathMtu4 : Type _) (Self_PathMtu6 :
   Type _) where
+  MESSAGE_BYTES_GROW : Result Bool
   coreconvertAsRefSelf_Addresses4SliceCidr4Inst : core.convert.AsRef
     Self_Addresses4 (Slice Cidr4)
   coreconvertAsMutSelf_Addresses4SliceCidr4Inst : core.convert.AsMut
@@ -90,5 +91,7 @@ structure memory.Memory (Self : Type _) (Self_Addresses4 : Type _)
     Self_PathMtu6 (Slice Pmtu6)
   coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst : core.convert.AsMut
     Self_PathMtu6 (Slice Pmtu6)
+  more_message_bytes : Self_MessageBytes → Std.Usize → Result
+    Self_MessageBytes
 
 end fictionet_layer_ip

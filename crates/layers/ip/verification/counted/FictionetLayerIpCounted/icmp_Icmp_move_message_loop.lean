@@ -22,24 +22,24 @@ def icmp.Icmp.move_message_loop
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6) (t : Clause0_MessageBytes) (m : icmp.Message)
-  (source : Std.Usize) (target : Std.Usize) (j : Std.Usize) :
+  Clause0_PathMtu6) (t : Clause0_MessageBytes) («at» : Std.Usize)
+  (i : Std.Usize) (i1 : Std.Usize) (j : Std.Usize) :
   C Clause0_MessageBytes
   := counted_do
-  if j < m.len
+  if j < i1
   then
     _root_.Counted.tick.{0}
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref t)
-    let i ← _root_.Counted.lift (source + j)
-    let b ← _root_.Counted.lift (Slice.index_usize s i)
+    let i2 ← _root_.Counted.lift (i + j)
+    let b ← _root_.Counted.lift (Slice.index_usize s i2)
     let (s1, as_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessageBytesSliceU8Inst.as_mut t)
-    let i1 ← _root_.Counted.lift (target + j)
-    let s2 ← _root_.Counted.lift (Slice.update s1 i1 b)
+    let i3 ← _root_.Counted.lift («at» + j)
+    let s2 ← _root_.Counted.lift (Slice.update s1 i3 b)
     let j1 ← _root_.Counted.lift (j + 1#usize)
     let t1 := as_mut_back s2
-    icmp.Icmp.move_message_loop memoryMemoryInst t1 m source target j1
+    icmp.Icmp.move_message_loop memoryMemoryInst t1 «at» i i1 j1
   else _root_.Counted.C.pure t
 partial_fixpoint
 
@@ -55,10 +55,10 @@ def icmp.Icmp.move_message
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («from» : Std.Usize) («to» : Std.Usize) :
-  C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  («from» : Std.Usize) («to» : Std.Usize) («at» : Std.Usize) :
+  C (Std.Usize × (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
   let s ←
@@ -68,14 +68,21 @@ def icmp.Icmp.move_message
   let (s1, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
       self.queue)
-  let s2 ← _root_.Counted.lift (Slice.update s1 «to» m)
-  let source ← _root_.Counted.lift («from» * self.size)
-  let target ← _root_.Counted.lift («to» * self.size)
-  let t ←
-    icmp.Icmp.move_message_loop memoryMemoryInst self.bytes m source target
-      0#usize
-  let t1 := as_mut_back s2
-  _root_.Counted.C.pure { self with queue := t1, bytes := t }
+  let (_, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «to»)
+  if «at» != m.offset
+  then
+    let t ←
+      icmp.Icmp.move_message_loop memoryMemoryInst self.bytes «at» 
+        m.offset m.len 0#usize
+    let i ← _root_.Counted.lift («at» + m.len)
+    let s2 := index_mut_back { m with offset := «at» }
+    let t1 := as_mut_back s2
+    _root_.Counted.C.pure (i, { self with queue := t1, bytes := t })
+  else
+    let i ← _root_.Counted.lift («at» + m.len)
+    let s2 := index_mut_back { m with offset := «at» }
+    let t := as_mut_back s2
+    _root_.Counted.C.pure (i, { self with queue := t })
 
 theorem icmp.Icmp.move_message_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -85,13 +92,13 @@ theorem icmp.Icmp.move_message_loop.up
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6) (t : Clause0_MessageBytes) (m : icmp.Message)
-  (source : Std.Usize) (target : Std.Usize) (j : Std.Usize)  :
-    Up (fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t m source target j) (icmp.Icmp.move_message_loop memoryMemoryInst t m source target j) := by
+  Clause0_PathMtu6) (t : Clause0_MessageBytes) («at» : Std.Usize)
+  (i : Std.Usize) (i1 : Std.Usize) (j : Std.Usize)  :
+    Up (fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j) (icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j) := by
   apply (up_iff_okThen _ _).mpr
   revert t j
   apply fictionet_layer_ip.icmp.Icmp.move_message_loop.fixpoint_induct (motive := fun countedF => ∀ t j,
-    OkThen (countedF t j) (fun countedR => ∃ countedC, (icmp.Icmp.move_message_loop memoryMemoryInst t m source target j).run = ok (countedR, countedC)))
+    OkThen (countedF t j) (fun countedR => ∃ countedC, (icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -110,13 +117,13 @@ theorem icmp.Icmp.move_message_loop.down
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6) (t : Clause0_MessageBytes) (m : icmp.Message)
-  (source : Std.Usize) (target : Std.Usize) (j : Std.Usize)  :
-    Down (fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t m source target j) (icmp.Icmp.move_message_loop memoryMemoryInst t m source target j) := by
+  Clause0_PathMtu6) (t : Clause0_MessageBytes) («at» : Std.Usize)
+  (i : Std.Usize) (i1 : Std.Usize) (j : Std.Usize)  :
+    Down (fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j) (icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j) := by
   apply (down_iff_okThen _ _).mpr
   revert t j
   apply icmp.Icmp.move_message_loop.fixpoint_induct (motive := fun countedG => ∀ t j,
-    OkThen (countedG t j).run (fun countedP => fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t m source target j = ok countedP.1))
+    OkThen (countedG t j).run (fun countedP => fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -135,10 +142,10 @@ theorem icmp.Icmp.move_message_loop.erase
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6) (t : Clause0_MessageBytes) (m : icmp.Message)
-  (source : Std.Usize) (target : Std.Usize) (j : Std.Usize)  :
-    Erases (fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t m source target j) (icmp.Icmp.move_message_loop memoryMemoryInst t m source target j) :=
-  Erases.of (icmp.Icmp.move_message_loop.up memoryMemoryInst t m source target j) (icmp.Icmp.move_message_loop.down memoryMemoryInst t m source target j)
+  Clause0_PathMtu6) (t : Clause0_MessageBytes) («at» : Std.Usize)
+  (i : Std.Usize) (i1 : Std.Usize) (j : Std.Usize)  :
+    Erases (fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j) (icmp.Icmp.move_message_loop memoryMemoryInst t «at» i i1 j) :=
+  Erases.of (icmp.Icmp.move_message_loop.up memoryMemoryInst t «at» i i1 j) (icmp.Icmp.move_message_loop.down memoryMemoryInst t «at» i i1 j)
 
 theorem icmp.Icmp.move_message.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -152,8 +159,8 @@ theorem icmp.Icmp.move_message.up
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («from» : Std.Usize) («to» : Std.Usize)  :
-    Up (fictionet_layer_ip.icmp.Icmp.move_message memoryMemoryInst self «from» «to») (icmp.Icmp.move_message memoryMemoryInst self «from» «to») := by
+  («from» : Std.Usize) («to» : Std.Usize) («at» : Std.Usize)  :
+    Up (fictionet_layer_ip.icmp.Icmp.move_message memoryMemoryInst self «from» «to» «at») (icmp.Icmp.move_message memoryMemoryInst self «from» «to» «at») := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message_loop.up
   unfold fictionet_layer_ip.icmp.Icmp.move_message icmp.Icmp.move_message
   count_walk
@@ -170,8 +177,8 @@ theorem icmp.Icmp.move_message.down
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («from» : Std.Usize) («to» : Std.Usize)  :
-    Down (fictionet_layer_ip.icmp.Icmp.move_message memoryMemoryInst self «from» «to») (icmp.Icmp.move_message memoryMemoryInst self «from» «to») := by
+  («from» : Std.Usize) («to» : Std.Usize) («at» : Std.Usize)  :
+    Down (fictionet_layer_ip.icmp.Icmp.move_message memoryMemoryInst self «from» «to» «at») (icmp.Icmp.move_message memoryMemoryInst self «from» «to» «at») := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message_loop.down
   unfold fictionet_layer_ip.icmp.Icmp.move_message icmp.Icmp.move_message
   count_walk
@@ -188,8 +195,8 @@ theorem icmp.Icmp.move_message.erase
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («from» : Std.Usize) («to» : Std.Usize)  :
-    Erases (fictionet_layer_ip.icmp.Icmp.move_message memoryMemoryInst self «from» «to») (icmp.Icmp.move_message memoryMemoryInst self «from» «to») :=
-  Erases.of (icmp.Icmp.move_message.up memoryMemoryInst self «from» «to») (icmp.Icmp.move_message.down memoryMemoryInst self «from» «to»)
+  («from» : Std.Usize) («to» : Std.Usize) («at» : Std.Usize)  :
+    Erases (fictionet_layer_ip.icmp.Icmp.move_message memoryMemoryInst self «from» «to» «at») (icmp.Icmp.move_message memoryMemoryInst self «from» «to» «at») :=
+  Erases.of (icmp.Icmp.move_message.up memoryMemoryInst self «from» «to» «at») (icmp.Icmp.move_message.down memoryMemoryInst self «from» «to» «at»)
 
 end fictionet_layer_ip.Counted

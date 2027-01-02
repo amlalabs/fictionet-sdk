@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_slot
 import all FictionetLayerIp.Groups.icmp_Icmp_slot
-public import FictionetLayerIpCounted.icmp_Icmp_next
+public import FictionetLayerIpCounted.icmp_Icmp_move_to_front_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,36 +26,52 @@ def icmp.Icmp.slot
   Clause0_PathMtu6)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (len : Std.Usize) :
   C ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → icmp.Icmp M
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let «at» ← icmp.Icmp.next memoryMemoryInst self
-  if «at» = self.count
+  if self.len >= self.count
   then let back := fun o => self
        _root_.Counted.C.pure (none, back)
   else
-    let «from» ← _root_.Counted.lift («at» * self.size)
-    let (s, as_mut_back) ←
-      _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessageBytesSliceU8Inst.as_mut
+    let s ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
         self.bytes)
-    let i ← _root_.Counted.lift («from» + self.size)
-    let (s1, index_mut_back) ←
-      _root_.Counted.lift (core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-        { start := «from», «end» := i })
-    let back :=
-      fun o =>
-        let s2 := match o with
-                  | some s3 => s3
-                  | _ => s1
-        let s3 := index_mut_back s2
-        let t := as_mut_back s3
-        { self with bytes := t }
-    _root_.Counted.C.pure (some s1, back)
+    let i := Slice.len s
+    let i1 ← _root_.Counted.lift (i - self.tail)
+    let self1 ←
+      if len > i1
+      then icmp.Icmp.move_to_front memoryMemoryInst self
+      else _root_.Counted.C.pure self
+    let s1 ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
+        self1.bytes)
+    let i2 := Slice.len s1
+    let i3 ← _root_.Counted.lift (i2 - self1.tail)
+    if len > i3
+    then let back := fun o => self1
+         _root_.Counted.C.pure (none, back)
+    else
+      let (s2, as_mut_back) ←
+        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessageBytesSliceU8Inst.as_mut
+          self1.bytes)
+      let i4 ← _root_.Counted.lift (self1.tail + len)
+      let (s3, index_mut_back) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s2
+          { start := self1.tail, «end» := i4 })
+      let back :=
+        fun o =>
+          let s4 := match o with
+                    | some s5 => s5
+                    | _ => s3
+          let s5 := index_mut_back s4
+          let t := as_mut_back s5
+          { self1 with bytes := t }
+      _root_.Counted.C.pure (some s3, back)
 
 theorem icmp.Icmp.slot.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -68,9 +84,9 @@ theorem icmp.Icmp.slot.up
   Clause0_PathMtu6)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
-    Up (fictionet_layer_ip.icmp.Icmp.slot memoryMemoryInst self) (icmp.Icmp.slot memoryMemoryInst self) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.next.up
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (len : Std.Usize)  :
+    Up (fictionet_layer_ip.icmp.Icmp.slot memoryMemoryInst self len) (icmp.Icmp.slot memoryMemoryInst self len) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.move_to_front.up
   unfold fictionet_layer_ip.icmp.Icmp.slot icmp.Icmp.slot
   count_walk
 
@@ -85,9 +101,9 @@ theorem icmp.Icmp.slot.down
   Clause0_PathMtu6)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
-    Down (fictionet_layer_ip.icmp.Icmp.slot memoryMemoryInst self) (icmp.Icmp.slot memoryMemoryInst self) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.next.down
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (len : Std.Usize)  :
+    Down (fictionet_layer_ip.icmp.Icmp.slot memoryMemoryInst self len) (icmp.Icmp.slot memoryMemoryInst self len) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.move_to_front.down
   unfold fictionet_layer_ip.icmp.Icmp.slot icmp.Icmp.slot
   count_walk
 
@@ -102,10 +118,8 @@ theorem icmp.Icmp.slot.erase
   Clause0_PathMtu6)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
-    Erases (fictionet_layer_ip.icmp.Icmp.slot memoryMemoryInst self) (icmp.Icmp.slot memoryMemoryInst self) :=
-  Erases.of (icmp.Icmp.slot.up memoryMemoryInst self) (icmp.Icmp.slot.down memoryMemoryInst self)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (len : Std.Usize)  :
+    Erases (fictionet_layer_ip.icmp.Icmp.slot memoryMemoryInst self len) (icmp.Icmp.slot memoryMemoryInst self len) :=
+  Erases.of (icmp.Icmp.slot.up memoryMemoryInst self len) (icmp.Icmp.slot.down memoryMemoryInst self len)
 
 end fictionet_layer_ip.Counted
-
-counted_cost fictionet_layer_ip.Counted.icmp.Icmp.slot

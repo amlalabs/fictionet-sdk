@@ -31,7 +31,7 @@ def icmp.Icmp.reroute4_loop
   (destination : Std.U32) (tos : Std.U8) (gateway : Std.U32)
   (index : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
   := counted_do
   if index < self.len
   then
@@ -67,8 +67,8 @@ def icmp.Icmp.reroute4_loop
       icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
         gateway index1
   else
-    _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.most, self.size, self.start,
-      self.len)
+    _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.most, self.kept, self.limit,
+      self.start, self.len, self.tail)
 partial_fixpoint
 
 def icmp.Icmp.reroute4
@@ -89,7 +89,7 @@ def icmp.Icmp.reroute4
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (t, t1, i, i1, i2, i3, i4) ←
+  let (t, t1, i, i1, i2, i3, i4, i5, i6) ←
     icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
       gateway 0#usize
   _root_.Counted.C.pure
@@ -98,9 +98,11 @@ def icmp.Icmp.reroute4
       bytes := t1,
       count := i,
       most := i1,
-      size := i2,
-      start := i3,
-      len := i4
+      kept := i2,
+      limit := i3,
+      start := i4,
+      len := i5,
+      tail := i6
     }
 
 theorem icmp.Icmp.reroute4_loop.up

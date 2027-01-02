@@ -5,7 +5,9 @@ public import FictionetBlock.Groups.region_Borrowed
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
-public import FictionetLayerIp.Groups.memory_OwnedIp_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMe_1e94aa138f04b288
+public import FictionetLayerIp.Groups.memory_OwnedIp_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMe_ed3c920f3067d59c
+public import FictionetNet.Groups.iface_heap_NoHeap_Insts_Fictionet_netIfaceHeapHeap_LATER
+public import FictionetNet.Groups.iface_heap_OnHeapU8AH_Insts_Fictionet_layer_ipMemoryMessageOctets_GROW
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,7 +34,10 @@ def kinds.may_hold
   Result Bool
   := do
   fictionet_layer_ip.Ip.addrs_valid
-    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A
-    fictionet_block.region.Borrowed) addrs4 addrs6
+    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABBoxedArrayPathMtu461ABoxedArrayPmtu661A
+    fictionet_block.region.Borrowed
+    (fictionet_net.iface.heap.OnHeapU8AH.Insts.Fictionet_layer_ipMemoryMessageOctets
+    (fictionet_net.iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap
+    fictionet_block.region.Borrowed))) addrs4 addrs6
 
 end fictionet_router

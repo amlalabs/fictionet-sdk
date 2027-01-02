@@ -2,7 +2,6 @@
 module
 public import FictionetLayerIp.Groups.LENGTH_MAX
 import all FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetInterfaceDatagramsCounted.length
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -15,39 +14,75 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_ip.Counted
 
-def payload_limits (mtu : Std.Usize) :
-  C (Std.U32 × Std.U32)
+def icmp.Icmp.longest
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
+  C Std.Usize
   := counted_do
   _root_.Counted.tick.{0}
-  let four ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu v4.HEADER))
-  let six ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu v6.HEADER))
-  let i ← _root_.Counted.lift (LENGTH_MAX - v4.HEADER)
-  let four1 ← if four < i
-                then _root_.Counted.C.pure four
-                else _root_.Counted.C.pure i
-  let i1 ← fictionet_interface_datagrams.Counted.length four1
-  let six1 ← if six < LENGTH_MAX
-               then _root_.Counted.C.pure six
-               else _root_.Counted.C.pure LENGTH_MAX
-  let i2 ← fictionet_interface_datagrams.Counted.length six1
-  _root_.Counted.C.pure (i1, i2)
+  let i ← _root_.Counted.lift (self.limit - self.kept)
+  let place ← _root_.Counted.lift (i / self.most)
+  let i1 ← _root_.Counted.lift (v6.HEADER + LENGTH_MAX)
+  if place > i1
+  then _root_.Counted.C.pure i1
+  else _root_.Counted.C.pure place
 
-theorem payload_limits.up (mtu : Std.Usize)  :
-    Up (fictionet_layer_ip.payload_limits mtu) (payload_limits mtu) := by
-  have := @fictionet_interface_datagrams.Counted.length.up
-  unfold fictionet_layer_ip.payload_limits payload_limits
+theorem icmp.Icmp.longest.up
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
+    Up (fictionet_layer_ip.icmp.Icmp.longest memoryMemoryInst self) (icmp.Icmp.longest memoryMemoryInst self) := by
+  unfold fictionet_layer_ip.icmp.Icmp.longest icmp.Icmp.longest
   count_walk
 
-theorem payload_limits.down (mtu : Std.Usize)  :
-    Down (fictionet_layer_ip.payload_limits mtu) (payload_limits mtu) := by
-  have := @fictionet_interface_datagrams.Counted.length.down
-  unfold fictionet_layer_ip.payload_limits payload_limits
+theorem icmp.Icmp.longest.down
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
+    Down (fictionet_layer_ip.icmp.Icmp.longest memoryMemoryInst self) (icmp.Icmp.longest memoryMemoryInst self) := by
+  unfold fictionet_layer_ip.icmp.Icmp.longest icmp.Icmp.longest
   count_walk
 
-theorem payload_limits.erase (mtu : Std.Usize)  :
-    Erases (fictionet_layer_ip.payload_limits mtu) (payload_limits mtu) :=
-  Erases.of (payload_limits.up mtu) (payload_limits.down mtu)
+theorem icmp.Icmp.longest.erase
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
+    Erases (fictionet_layer_ip.icmp.Icmp.longest memoryMemoryInst self) (icmp.Icmp.longest memoryMemoryInst self) :=
+  Erases.of (icmp.Icmp.longest.up memoryMemoryInst self) (icmp.Icmp.longest.down memoryMemoryInst self)
 
 end fictionet_layer_ip.Counted
 
-counted_cost fictionet_layer_ip.Counted.payload_limits
+counted_cost fictionet_layer_ip.Counted.icmp.Icmp.longest

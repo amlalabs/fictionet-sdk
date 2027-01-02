@@ -34,8 +34,9 @@ structure memory.Layout where
   data_max : Std.Usize
   reassembly_bytes : Std.Usize
   messages : Std.Usize
-  message_bytes : Std.Usize
+  kept_bytes : Std.Usize
   messages_bytes : Std.Usize
+  first_messages_bytes : Std.Usize
   path_mtu_entries : (Std.Usize × Std.Usize)
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::new]:
@@ -67,9 +68,11 @@ def icmp.Icmp.new
       bytes,
       count := layout.messages,
       most := i,
-      size := layout.message_bytes,
+      kept := layout.kept_bytes,
+      limit := layout.messages_bytes,
       start := 0#usize,
-      len := 0#usize
+      len := 0#usize,
+      tail := 0#usize
     }
 
 end fictionet_layer_ip

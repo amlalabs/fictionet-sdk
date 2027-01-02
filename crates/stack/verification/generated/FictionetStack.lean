@@ -300,6 +300,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_poll_at
 public import FictionetStack.Groups.iface_InterfaceOf_poll_delay
 public import FictionetStack.Groups.reassembly_arena
 public import FictionetStack.Groups.message_arena
+public import FictionetStack.Groups.first_message_arena
 public import FictionetStack.Groups.Stack_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.Lookups_Insts_CoreMarkerStructuralPartialEq

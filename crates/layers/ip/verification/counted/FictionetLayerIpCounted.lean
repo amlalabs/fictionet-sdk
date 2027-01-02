@@ -60,6 +60,7 @@ public import FictionetLayerIpCounted.Host_path_mtu_clock
 public import FictionetLayerIpCounted.Host_path_too_big_local
 public import FictionetLayerIpCounted.Host_payload_max4
 public import FictionetLayerIpCounted.Host_payload_max6
+public import FictionetLayerIpCounted.Host_place_for_answer
 public import FictionetLayerIpCounted.Host_pmtu6_entries
 public import FictionetLayerIpCounted.Host_refused_local
 public import FictionetLayerIpCounted.Host_revalidate_owed_loop
@@ -150,10 +151,18 @@ public import FictionetLayerIpCounted.icmp_Icmp_drop_unfitting_loop
 public import FictionetLayerIpCounted.icmp_Icmp_first
 public import FictionetLayerIpCounted.icmp_Icmp_first_bytes
 public import FictionetLayerIpCounted.icmp_Icmp_front
+public import FictionetLayerIpCounted.icmp_Icmp_grow
+public import FictionetLayerIpCounted.icmp_Icmp_has_room
+public import FictionetLayerIpCounted.icmp_Icmp_head
 public import FictionetLayerIpCounted.icmp_Icmp_is_full
+public import FictionetLayerIpCounted.icmp_Icmp_keep
+public import FictionetLayerIpCounted.icmp_Icmp_make_room
 public import FictionetLayerIpCounted.icmp_Icmp_message_bytes
 public import FictionetLayerIpCounted.icmp_Icmp_move_message_loop
+public import FictionetLayerIpCounted.icmp_Icmp_move_to_front_loop
 public import FictionetLayerIpCounted.icmp_Icmp_next
+public import FictionetLayerIpCounted.icmp_Icmp_octets
+public import FictionetLayerIpCounted.icmp_Icmp_offset
 public import FictionetLayerIpCounted.icmp_Icmp_on_path4
 public import FictionetLayerIpCounted.icmp_Icmp_place
 public import FictionetLayerIpCounted.icmp_Icmp_pop
@@ -189,7 +198,10 @@ public import FictionetLayerIpCounted.memory_Layout
 public import FictionetLayerIpCounted.memory_Limits
 public import FictionetLayerIpCounted.memory_REASSEMBLED6
 public import FictionetLayerIpCounted.memory_emtu_r
+public import FictionetLayerIpCounted.memory_error_bytes
+public import FictionetLayerIpCounted.memory_first_messages_bytes
 public import FictionetLayerIpCounted.memory_limits_valid
+public import FictionetLayerIpCounted.memory_messages_bytes
 public import FictionetLayerIpCounted.memory_reassembles
 public import FictionetLayerIpCounted.memory_reply_bytes
 public import FictionetLayerIpCounted.mld_RecordType
@@ -218,6 +230,7 @@ public import FictionetLayerIpCounted.options4_TIMESTAMP
 public import FictionetLayerIpCounted.options4_stamp
 public import FictionetLayerIpCounted.options4_take_in
 public import FictionetLayerIpCounted.path_payload6
+public import FictionetLayerIpCounted.payload_limits
 public import FictionetLayerIpCounted.reasm_HEAD
 public import FictionetLayerIpCounted.reasm_Overlaps
 public import FictionetLayerIpCounted.reasm_Placed
@@ -288,6 +301,7 @@ public import FictionetLayerIpCounted.routes_select_source4_loop
 public import FictionetLayerIpCounted.routes_select_source6
 public import FictionetLayerIpCounted.routes_select_source6_avoiding_loop
 public import FictionetLayerIpCounted.v4_Cast4
+public import FictionetLayerIpCounted.v4_ERROR_MAX
 public import FictionetLayerIpCounted.v4_Host_acquired4_loop
 public import FictionetLayerIpCounted.v4_Host_addressed4
 public import FictionetLayerIpCounted.v4_Host_addressed4_from_loop
@@ -302,7 +316,6 @@ public import FictionetLayerIpCounted.v4_broadcast_everywhere4
 public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_classify4
-public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_datagram
 public import FictionetLayerIpCounted.v4_deliver
 public import FictionetLayerIpCounted.v4_echo

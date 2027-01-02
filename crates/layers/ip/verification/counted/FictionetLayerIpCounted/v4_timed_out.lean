@@ -2,10 +2,11 @@
 module
 public import FictionetLayerIp.Groups.v4_timed_out
 import all FictionetLayerIp.Groups.v4_timed_out
+public import FictionetLayerIpCounted.icmp_Icmp_make_room
 public import FictionetLayerIpCounted.reasm_Reassembly_slot
 public import FictionetLayerIpCounted.reasm_Reassembly_unit
+public import FictionetLayerIpCounted.v4_ERROR_MAX
 public import FictionetLayerIpCounted.v4_Host_addressed4
-public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_is_icmp_error
 public import FictionetLayerIpCounted.v4_may_report4
 public import FictionetLayerIpCounted.v4_send
@@ -86,13 +87,30 @@ def v4.timed_out
               let «from» ←
                 v4.source_for_error4 memoryMemoryInst host dst src
               let quote ← v4.cut_to_fit memoryMemoryInst host src first
-              v4.send memoryMemoryInst host («from», src)
-                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+              let i1 ← _root_.Counted.lift (v4.HEADER + 8#usize)
+              let i2 := Slice.len quote
+              let i3 ← _root_.Counted.lift (i1 + i2)
+              let (b3, i4) ←
+                icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize i3
+              if b3
+              then
+                v4.send memoryMemoryInst { host with icmp := i4 } («from»,
+                  src) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8)
+                  quote
+              else _root_.Counted.C.pure { host with icmp := i4 }
           else
             let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
             let quote ← v4.cut_to_fit memoryMemoryInst host src first
-            v4.send memoryMemoryInst host («from», src)
-              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+            let i1 ← _root_.Counted.lift (v4.HEADER + 8#usize)
+            let i2 := Slice.len quote
+            let i3 ← _root_.Counted.lift (i1 + i2)
+            let (b2, i4) ←
+              icmp.Icmp.make_room memoryMemoryInst host.icmp 0#usize i3
+            if b2
+            then
+              v4.send memoryMemoryInst { host with icmp := i4 } («from», src)
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+            else _root_.Counted.C.pure { host with icmp := i4 }
         else _root_.Counted.C.pure host
   else _root_.Counted.C.pure host
 
@@ -120,6 +138,7 @@ theorem v4.timed_out.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
   have := @fictionet_layer_ip.Counted.v4.source_for_error4.up
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.make_room.up
   have := @fictionet_layer_ip.Counted.v4.send.up
   unfold fictionet_layer_ip.v4.timed_out v4.timed_out
   count_walk
@@ -148,6 +167,7 @@ theorem v4.timed_out.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
   have := @fictionet_layer_ip.Counted.v4.source_for_error4.down
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.make_room.down
   have := @fictionet_layer_ip.Counted.v4.send.down
   unfold fictionet_layer_ip.v4.timed_out v4.timed_out
   count_walk
