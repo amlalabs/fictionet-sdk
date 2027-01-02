@@ -1,8 +1,7 @@
 import Link.Facts.Satisfiable
 import StackProofs.Acceptance.PlacesKept
 import StackProofs.Acceptance.WrongKept
-import StackProofs.Effect.Iface.Asked
-import IpLayer.Top.InitialState
+import StackProofs.Acceptance.HeldBack.Host
 
 /-! # A host that forgets each answer it waited for
 
@@ -55,22 +54,8 @@ def here (s : Settings) : Settings :=
   { s with
     medium := .Ethernet
     messages := 4
+    ip := FinishWitness.settings
     link := { linkSettings .Ethernet (Array.repeat 6#usize 0#u8) 1500 30000 16 with station } }
-
-/-- IP is given 10.0.0.1/24, and no route. -/
-def takes : IpCommit where
-  gateway4 := 0#u32
-  gateway6 := 0#u128
-  addrs4 := [⟨0x0A000001#u32, 24#u8⟩]
-  addrs6 := { held := [], configured := [] }
-  routes4 := []
-  routes6 := []
-  six := noSix.table
-  room := 4
-  learned := none
-  router4 := 0#u32
-  now := 0#u64
-  stored := 0#u64
 
 def datagram : Datagram where
   slot := 0#usize
@@ -86,7 +71,7 @@ def datagram : Datagram where
 /-- Before the poll: the address is given, the datagram taken and the request sent. -/
 def asked : Records where
   linkLog := [asks]
-  ipLog := [.evolved (.commit takes)]
+  ipLog := HeldBack.ipLog
   udpLog := [.accepted datagram]
 
 /-- The poll. -/
@@ -212,34 +197,6 @@ theorem pushed_out (s : Settings) : ¬ Dropped (here s) { linkLog := [tells nine
     exact unasked s (peer ⟨[], _, _, _, _, _, rfl, by decide, _, learned, by show ∀ row ∈ [pair nine], row.1.spa ≠ eight; decide⟩)
   · simp at is
 
-/-! ## IP -/
-
-theorem ip_one {s : Settings} {st : IpEvolvedState} (run : ControlRun (here s).ip (ipStart (here s)) asked.ipLog st) :
-    OneAddress st := by
-  generalize is : asked.ipLog = log at run
-  cases run with
-  | nil => cases is
-  | @next log _ _ e _ step =>
-    obtain ⟨rfl, same⟩ := List.append_inj' (s₁ := []) is rfl
-    cases same
-    obtain ⟨⟨_, rfl⟩, _⟩ := step
-    exact ⟨rfl, rfl, rfl, rfl⟩
-
-theorem ip_ran (s : Settings) : ∃ st, ControlRun (here s).ip (ipStart (here s)) asked.ipLog st := by
-  refine ⟨_, .next (log := []) (.nil (st := {
-      anyIp := s.ip.any_ip, groups4 := [], groups6 := [], due := [], timeout4 := s.ip.reassembly_timeout_ms, gateway4 := s.ip.gateway4
-      addrs4 := [], routes4 := [], default4 := 0, routes6 := [], default6 := 0, places6 := 4
-      q := { IpLayerBuild.initialWholeState 4 4 with
-        gateway4 := RfcFormIpReading.ipGateway4 s.ip.gateway4, loopback := s.ip.loopback, timeout4 := s.ip.reassembly_timeout_ms.val } }) ?_) ⟨⟨?_, rfl⟩, rfl, trivial⟩ trivial (fun no => absurd rfl no) trivial⟩
-  · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Whole.State.InitialFields.spec ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    exact {
-      paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl, sent6_nil := rfl
-      sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := (show 1 ≤ 4 by decide), ring_pos := (show 1 ≤ 4 by decide)
-      not_acquiring := rfl, any_ip_off := rfl, pmtu4_empty := rfl, link_mtu6_none := rfl }
-  · exact {
-      held := rfl, networks := rfl, duplicates := fun _ => rfl, held_assigned := rfl, flags := nofun, router := rfl, default := rfl, clock := rfl
-      inForce := nofun, named := nofun }
-
 /-! ## The datagram -/
 
 variable {o : Offsets} {s : Settings} {g : Program} {addressing : iface.Addressing}
@@ -247,7 +204,7 @@ variable {o : Offsets} {s : Settings} {g : Program} {addressing : iface.Addressi
 theorem hop_is {r : Records} (ip : r.ipLog = asked.ipLog) {now : Nat} {tos : Nat} {hop : List UInt8}
     (goes : GoesTo (here s) r now (pathOf one nine tos) hop) : hop = nine := by
   obtain ⟨st, run, -, first⟩ := goes
-  have near := straight (c := (here s).ip) (ip_one (ip ▸ run))
+  have near := straight (c := (here s).ip) (HeldBack.one_address ip run)
   cases first with
   | onLink => rfl
   | cached _ far | static4 _ _ far | byDefault _ far => exact absurd (near.symm.trans far) nofun
@@ -260,13 +217,14 @@ theorem wants {r : Records} (ip : r.ipLog = asked.ipLog) (udp : r.udpLog = [.acc
   refine .datagram 0#usize (0, datagram) [] (by simp [waiting, acceptedIn, udp, ended, datagram])
     ⟨ten1, (goes_from_ten1 left held ten1).mpr rfl, .inl ?_⟩ fun a from_ _ => ?_
   · rintro ⟨st, run, no⟩
-    have addrs := (ip_one (ip ▸ run)).addrs
+    have addrs := (HeldBack.one_address ip run).addrs
     obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := st
     cases addrs
     cases no
   · obtain rfl := source from_
-    obtain ⟨st, run⟩ := ip_ran s
-    exact ⟨st, ip ▸ run, (ip_one run).away (r := asked) run rfl (by decide), .onLink (straight (ip_one run))⟩
+    obtain ⟨st, run⟩ := HeldBack.host_runs ip
+    have one := HeldBack.one_address ip run
+    exact ⟨st, run, one.away run rfl (by decide), .onLink (straight one)⟩
 
 theorem alone {r : Records} (ip : r.ipLog = asked.ipLog) (udp : r.udpLog = [.accepted datagram])
     (held : heldBy addressing false = [(0x0A000001, 24)]) {now : Nat} {hop : List UInt8}
