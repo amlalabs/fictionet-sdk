@@ -24,6 +24,7 @@ import StackProofs.Acceptance.Met.Unsent
 import StackProofs.Acceptance.OnePairRight
 import StackProofs.Acceptance.OnePairRun.Causeless
 import StackProofs.Acceptance.OnePairRun.Frozen
+import StackProofs.Acceptance.OnePairRun.Receives
 import StackProofs.Acceptance.OnePairRun.RedialHost
 import StackProofs.Acceptance.OnePairWrong
 import StackProofs.Acceptance.WrongRefusedListener
@@ -77,6 +78,7 @@ import StackProofs.Acceptance.WrongUnsent
 import StackProofs.Acceptance.WrongUntold
 import StackProofs.Acceptance.WrongWay
 import StackProofs.Top.Accept.PassedOverRuns
+import StackProofs.Top.Accept.ReadRefusedRuns
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
 clauses let pass; the last ones are for `StackAccept.OnePair.PairDelivers`, the statement on one connection between two hosts, for
@@ -296,6 +298,9 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.later_first_run
   StackAccept.spare_place_refuted
   StackAccept.one_left_open_refuted
+  StackAccept.state_wrong_cases
+  StackAccept.listens_run
+  StackAccept.established_run
 
 #rests_on_foundations
   StackAccept.OnePair.joined
@@ -306,6 +311,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.OnePair.causeless_refused
   StackAccept.OnePair.frozen_refused
   StackAccept.OnePair.redial_moves
+  StackAccept.OnePair.wide_refused
+  StackAccept.OnePair.waiting_refused
 
 #rests_on_foundations
   StackGlue.Poll.spoiled_unit_refuted
