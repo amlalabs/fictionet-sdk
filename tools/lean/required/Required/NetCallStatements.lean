@@ -117,7 +117,7 @@ NetProofs.Acceptance.OpenCalls 10308898495796378383
 NetProofs.Acceptance.SocketCalls 4605253988572776734
 NetProofs.Acceptance.SocketMemory 15597432131843594671
 NetProofs.Lemmas.Calls.Base 17252790387562131411
-NetProofs.Top.Calls.BindUdp 6387740118497297560
+NetProofs.Top.Calls.BindUdp 12327452396906627460
 RfcFormIpCalls.Memory 15784429814246619932
 RfcFormLinkCalls.Memory 15924725978413161108
 RfcFormTcpRowPlaces 2094031828883917464
@@ -284,10 +284,10 @@ CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
 NetProofs.Acceptance.OpenCalls 5172477616884570103
-NetProofs.Acceptance.SocketCalls 17707865737602705828
+NetProofs.Acceptance.SocketCalls 4466641882198266170
 NetProofs.Acceptance.SocketMemory 11112239621312055887
 NetProofs.Lemmas.Calls.Base 17252790387562131411
-NetProofs.Top.Calls.Connect 18298611764127094230
+NetProofs.Top.Calls.Connect 12561257189940747473
 RfcFormIpCalls.Memory 15784429814246619932
 RfcFormLinkCalls.Memory 15924725978413161108
 RfcFormTcpRowPlaces 2094031828883917464

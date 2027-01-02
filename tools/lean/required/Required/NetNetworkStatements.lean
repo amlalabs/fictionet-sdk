@@ -170,7 +170,7 @@ Ip.Spec.WireSpec 2727625130771223438
 IpLayer.Top.AddressesTaken 8327510516378732054
 IpLayer.Top.Given.Split 12656264812634786174
 NetProofs.Acceptance.NetworkCalls 2593423217406346950
-NetProofs.Acceptance.OpenCalls 15886377596242256921
+NetProofs.Acceptance.OpenCalls 11814888799466325541
 NetProofs.Acceptance.Options 14517248975934500180
 NetProofs.Acceptance.Reached 5652348984086318025
 NetProofs.Acceptance.SocketMemory 15597432131843594671
@@ -214,7 +214,7 @@ IpLayer.Top.Form.Groups 9901156842022879865
 IpLayer.Top.Given.Split 12656264812634786174
 LinkLayer.Top.Places 16701306428954004759
 NetProofs.Acceptance.NetworkCalls 18032731873994726034
-NetProofs.Acceptance.OpenCalls 15886377596242256921
+NetProofs.Acceptance.OpenCalls 11814888799466325541
 NetProofs.Acceptance.Options 14517248975934500180
 NetProofs.Acceptance.Reached 5652348984086318025
 NetProofs.Acceptance.RoutesPut 8547163400735154549
