@@ -55,8 +55,11 @@ private theorem near_onLink6 (reached : PublicReached p state m) (ip : s.ip = m.
   obtain ⟨cidr, given, rfl⟩ := List.mem_map.mp member
   refine onLinkTo6_of_configured (cidr := IpLayerSend.cidr6Of cidr) (read ▸ List.mem_map_of_mem given) ?_
   simp only [Host.Whole.onPrefix6, IpLayerSend.cidr6Of, beq_iff_eq]
-  rw [show ipAddrOf (.V6 remote) = IpLayerWire.wire remote.val from rfl,
-    ← IpLayerWire.u128_from_be_bytes_val remote, IpLayerWire.beNat_natBytes,
+  have destination : ipAddrOf (.V6 remote) = natBytes 16 (core.num.U128.from_be_bytes remote).val :=
+    congrArg PathKey.destination (path_v6 remote remote 0)
+  rw [destination, IpLayerWire.beNat_natBytes,
+    Nat.mod_eq_of_lt (show (core.num.U128.from_be_bytes remote).val < 256 ^ 16 from (core.num.U128.from_be_bytes remote).hBounds),
+    IpLayerWire.beNat_natBytes,
     Nat.mod_eq_of_lt (show cidr.address.val < 256 ^ 16 from cidr.address.hBounds)]
   exact same
 
