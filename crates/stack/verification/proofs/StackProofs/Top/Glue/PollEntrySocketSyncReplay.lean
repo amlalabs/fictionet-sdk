@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryFailedV6
-import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollEgressUdpLive
 import TcpLayer.Top.Calls.SetDeviceMtu
 import StackProofs.Top.Glue.SocketSync
@@ -55,7 +54,7 @@ theorem sync_sockets_slow_factor
     ∃ addrs' uChecked tMtu, SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu := by
   obtain ⟨addrs', uChecked, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact ⟨addrs', uChecked, _, sync.stored, sync.checks, rfl, fun turn holder =>
-    (pair_unblocked_socket_eq tcp udp turn holder (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked)).1⟩
+    (pair_unblocked_socket_eq tcp udp turn holder (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked))⟩
 
 #print axioms sync_sockets_slow_factor
 

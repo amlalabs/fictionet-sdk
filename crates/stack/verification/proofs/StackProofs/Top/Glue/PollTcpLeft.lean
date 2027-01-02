@@ -75,7 +75,7 @@ private theorem remove_left (run : sockets.tcp.TcpSockets.remove tcp one at_ = o
   obtain ⟨_, _, _, _, pull, settled, ends⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp freed
   have left : mid.host = host := tcp_leave_host leave
   have given := settled.keep memory (fun held _ run => TcpTop.settle_given_up laws held run) fun row slot =>
-    have ⟨_, prior, same⟩ := (tcp_pull_reports_numbered laws pull).holders.back at_ row slot
+    have ⟨_, prior, same⟩ := (tcp_pull_reports_numbered pull laws).holders.back at_ row slot
     (TcpTop.abort_at_given_up laws abort (left ▸ prior)).held_as same
   refine ⟨others_left tcpEntries laws memory counted (·.remove run), ?_, fun gives left _ slot rests => ?_⟩
   · rcases ends with ⟨-, rfl⟩ | ⟨-, _, _, -, rfl⟩ <;> exact given

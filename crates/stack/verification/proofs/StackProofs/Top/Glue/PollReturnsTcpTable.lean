@@ -204,8 +204,8 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | learnNeighbour4 _ _ _ _ ran =>
     exact (unblocked_polled 0#u64 (interface_learn_neighbour4_told ran)).ready entries reached.tcp_host_sound ready
   | addTcp _ _ _ ran => exact reached.tcpLive.ready_add_tcp kept.toTcpRowsNumbered ready ran
-  | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
-  | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
+  | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries minted ran
+  | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries minted ran
   | openListener | accept | closeListener | abortListener | setListenerOptions => exact (listener rfl).2
   | listen _ minted _ _ _ ran =>
     exact ready.call minted (tcp_listen_kept entries (StackEffect.tcp_view_listen p.tcp ▸ ran))

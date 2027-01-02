@@ -172,12 +172,21 @@ private theorem last_of_busy (closed : RowStands mem s issued nm .Closed) (none_
   by_contra left
   exact no ⟨left, none_ _ _ slot⟩
 
+/-- Where a pull finds no report after the refusal, there was none before it. -/
+private theorem none_of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
+    {call : fictionet_interface_streams.tcp.TcpHostCall} {e : TcpError} (opens : opensCall call = true)
+    (run : Tcp.host_call mem s now call = ok (.Refused e, s'))
+    (none_ : ∃ t last, (tcpTakes mem).pull s' t = ok (.Nothing, last)) : NoReports mem s := by
+  obtain ⟨_, _, none_⟩ := none_
+  rw [open_refused_clock rel opens run] at none_
+  exact .of_pull rel none_
+
 theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64} {port : U16}
     {bound : TcpBound} {e : TcpError} (closed : RowStands mem s issued nm .Closed)
-    (none_ : e = .InsufficientResources → NoReports mem s)
+    (none_ : e = .InsufficientResources → ∃ t last, (tcpTakes mem).pull s' t = ok (.Nothing, last))
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
     Tcp.has_memory mem s nm.row = ok false ∨ issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
-  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨-, _, base, -⟩ := id rel
   obtain ⟨-, row, slot, named, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
   cases (call_open_passive_says base.toRel run).1 with
@@ -190,7 +199,7 @@ theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceM
     change HasFourTuple row.incarnation.state at four
     rw [state] at four
     exact four.elim
-  | busy read' no => exact .inr (.inl (last_of_busy closed (none_ rfl) read' no))
+  | busy read' no => exact .inr (.inl (last_of_busy closed (none_of_refused rel rfl run (none_ rfl)) read' no))
   | stuck read' owes full =>
     cases Library.ok_inj (read'.symm.trans read)
     exact .inr (.inr ⟨row, slot, named, owes, full⟩)
@@ -200,13 +209,14 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     {la ra : fictionet_core.addresses.Address} {lp rp : U16} {net : fictionet_proto_tcp.segment.Network} {e : TcpError}
     (one : network_of la ra = ok (some net))
     (valid : rp ≠ 0#u16 ∧ TcpEffect.unspecifiedRemote net = false ∧ TcpEffect.invalidRemote net = false)
-    (closed : RowStands mem s issued nm .Closed) (none_ : e = .InsufficientResources → NoReports mem s)
+    (closed : RowStands mem s issued nm .Closed)
+    (none_ : e = .InsufficientResources → ∃ t last, (tcpTakes mem).pull s' t = ok (.Nothing, last))
     (run : Tcp.host_call mem s now (.OpenActive nm.row la lp ra rp) = ok (.Refused e, s')) :
     e = .ConnectionAlreadyExists ∧ EndsInUse laws s nm.row ⟨net, lp, rp⟩ ∨
       e = .InsufficientResources ∧ (Tcp.has_memory mem s nm.row = ok false ∨ issued = core.num.U64.MAX ∨
         ResetsHeld laws s nm ⟨net, lp, rp⟩) ∨
       e = .ConnectionIllegal ∧ lp = 0#u16 := by
-  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨-, _, base, -⟩ := id rel
   obtain ⟨-, row, slot, named, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
   cases (call_open_active_says base.toRel run).1 with
@@ -224,7 +234,7 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     cases Library.ok_inj (read'.symm.trans read)
     obtain ⟨port, unspecified, invalid⟩ := valid
     simp [TcpEffect.openActiveRefusal, state, port, unspecified, invalid] at refusal
-  | busy read' no => exact .inr (.inl ⟨rfl, .inr (.inl (last_of_busy closed (none_ rfl) read' no))⟩)
+  | busy read' no => exact .inr (.inl ⟨rfl, .inr (.inl (last_of_busy closed (none_of_refused rel rfl run (none_ rfl)) read' no))⟩)
   | full one' no =>
     cases Library.ok_inj (one'.symm.trans one)
     exact .inr (.inl ⟨rfl, .inr (.inr ⟨⟨row, slot, named⟩, no⟩)⟩)

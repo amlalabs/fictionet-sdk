@@ -127,7 +127,7 @@ theorem publicJoined_told {links : p.link.State → List PollLinkEv → Prop}
     PublicJoinedAs links ips m host T heard (⟨lower, socketPair after turn holder, outer⟩ : Layers) H := by
   obtain ⟨h₁, h₂, net, transport, frame⟩ := at_
   obtain ⟨_, ran, reached⟩ := (publicTransports_lawful udpLaws).unblocked transport
-  obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn holder told).1)
+  obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn holder told))
   exact ⟨h₁, h₂, net, reached, frame⟩
 
 include spec linkMtu cap
@@ -140,7 +140,7 @@ theorem publicJoined_drain {s : p.Iface} {next : stackOn! p.link p.ip} {before a
     (ran : Stack.drain_link_up p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack before = ok (next, after)) :
     PublicJoinedSince m host T (PublicAtMost p T) heard takes (joinedView { s with stack := next } after control) [] := by
   subst now
-  obtain ⟨_, chain, stopped, _, _, _⟩ :=
+  obtain ⟨_, chain, stopped⟩ :=
     drain_link_up_replays p.tcp p.udp (control := control)
       (Inv := fun state : Layers =>
         PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) heard takes state [])

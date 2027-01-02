@@ -1,5 +1,4 @@
 import StackProofs.Effect.Sockets.ReportsTaken
-import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollTcpLeavingSwept
 import StackProofs.Top.Glue.PollTcpRowsNumberedCalls
@@ -44,7 +43,8 @@ private theorem remove_listening (live : TcpTableLive p m one) {row : fictionet_
   obtain ⟨aborted, host, _, abort, left, freed⟩ := StackEffect.tcpSockets_remove_iff.mp run
   obtain ⟨_, _, _, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
   obtain ⟨_, mid, did, _, pulled, settle, ends⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp freed
-  have after := live.ran (two := { one with host }) (opens := fun _ => False) (.of_abort_at laws.rows abort)
+  obtain ⟨_, -, calls⟩ := tcp_remove_calls (laws := laws) (mtu := m.base.mtu) laws.rows memory run
+  obtain ⟨_, _, final⟩ := live.ran calls.ran
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, there, over⟩, owed, number⟩ :=
     TcpTop.abort_at_listen rel held listens owned
@@ -53,20 +53,17 @@ private theorem remove_listening (live : TcpTableLive p m one) {row : fictionet_
   have kept : TcpTop.OpenKeeps Mem host mid.host := (StackEffect.reports_taken_keep
     (fun kept run => kept.trans (.of_pull laws ⟨_, kept.rows.count.trans there.choose_spec.1⟩ run)) taken (.refl host)).1
   obtain ⟨_, there, _, rfl⟩ := kept.rows.forth slot _ there
-  obtain ⟨_, -, pulls⟩ := tcp_pull_reports_calls (laws := laws) (mtu := m.base.mtu) (opens := fun _ => False) pulled
-  obtain ⟨_, _, rel⟩ := (after.of_host rfl).ran pulls.ran
-  obtain ⟨_, _, -, -, quiet, -⟩ := tcp_pull_reports_rows laws.rows (Machines.Storage.RowsAgree.refl _ _) pulled
-  have told := TcpTop.reports_none rel quiet there
-  obtain ⟨⟨_, there, over, told⟩, owed', number'⟩ := settle.keep (I := fun host : Tcp p.TM p.B p.G p.C p.O =>
-      (∃ row, SlotSome Mem host slot row ∧ TcpTop.RowOver row ∧ row.reports.pending = false) ∧
+  obtain ⟨_, none_⟩ := StackEffect.reports_taken_last taken
+  obtain ⟨⟨_, there, over⟩, none_, owed', number'⟩ := settle.keep (I := fun host : Tcp p.TM p.B p.G p.C p.O =>
+      (∃ row, SlotSome Mem host slot row ∧ TcpTop.RowOver row) ∧ TcpTop.pull Mem host _ = ok (.Nothing, host) ∧
         host.owed_len = mid.host.owed_len ∧ host.generation = mid.host.generation) memory (fun held _ run => by
-      obtain ⟨⟨row, there, over, told⟩, same⟩ := held
-      refine ⟨TcpTop.settle_over laws run there over told, ?_⟩
+      obtain ⟨⟨row, there, over⟩, none_, same⟩ := held
+      refine ⟨TcpTop.settle_over laws run there over, TcpTop.settle_keeps_none laws none_ run, ?_⟩
       obtain ⟨_, _, rfl⟩ := (TcpTop.settle_clears laws ⟨_, there.choose_spec.1⟩
         (fun _ again _ => .inl (TcpLayerTopJoin.SlotSome.unique there again ▸ over.2)) run).host
-      exact same) ⟨⟨_, there, over, told⟩, rfl, rfl⟩
-  obtain rfl : did = true := Bool.eq_true_of_not_eq_false fun no => (no ▸ settle).left laws there told over
-  obtain ⟨_, _, _, lent, rfl⟩ := ends.resolve_left fun no => nomatch no.1
+      exact same) ⟨⟨_, there, over⟩, TcpTop.pull_nothing_again laws.rows none_, rfl, rfl⟩
+  obtain ⟨rfl, rfl⟩ | ⟨-, _, _, lent, rfl⟩ := ends
+  · exact (settle.left laws there final (set_device_mtu_at ..) none_ there over).elim
   exact ⟨fun leaves => (leaving_freed p.storage.tcpEntries lent rfl leaves).1 rfl, owed'.trans (kept.owed_len.trans owed),
     number'.trans (kept.generation.trans number)⟩
 

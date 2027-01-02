@@ -2,12 +2,12 @@ import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Sockets.PullTransports
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Effect.Pull
+import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollEntryFailedV6
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReceivePrepPull
-import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.SocketMarks
 import StackProofs.Top.Glue.SocketDispatch
 
@@ -123,8 +123,7 @@ theorem pair_unblocked_socket_eq
     (h : (socketUpper tcp udp).unblocked ss = ok ss') :
     (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
       ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
-      ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ ∧
-    ss'.tcp.host.too_big = ss.tcp.host.too_big ∧ ss'.udp.udp.too_big = ss.udp.udp.too_big := by
+      ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ := by
   have hEq := StackGlue.socket_unblocked_eq tcp udp ss turn holder
   have h' : sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp ss = ok ss' := h
   simp only [h', Std.bind_tc_eq, bind_ok] at hEq
@@ -132,41 +131,19 @@ theorem pair_unblocked_socket_eq
   have hst := Library.ok_inj hok
   have h1 : pair.first = ss'.tcp.host := congrArg StackDriven.Transports.tcp hst
   have h2 : pair.second = ss'.udp.udp := congrArg StackDriven.Transports.udp hst
-  have hpairEq : (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
+  have hpair1 : (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
       ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
-      ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ := by
-    have hpair1 : (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
-        ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
-        ok pair := hpair
-    dsimp only [transportsTakes,
-      layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
-      layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable] at hpair1 ⊢
-    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked at hpair1 ⊢
-    obtain ⟨t1, ht1, hpair1⟩ := Library.bind_ok_inv hpair1
-    obtain ⟨u1, hu1, hpair1⟩ := Library.bind_ok_inv hpair1
-    cases Library.ok_inj hpair1
-    simp only at h1 h2
-    subst h1; subst h2
-    rw [ht1, Std.bind_ok, hu1, Std.bind_ok]
-  refine ⟨hpairEq, ?_, ?_⟩
-  · unfold transportsTakes at hpairEq
-    dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
-      layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable] at hpairEq
-    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked at hpairEq
-    obtain ⟨t1, ht1, hpairEq⟩ := Library.bind_ok_inv hpairEq
-    obtain ⟨_, _, hpairEq⟩ := Library.bind_ok_inv hpairEq
-    have : t1 = ss'.tcp.host := congrArg layer.Pair.first (Library.ok_inj hpairEq)
-    subst this
-    exact tcp_unblocked_keeps_too_big (tcpMem tcp) ht1
-  · unfold transportsTakes at hpairEq
-    dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
-      layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable] at hpairEq
-    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked at hpairEq
-    obtain ⟨_, _, hpairEq⟩ := Library.bind_ok_inv hpairEq
-    obtain ⟨u1, hu1, hpairEq⟩ := Library.bind_ok_inv hpairEq
-    have : u1 = ss'.udp.udp := congrArg layer.Pair.second (Library.ok_inj hpairEq)
-    subst this
-    exact udp_unblocked_keeps_too_big (udpMem udp) hu1
+      ok pair := hpair
+  dsimp only [transportsTakes,
+    layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
+    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable] at hpair1 ⊢
+  unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked at hpair1 ⊢
+  obtain ⟨t1, ht1, hpair1⟩ := Library.bind_ok_inv hpair1
+  obtain ⟨u1, hu1, hpair1⟩ := Library.bind_ok_inv hpair1
+  cases Library.ok_inj hpair1
+  simp only at h1 h2
+  subst h1; subst h2
+  rw [ht1, Std.bind_ok, hu1, Std.bind_ok]
 
 theorem deliver_link_up_notice_true_to_arrive
     {ip ip1 : StackDriven.IpState im} {now : U64}
@@ -202,29 +179,14 @@ theorem drain_link_up_replays
          ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
            st'.turn, control.holder⟩,
          control.transportPending⟩ ∧
-      StackEffect.linkPull lLast st.last_now = ok (.Nothing, st'.link) ∧
-      st'.last_now = st.last_now ∧
-      st'.turn = st.turn ∧
-      st'.link_due.val = min st'.link.due.val st'.link.arp_due.val ∧
-      ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
-      ss'.udp.udp.too_big = ss.udp.udp.too_big := by
+      StackEffect.linkPull lLast st.last_now = ok (.Nothing, st'.link) := by
   unfold Stack.drain_link_up at hdrain
   obtain ⟨⟨lFin, iFin, ssFin⟩, hloop, hdrain⟩ := Library.bind_ok_inv hdrain
   obtain ⟨sSync, hsync, hdrain⟩ := Library.bind_ok_inv hdrain
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hdrain
-  have hsyncProps : sSync.link = lFin ∧ sSync.ip = iFin ∧ sSync.last_now = st.last_now ∧
-      sSync.turn = st.turn ∧ sSync.link_due.val = min sSync.link.due.val sSync.link.arp_due.val := by
+  obtain ⟨hlEq, hiEq, hturnEq⟩ : sSync.link = lFin ∧ sSync.ip = iFin ∧ sSync.turn = st.turn := by
     rw [StackEffect.sync_link_due_eq] at hsync
-    by_cases hlt : lFin.due < lFin.arp_due
-    · rw [ite_eq_left hlt, ok.injEq] at hsync
-      subst hsync
-      have hltv : lFin.due.val < lFin.arp_due.val := hlt
-      exact ⟨rfl, rfl, rfl, rfl, by show lFin.due.val = min lFin.due.val lFin.arp_due.val; omega⟩
-    · rw [ite_eq_right hlt, ok.injEq] at hsync
-      subst hsync
-      have hge : ¬ (lFin.due.val < lFin.arp_due.val) := hlt
-      exact ⟨rfl, rfl, rfl, rfl, by show lFin.arp_due.val = min lFin.due.val lFin.arp_due.val; omega⟩
-  obtain ⟨hlEq, hiEq, hnowEq, hturnEq, hdueEq⟩ := hsyncProps
+    split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl, rfl⟩)
   have hrun := (StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) st.link st.ip ss st.last_now
     (lFin, iFin, ssFin)).1 hloop
   suffices ∀ {l0 : lm.State} {i0 : StackDriven.IpState im}
@@ -244,11 +206,9 @@ theorem drain_link_up_replays
            ⟨ssFin.tcp.host, fictionet_layer_tcp.PROTOCOL, ssFin.udp.udp, fictionet_layer_udp.PROTOCOL,
              st.turn, control.holder⟩,
            control.transportPending⟩ ∧
-        StackEffect.linkPull lLast st.last_now = ok (.Nothing, lFin) ∧
-        ssFin.tcp.host.too_big = u0.tcp.host.too_big ∧
-        ssFin.udp.udp.too_big = u0.udp.udp.too_big by
-    obtain ⟨lLast, hreach, hstop, htbT, htbU⟩ := this hrun rfl prior
-    refine ⟨lLast, ?_, ?_, hnowEq, hturnEq, hdueEq, htbT, htbU⟩
+        StackEffect.linkPull lLast st.last_now = ok (.Nothing, lFin) by
+    obtain ⟨lLast, hreach, hstop⟩ := this hrun rfl prior
+    refine ⟨lLast, ?_, ?_⟩
     · simpa [hiEq, hturnEq] using hreach
     · rwa [hlEq]
   intro l0 i0 u0 r hdrainRun
@@ -257,7 +217,7 @@ theorem drain_link_up_replays
     intro hr hreach
     simp only [Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl, rfl⟩ := hr
-    exact ⟨_, hreach, hpull, rfl, rfl⟩
+    exact ⟨_, hreach, hpull⟩
   | taken hpull _ _ =>
     intro _ _
     exact (LinkLayerTop.pull_ne_taken _ _ _ hpull).elim
@@ -272,45 +232,34 @@ theorem drain_link_up_replays
         ok (failure, ⟨l1, i2, control.networkPending⟩) :=
       chain_take_failed_v6 (ipTakes im) (ipTakes im).LayerInst lm.takes
         StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns im) hread
-    obtain ⟨hunbPair, htbUnbT, htbUnbU⟩ := pair_unblocked_socket_eq tcp udp st.turn control.holder htold
-    obtain ⟨hfail, htbT, htbU⟩ : (match (generalizing := false) failure with
+    have hunbPair := pair_unblocked_socket_eq tcp udp st.turn control.holder htold
+    have hfail : (match (generalizing := false) failure with
           | none => ok (socketPair u0 st.turn control.holder)
           | some hop => (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.failed_v6
-              (socketPair u0 st.turn control.holder) st.last_now hop) = ok (socketPair u1 st.turn control.holder) ∧
-        u1.tcp.host.too_big = u0.tcp.host.too_big ∧ u1.udp.udp.too_big = u0.udp.udp.too_big := by
+              (socketPair u0 st.turn control.holder) st.last_now hop) = ok (socketPair u1 st.turn control.holder) := by
       cases failure with
-      | none => cases Library.ok_inj hhanded; exact ⟨rfl, rfl, rfl⟩
-      | some hop =>
-        refine ⟨pair_failed_v6_socket_eq tcp udp st.turn control.holder hhanded, ?_⟩
-        obtain ⟨_, _, htcp, hudp, rfl⟩ := StackEffect.socket_failed_v6_iff.mp hhanded
-        exact ⟨tcp_failed_v6_keeps_too_big (tcpMem tcp) htcp, udp_failed_v6_keeps_too_big (udpMem udp) hudp⟩
+      | none => cases Library.ok_inj hhanded; rfl
+      | some hop => exact pair_failed_v6_socket_eq tcp udp st.turn control.holder hhanded
     have hstep := chain_pull_taken (transportsTakes (tcpMem tcp) (udpMem udp))
       (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
       (networkTakes lm im) (networkTold lm im) (transportsLearns (tcpMem tcp) (udpMem udp))
       (pending := control.transportPending) hnetPull hnetRead hfail hunbPair
-    obtain ⟨lLast, hreach', hstop, htbT', htbU'⟩ := ih hr (pullStep hreach hnetPull hstep)
-    exact ⟨lLast, hreach', hstop, htbT'.trans (htbUnbT.trans htbT), htbU'.trans (htbUnbU.trans htbU)⟩
+    exact ih hr (pullStep hreach hnetPull hstep)
 
 local notation "PullSocks" => sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses
 
-/-- The native report drain clears the TCP report flag, preserves path notices,
-and justifies the observed UDP quiet flag. -/
-theorem pull_transports_facts
+/-- Where the pulls leave UDP quiet, it owes no refusal and no datagram waits. -/
+theorem pull_transports_quiet
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {before after : PullSocks} {tick : U64}
-    (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) :
-    after.tcp.host.reports_owed = false ∧
-    after.tcp.host.too_big = before.tcp.host.too_big ∧
-    after.udp.udp.too_big = before.udp.udp.too_big ∧
-    (after.udp_quiet = true →
-      after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
+    (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) (quiet : after.udp_quiet = true) :
+    after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false := by
   obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
-  obtain ⟨_, _, tcpPull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
-  obtain ⟨_, owed, tooBig⟩ := tcp_pull_reports_to_run tcp tcpPull
-  rcases rest with ⟨free, waits, rfl⟩ | ⟨_, _, _, drain, rfl⟩
-  · exact ⟨owed, tooBig, rfl, fun _ => ⟨free, waits⟩⟩
-  · exact ⟨owed, tooBig, (udp_pull_all_to_run udp drain).2, fun quiet => by cases quiet⟩
+  obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  rcases rest with ⟨free, waits, rfl⟩ | ⟨_, _, _, _, rfl⟩
+  · exact ⟨free, waits⟩
+  · cases quiet
 
 #print axioms network_pull_nothing_of_link_pull
 end StackGlue.Poll

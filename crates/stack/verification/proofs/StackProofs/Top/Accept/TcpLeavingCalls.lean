@@ -296,7 +296,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
   | true =>
     obtain ⟨_, _, polled⟩ := reached.tcp_polled call (by cases call <;> first | rfl | cases polls)
     exact polled.leaving_kept entries laws p.storage.tcpMemory (reached.tcpTableKept table call).seated
-      (fun off _ _ slot => TcpTop.reports_none later.tcp.1 off slot) { kept with }
+      ⟨_, set_device_mtu_at _ _, later.tcp.1⟩ { kept with }
   | false =>
     cases on : call.onListener with
     | true =>

@@ -72,7 +72,7 @@ theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Socke
   obtain ⟨reads, table, next⟩ := st.copied storage addresses sources sync.stored sync.checks
   -- UDP's part of `unblocked`.
   have pair := (pair_unblocked_socket_eq tcp udp s.stack.turn initControl.holder
-    (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked)).1
+    (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked))
   change (do
     let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked _
     let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked checked

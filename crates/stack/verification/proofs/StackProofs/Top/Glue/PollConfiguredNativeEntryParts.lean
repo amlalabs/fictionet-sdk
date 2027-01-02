@@ -8,8 +8,7 @@ import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 
 /-! # What the pulls of a poll entry leave of the joined layers
 
-An arrival at Link that answers the same gives the same joined arrival. The report pulls of the transports keep what
-their calls keep. `Stack.drain_link_up` keeps every layer when Link has nothing to pull. -/
+An arrival at Link that answers the same gives the same joined arrival. `Stack.drain_link_up` keeps every layer when Link has nothing to pull. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -34,60 +33,6 @@ variable {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-
-theorem tcp_pull_steps_preserves
-    {deviceMtu : U32} {now : U64} {Inv : Layers → Prop}
-    {joined : Layers} {tOut : fictionet_layer_tcp.Tcp TM B G C O} {reports : List _}
-    (steps : TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst now joined.upper.first reports tOut)
-    (callStep : ∀ {j : Layers} {t' : fictionet_layer_tcp.Tcp TM B G C O} {rep},
-      Inv j →
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => none) deviceMtu).call
-        j.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), t') →
-      Inv { j with upper := { j.upper with first := t' } })
-    (inv : Inv joined) :
-    Inv { joined with upper := { joined.upper with first := tOut } } := by
-  generalize hStart : joined.upper.first = t0 at steps
-  induction steps generalizing joined with
-  | nil _ =>
-    cases hStart
-    exact inv
-  | @cons _ mid _ rep _ read _ ih =>
-    cases hStart
-    have hCall : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => none) deviceMtu).call
-        joined.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), mid) := by
-      dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
-      dsimp only [tcpTakesOf] at read
-      rw [read, Std.bind_ok]; rfl
-    have hMid := callStep inv hCall
-    exact ih (joined := { joined with upper := { joined.upper with first := mid } }) hMid rfl
-
-private theorem tcp_pull_run_steps_local
-    {tick : U64} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
-    (run : TcpPullRun tcp.fictionet_layer_tcpmemoryMemoryInst tick t t') :
-    ∃ reports, TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst tick t reports t' := by
-  induction run with
-  | stop read => exact ⟨[.Nothing], .cons read (.nil _)⟩
-  | step _ read _ ih =>
-    obtain ⟨_, rest⟩ := ih
-    exact ⟨_, .cons read rest⟩
-
-private theorem tcp_report_steps_by_rows_local
-    (law : RowsLawful TcpRows)
-    {tick : U64} {before after : fictionet_layer_tcp.Tcp TM B G C O} {reports : List _}
-    (steps : TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst tick before reports after) :
-    ∀ {other : C}, RowsAgree TcpRows before.rows other →
-      ∃ written, TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst tick { before with rows := other } reports
-        { after with rows := written } ∧
-        RowsAgree TcpRows after.rows written := by
-  induction steps with
-  | nil =>
-    intro other same
-    exact ⟨other, .nil _, same⟩
-  | cons read _ ih =>
-    intro other same
-    obtain ⟨written, pull, agreed⟩ := tcp_pull_rows law same read
-    obtain ⟨last, rest, kept⟩ := ih agreed
-    exact ⟨last, .cons pull rest, kept⟩
 
 /-- Replacing the initial Link state leaves the native drain return intact
 when the first pull has the same result. -/

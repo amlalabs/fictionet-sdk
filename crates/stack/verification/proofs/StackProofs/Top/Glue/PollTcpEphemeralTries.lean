@@ -94,7 +94,7 @@ theorem Asks.refused (asks : Asks laws config key cookieKey mtu issued nm ts)
     rwa [show tcpAtMtu one.host mtu = one.host by rw [← here], show tcpAtMtu host mtu = host by rw [← there]]
   obtain ⟨_, _, _, _, _, rel', first, second, last, none_⟩ := open_asked_refused rfl runs rel
     (StackEffect.tcpSockets_open_active_once_ran run)
-  obtain ⟨_, -, ran⟩ := tcp_open_active_once_calls (laws := laws) (opens := fun _ => True) laws.rows trivial run set
+  obtain ⟨_, -, ran⟩ := tcp_open_active_once_calls (laws := laws) (opens := fun _ => True) trivial run set
     may.wide
   obtain ⟨_, there⟩ := ran.1.related rel
   refine ⟨⟨⟨_, _, there⟩, ran.ran.mtu_set set, (closed.of_keeps first).of_keeps second⟩, first.trans second, ?_⟩

@@ -92,7 +92,7 @@ include laws tcpEntries
 theorem free_if_settled_settles {start : Nat} {slot : Usize}
     (run : sockets.tcp.TcpSockets.free_if_settled tcp one slot = ok two) : TcpRowsSettled tcp start one two := by
   obtain ⟨_, _, _, _, pull, settle, last⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp run
-  refine ⟨_, _, tcp_pull_reports_numbered laws pull, (tcp_pull_reports_to_run tcp pull).1.chosen laws,
+  refine ⟨_, _, tcp_pull_reports_numbered pull laws, tcp_pull_reports_chosen pull laws,
     (tcpSockets_pull_reports_metaEq tcpEntries pull).2.2, .single ⟨slot, ?_⟩, rfl, rfl⟩
   rcases last with ⟨rfl, rfl⟩ | ⟨rfl, _, _, lent, rfl⟩
   · exact ⟨_, settle, .inl ⟨rfl, rfl⟩⟩
@@ -114,11 +114,11 @@ theorem TcpTablePolled.settles {after : sockets.SocketSet TM UM TE B G C O UE U 
     | settled _ _ host entries settle =>
       obtain ⟨left, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
       obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-      refine ⟨_, left, (rows.trans (.of_rows (congrArg _ host))).trans (tcp_pull_reports_numbered laws pull),
+      refine ⟨_, left, (rows.trans (.of_rows (congrArg _ host))).trans (tcp_pull_reports_numbered pull laws),
         fun counted => ?_, (kept.entries.trans entries).trans (tcpSockets_pull_reports_metaEq tcpEntries pull).2.2,
         swept_settles walk, ?_⟩
       · have before := host ▸ kept.chosen laws counted
-        exact before.trans ((tcp_pull_reports_to_run tcp pull).1.chosen laws (before.counted counted))
+        exact before.trans (tcp_pull_reports_chosen pull laws (before.counted counted))
       · rcases last with ⟨_, is⟩ | ⟨_, _, _, _, is⟩ | ⟨_, _, is⟩ <;> rw [is] <;> exact ⟨rfl, rfl⟩
 
 end

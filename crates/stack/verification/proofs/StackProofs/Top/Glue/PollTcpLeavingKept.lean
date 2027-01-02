@@ -120,33 +120,38 @@ theorem TcpSocketsPolled.leaving_kept {reads : U64} (moved : TcpSocketsPolled tc
     exact ⟨fun off => (nomatch touched.symm.trans off), fun off i leaves =>
       kept.gone (moved.pending off) i (leaving_of_meta tcpEntries moved.entries leaves)⟩
 
+variable {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+  {cookieKey : Option TcpCookieKey} {mtu : U32} {log : List TcpLayerTopJoin.TcpSettleEv}
+  {events : List TcpLayerTopJoin.LayerEvSettle}
+
 /-- The sweep that ends a poll. -/
 theorem finish_egress_poll_leaving (memory : TcpMemoryLaws tcp) {swept : Bool}
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after))
     (seated : TcpSeated tcp after.tcp)
-    (told : after.tcp.host.reports_owed = false → ∀ i row, SlotSome Mem after.tcp.host i row →
-      row.reports.pending = false)
+    (rel : ∃ sized, fictionet_layer_tcp.Tcp.set_device_mtu Mem after.tcp.host mtu = ok sized ∧
+      TcpTop.TcpRel Mem laws config key cookieKey mtu sized log events)
     (kept : TcpLeavingKept tcp before.tcp) : TcpLeavingKept tcp after.tcp := by
   cases finish_egress_poll_ended tcpEntries sweep with
   | untouched _ same => exact same ▸ kept
   | unasked off _ entries => exact .of_none fun i leaves => kept.gone off i (leaving_of_meta tcpEntries entries leaves)
   | settled touched pending _ _ settle =>
-    have marks := finish_egress_poll_bookkeeping laws.rows sweep
-    exact ⟨fun _ => settle_pending_left laws tcpEntries memory settle (told (tcp_settle_pending_reports laws memory settle)),
+    have marks := finish_egress_poll_bookkeeping sweep
+    obtain ⟨_, none_⟩ := tcp_settle_pending_none laws memory settle
+    exact ⟨fun _ => settle_pending_left laws tcpEntries memory settle none_ rel,
       fun off => seated.none_leaving (marks.pendingWake touched pending off).1⟩
 
 /-- A poll. -/
 theorem TcpTablePolled.leaving_kept {reads : U64} (moved : TcpTablePolled tcp udp reads one after)
     (memory : TcpMemoryLaws tcp)
     (seated : TcpSeated tcp after.tcp)
-    (told : after.tcp.host.reports_owed = false → ∀ i row, SlotSome Mem after.tcp.host i row →
-      row.reports.pending = false)
+    (rel : ∃ sized, fictionet_layer_tcp.Tcp.set_device_mtu Mem after.tcp.host mtu = ok sized ∧
+      TcpTop.TcpRel Mem laws config key cookieKey mtu sized log events)
     (kept : TcpLeavingKept tcp one) : TcpLeavingKept tcp after.tcp := by
   cases moved with
   | polled phases => exact phases.leaving_kept tcpEntries laws kept
   | swept phases sweep same_ =>
-    rw [same_] at seated told ⊢
-    exact finish_egress_poll_leaving tcpEntries laws memory sweep seated told (phases.leaving_kept tcpEntries laws kept)
+    rw [same_] at seated rel ⊢
+    exact finish_egress_poll_leaving tcpEntries laws memory sweep seated rel (phases.leaving_kept tcpEntries laws kept)
 
 #print axioms TcpTablePolled.leaving_kept
 

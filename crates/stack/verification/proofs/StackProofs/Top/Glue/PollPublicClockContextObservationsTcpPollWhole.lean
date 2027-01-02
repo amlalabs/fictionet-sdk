@@ -160,13 +160,11 @@ theorem TcpTablePolled.finished
 /-- A table whose clock is at `reads` stays there. -/
 theorem TcpTablePolled.clock {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {after : Socks}
     (moved : TcpTablePolled tcp udp reads before after)
-    (tcpRows : RowsLawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (at_ : before.now = reads) : after.tcp.now = reads := by
   cases moved with
   | polled kept => exact kept.clock at_
   | swept kept sweep same =>
-    rw [same]; exact (finish_egress_poll_bookkeeping tcpRows sweep).nowKept.trans (kept.clock at_)
+    rw [same]; exact (finish_egress_poll_bookkeeping sweep).nowKept.trans (kept.clock at_)
 
 /-- The count of named sockets is still the number of tags, and with none named and nothing pending
 the TCP layer has no deadline. -/
@@ -252,6 +250,6 @@ theorem public_poll_sets_tcp_clock
       ok (answer, out.toTuple)) :
     out.sockets.tcp.now = out.ifaceState.stack.last_now :=
   let ⟨_, _, _, moved⟩ := public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned
-  moved.clock tcpRows rfl
+  moved.clock rfl
 
 end StackGlue.Poll

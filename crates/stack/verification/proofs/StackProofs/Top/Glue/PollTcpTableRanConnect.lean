@@ -31,14 +31,14 @@ local notation "OpenAnswer" => core.result.Result fictionet_interface_streams.tc
 local notation "HostCalls" => List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)
 
 /-- `open_active_once` makes the host calls `tcpAskOpenCalls` names. -/
-theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
+theorem tcp_open_active_once_calls {ts ts' : TcpSocks} {at_ : Usize}
     {ends : sockets.tcp_calls.Active} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_active_once tcp ts at_ ends = ok (result, ts'))
     (set : ts.host.device_mtu = mtu)
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu) :
     ∃ calls, tcpAskOpenCalls tcp ts (activeOpen at_ ends) = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
-  tcp_ask_open_calls law (fun _ kept called => .of_open_active (kept.trans set) v6 asked called)
+  tcp_ask_open_calls (fun _ kept called => .of_open_active (kept.trans set) v6 asked called)
     (StackEffect.tcpSockets_open_active_once_ran run)
 
 /-- `retry_ephemeral` makes a try for each ephemeral port. -/
@@ -69,7 +69,7 @@ def tcpRetryEphemeralCalls (ts : TcpSocks) (at_ : Usize) (ends : sockets.tcp_cal
 partial_fixpoint
 
 /-- The tries of `retry_ephemeral` make the host calls `tcpRetryEphemeralCalls` names. -/
-private theorem tcp_retry_ephemeral_calls (law : RowsLawful TcpRows) {at_ : Usize} (asked : opens at_)
+private theorem tcp_retry_ephemeral_calls {at_ : Usize} (asked : opens at_)
     {ts ts' : TcpSocks} {ends : sockets.tcp_calls.Active} {tries : U32} {result : OpenAnswer}
     (ran : EphemeralTries tcp at_ ts ends tries result ts') (set : ts.host.device_mtu = mtu)
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu) :
@@ -81,12 +81,12 @@ private theorem tcp_retry_ephemeral_calls (law : RowsLawful TcpRows) {at_ : Usiz
     unfold tcpRetryEphemeralCalls
     simp only [counted, Std.bind_ok, eq_false done, ↓reduceIte]
   | last counted less drawn add opened free =>
-    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) law asked opened set v6
+    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) asked opened set v6
     refine ⟨first, ?_, ran⟩
     unfold tcpRetryEphemeralCalls
     simp only [counted, Std.bind_ok, eq_true less, ↓reduceIte, drawn, add, named, opened, free, Bool.false_eq_true]
   | more counted less drawn add opened _ ih =>
-    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) law asked opened set v6
+    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) asked opened set v6
     obtain ⟨rest, restNamed, ran2⟩ := ih (ran.ran.mtu_set set) v6
     refine ⟨first ++ rest, ?_, ran.trans ran2⟩
     unfold tcpRetryEphemeralCalls
@@ -105,7 +105,7 @@ def tcpOpenActiveCalls (ts : TcpSocks) (at_ : Usize) (ends : sockets.tcp_calls.A
   else ok first
 
 /-- `open_active` makes the host calls `tcpOpenActiveCalls` names. -/
-private theorem tcp_open_active_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
+private theorem tcp_open_active_calls {ts ts' : TcpSocks} {at_ : Usize}
     {ends : sockets.tcp_calls.Active} {drawn : Bool} {result : OpenAnswer} (asked : opens at_)
     (set : ts.host.device_mtu = mtu)
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu)
@@ -113,10 +113,10 @@ private theorem tcp_open_active_calls (law : RowsLawful TcpRows) {ts ts' : TcpSo
     ∃ calls, tcpOpenActiveCalls tcp ts at_ ends drawn = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   obtain ⟨_, _, once, rest⟩ := StackEffect.tcpSockets_open_active_ran run
-  obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) law asked once set v6
+  obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) asked once set v6
   rcases rest with ⟨no, rfl, rfl⟩ | ⟨rfl, rfl, tries⟩
   · exact ⟨first, by simp only [tcpOpenActiveCalls, named, once, Std.bind_ok, no, Bool.false_eq_true, ↓reduceIte], ran⟩
-  · obtain ⟨rest, restNamed, ran2⟩ := tcp_retry_ephemeral_calls (laws := laws) law asked tries (ran.ran.mtu_set set) v6
+  · obtain ⟨rest, restNamed, ran2⟩ := tcp_retry_ephemeral_calls (laws := laws) asked tries (ran.ran.mtu_set set) v6
     exact ⟨first ++ rest, by simp only [tcpOpenActiveCalls, named, once, Std.bind_ok, tcpEndsTaken, Bool.and_self,
       ↓reduceIte, restNamed], ran.trans ran2⟩
 
@@ -212,7 +212,7 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
       exact ⟨.nil _, .inr set, rfl⟩
     have v6 (a) (there : remote.address = .V6 a) : TcpProtoSpec.HostCalls.tcpV6Device mtu :=
       .inr (device ▸ tcp_active_ends_v6 chosen a there)
-    obtain ⟨second, secondNamed, ran2⟩ := tcp_open_active_calls (laws := laws) law (asked at_ row) set v6 open_
+    obtain ⟨second, secondNamed, ran2⟩ := tcp_open_active_calls (laws := laws) (asked at_ row) set v6 open_
     have ran := (ran1.trans widened).trans ran2
     rw [List.append_nil] at ran
     cases opened with

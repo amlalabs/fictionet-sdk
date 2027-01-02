@@ -107,4 +107,22 @@ theorem takes_pull_report_progress
         pendingReportCount mem passed + reportCount kept at delta
       omega
 
+/-- After a pull that found nothing, no report is owed. -/
+theorem pull_nothing_owed (law : Machines.Storage.RowsLawful (rows mem)) {s next : Tcp M B E R O} {now : U64}
+    (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
+      mem s now = ok (.Nothing, next)) : next.reports_owed = false := by
+  have native := read
+  rw [takes_pull_spec] at native
+  cases owed : s.reports_owed with
+  | false =>
+    rw [ite_eq_right (by simp [owed])] at native
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj native
+    exact owed
+  | true =>
+    rw [ite_eq_left owed, TcpEffect.Tcp.pull_report_eq] at native
+    obtain ⟨count, counted, _⟩ := Library.bind_ok_inv native
+    obtain ⟨_, _, again, -, ⟨-, none_⟩ | ⟨_, rfl, -⟩⟩ := takes_pull_report_progress mem law s now (count := count)
+      (by rw [← counted]; split <;> rfl) <;> cases Library.ok_inj (again.symm.trans read)
+    exact none_
+
 end TcpLayerTopClosePull

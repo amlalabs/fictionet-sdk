@@ -55,10 +55,10 @@ private theorem TcpTableStands.step (kept : TcpTableStands p m ss.tcp) (step : L
       live.numbered_listen ready.entries numbered names run, ready.call names (tcp_listen_kept entries run)⟩
   | release names run =>
     exact ⟨live.ran (public_tcp_release_ran rows memory run), live.numbered_release_tcp ready.entries numbered names run,
-      ready.release_tcp entries rows names run⟩
+      ready.release_tcp entries names run⟩
   | remove names run =>
     exact ⟨live.ran (public_tcp_remove_ran rows memory run), live.numbered_remove_tcp numbered run,
-      ready.remove_tcp entries rows names run⟩
+      ready.remove_tcp entries names run⟩
 
 /-- A fact that each step keeps, of a table that stands, is there after the call. -/
 theorem TcpTableStands.listener {I : p.Sockets → Prop} (kept : TcpTableStands p m ss.tcp)

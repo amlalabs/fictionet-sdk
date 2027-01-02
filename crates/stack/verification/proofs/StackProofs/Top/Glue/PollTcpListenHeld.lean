@@ -65,7 +65,7 @@ theorem tcp_listen_refused {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key 
       exact .inl (tcp_open_passive_held rel stands first)
     · exact .inr ⟨closed, still⟩
   · have open_ : state ≠ .Closed := by rw [← is, waits.mp rfl]; nofun
-    obtain ⟨_, -, ran⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) laws.rows trivial first
+    obtain ⟨_, -, ran⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) trivial first
     obtain ⟨_, -, ran'⟩ := tcp_abort_before_open_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) laws.rows
       aborted
     obtain ⟨_, rel'⟩ := (ran.trans ran').1.related rel

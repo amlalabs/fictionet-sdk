@@ -25,23 +25,6 @@ variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem pull_reports_keeps_marks {ts out : sockets.tcp.TcpSockets TM TE B G C O} {tick : U64} {pulled : Bool}
-    (run : sockets.tcp.TcpSockets.pull_reports tcp ts tick = ok (pulled, out)) :
-    out.touched = ts.touched ∧ out.reported = ts.reported := by
-  obtain ⟨_, reads, rest⟩ := tcp_pull_report_reads tcp run
-  clear run rest
-  induction reads with
-  | last => exact ⟨rfl, rfl⟩
-  | step _ one _ ih =>
-    obtain ⟨pulled, _, _, same⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
-    rcases pulled with (_ | _ | _) | _ | _
-    case Up.Report =>
-      obtain ⟨_, _, _, rfl⟩ := StackEffect.tcpSockets_keep_report_iff.mp same.2
-      exact ih
-    all_goals
-      obtain ⟨_, rfl⟩ := same
-      exact ih
-
 /-! ### The rest of a pull phase -/
 
 theorem sync_sockets_slow_kept {s : ifaceOn! lm im} {before after : Socks}

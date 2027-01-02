@@ -28,7 +28,7 @@ theorem PublicReached.poll_egress_sets_tcp_clock (reached : PublicReached p befo
       before.sockets = ok (answer, after.toTuple)) :
     after.sockets.tcp.now = after.ifaceState.stack.last_now :=
   let ⟨_, _, _, moved⟩ := reached.poll_egress_polled ran
-  moved.clock p.storage.tcpLayer.rows rfl
+  moved.clock rfl
 
 theorem PublicReached.poll_ingress_single_sets_tcp_clock (reached : PublicReached p before m)
     {answer : iface.PollIngressSingleResult}
@@ -36,13 +36,13 @@ theorem PublicReached.poll_ingress_single_sets_tcp_clock (reached : PublicReache
       before.sockets = ok (answer, after.toTuple)) :
     after.sockets.tcp.now = after.ifaceState.stack.last_now :=
   let ⟨_, _, _, moved⟩ := reached.poll_ingress_single_polled ran
-  moved.clock p.storage.tcpLayer.rows rfl
+  moved.clock rfl
 
 theorem PublicReached.tell_ip_addrs_sets_tcp_clock (reached : PublicReached p before m) {next : p.Iface}
     {nextSockets : p.Sockets}
     (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets =
       ok (next, nextSockets)) : nextSockets.tcp.now = next.stack.last_now :=
-  (reached.tell_ip_addrs_polled _ ran).clock p.storage.tcpLayer.rows rfl
+  (reached.tell_ip_addrs_polled _ ran).clock rfl
 
 #print axioms PublicReached.poll_sets_tcp_clock
 #print axioms PublicReached.poll_egress_sets_tcp_clock

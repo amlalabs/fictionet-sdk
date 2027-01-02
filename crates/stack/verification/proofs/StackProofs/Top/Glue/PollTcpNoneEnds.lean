@@ -65,7 +65,7 @@ theorem tell_ip_addrs_none_ends
   · obtain ⟨_, _, failed, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
     exact held.trans (.of_failed (now := s.stack.last_now) laws failed)
   · exact TcpPhaseFrame.pull_transports_of (I := fun table => NoneEnds Mem before.tcp.host table.host) run held
-      (fun pulled held => held.trans ((tcp_pull_reports_to_run tcp pulled).1.none_ends laws)) fun held _ is _ => is ▸ held
+      (fun pulled held => held.trans (tcp_pull_reports_none_ends pulled laws)) fun held _ is _ => is ▸ held
 
 #print axioms tell_ip_addrs_none_ends
 

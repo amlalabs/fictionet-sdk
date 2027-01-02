@@ -28,15 +28,6 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-/-- A report one of the two transports handed up. -/
-inductive TransportReport where
-  | tcp (notice : TcpNotice)
-  | udp (report : Ab)
-
-/-- The native order: TCP's reports, then UDP's. -/
-def transportReports (tcp : List TcpNotice) (udp : List Ab) : List TransportReport :=
-  tcp.map .tcp ++ udp.map .udp
-
 /-- The two calls inside one native `pull_transports` from `before` to `after`.
 `middle` is TCP's table after its last read. -/
 inductive TransportPullCalls (tcp : sockets.TcpMemory TM TE B G C O)
@@ -65,16 +56,16 @@ inductive TransportPullCalls (tcp : sockets.TcpMemory TM TE B G C O)
 theorem socket_pull_transports_calls {before after : Sockets} {tick : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) :
     ∃ tcpReads middle,
-      TcpPullReportReads tcp tick before.tcp tcpReads middle ∧ middle.host.reports_owed = false ∧
+      TcpPullReportReads tcp tick before.tcp tcpReads middle ∧
       TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst tick before.tcp.host
         (tcpReads.map (fun r => .Up r.1) ++ [.Nothing]) after.tcp.host ∧
       TransportPullCalls tcp udp tick before tcpReads middle after.udp_quiet after := by
   obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
   obtain ⟨_, middle, tcpRun, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
-  obtain ⟨reads, native, rfl, owed, steps⟩ := tcp_pull_report_reads tcp tcpRun
+  obtain ⟨reads, native, rfl, steps⟩ := tcp_pull_report_reads tcp tcpRun
   rcases rest with ⟨idle, empty, rfl⟩ | ⟨asked, _, _, drain, rfl⟩
-  · exact ⟨reads, middle, native, owed, steps, .quiet idle empty⟩
-  · exact ⟨reads, middle, native, owed, steps, .drained drain asked⟩
+  · exact ⟨reads, middle, native, steps, .quiet idle empty⟩
+  · exact ⟨reads, middle, native, steps, .drained drain asked⟩
 
 #print axioms socket_pull_transports_calls
 end StackGlue.Poll

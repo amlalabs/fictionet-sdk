@@ -51,7 +51,7 @@ theorem TcpTableLive.open_refused (live : TcpTableLive p m one) (call : fictione
     exact ⟨answer, next, run⟩
   unfold sockets.tcp_calls.TcpSockets.open_refused
   obtain ⟨pulled, after, pulls, live'⟩ := live.pull_reports one.now
-  obtain ⟨answer, host, ran⟩ := again after live' (tcp_pull_reports_keeps_mtu p.storage.tcpLayer.rows pulls)
+  obtain ⟨answer, host, ran⟩ := again after live' (tcp_pull_reports_keeps_mtu pulls)
   cases error
   case InsufficientResources =>
     simp only [pulls, ran, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -67,7 +67,7 @@ theorem TcpTableLive.open_passive (live : TcpTableLive p m one) (at_ : Usize) (p
   suffices returns : ∃ answer next, sockets.tcp_calls.TcpSockets.open_passive p.tcp one at_ port bound =
       ok (answer, next) by
     obtain ⟨answer, next, run⟩ := returns
-    exact ⟨answer, next, run, live.ran (opens := fun _ => True) (tcp_open_passive_ran p.storage.tcpLayer.rows trivial run)⟩
+    exact ⟨answer, next, run, live.ran (opens := fun _ => True) (tcp_open_passive_ran trivial run)⟩
   unfold sockets.tcp_calls.TcpSockets.open_passive
   obtain ⟨answer, host, ran⟩ := live.host_call one.now (.OpenPassive at_ port bound) nofun nofun
   have after : TcpTableLive p m { one with host } :=

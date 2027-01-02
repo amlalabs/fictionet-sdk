@@ -27,6 +27,14 @@ def AnyMtu (call : Tcp M B R W O → Result (α × Tcp M B R W O)) : Prop :=
           let next' ← Tcp.set_device_mtu mem next mtu
           ok (answer, next'))
 
+/-- The call answers the same where the MTU was set. -/
+theorem AnyMtu.ran {call : Tcp M B R W O → Result (α × Tcp M B R W O)} (any : AnyMtu mem call) {there : Tcp M B R W O}
+    (set : Tcp.set_device_mtu mem host mtu = ok there) {answer : α} (run : call host = ok (answer, next)) :
+    ∃ last, call there = ok (answer, last) := by
+  have same := any host mtu
+  rw [set, run, bind_ok, bind_ok, uncurry_apply_pair, TcpEffect.Tcp.set_device_mtu_eq, bind_ok] at same
+  exact ⟨_, same⟩
+
 /-- A host that has the MTU has it after the call. -/
 theorem AnyMtu.keeps {call : Tcp M B R W O → Result (α × Tcp M B R W O)} {answer : α} (any : AnyMtu mem call)
     (has : Tcp.set_device_mtu mem host mtu = ok host) (ran : call host = ok (answer, next)) :

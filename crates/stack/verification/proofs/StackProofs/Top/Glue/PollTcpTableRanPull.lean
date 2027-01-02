@@ -250,17 +250,11 @@ theorem tcp_pull_reports_host_ran {ts ts' : TcpSocks} {now : U64} {pulled : Bool
   let ⟨calls, _, ran, _⟩ := tcp_reports_taken_calls (StackEffect.tcpSockets_pull_reports_taken run)
   ⟨calls, ran⟩
 
-private theorem TcpPullSteps.keeps_mtu {now : U64} {host last : Tcp TM B G C O} {reports}
-    (steps : TcpPullSteps TcpMem now host reports last) : last.device_mtu = host.device_mtu := by
-  induction steps with
-  | nil _ => rfl
-  | cons pull _ ih => exact ih.trans (any_mtu_keeps (TcpTop.pull_any_mtu (mem := TcpMem) now) pull)
-
-theorem tcp_pull_reports_keeps_mtu (law : RowsLawful TcpRows)
-    {ts ts' : TcpSocks} {now : U64} {pulled : Bool}
+theorem tcp_pull_reports_keeps_mtu {ts ts' : TcpSocks} {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (pulled, ts')) :
-    ts'.host.device_mtu = ts.host.device_mtu := by
-  obtain ⟨_, _, steps, _⟩ := tcp_pull_reports_rows law (Machines.Storage.RowsAgree.refl _ ts.host.rows) run
-  exact steps.keeps_mtu
+    ts'.host.device_mtu = ts.host.device_mtu :=
+  (StackEffect.reports_taken_keep
+    (fun kept pull => (any_mtu_keeps (TcpTop.pull_any_mtu (mem := TcpMem) now) pull).trans kept)
+    (StackEffect.tcpSockets_pull_reports_taken run) rfl).1
 
 end StackGlue.Poll

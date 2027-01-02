@@ -86,15 +86,15 @@ theorem public_tcp_reports_ran {p : PublicProfile} {before : p.State} {told : p.
       (before.withSockets told) := by
   obtain ⟨more, read, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
   intro m at_ synced
-  obtain ⟨_, kept, some_, _, steps⟩ := tcp_pull_report_reads p.tcp reports
-  obtain ⟨touched, reported⟩ := pull_reports_keeps_marks reports
+  obtain ⟨_, kept, some_, steps⟩ := tcp_pull_report_reads p.tcp reports
+  have same := StackEffect.reports_taken_frame (StackEffect.tcpSockets_pull_reports_taken reports)
   refine at_.tcpRan (next := { read with touched := read.touched || more, reported := read.reported || more })
     synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_
   swap
   · exact List.append_nil (tcpHostEvents _) ▸ kept.reported.trans (.of_entries rfl)
   rintro (mark | tells)
   · refine SocketMarksKept.marked ?_ mark
-    cases more <;> exact ⟨id, by simp [touched], by simp [reported]⟩
+    cases more <;> exact ⟨id, by rw [same]; simp, by rw [same]; simp⟩
   · obtain rfl : more = true := by simp [some_, pullCalls_tell tells]
     exact .inr ⟨Bool.or_true _, Bool.or_true _⟩
 
@@ -114,8 +114,7 @@ theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   · refine PublicSyncedStep.then (fun a b => ⟨a.1.trans b.1, b.2.trans a.2⟩) (public_tcp_reports_ran tell)
       (sweep (mid := before.withSockets mid) run ?_)
     obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell
-    obtain ⟨_, _, _, _, _, _, now_, _⟩ := tcp_pull_reports_rows p.storage.tcpLayer.rows (.refl _ _) reports
-    exact now_.trans clocked
+    exact (congrArg (·.now) (StackEffect.reports_taken_frame (StackEffect.tcpSockets_pull_reports_taken reports))).trans clocked
   · exact sweep run clocked
 
 /-- The sweep with the TCP table set to the clock of the stack. That clock is no part of the layer. -/

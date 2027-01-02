@@ -1,6 +1,5 @@
 import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Top.Glue.PollReceiveUpperEffects
-import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen

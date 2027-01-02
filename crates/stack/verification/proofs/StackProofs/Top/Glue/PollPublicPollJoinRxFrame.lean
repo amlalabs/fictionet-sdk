@@ -127,7 +127,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       obtain ⟨_, heard, pair, _⟩ := (publicTransports_lawful (m := m) (T := before.ifaceState.stack.last_now)
         (public_udp_lawful_since p)).unblocked ⟨at_.transports synced initControl, fromBelow_nil (P := TcpHears False)⟩
       obtain rfl := Library.ok_inj (heard.symm.trans
-        (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
+        (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told))
       have old := at_.link_arp_at from_ rel
       obtain ⟨es, linkNext, linkNorm, linkStamped, keeps, places⟩ := over.linkWentWithArpRecord at_.lower.medium from_ rel
       have new : LinkArpAt m.base (unlimitedStack stack).link (m.linkLog ++ es) := fun eth =>

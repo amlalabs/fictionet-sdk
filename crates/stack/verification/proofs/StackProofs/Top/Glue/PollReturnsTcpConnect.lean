@@ -40,7 +40,7 @@ private theorem TcpTableLive.open_active_once (live : TcpTableLive p m one) (set
     obtain ⟨answer, next, run⟩ := (live.ran step).open_refused (.OpenActive at_ ends.local.address ends.local.port
       ends.remote.address ends.remote.port) (fun two live kept =>
         live.open_active (kept.trans (step.mtu_set set)) _ _ _ _ _ _ v6) error
-    exact ⟨answer, next, run, step.trans (tcp_open_refused_ran p.storage.tcpLayer.rows
+    exact ⟨answer, next, run, step.trans (tcp_open_refused_ran
       (fun _ kept called => .of_open_active (kept.trans (step.mtu_set set)) v6 trivial called) run)⟩
   | Named _ | Taken | Received _ | Status _ => exact ⟨_, _, rfl, step⟩
 

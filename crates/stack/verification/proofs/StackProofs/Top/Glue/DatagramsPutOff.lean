@@ -142,7 +142,7 @@ theorem pull_all (put : DatagramsPutOff p t Q us) {now : U64} {handed : Bool}
 theorem pull {now : U64} {Q : U64 → Address → Address → U8 → Prop} (put : ∀ t : U64, DatagramsPutOff p t.val (Q t) ss.udp)
     (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) (t : U64) :
     DatagramsPutOff p t.val (fun source destination tos => now = t ∧ Q t source destination tos) after.udp := by
-  obtain ⟨_, _, -, -, -, calls⟩ := socket_pull_transports_calls run
+  obtain ⟨_, _, -, -, calls⟩ := socket_pull_transports_calls run
   generalize after.udp_quiet = quiet at calls
   cases calls with
   | drained pulled _ => exact ((put t).pull_all pulled).weaker fun _ _ _ => .imp_left UScalar.eq_of_val_eq

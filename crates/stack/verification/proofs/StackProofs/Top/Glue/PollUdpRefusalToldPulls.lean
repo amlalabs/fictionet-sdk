@@ -37,7 +37,7 @@ theorem pull_all_told {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr} {tic
 
 theorem pull_transports_told {before after : Socks} {tick : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp before tick = ok after) : after.udp.udp.send_error = none := by
-  obtain ⟨_, _, _, _, _, calls⟩ := socket_pull_transports_calls run
+  obtain ⟨_, _, _, _, calls⟩ := socket_pull_transports_calls run
   generalize after.udp_quiet = quiet at calls
   cases calls with
   | quiet idle _ => exact idle

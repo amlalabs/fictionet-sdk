@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpReportRows
+import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.Tcp.FlushRowReset
 
 /-! Row-agreement congruence for `Tcp.flush_row_reset`, and the steps that pull TCP's reports. -/

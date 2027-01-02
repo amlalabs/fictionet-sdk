@@ -27,7 +27,7 @@ def PublicUdpAboveSince (m : PublicModel p) (h : List PublicUdpHistoryItem)
 theorem PublicUdpAboveSince.pull {m : PublicModel p} {h : List PublicUdpHistoryItem}
     {u next : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {now : U64} {report}
     (since : PublicUdpAboveSince m h u)
-    (run : (udpLayerTakes p.udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (report, next)) :
+    (run : (StackDriven.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (report, next)) :
     PublicUdpAboveSince m (h ++ pulled report) next := by
   obtain ⟨answer, _, again, after⟩ := (public_udp_lawful m).pull now trivial since.1
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans run)

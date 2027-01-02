@@ -39,7 +39,7 @@ theorem TcpReportsKept.written {entries : Slice sockets.TcpEntry} {back : Slice 
 
 /-- One pull that handed `notice` up. -/
 theorem TcpReportsKept.pulled {now : U64} {notice : TcpNotice}
-    (read : (tcpLayerTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).pull before.host now = ok (.Up notice, after.host))
+    (read : (TcpLayerTopInv.tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).pull before.host now = ok (.Up notice, after.host))
     (one : sockets.tcp.TcpSockets.pull_one p.tcp before now = ok (true, after)) :
     TcpReportsKept before after (tcpHostEvents (pullCalls [.Up notice])) := by
   obtain ⟨_, _, pull, told⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
@@ -194,7 +194,7 @@ theorem finish_egress_poll_ran (mtu : U32) {ss out : p.Sockets} {swept : Bool}
       refine ⟨rfl, left, ?_⟩
       obtain ⟨left, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
       obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-      obtain ⟨reads, read, some_, _, pulls⟩ := tcp_pull_report_reads p.tcp pull
+      obtain ⟨reads, read, some_, pulls⟩ := tcp_pull_report_reads p.tcp pull
       obtain ⟨_, settles, swept⟩ := swept_ran (mtu := mtu) (now := ss.tcp.now) walk
       obtain ⟨host, entries⟩ : ts.host = left.host ∧ ts.entries = left.entries := by
         rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩

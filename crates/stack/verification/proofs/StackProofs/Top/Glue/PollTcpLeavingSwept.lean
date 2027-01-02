@@ -8,8 +8,8 @@ import TcpLayer.Top.Join.SettleOthers
 
 /-! # A row that still leaves after a sweep has something left
 
-`TcpLeavingLeft`: no row that its socket left is over (`TcpTop.RowOver`). It holds after `settle_pending` where no row
-has a report to pull (`settle_pending_left`): the sweep asked each such row once, and nothing wrote it after that. -/
+`TcpLeavingLeft`: no row that its socket left is over (`TcpTop.RowOver`). It holds after `settle_pending` where TCP
+has no report (`settle_pending_left`): the sweep asked each such row once, and nothing wrote it after that. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -126,12 +126,19 @@ private theorem settle_pending_settled (memory : TcpMemoryLaws tcp) {reported : 
   rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
     exact (swept_left laws tcpEntries memory walk count left slot).2.2 (Nat.zero_le _)
 
+variable {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+  {cookieKey : Option TcpCookieKey} {mtu : U32} {log : List TcpLayerTopJoin.TcpSettleEv}
+  {events : List TcpLayerTopJoin.LayerEvSettle}
+
 theorem settle_pending_left (memory : TcpMemoryLaws tcp) {reported : Bool}
     (run : sockets.tcp.TcpSockets.settle_pending tcp s = ok (reported, b))
-    (told : ∀ i row, SlotSome Mem b.host i row → row.reports.pending = false) : TcpLeavingLeft tcp b := by
+    {now : U64} (none_ : TcpTop.pull Mem b.host now = ok (.Nothing, b.host))
+    (rel : ∃ sized, fictionet_layer_tcp.Tcp.set_device_mtu Mem b.host mtu = ok sized ∧
+      TcpTop.TcpRel Mem laws config key cookieKey mtu sized log events) : TcpLeavingLeft tcp b := by
   intro i row left slot
   obtain ⟨_, _, settled, held⟩ := settle_pending_settled laws tcpEntries memory run left slot
-  exact settled.left laws held (told i row slot)
+  obtain ⟨_, set, rel⟩ := rel
+  exact settled.left laws held rel set none_ slot
 
 /-- Where a row takes its memory at an open, one that still leaves and is in TIME-WAIT has none. -/
 theorem settle_pending_bare (memory : TcpMemoryLaws tcp) (gives : tcp.AT_OPEN = ok true) {reported : Bool}

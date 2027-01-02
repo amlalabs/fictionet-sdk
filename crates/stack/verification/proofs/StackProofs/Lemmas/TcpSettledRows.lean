@@ -1,9 +1,10 @@
 import StackProofs.Lemmas.TcpSettleAsked
 import TcpLayer.Top.Calls.MemoryFitted
-import TcpLayer.Top.Calls.RowOver
+import TcpLayer.Top.Calls.SettleKept
 import TcpLayer.Top.Calls.SettledPlaces
 import TcpLayer.Top.Join.SeatsKept
 import TcpLayer.Top.Join.SettledTwice
+import TcpLayer.Top.Wake.Rests
 
 /-! # What a settlement of the table does to the rows of TCP -/
 
@@ -88,12 +89,18 @@ theorem TcpSettled.zero (freed : did = true) {row} (slot : SlotSome Mem next at_
   exact (settle_numbers (memoryOf := fun _ => none) (sizes := none) (opens := fun _ => False) laws settle).2 freed rfl row slot
 
 omit memory settled in
-/-- A row that is not made free has something left, or a report to pull. -/
-theorem TcpSettled.left (settled : TcpSettled tcp host at_ false next) {row} (slot : SlotSome Mem next at_ row)
-    (told : row.reports.pending = false) : ¬ TcpTop.RowOver row := by
+/-- A row that is not made free, and that stands where TCP has no report, has something left. -/
+theorem TcpSettled.left {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {mtu : U32} {log : List TcpSettleEv} {events : List LayerEvSettle}
+    {later there last : fictionet_layer_tcp.Tcp TM B G C O} {now : U64} {row : fictionet_layer_tcp.conn.Conn B G}
+    (settled : TcpSettled tcp host at_ false next) (slot : SlotSome Mem next at_ row)
+    (rel : TcpTop.TcpRel Mem laws config key cookieKey mtu there log events)
+    (set : fictionet_layer_tcp.Tcp.set_device_mtu Mem later mtu = ok there)
+    (none_ : TcpTop.pull Mem later now = ok (.Nothing, last)) (held : SlotSome Mem later at_ row) :
+    ¬ TcpTop.RowOver row := by
   obtain ⟨_, settle⟩ := settled
   obtain rfl := TcpTop.settle_same settle
-  exact (TcpTop.settle_left (memoryOf := fun _ => none) (sizes := none) laws settle trivial trivial slot).2 told
+  exact TcpTop.settle_kept_left (memoryOf := fun _ => none) (sizes := none) rel set none_ held settle trivial trivial slot
 
 /-- Where a row takes its memory at an open, the row that is made free has none, and no row gets any. -/
 theorem TcpSettled.bare (gives : tcp.AT_OPEN = ok true) {i : Usize}

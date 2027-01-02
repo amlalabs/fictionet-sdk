@@ -19,7 +19,6 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
-local notation "rowOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-- Bookkeeping and post-sweep closing wake facts guaranteed by
 `sockets.upper.SocketSet.finish_egress_poll`. -/
@@ -47,7 +46,6 @@ structure ClosingSweepBookkeeping
 /-- Unconditional bookkeeping and closing wake receipt for
 `sockets.upper.SocketSet.finish_egress_poll`. -/
 theorem finish_egress_poll_bookkeeping
-    (rowsLaw : Machines.Storage.RowsLawful rowOps)
     {before after : Sockets} {swept : Bool}
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) :
     ClosingSweepBookkeeping tcp before swept after := by
@@ -77,7 +75,7 @@ theorem finish_egress_poll_bookkeeping
       rw [hp, ite_eq_left rfl] at sweep
       obtain ⟨⟨told, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       cases Library.ok_inj sweep
-      obtain ⟨hC, hN, hT, hCa, hR, hwake⟩ := tcp_settle_pending_frame rowsLaw hsettle
+      obtain ⟨hC, hN, hT, hCa, hR, hwake⟩ := tcp_settle_pending_frame hsettle
       refine ⟨hC, hN, hT, (fun _ => hCa), (fun _ => hR),
         ⟨told, by simp [ht, Bool.or_assoc], by
           simpa [ht, hp, StackEffect.SweepHasReport] using StackEffect.tcpSockets_settle_pending_reported hsettle⟩, rfl, fun _ _ => hwake⟩

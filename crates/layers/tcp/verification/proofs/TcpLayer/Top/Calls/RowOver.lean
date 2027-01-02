@@ -37,12 +37,6 @@ theorem reset_none (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     rw [empty] at member
     cases member
 
-/-- With the mark for owed reports off no row has a report to pull. -/
-theorem reports_none (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (off : s.reports_owed = false)
-    (slot : SlotSome mem s at_ row) : row.reports.pending = false := by
-  obtain ⟨-, _, base, -⟩ := rel
-  exact base.toRel.host_queue.reports_owed_sound off at_ row slot
-
 /-- The row of a connection that is over in a reading of the log, where the record owes no reset. -/
 theorem row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (nothing : ¬ ∃ owed, owedState (project l) = some owed ∧ owed ≠ .empty) {cs : Nat → List (Inc Msg)}
@@ -61,15 +55,15 @@ theorem settle_left (laws : TcpStorageLaws mem) (run : settleWith mem memoryOf s
   · exact ⟨rfl, fun told over => left sized fits ⟨row, slot.choose_spec.2.2, over.1, told, .inl over.2⟩⟩
   all_goals cases done
 
-/-- A settlement leaves such a row, with no report to pull, one. -/
+/-- A settlement leaves such a row one. -/
 theorem settle_over (laws : TcpStorageLaws mem) {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, after))
-    (slot : SlotSome mem s at_ row) (over : RowOver row) (told : row.reports.pending = false) :
-    ∃ row, SlotSome mem after at_ row ∧ RowOver row ∧ row.reports.pending = false := by
+    (slot : SlotSome mem s at_ row) (over : RowOver row) :
+    ∃ row, SlotSome mem after at_ row ∧ RowOver row := by
   rcases settle_rows laws (slot.imp fun _ => And.left) run with
     ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, ⟨_, read, rests⟩, -⟩
-  · exact ⟨row, slot, over, told⟩
+  · exact ⟨row, slot, over⟩
   · obtain ⟨row, slot⟩ := cleared.seat row slot
-    exact ⟨row, slot, ⟨cleared.closed row slot, cleared.unowed row slot⟩, cleared.told row slot⟩
+    exact ⟨row, slot, cleared.closed row slot, cleared.unowed row slot⟩
   · cases Library.ok_inj (slot.choose_spec.2.2.symm.trans read)
     simp [TcpEffect.Rests, over.1] at rests
 

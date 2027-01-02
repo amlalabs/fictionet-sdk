@@ -1,5 +1,4 @@
 import StackProofs.Effect.Sockets.ReportsTaken
-import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 import TcpLayer.Top.Calls.OpenWithoutMemory
@@ -58,7 +57,7 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
     ∃ last after now log' events', TcpTop.TcpRel TcpMem laws config key cookieKey mtu last log' events' ∧
       TcpTop.OpenKeeps TcpMem ts.host last ∧ TcpTop.OpenKeeps TcpMem last next.host ∧
       fictionet_layer_tcp.Tcp.host_call TcpMem last now call = ok (.Refused e, after) ∧
-      (e = .InsufficientResources → TcpTop.NoReports TcpMem last) := by
+      (e = .InsufficientResources → ∃ t final, TcpTop.pull TcpMem after t = ok (.Nothing, final)) := by
   have refused {said : TcpHostAnswer} {now one two}
       (called : fictionet_layer_tcp.Tcp.host_call TcpMem one now call = ok (said, two))
       (unnamed : .Err e = StackEffect.openAnswer said) : said = .Refused e := by
@@ -86,15 +85,15 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
     obtain ⟨up, _, pull, told⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
     rcases up with (_ | _ | _) | _ | _ <;> obtain ⟨more, is⟩ := told <;> cases more
     subst is
-    have pull : TcpTop.pull TcpMem (tcpAtMtu host mtu) _ = _ := any_mtu_ran (TcpTop.pull_any_mtu _) pull mtu
-    rw [clock] at pull
-    exact .of_pull rel pull
+    exact ⟨_, _, any_mtu_ran (TcpTop.pull_any_mtu _) pull mtu⟩
   · obtain ⟨_, rel'⟩ := both.1.related rel
     cases refused again unnamed
     have last := (runs mid both.2.1 again).1
-    obtain ⟨_, _, -, -, quiet, -⟩ := tcp_pull_reports_rows laws.rows (Machines.Storage.RowsAgree.refl _ _) pulled
+    obtain ⟨_, none_⟩ := StackEffect.reports_taken_last (StackEffect.tcpSockets_pull_reports_taken pulled)
     exact ⟨tcpAtMtu mid.host mtu, _, _, _, _, rel', ((keeps_mtu ..).trans later).trans (keeps_mtu ..),
-      keeps_clock (TcpTop.open_refused_clock rel' opens last), last, fun _ => .of_owed rel' quiet⟩
+      keeps_clock (TcpTop.open_refused_clock rel' opens last), last, fun _ =>
+        ⟨_, TcpTop.open_refused_keeps_none rel' opens last
+          (any_mtu_ran (TcpTop.pull_any_mtu _) (TcpTop.pull_nothing_again laws.rows none_) mtu)⟩⟩
 
 private theorem passive_runs (one : sockets.tcp.TcpSockets TM TE B G C O) :
     OpenRuns laws mtu (.OpenPassive nm.row port bound) one := fun called =>

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryPrefixPullRuns
+import StackProofs.Effect.Sockets.ReportsTaken
 import TcpLayer.Top.Calls.NumbersFrom
 import TcpLayer.Top.Calls.NoneEnds
 import TcpLayer.Top.Join.HoldersSteps
@@ -17,43 +17,32 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type}
 
-theorem TcpPullRun.numbered {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem) {now : U64}
-    {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last) :
-    RunsKept mem host last := by
-  induction run with
-  | stop empty => exact .of_pull laws empty
-  | step _ pull _ ih => exact (RunsKept.of_pull laws pull).trans ih
+variable {tcp : sockets.TcpMemory TM TE B G C O} {one two : sockets.tcp.TcpSockets TM TE B G C O} {now : U64} {pulled : Bool}
+  (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two))
 
-theorem TcpPullRun.chosen {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem) {start : Nat}
-    {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last)
-    (counted : Counted mem host) : NumbersFrom mem start host last := by
-  induction run with
-  | stop empty => exact .of_pull laws counted empty
-  | step _ pull _ ih =>
-    have first := NumbersKept.of_pull (scope := ⟨start, False, True, True⟩) laws counted pull
-    exact first.trans (ih (first.counted counted))
+local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-theorem TcpPullRun.none_ends {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem)
-    {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last) :
-    NoneEnds mem host last := by
-  induction run with
-  | stop empty => exact .of_pull laws empty
-  | step _ pull _ ih => exact (NoneEnds.of_pull laws pull).trans ih
+include run
 
-theorem TcpPullRun.never_wakes {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) {now : U64}
-    {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last)
-    (idle : TcpHostSound mem host ∧ (TcpLayerTopInv.tcpTakes mem).LayerInst.wake host = ok core.num.U64.MAX)
+theorem tcp_pull_reports_numbered (laws : TcpStorageLaws Mem) : RunsKept Mem one.host two.host :=
+  (StackEffect.reports_taken_keep (fun kept pull => RunsKept.trans kept (.of_pull laws pull))
+    (StackEffect.tcpSockets_pull_reports_taken run) (.refl _)).1
+
+theorem tcp_pull_reports_chosen (laws : TcpStorageLaws Mem) {start : Nat} (counted : Counted Mem one.host) :
+    NumbersFrom Mem start one.host two.host :=
+  (StackEffect.reports_taken_keep (fun kept pull => NumbersKept.trans kept (.of_pull laws (kept.counted counted) pull))
+    (StackEffect.tcpSockets_pull_reports_taken run) (.refl _)).1
+
+theorem tcp_pull_reports_none_ends (laws : TcpStorageLaws Mem) : NoneEnds Mem one.host two.host :=
+  (StackEffect.reports_taken_keep (fun kept pull => NoneEnds.trans kept (.of_pull laws pull))
+    (StackEffect.tcpSockets_pull_reports_taken run) (.refl _)).1
+
+theorem tcp_pull_reports_never_wakes
+    (rows : Machines.Storage.RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (idle : TcpHostSound Mem one.host ∧ (TcpLayerTopInv.tcpTakes Mem).LayerInst.wake one.host = ok core.num.U64.MAX)
     (low : now.val < fictionet_layer_tcp.seq.FAR.val / 2) :
-    TcpHostSound mem last ∧ (TcpLayerTopInv.tcpTakes mem).LayerInst.wake last = ok core.num.U64.MAX := by
-  induction run with
-  | stop empty => exact TcpTop.never_wakes_pull rows idle low empty
-  | step _ pull _ ih => exact ih (TcpTop.never_wakes_pull rows idle low pull)
-
-theorem tcp_pull_reports_numbered {tcp : sockets.TcpMemory TM TE B G C O}
-    (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) {one two : sockets.tcp.TcpSockets TM TE B G C O}
-    {now : U64} {pulled : Bool} (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two)) :
-    RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst one.host two.host :=
-  (tcp_pull_reports_to_run tcp run).1.numbered laws
+    TcpHostSound Mem two.host ∧ (TcpLayerTopInv.tcpTakes Mem).LayerInst.wake two.host = ok core.num.U64.MAX :=
+  (StackEffect.reports_taken_keep (fun idle pull => TcpTop.never_wakes_pull rows idle low pull)
+    (StackEffect.tcpSockets_pull_reports_taken run) idle).1
 
 end StackGlue.Poll

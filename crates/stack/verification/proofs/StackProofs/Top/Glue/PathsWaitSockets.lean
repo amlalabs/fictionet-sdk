@@ -80,21 +80,21 @@ private theorem pulls {now : U64} {reports} {host last} (put : TcpTop.PutOffOnly
 /-- The transports hand up their reports. -/
 theorem pull {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) :
     SegmentsPutOff p t Q after := by
-  obtain ⟨_, _, -, -, steps, -⟩ := socket_pull_transports_calls run
+  obtain ⟨_, _, -, steps, -⟩ := socket_pull_transports_calls run
   exact pulls put steps
 
 /-- TCP hands up its reports at the end of a poll that sends. -/
 theorem reported {now : U64} (run : sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss now = ok after) :
     SegmentsPutOff p t Q after := by
   obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
-  obtain ⟨_, _, -, -, steps⟩ := tcp_pull_report_reads p.tcp reports
+  obtain ⟨_, -, -, steps⟩ := tcp_pull_report_reads p.tcp reports
   exact pulls put steps
 
 /-- After that nothing is put off at a time before the pull. -/
 theorem pulled {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) {t' : Nat}
     {Q' : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} (before : t' < Machines.callTime now) :
     SegmentsPutOff p t' Q' after := by
-  obtain ⟨reads, _, -, -, steps, -⟩ := socket_pull_transports_calls run
+  obtain ⟨reads, _, -, steps, -⟩ := socket_pull_transports_calls run
   generalize pulled : reads.map (fun r => layer.Pulled.Up r.1) ++ [.Nothing] = reports at steps
   unfold SegmentsPutOff
   generalize after.tcp.host = last at steps ⊢

@@ -131,10 +131,6 @@ private theorem leave_ready {ts after : TcpSocks} {slot : Usize} {e : sockets.Tc
     simp only [tag, ↓reduceIte]
     omega)
 
-variable (tcpRows : RowsLawful
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-include tcpRows
-
 private theorem free_if_settled_ready {ts after : TcpSocks} {slot : Usize} (counted : TcpEntriesCounted tcp ts)
     (zero : ∀ es e, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
       es[slot]? = some e → e.tag = 0#u64)
@@ -144,7 +140,7 @@ private theorem free_if_settled_ready {ts after : TcpSocks} {slot : Usize} (coun
   obtain ⟨⟨_, mid⟩, pull, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨_, count, same⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
-  obtain ⟨_, _, _, _, _, _, _, kept, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ts.host.rows) pull
+  have kept := congrArg (·.pending) (StackEffect.reports_taken_frame (StackEffect.tcpSockets_pull_reports_taken pull))
   have midCounted : TcpEntriesCounted tcp mid := counted.keep count (.of_meta same)
   obtain ⟨⟨settled, _⟩, settle, run⟩ := Library.bind_ok_inv run
   obtain ⟨host, -, rfl⟩ := StackEffect.tcpSockets_settle_iff.mp settle
@@ -185,7 +181,6 @@ private theorem free_if_settled_ready {ts after : TcpSocks} {slot : Usize} (coun
       exact ⟨⟨counted_write tcpEntries midCounted.read borrowed at_ (new := { e with state := .Free })
         (fun _ => tag) rfl⟩, kept.trans pending⟩
 
-omit tcpRows in
 private theorem leave_slot_zero {ts after : TcpSocks} {slot : Usize}
     (run : sockets.tcp.TcpSockets.leave tcp ts slot = ok after) {es0 : Slice sockets.TcpEntry}
     (read0 : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es0) :
@@ -219,9 +214,9 @@ private theorem remove_ready {ts after : TcpSocks} {slot : Usize} {e : sockets.T
   obtain ⟨mid, left, run⟩ := Library.bind_ok_inv run
   have start : TcpEntriesCounted tcp { ts with host, called } := ⟨counted.read⟩
   obtain ⟨midCounted, pending⟩ := leave_ready tcpEntries start read at_ tag left
-  exact free_if_settled_ready tcpEntries tcpRows midCounted (leave_slot_zero tcpEntries left read) pending run
+  exact free_if_settled_ready tcpEntries midCounted (leave_slot_zero tcpEntries left read) pending run
 
-omit tcpEntries tcpRows in
+omit tcpEntries in
 private theorem ready_of_pending {ts : TcpSocks} (kept : TcpEntriesCounted tcp ts ∧ ts.pending = true) :
     TcpTableReady tcp ts :=
   ⟨kept.1, fun _ quiet => by rw [kept.2] at quiet; cases quiet⟩
@@ -244,7 +239,7 @@ theorem TcpTableReady.remove_tcp {ss after : Socks} {handle : sockets.TcpHandle}
     cases (Library.ok_pair_inj run).2
     obtain ⟨es, e, read, _, at_, eq⟩ := tcpSockets_row_of_ok_iff.1 row
     exact ready_of_pending
-      (remove_ready tcpEntries tcpRows ready.entries read at_ (by rw [eq]; exact tag) removed)
+      (remove_ready tcpEntries ready.entries read at_ (by rw [eq]; exact tag) removed)
 
 /-- `release_tcp` with a tagged handle keeps the TCP table ready. -/
 theorem TcpTableReady.release_tcp {ss after : Socks} {handle : sockets.TcpHandle} {answer}
@@ -284,7 +279,7 @@ theorem TcpTableReady.release_tcp {ss after : Socks} {handle : sockets.TcpHandle
       obtain ⟨_, -, rfl⟩ := StackEffect.tcpSockets_give_memory_back_iff.mp released
       obtain ⟨⟨counted⟩, pending⟩ := leave_ready tcpEntries (ts := { mid with called := true }) ⟨counted.read⟩ read at_ tag left
       exact ⟨⟨counted⟩, pending⟩
-    · exact remove_ready tcpEntries tcpRows counted read at_ tag released
+    · exact remove_ready tcpEntries counted read at_ tag released
 
 end
 

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Close.Reports
 import TcpLayer.Top.Answers.OpenCall
 import TcpLayer.Top.Calls.HostAnswers
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.RowsKeptHost
 
@@ -77,6 +78,14 @@ theorem open_refused_clock (rel : TcpRel mem laws config key cookieKey deviceMtu
   | OpenActive => exact (call_open_active_says base.toRel run).2.1 e rfl
   | _ => cases opens
 
+/-- A refused OPEN gives no report. -/
+theorem open_refused_keeps_none (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now t : U64}
+    {call : TcpHostCall} {e : TcpError} (opens : opensCall call = true)
+    (run : Tcp.host_call mem s now call = ok (.Refused e, s')) (none_ : (tcpTakes mem).pull s t = ok (.Nothing, s)) :
+    ∃ last, (tcpTakes mem).pull s' t = ok (.Nothing, last) := by
+  rw [open_refused_clock rel opens run]
+  exact ⟨_, pull_nothing mem (TcpLayerTopClosePull.pull_nothing_owed mem laws.rows none_ :)⟩
+
 /-- An OPEN is answered with a name or refused. -/
 theorem open_refused_or_named {now : U64} {call : TcpHostCall} {answer} (opens : opensCall call = true)
     (run : Tcp.host_call mem s now call = ok (answer, s')) : (∃ nm, answer = .Named nm) ∨ ∃ e, answer = .Refused e := by
@@ -88,11 +97,6 @@ theorem open_refused_or_named {now : U64} {call : TcpHostCall} {answer} (opens :
 /-- The user has taken every report. -/
 def NoReports (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
   ∀ i row, SlotSome mem s i row → row.reports.pending = false
-
-theorem NoReports.of_owed (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
-    (quiet : s.reports_owed = false) : NoReports mem s := by
-  obtain ⟨-, _, base, -⟩ := rel
-  exact base.host_queue.reports_owed_sound quiet
 
 /-- A report pending on a row is taken: a pull that answers there is none finds none. -/
 theorem NoReports.of_pull (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now clock : U64}
@@ -112,7 +116,7 @@ theorem NoReports.of_pull (rel : TcpRel mem laws config key cookieKey deviceMtu 
 
 #print axioms OpenKeeps.of_pull
 #print axioms open_refused_clock
-#print axioms NoReports.of_owed
+#print axioms open_refused_keeps_none
 #print axioms NoReports.of_pull
 
 end TcpTop

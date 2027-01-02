@@ -48,7 +48,7 @@ theorem poll_before_egress_leaves_udp_out {start : p.State} {timestamp : fiction
   | acquiring => cases leftOut
   | regular _ _ _ _ _ pulled _ =>
     obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls pulled
-    refine ⟨_, ((pull_transports_facts p.tcp p.udp calls.reports).2.2.2 (calls.answer ▸ leftOut)).2, ?_⟩
+    refine ⟨_, (pull_transports_quiet p.tcp p.udp calls.reports (calls.answer ▸ leftOut)).2, ?_⟩
     cases calls.sync with
     | same | current => exact .refl _
     | synced _ sync => exact sync_sockets_slow_pollFrame p.storage.udpLayer.rows sync

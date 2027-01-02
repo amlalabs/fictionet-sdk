@@ -1,6 +1,6 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Ingress.RouteTold
-import StackProofs.Top.Glue.PollClosingSweepRows
+import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPoll
 import StackProofs.Top.Glue.PollTcpPullNumbers
 
@@ -152,12 +152,11 @@ theorem pull_tcp_tcp_polled {ss after : Socks} {now : U64} (bound : now.val ≤ 
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
   obtain ⟨more, mid, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
   obtain ⟨_, count, entries⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
-  obtain ⟨_, _, _, _, _, _, clock, pending, touched, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
+  have same := StackEffect.reports_taken_frame (StackEffect.tcpSockets_pull_reports_taken pull)
   refine TcpSocketsPolled.trans
-    ⟨count, entries, (tcp_pull_reports_numbered · pull),
-      fun laws counted => (tcp_pull_reports_to_run tcp pull).1.chosen laws counted, fun quiet => pending ▸ quiet, fun _ _ idle =>
-      (tcp_pull_reports_to_run tcp pull).1.never_wakes tcpRows idle (stack_time_low bound), clock.trans,
-      fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.none_ends laws⟩⟩ ?_
+    ⟨count, entries, tcp_pull_reports_numbered pull, (tcp_pull_reports_chosen pull · ·), (congrArg (·.pending) same).symm.trans,
+      fun _ _ idle => tcp_pull_reports_never_wakes pull tcpRows idle (stack_time_low bound), (congrArg (·.now) same).trans,
+      fun laws off => ⟨(congrArg (·.touched) same).symm.trans off, tcp_pull_reports_none_ends pull laws⟩⟩ ?_
   cases more <;> simp only [Bool.or_false, Bool.or_true]
   · exact .refl _
   · exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ _ => .refl _) id id fun _ same => nomatch same
