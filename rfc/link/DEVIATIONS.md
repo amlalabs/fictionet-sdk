@@ -270,6 +270,20 @@ is, why, and whether it is meant to go away. Kinds are as in
   RetransTimer, a neighbor that gets an entry and is not among the eight kept
   waits for its first solicitation as if it were the one that fell out, for
   RetransTimer at most.
+  A send that would take a known neighbor's place waits until the host has no
+  other output. When the device is full, the first such IPv6 send takes its
+  place all the same, at most once in ten seconds. No bound is proved on how
+  long a neighbor then waits. While more neighbors are in use than there are
+  places, some that answer may get nothing for as long as that lasts, and some
+  are served at first and then no more. In a run of 15 minutes with IPv6, 8
+  places, 16 neighbors that answer at once and one frame each 300 ms, two of the
+  16 got no packet, five got none after the first 92 seconds or sooner, and nine
+  were served to the end. In the other setups of 4,608 tried, a neighbor waited
+  for 681 seconds at most. While many hosts that are not there ask for
+  connections, each answer to them needs a place too, and with a full table the
+  known neighbors can get much less than without them. A program avoids both
+  with more places (`Limits::neighbors`), at least as many as there are neighbors
+  in use.
 - **RFC 4861 sections 5.3 and 7.2.2:** section 5.3 leaves Neighbor Cache
   replacement policy to the implementation; section 7.2.2 specifies failure after
   `MAX_MULTICAST_SOLICIT` unanswered solicitations without describing early
