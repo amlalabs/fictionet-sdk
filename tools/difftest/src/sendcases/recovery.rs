@@ -866,6 +866,30 @@ const fn plain(mut case: Case) -> Case {
     case
 }
 
+/// From jumbo frames to an Ethernet path behind a router that names no size:
+/// four steps down (RFC 1191 5, table 7-1). Linux's link here has 1500 octets.
+fn jumbo_cases(on: impl Fn(Congestion, &'static str, Script) -> Case) -> [Case; 2] {
+    [
+        (Congestion::Reno, "recovery-refused-unnamed-jumbo-reno"),
+        (Congestion::Cubic, "recovery-refused-unnamed-jumbo-cubic"),
+    ]
+    .map(|(congestion, name)| {
+        let mut case = on(congestion, name, |r| {
+            let refused = Fault::Refused {
+                nth: 60,
+                sending: 1,
+                mtu: 1500,
+                is_old: true,
+            };
+            over(r, &[refused], None)
+        });
+        case.mtu = 9000;
+        case.open.mss = Some(8960);
+        case.linux = OnLinux::Never;
+        case
+    })
+}
+
 /// Every case: each path with Reno and with CUBIC.
 pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
     let open = Open {
@@ -894,6 +918,7 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
         all.push(on(Congestion::Reno, reno, script));
         all.push(on(Congestion::Cubic, cubic, script));
     }
+    all.extend(jumbo_cases(on));
     // Small writes, and a flight of them lost.
     all.push(Case {
         send: Send {

@@ -161,6 +161,8 @@ pub struct Case {
     pub seeds: bool,
     /// The sender's congestion control (`None`: its default).
     pub congestion: Option<Congestion>,
+    /// The largest packet of the sender's link (in-process stacks).
+    pub mtu: usize,
 }
 
 /// The connection as the harness sees it, and its frames.
@@ -290,7 +292,7 @@ impl SimWire {
             congestion: case.congestion.unwrap_or(Congestion::Reno),
             ..TcpOptions::default()
         };
-        let mut config = peer_host(seed);
+        let mut config = peer_host(seed).on_link(case.mtu);
         config.tcp = options;
         let mut stack = kind.make(&config, turns);
         let mut out = Vec::new();
@@ -2684,6 +2686,7 @@ pub fn all() -> Vec<Case> {
         script,
         seeds: false,
         congestion: None,
+        mtu: 1500,
     };
     let mut all = vec![
         case("snd-plain", plain),
@@ -3400,17 +3403,18 @@ fn judge(case: &Case, r: &mut Remote<'_>, result: Result<(), String>) -> Vec<Str
     if let Some(b) = r.bad {
         problems.push(format!("a wrong octet at offset {b}"));
     }
-    // The hosts' links carry 1500 octets: MMS_S is 1480, and a segment's
-    // header and text fit it whatever MSS the peer offered (RFC 9293
+    // MMS_S is what the host's link carries less the IP header, and a
+    // segment's header and text fit it whatever MSS the peer offered (RFC 9293
     // 3.7.1: "Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize -
     // IPoptionsize").
+    let largest = case.mtu - 20;
     if let Some((_, t)) = r
         .log
         .iter()
-        .find(|(_, t)| 20 + t.options_len + t.payload.len() > 1480)
+        .find(|(_, t)| 20 + t.options_len + t.payload.len() > largest)
     {
         problems.push(format!(
-            "a segment of {} header and {} text octets: over MMS_S 1480 for a 1500-octet link (RFC 9293 3.7.1)",
+            "a segment of {} header and {} text octets: over MMS_S {largest} (RFC 9293 3.7.1)",
             20 + t.options_len,
             t.payload.len()
         ));
