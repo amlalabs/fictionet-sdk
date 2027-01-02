@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTcpRowsAgree
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLive
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp
 import StackProofs.Top.Glue.PollUdpRetainedBundleShadow
+import TcpLayer.Top.Calls.IoAnswersCore
 import UdpLayer.Top.RowsOk
 
 /-! # What a reached state gives the TCP and UDP reads
@@ -19,22 +20,6 @@ set_option autoImplicit false
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
-
-section Tcp
-
-variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-variable {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig}
-variable {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-
-/-- The row facts of a TCP host in the reached relation. -/
-theorem tcp_rows_of_open_resolution {host : fictionet_layer_tcp.Tcp TM B G C O} {log history}
-    (reached : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log history) :
-    ∃ cs l, TcpLayerTopInv.RowsBody mem laws (config.after log) key cookieKey deviceMtu host cs l := by
-  obtain ⟨_, _, top, _, _, _, _⟩ := reached
-  obtain ⟨cs, _, rows, _, _⟩ := top.witness
-  exact ⟨cs, _, rows.1.toRowsBody⟩
-
-end Tcp
 
 section TcpReads
 
@@ -59,8 +44,9 @@ theorem tcpSockets_live_observations_of_reached
   have native := openResolutionRelWithSettle_of_rowsAgree related.1 reached
   have same : { joined.upper.first with rows := ss.tcp.host.rows } = ss.tcp.host := by rw [related.2]; rfl
   rw [same] at native
-  obtain ⟨_, _, rows⟩ := tcp_rows_of_open_resolution native
-  exact tcpSockets_live_observations laws entries rows at_
+  obtain ⟨sends, received, -⟩ := TcpTop.row_wf_of_rel native at_.rowAt at_.owned
+  exact ⟨tcpSockets_status_live laws at_ sends, tcpSockets_peek_live laws at_ received,
+    tcpSockets_peek_slice_live laws entries at_ received⟩
 
 end TcpReads
 

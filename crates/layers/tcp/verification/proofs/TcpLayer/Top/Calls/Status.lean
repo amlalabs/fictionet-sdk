@@ -111,6 +111,17 @@ theorem status_live {s : Tcp M Bf Rn Rw Ow} {nm : TcpName} {row : conn.Conn Bf R
   simp only [conn.Conn.matches_name_eq, (TcpEffect.matchesName_iff row nm.generation).mpr owned, Std.bind_ok,
     ↓reduceIte, run]
 
+/-- The same of a well-formed send ring, whose room is what the octets to send leave of its memory. -/
+theorem status_held {s : Tcp M Bf Rn Rw Ow} {nm : TcpName} {row : conn.Conn Bf Rn}
+    {law : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (owned : row.generation = nm.generation ∧ row.orphaned = false)
+    (live : row.incarnation.state ≠ .Closed) (ring : RingWf law row.send_buffer) :
+    ∃ status, stream.Tcp.status mem s nm = ok (some status) ∧
+      StatusOf mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst row status ∧
+      status.room.val = (law.view row.send_buffer.storage).length - row.send_buffer.len.val :=
+  ring.stored ▸ status_live read owned live ring.sized.2.1
+
 /-- STATUS of a name that names no connection answers none. -/
 theorem status_none {s : Tcp M Bf Rn Rw Ow} {nm : TcpName} {held : Option (conn.Conn Bf Rn)}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok held)

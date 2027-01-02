@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollRowsWriteBack
 import TcpLayer.Lemmas.Data.Ring.FreeRunsWriteSpec
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
@@ -10,7 +9,7 @@ import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpTop
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Storage
@@ -107,8 +106,7 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
       ring.Ring.free_runs_mut bR bM r = ok (some (a, b), back) ∧
       let rMid := back (some (writtenOver a payload.val, writtenOver b (payload.val.drop a.val.length)))
       rMid = { r with storage := r'.storage } ∧
-      ring.Ring.commit bR bM rMid count = ok r' ∧
-      Slice.len payload = count := by
+      ring.Ring.commit bR bM rMid count = ok r' := by
   intro payload
   obtain ⟨taken, r1, hw1, hwf1, hsize, htaken, hstart, hlen1, hbytes, hout⟩ :=
     ring_write_spec lw r data hwf
@@ -125,10 +123,6 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
   have hPayLen : payload.val.length = taken.val := by
     rw [hpv, List.length_take]
     exact Nat.min_eq_left hcountLeData
-  have hSliceLen : Slice.len payload = taken := by
-    apply UScalar.eq_of_val_eq
-    have hlv : (Slice.len payload).val = payload.val.length := Slice.len_val payload
-    rw [hlv, hPayLen]
   obtain ⟨o, back, hfree, hnone, hsome⟩ := free_runs_write_spec lw r payload.val hwf
   cases o with
   | none => have hz := (hnone rfl).1; omega
@@ -257,7 +251,7 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
       cases r; cases r1
       dsimp only at hstart hlnEq hsizeEq
       subst hstart hlnEq hsizeEq; rfl
-    exact ⟨a, b, back, hfree, hrMidEq, hCommit, hSliceLen⟩
+    exact ⟨a, b, back, hfree, hrMidEq, hCommit⟩
 
 /-- `user.Conn.consume` equals `user.Conn.consume_nonempty` when
 `0 < count.val ≤ row.recv_buffer.len.val`. -/
@@ -332,4 +326,4 @@ theorem user_conn_consume_eq_nonempty {E : Type}
 
 end RingWriteBridge
 
-end StackGlue.Poll
+end TcpTop

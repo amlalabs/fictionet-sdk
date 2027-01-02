@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.RowReads
 import TcpLayer.Top.Join.Unopened
 
@@ -51,12 +50,11 @@ theorem tcpSockets_status_unopened (laws : TcpStorageLaws tcp.fictionet_layer_tc
   have name_ : sockets.tcp.TcpSockets.name_at tcp table slot = ok none := by
     unfold sockets.tcp.TcpSockets.name_at
     simp only [read, get, Std.bind_ok, never]
-  obtain ⟨room, free, _⟩ := Library.ok_of_spec (Usize.sub_spec sends.sized.2.1)
   unfold sockets.tcp.TcpSockets.status sockets.tcp.TcpSockets.status_at sockets.tcp.TcpSockets.state_at
     sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default tcpStatusUnopened
   simp [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, name_, tcpSockets_buffer_sizes laws rowAt,
     TcpTop.row_state_closed rowAt unopened.closed, TcpTop.row_unread_some rowAt, TcpTop.row_ready_some rowAt,
-    TcpTop.row_may_send_some rowAt, TcpTop.row_may_recv_some rowAt, TcpTop.row_can_send_some rowAt (TcpEffect.room_eq.trans free),
+    TcpTop.row_may_send_some rowAt, TcpTop.row_may_recv_some rowAt, TcpTop.row_can_send_held rowAt sends,
     sockets.tcp.state_of, unopened.closed, unopened.unread, TcpTop.sendsIn, TcpTop.receivesIn, uncurry_apply_pair]
 
 #print axioms tcpSockets_status_unopened

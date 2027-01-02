@@ -1,3 +1,4 @@
+import TcpLayer.Top.Calls.EmptyRing
 import TcpLayer.Top.Calls.RowReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsReturns
@@ -148,7 +149,7 @@ theorem TcpRoomFilled.run {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM 
     have := Nat.mod_lt (before.start.val + before.len.val) room
     unfold tcpFirstRun at whole
     omega
-  refine ⟨⟨by rw [filled.ring]; exact wf.sized, (size.trans wf.stored).trans (by rw [filled.ring])⟩, nonempty,
+  refine ⟨by rw [filled.ring]; exact TcpTop.ring_other_memory wf size, nonempty,
     by rw [start, len, size]; exact place, ?_, fun i lt => ?_⟩
   · unfold tcpFirstRun at whole ⊢
     rw [start, len, size]

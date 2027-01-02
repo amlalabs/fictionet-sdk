@@ -55,7 +55,8 @@ theorem live (at_ : ClosedRowAt table handle entry row other extra data) :
 /-- The buffer holds as many octets as it counts. -/
 theorem length (at_ : ClosedRowAt table handle entry row other extra data) :
     row.recv_buffer.len.val = data.length := by
-  rw [← at_.octets, ringBytes_length _ _ at_.received]
+  obtain ⟨_, _, -, runs⟩ := at_.live.readable vecTcpStorageLaws at_.received
+  rw [← runs.total, ← at_.octets, show ringBytes bufs _ = _ from runs.octets.symm, List.length_append]
 
 /-- What the status says of the row: closed, with its unread octets and nothing else. -/
 theorem status (at_ : ClosedRowAt table handle entry row other extra data) :

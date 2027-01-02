@@ -6,10 +6,10 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
 import StackProofs.Top.Glue.PollTcpStateAtRow
-import TcpLayer.Effect.Ring.Reset
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.NamesLeft
 import TcpLayer.Top.Calls.Status
+import TcpLayer.Top.Calls.PassiveRow
+import TcpLayer.Top.Calls.RowReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
@@ -49,32 +49,8 @@ private theorem row_status_reads (ts : LoopbackTcpSockets) (i : Usize) (row : Lo
       stream.Tcp.row_may_recv vecTcpMemory ts.host i = ok mayRecv ∧
       stream.Tcp.row_can_send vecTcpMemory ts.host i = ok canSend ∧
       stream.Tcp.row_ready vecTcpMemory ts.host i = ok ready := by
-  have room : ∃ n, ring.Ring.room bRef bMut row.send_buffer = ok n := by
-    obtain ⟨n, run, _⟩ := Library.ok_of_spec (Usize.sub_spec fits.sized.2.1)
-    exact ⟨n, TcpEffect.room_eq.trans run⟩
-  obtain ⟨n, room⟩ := room
-  have sends : ∃ b, stream.Tcp.row_may_send vecTcpMemory ts.host i = ok b := by
-    unfold stream.Tcp.row_may_send
-    rw [hRow, Std.bind_ok]
-    cases hState : row.incarnation.state <;> cases hFin : row.incarnation.send.fin <;>
-      simp only [hState, hFin, Std.bind_ok] <;> exact ⟨_, rfl⟩
-  have receives : ∃ b, stream.Tcp.row_may_recv vecTcpMemory ts.host i = ok b := by
-    unfold stream.Tcp.row_may_recv
-    rw [hRow, Std.bind_ok]
-    cases hState : row.incarnation.state <;>
-      simp only [hState, Std.bind_ok, Std.uncurry_apply_pair, Prod.casesOn] <;> exact ⟨_, rfl⟩
-  have hasRoom : ∃ b, stream.Tcp.row_can_send vecTcpMemory ts.host i = ok b := by
-    unfold stream.Tcp.row_can_send
-    rw [hRow, Std.bind_ok]
-    cases hState : row.incarnation.state <;> cases hFin : row.incarnation.send.fin <;>
-      simp only [hState, hFin, room, Std.bind_ok] <;> exact ⟨_, rfl⟩
-  have readable : ∃ b, stream.Tcp.row_ready vecTcpMemory ts.host i = ok b := by
-    exact ⟨_, tcp_row_ready_eq hRow⟩
-  obtain ⟨_, hs⟩ := sends
-  obtain ⟨_, hr⟩ := receives
-  obtain ⟨_, hc⟩ := hasRoom
-  obtain ⟨_, hd⟩ := readable
-  exact ⟨_, _, _, _, hs, hr, hc, hd⟩
+  exact ⟨_, _, _, _, TcpTop.row_may_send_some hRow, TcpTop.row_may_recv_some hRow, TcpTop.row_can_send_held hRow fits,
+    TcpTop.row_ready_some hRow⟩
 
 /-- Native status on a reached public handle reads the exact selected row.
 The wrapper's state is always the state reported by the layer for that slot. -/
@@ -117,7 +93,7 @@ theorem loopback_tcp_status_of_reached_row
   have layer : ∀ gen, ∃ opt, stream.Tcp.status vecTcpMemory ts.host ⟨i, gen⟩ = ok opt := by
     intro gen
     by_cases named : (row.generation = gen ∧ row.orphaned = false) ∧ row.incarnation.state ≠ .Closed
-    · obtain ⟨status, run, _⟩ := TcpTop.status_live (nm := ⟨i, gen⟩) hRow named.1 named.2 fits.sized.2.1
+    · obtain ⟨status, run, _⟩ := TcpTop.status_held (nm := ⟨i, gen⟩) hRow named.1 named.2 fits
       exact ⟨_, run⟩
     · exact ⟨_, TcpTop.status_none (nm := ⟨i, gen⟩) hRow fun held same owned =>
         by_contra fun open_ => named (by cases same; exact ⟨owned, open_⟩)⟩
@@ -411,18 +387,11 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
         RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer ∧
         listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any ∧
         listening.reports = spare.reports := by
-    rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal, closed]
-    dsimp only
-    rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok]
-    obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
-      (TcpEffect.passiveInitialState (TcpEffect.settingsReset { spare with orphaned := false }))
-    rw [mask, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
-    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
-    refine ⟨_, rfl, rfl, rfl, rfl, rfl, now, ?_, ?_, rfl, rfl, rfl⟩
-    · exact LoopbackRing.wf ⟨UScalar.eq_of_val_eq ((Slice.len_val _).trans (by rw [SameVec.vec_view]; exact send)), send⟩
-        rfl (Nat.zero_le _)
-    · change conn.Timers.NONE.wake = seq.FAR
-      simp [conn.Timers.NONE_eq]
+    obtain ⟨listening, passive, made⟩ := TcpTop.open_passive_row (bufLaw vecTcpStorageLaws) closed port .Any 3#u64
+    refine ⟨listening, passive, made.state, made.listener_port, made.generation, made.owned, made.now.trans now, ?_,
+      by rw [made.timers, conn.Timers.NONE_eq], made.owes, made.bound, made.reports⟩
+    rw [made.send_ring]
+    exact TcpTop.emptyRing_wf _ (by rw [SameVec.vec_view]; exact send.trans_le (by scalar_tac))
   let put := fun next : Option LoopbackTcpRow =>
     alloc.vec.Vec.mk ((loopbackTcpRowsOf server client (some spare)).slice.set_opt 2#usize next)
   have hRow : tcpRows.row host.rows 2#usize = ok (some spare) := by

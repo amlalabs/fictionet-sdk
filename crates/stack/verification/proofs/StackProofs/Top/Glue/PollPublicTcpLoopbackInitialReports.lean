@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
-import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Top.DeviceMtu.Write
+import TcpLayer.Top.Calls.PassiveRow
 
 /-! # The rows of the actual constructor's host keep nothing of a connection, and have no report -/
 
@@ -65,16 +65,8 @@ theorem loopback_native_closed_passive_open_reports
       vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
       vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
       vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst row port .Any 1#u64 =
-      ok (.Ok (), listen)) : listen.reports = row.reports := by
-  rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
-    closed] at run
-  dsimp only at run
-  rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at run
-  obtain ⟨mask, refresh, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _
-    (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-  rw [refresh, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
-    TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at run
-  exact (congrArg (fun x => x.2.reports) (Result.ok_injective run)).symm
+      ok (.Ok (), listen)) : listen.reports = row.reports :=
+  (TcpTop.passive_row_of_open (TcpLayerTopInv.bufLaw vecTcpStorageLaws) closed run).reports
 
 #print axioms loopback_native_closed_passive_open_reports
 #print axioms BareIpLoopbackTcpPairFixture.closed_reports

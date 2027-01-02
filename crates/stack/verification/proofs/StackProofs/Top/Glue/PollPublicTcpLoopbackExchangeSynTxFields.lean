@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Flight.NoText
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Inv.TopInv.RowDefs.FlightWf
 import TcpLayer.Effect.Flight.Clear
+import TcpLayer.Top.Calls.ActiveRings
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll1Three
 import TcpLayer.Top.Wake.Far
@@ -135,6 +136,7 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
       source.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
         closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
     obtain ⟨rowC0, hAct, hEq⟩ := openActive
+    obtain ⟨sendRing, recvRing, -⟩ := TcpTop.active_row_rings (bufLaw vecTcpStorageLaws) hAct
     have hRun := TcpEffect.open_active_with_mtu_to_run bRef bMut eRef eMut hAct
     cases hRun with
     | @opened _ started refrRow ps wl bs ml cgAct _ hRst hPs hWl hBs hMl hStart hCong hRefr =>
@@ -160,17 +162,6 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
             exact closedNextRtt
           · obtain rfl := Result.ok_injective hSeat
             exact closedNextRtt
-        have seatedSendStorage : seated.send_buffer.storage = loopbackTcpBuf := by
-          unfold user.Conn.seat_iss at hSeat
-          obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
-          split at hSeat
-          · obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
-            obtain rfl := Result.ok_injective (by simpa [lift] using hSeat)
-            exact closedSendStorage
-          · obtain rfl := Result.ok_injective hSeat
-            exact closedSendStorage
-        have clearedSend := Result.ok_injective (hClrTx.symm.trans
-          (TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _)))
         have hSeatedSet : seated.settings = conn.Settings.DEFAULT := by
           unfold user.Conn.seat_iss at hSeat
           obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
@@ -230,7 +221,8 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
         have hMl65 : ml = 65515#usize := by
           unfold fictionet_proto_tcp.segment.max_segment_len at hMl
           exact (Result.ok_injective hMl).symm
-        rw [hEq, hRefrEq]
+        rw [hEq]
+        rw [hRefrEq] at sendRing recvRing ⊢
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨ps, hPs, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · change { started.settings with ack_delay_ms := 10#u64 } = _
           rw [hStartEq, hIdleEq, hSettleEq]
@@ -250,20 +242,9 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
         · change started.incarnation.tx_max_len = _
           rw [hStartEq, hIdleEq, hSettleEq]
           simpa [TcpEffect.initializedSendRow, hSeatedTx.2] using hMl65
-        · change started.send_buffer.start = _
-          rw [hStartEq, hIdleEq, hSettleEq]
-          change sendBuffer.start = _
-          rw [clearedSend]
-        · change LoopbackRing started.send_buffer
-          rw [hStartEq, hIdleEq, hSettleEq]
-          change LoopbackRing sendBuffer
-          rw [clearedSend]
-          exact .of_reset seatedSendStorage
-        · change started.recv_buffer.start = _
-          rw [hStartEq, hIdleEq, hSettleEq]
-          change recvBuffer.start = _
-          rw [Result.ok_injective (hClrRx.symm.trans
-            (TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _)))]
+        · exact congrArg (·.start) sendRing
+        · exact sendRing ▸ .empty closedSendStorage
+        · exact congrArg (·.start) recvRing
         · intro iss una maxBound textBound
           change FlightWf _ started.flight _ _ _ _
           rw [hStartEq, hIdleEq, hSettleEq]

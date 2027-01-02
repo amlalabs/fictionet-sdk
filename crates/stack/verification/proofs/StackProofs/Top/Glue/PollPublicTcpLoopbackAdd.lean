@@ -1,8 +1,8 @@
 import StackProofs.Effect.Sockets.TcpAddFirst
 import StackProofs.Lemmas.VecTcpRows
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
-import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Top.Calls.RowMemory
+import TcpLayer.Top.Calls.SettleClosed
 import TcpLayer.Top.Calls.Sizes
 
 /-! # `add_tcp` of the owned tables, computed
@@ -83,13 +83,8 @@ theorem loopback_add_tcp {ss : AppVecSockets} {row : LoopbackTcpRow} {rows n cou
     scalar_tac
 
 /-- A settled row keeps its buffers. -/
-theorem LoopbackRoom.settled {row clean : LoopbackTcpRow}
-    (room : LoopbackRoom row)
-    (reset : fictionet_layer_tcp.conn.Conn.reset_closed_in_place vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
-      vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
-      vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst row = ok clean) : LoopbackRoom clean := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, receive, -, -, send, -⟩ :=
-    TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ row clean reset
-  exact ⟨by rw [receive]; exact room.receive, by rw [send]; exact room.send⟩
+theorem LoopbackRoom.settled {row clean : LoopbackTcpRow} (room : LoopbackRoom row) (cleared : TcpTop.ClearedRow row clean) :
+    LoopbackRoom clean :=
+  ⟨by rw [cleared.receive]; exact room.receive, by rw [cleared.send]; exact room.send⟩
 
 end StackGlue.Poll

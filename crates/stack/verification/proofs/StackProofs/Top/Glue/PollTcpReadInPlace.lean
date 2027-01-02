@@ -1,5 +1,6 @@
 import CoreProofs.Lemmas.RowsAgree
-import StackProofs.Top.Glue.PollTcpRingWrites
+import StackProofs.Top.Glue.PollRowsWriteBack
+import TcpLayer.Top.Calls.RingWrites
 import TcpLayer.Top.Calls.Reads
 
 /-! # What `read_recv_at` does, in every case
@@ -99,7 +100,7 @@ theorem tcp_read_recv_at_outcome (law : RowsLawful rowOps)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
   have some_ : 0 < count.val := by omega
   exact .took row row1 back first second _ count place held ready counted some_ bytes
-    (user_conn_consume_eq_nonempty some_ (by omega) consumed)
+    (TcpTop.user_conn_consume_eq_nonempty some_ (by omega) consumed)
 
 #print axioms tcp_read_recv_at_outcome
 

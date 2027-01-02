@@ -41,8 +41,8 @@ private theorem takes_what_fits {before : p.State} {m : PublicModel p} {n : Nat}
     obtain ⟨_, live, took⟩ := TcpTop.write_send_at_fills rel owns wrote
     have open_ : row.incarnation.state ≠ .Closed := fun closed =>
       nomatch Library.ok_inj (live.symm.trans (TcpTop.status_none seen.at_.rowAt fun _ is _ => Option.some.inj is ▸ closed))
-    obtain ⟨_, again, said, -⟩ := TcpTop.status_live seen.at_.rowAt ⟨seen.generation, seen.at_.owned⟩ open_
-      (TcpTop.row_wf_of_rel rel seen.at_.rowAt seen.at_.owned).1.sized.2.1
+    obtain ⟨_, again, said, -⟩ := TcpTop.status_held seen.at_.rowAt ⟨seen.generation, seen.at_.owned⟩ open_
+      (TcpTop.row_wf_of_rel rel seen.at_.rowAt seen.at_.owned).1
     obtain rfl := Option.some.inj (Library.ok_inj (live.symm.trans again))
     rw [seen.said.send_capacity, seen.said.send_queue open_, ← said.queued, ← memory, Program.memory, has]
     exact took

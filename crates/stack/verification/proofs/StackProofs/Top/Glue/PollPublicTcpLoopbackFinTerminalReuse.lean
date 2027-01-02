@@ -121,13 +121,14 @@ theorem bare_ip_loopback_tcp_terminal_reuse
   have rowCount : tcpRows.count ss.tcp.host.rows = ok (loopbackEntriesCount extra) := by
     rw [start.rows, loopbackTcpRowsOf_count]
     cases spare <;> rfl
-  obtain ⟨resetHost, _, settle, reset, resetRow, sameCount, keptRows, _, _, _⟩ :=
-    tcp_settle_closed_row_spec (tcp := vecTcpSocketsMemory) vecTcpStorageLaws
-      atZero start.closedState start.closedReports start.closedReset start.prepared
+  obtain ⟨clean, resetRows, settle, cleared, sameCount, rowsAfter⟩ :=
+    TcpTop.settle_closed_read vecTcpStorageLaws atZero start.closedState start.closedReports start.closedReset start.prepared
+  let resetHost : AppVecTcpHost := { ss.tcp.host with rows := resetRows }
+  have resetRow : tcpRows.row resetHost.rows 0#usize = ok (some clean) := (rowsAfter _).trans (ite_eq_left rfl)
   have resetCount : tcpRows.count resetHost.rows = ok (loopbackEntriesCount extra) :=
     sameCount.trans rowCount
   have otherRows : ∀ i, i ≠ 0#usize →
-      tcpRows.row resetHost.rows i = tcpRows.row ss.tcp.host.rows i := keptRows
+      tcpRows.row resetHost.rows i = tcpRows.row ss.tcp.host.rows i := fun i other => (rowsAfter i).trans (ite_eq_right other)
   have nonzero : ss.tcp.count ≠ 0#usize := by
     intro zero
     have count := start.count
@@ -156,7 +157,7 @@ theorem bare_ip_loopback_tcp_terminal_reuse
     · exact two_below_usize_max
   obtain ⟨handle, reused, add, newZero, _, clientEntry, spareEntry⟩ :=
     add_tcp_reuses_free_slot0 swept free start.clientEntry extra
-      resetCount sweptEntries rfl start.generationFits fits resetRow (start.closedRoom.settled reset)
+      resetCount sweptEntries rfl start.generationFits fits resetRow (start.closedRoom.settled cleared)
   have counted : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory swept.tcp = ok (loopbackEntriesCount extra) := by
     unfold sockets.tcp.TcpSockets.rows Tcp.memory
     rw [Std.bind_ok]

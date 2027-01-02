@@ -19,57 +19,6 @@ namespace StackGlue.Poll
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
-/-- The unread octets as the two runs `Ring::front` gives. -/
-theorem tcpUnreadRuns_of_front {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}
-    (law : PoolProofs.Lawful refB mutB) (buffer : ring.Ring B) (wf : RingWf law buffer) :
-    ∃ first second, ring.Ring.front refB mutB buffer buffer.len = ok (first, second) ∧
-      TcpUnreadRuns law buffer first second := by
-  obtain ⟨first, second, run, octets⟩ := ring_front_spec law buffer wf
-  obtain ⟨⟨_, held, start, zero⟩, stored⟩ := wf
-  rw [← stored] at held start zero
-  have total : first.length + second.length = buffer.len.val := by
-    have := congrArg List.length octets
-    rw [List.length_append] at this
-    refine this.trans ?_
-    by_cases none_ : (law.view buffer.storage).length = 0
-    · rw [(zero none_).2]
-      have : (law.view buffer.storage).val.length = 0 := none_
-      simp [ringBytes, ringSlice, this]
-    · exact ringSlice_length _ _ _ (Nat.pos_of_ne_zero none_)
-  refine ⟨first, second, run, octets, total, ?_⟩
-  have size : ∀ s : Slice U8, (Slice.len s).val = s.length := fun s => Slice.len_val s
-  cases (TcpEffect.front_effect refB mutB buffer buffer.len _).mp run with
-  | empty view none_ =>
-    have : buffer.len.val = 0 := by rw [none_]; rfl
-    change 0 = _
-    omega
-  | @whole s stop _ view some_ stopAt fits part =>
-    obtain rfl := Library.ok_inj (view.symm.trans (law.as_ref buffer.storage))
-    have last : stop.val = buffer.start.val + buffer.len.val := by
-      have := UScalar.add_equiv buffer.start buffer.len
-      rw [stopAt] at this
-      exact this.2.1
-    have inside : stop.val ≤ (law.view buffer.storage).length := by rw [← size]; exact fits
-    have : (TcpEffect.emptyRun).length = 0 := rfl
-    omega
-  | @split s stop over _ _ view some_ stopAt past toEnd wrapped fromStart =>
-    obtain rfl := Library.ok_inj (view.symm.trans (law.as_ref buffer.storage))
-    have last : stop.val = buffer.start.val + buffer.len.val := by
-      have := UScalar.add_equiv buffer.start buffer.len
-      rw [stopAt] at this
-      exact this.2.1
-    have outside : ¬ stop.val ≤ (law.view buffer.storage).length := by rw [← size]; exact past
-    have inside : buffer.start.val ≤ (law.view buffer.storage).length := by
-      by_cases none_ : (law.view buffer.storage).length = 0
-      · have := zero none_; omega
-      · exact Nat.le_of_lt (start (Nat.pos_of_ne_zero none_))
-    obtain ⟨_, cut, _, length⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec ({ start := buffer.start } :
-        core.ops.range.RangeFrom Usize) (law.view buffer.storage) inside)
-    obtain rfl := Library.ok_inj ((show _ = ok first from toEnd).symm.trans cut)
-    have : first.length = (law.view buffer.storage).length - buffer.start.val := length
-    omega
-
 /-- The entry names the row's connection. -/
 theorem TcpLiveAt.name_at {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row : conn.Conn B G}
@@ -94,12 +43,9 @@ theorem TcpLiveAt.readable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryM
     {entry : sockets.TcpEntry} {row : conn.Conn B G}
     (at_ : TcpLiveAt tcp table handle slot entry row) (received : RingWf (bufLaw laws) row.recv_buffer) :
     ∃ first second, stream.Tcp.readable tcp.fictionet_layer_tcpmemoryMemoryInst table.host
-        ⟨slot, row.generation⟩ = ok (first, second) ∧ TcpUnreadRuns (bufLaw laws) row.recv_buffer first second := by
-  obtain ⟨first, second, run, runs⟩ := tcpUnreadRuns_of_front (bufLaw laws) row.recv_buffer received
-  refine ⟨first, second, (TcpEffect.readable_effect _ _ _ _).mpr (.live (row := row) ?_ ?_), runs⟩
-  · exact (TcpEffect.named_effect _ _ _ _).mpr (.live at_.rowAt ⟨rfl, at_.owned⟩)
-  · rw [TcpEffect.ready_of_eq]
-    exact run
+        ⟨slot, row.generation⟩ = ok (first, second) ∧
+      TcpTop.UnreadRuns (bufLaw laws) row.recv_buffer first second :=
+  TcpTop.readable_row (nm := ⟨slot, row.generation⟩) (bufLaw laws) at_.rowAt ⟨rfl, at_.owned⟩ received
 
 /-- The layer's `status` of the connection, field by field, with the free octets of
 its send buffer. -/
@@ -116,8 +62,8 @@ theorem TcpLiveAt.layer_status (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
       stream.Tcp.status tcp.fictionet_layer_tcpmemoryMemoryInst table.host ⟨slot, row.generation⟩ =
         ok (some status) := by
   obtain ⟨status, run, said, room⟩ :=
-    TcpTop.status_live (nm := ⟨slot, row.generation⟩) at_.rowAt ⟨rfl, at_.owned⟩ live sends.sized.2.1
-  refine ⟨status, ?_, said, by rw [room, sends.stored], run⟩
+    TcpTop.status_held (nm := ⟨slot, row.generation⟩) at_.rowAt ⟨rfl, at_.owned⟩ live sends
+  refine ⟨status, ?_, said, room, run⟩
   have stateOf := said.state
   cases at' : row.incarnation.state <;> rw [at', TcpEffect.tcp_state_of_eq] at stateOf <;>
     first

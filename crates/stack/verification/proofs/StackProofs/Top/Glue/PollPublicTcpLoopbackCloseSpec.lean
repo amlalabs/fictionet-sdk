@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSpec
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
+import TcpLayer.Top.Calls.RowReads
 import TcpLayer.Top.Calls.Status
 
 /-! # The end of a TCP connection on the bare-IP loopback
@@ -100,11 +101,6 @@ theorem tcpSockets_status_closeWait_empty
     rw [show vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries =
       ok ts.entries.slice from rfl, Std.bind_ok, hGet0, Std.bind_ok]
     simp [hOpened]
-  have hRoomOk : ∃ rm, ring.Ring.room vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
-      vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok rm := by
-    have ⟨rm, hRm, _⟩ := Library.ok_of_spec (Usize.sub_spec (x := row.send_buffer.size) (y := 0#usize) (by scalar_tac))
-    exact ⟨rm, TcpEffect.room_eq.trans (hSendEmpty ▸ hRm)⟩
-  obtain ⟨rm, hRm⟩ := hRoomOk
   obtain ⟨stTcp, hTcpSt, hReady0, hQueued0⟩ : ∃ stTcp,
       stream.Tcp.status vecTcpMemory ts.host { row := 0#usize, generation := row.generation } = ok (some stTcp) ∧
       stTcp.ready = 0#usize ∧ stTcp.queued = 0#usize := by
@@ -118,10 +114,8 @@ theorem tcpSockets_status_closeWait_empty
     cases hFin : row.incarnation.send.fin <;> simp [hCw, hFin]
   have hMayRecv : stream.Tcp.row_may_recv vecTcpMemory ts.host 0#usize = ok false := by
     unfold stream.Tcp.row_may_recv; rw [hRow0, Std.bind_ok]; simp [hCw, hRecvEmpty]
-  have hCanSend : ∃ b5, stream.Tcp.row_can_send vecTcpMemory ts.host 0#usize = ok b5 := by
-    unfold stream.Tcp.row_can_send; rw [hRow0, Std.bind_ok]
-    refine ⟨(match row.incarnation.send.fin with | .None => decide (rm > 0#usize) | _ => false), ?_⟩
-    cases hFin : row.incarnation.send.fin <;> simp [hCw, hFin, hRm]
+  have hCanSend : ∃ b5, stream.Tcp.row_can_send vecTcpMemory ts.host 0#usize = ok b5 :=
+    ⟨_, TcpTop.row_can_send_empty hRow0 hSendEmpty⟩
   have hRowReady : stream.Tcp.row_ready vecTcpMemory ts.host 0#usize = ok false := by
     rw [tcp_row_ready_eq hRow0]; simp [hRecvEmpty]
   have hListened : sockets.tcp.TcpSockets.listened_at vecTcpSocketsMemory ts 0#usize .CloseWait = ok e.listen := by

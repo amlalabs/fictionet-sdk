@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.IoReadAnswers
 import TcpLayer.Top.Runs.Read
 
@@ -83,7 +82,7 @@ theorem TcpTableLive.layer_status (live : TcpTableLive p m one) (nm : fictionet_
   by_cases named : ∃ row, found = some row ∧ (row.generation = nm.generation ∧ row.orphaned = false) ∧
       row.incarnation.state ≠ .Closed
   · obtain ⟨row, rfl, owned, open_⟩ := named
-    obtain ⟨status, run, _⟩ := TcpTop.status_live read owned open_ (live.rings read owned.2).1.sized.2.1
+    obtain ⟨status, run, _⟩ := TcpTop.status_held read owned open_ (live.rings read owned.2).1
     exact ⟨_, run⟩
   · exact ⟨_, TcpTop.status_none read fun row same owned =>
       by_contra fun open_ => named ⟨row, same, owned, open_⟩⟩
@@ -117,7 +116,6 @@ theorem TcpTableLive.row_can_send (live : TcpTableLive p m one) (at_ : Usize) :
   obtain ⟨_ | row, read⟩ := tcp_row_read one at_
   · exact ⟨_, (TcpTop.row_reads_none read).2.2.2.2.2.1⟩
   · obtain ⟨_, _, rel⟩ := live
-    obtain ⟨_, free, _⟩ := Library.ok_of_spec (Usize.sub_spec (TcpTop.row_sized_of_rel rel read).1.2.1)
-    exact ⟨_, TcpTop.row_can_send_some read (TcpEffect.room_eq.trans free)⟩
+    exact TcpTop.row_can_send_ok rel read
 
 end StackGlue.Poll

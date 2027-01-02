@@ -1,5 +1,3 @@
-import TcpLayer.Effect.Ring.Reset
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Lemmas.Calls.TakeSegSpec.Decode
 import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
@@ -24,6 +22,7 @@ import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.ReceiveMss
 import TcpLayer.Effect.Arrive.SendMssFor
 import TcpLayer.Effect.Conn.SynTimestampOffer
+import TcpLayer.Top.Calls.PassiveRow
 
 /-! # Bare-IP loopback TCP SYN ingress: lookup and `Listen` -> `SynReceived`
 
@@ -69,16 +68,8 @@ theorem loopback_find_for_syn
     rw [synTx.hostAfterEq]
   have hListenLocalPort : opened.listenRow.incarnation.ends.local_port = serverPort := by
     obtain ⟨rowL0, hPass, hEq⟩ := opened.openPassiveRow
-    rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
-      f.closedState] at hPass
-    dsimp only at hPass
-    rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
-    obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
-      (TcpEffect.passiveInitialState (TcpEffect.settingsReset { f.closedRow with orphaned := false }))
-    rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
-    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
-    have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
-    rw [hEq, hRow]; rfl
+    rw [hEq]
+    exact (TcpTop.passive_row_of_open (bufLaw vecTcpStorageLaws) f.closedState hPass).local_port
   refine (TcpLayerFindFor.find_for_effect (mem := vecTcpMemory) synTx.hostAfter net
     clientPort serverPort (some 0#usize)).mpr ?_
   refine ⟨2#usize, by rw [hRows]; exact loopback_row_count _ _, ?_⟩

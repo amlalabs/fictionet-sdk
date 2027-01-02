@@ -8,15 +8,11 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import TcpLayer.Effect.Tcp.HostCall
-import TcpLayer.Effect.Tcp.Settle
-import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
-import TcpLayer.Effect.Flight.Clear
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Effect.Sockets.TcpSettle
-import TcpLayer.Effect.Ring.Reset
 import FictionetStack.Groups.sockets_tcp_CloseError
 import FictionetStack.Groups.sockets_SocketSet_release_tcp
 
@@ -26,7 +22,7 @@ Proves general native specifications over `FictionetStack` and
 `FictionetLayerTcp` calls used by constructive TCP echo/close/reuse traces:
 `recv_slice` (empty & single-run clear), `close` (`Established` & `CloseWait`),
 `release_tcp` (queued-FIN `CloseWait` → `Use.Leaving`, immediate stale
-rejection), `Tcp.settle` (`Closed` row reset), and `InvalidHandle` refusals on
+rejection), and `InvalidHandle` refusals on
 `recv_slice`, `send_slice`, `peek_slice`, `consume`, `close`, `release_tcp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
@@ -415,50 +411,6 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
     fun j hNe => slice_set_opt_some_getElem?_ne es at_ j e' (Ne.symm hNe),
     hInvalid.2.2.2.1, hInvalid.2.2.2.2, rfl, rfl, rfl, rfl⟩
 
-/-- Direct `Tcp.settle` specification for a settled `Closed` row with no pending
-reports, no reset, and no prepared slot on `at_`: returns `true`, resets row
-`at_` in place via `reset_closed_in_place`, and preserves every other row. -/
-theorem tcp_settle_closed_row_spec
-    (storage : TcpStorageLaws TcpMem)
-    {host : Tcp TM B G C O} {at_ : Usize} {row : conn.Conn B G}
-    (rowRead : layer.Rows.row TcpRows host.rows at_ = ok (some row))
-    (hClosed : row.incarnation.state = .Closed)
-    (hNoRep : row.reports.pending = false)
-    (hNoRst : row.reset = .None)
-    (hPrep : host.prepared = .Nothing) :
-    ∃ host' rowReset,
-      Tcp.settle TcpMem host at_ = ok (true, host') ∧
-      conn.Conn.reset_closed_in_place BRef BMut ERef EMut row = ok rowReset ∧
-      layer.Rows.row TcpRows host'.rows at_ = ok (some rowReset) ∧
-      layer.Rows.count TcpRows host'.rows = layer.Rows.count TcpRows host.rows ∧
-      (∀ i, i ≠ at_ → layer.Rows.row TcpRows host'.rows i = layer.Rows.row TcpRows host.rows i) ∧
-      host'.clock = host.clock ∧ host'.prepared = .Nothing ∧ host'.owed_len = host.owed_len := by
-  obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 host.rows at_
-  have eqRow := Library.ok_inj (get.symm.trans rowRead)
-  subst o
-  obtain ⟨rowReset, hReset⟩ : ∃ rowReset, conn.Conn.reset_closed_in_place BRef BMut ERef EMut row = ok rowReset := by
-    have hiw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-      rw [conn.DEFAULT_MSS_V4_eq]; unfold congestion.initial_window
-      rw [ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]; rfl
-    have hcg := TcpEffect.Congestion.new_of_iw hiw
-    let rtoVal : U128 := UScalar.cast .U128 fictionet_core.rtt.TcpConfig.DEFAULT.initial_rto
-    have hrtt : fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT =
-        ok { estimate := none, rto := rtoVal, backoffs := 0#u8, short_syn_timeout := false } := by
-      unfold fictionet_core.rtt.Tcp.new; simp [lift, rtoVal]
-    simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, hcg, hrtt, Std.bind_ok,
-      TcpEffect.ring_reset_eq _ _ ((bufLaw storage).as_ref _), TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
-    exact ⟨_, rfl⟩
-  let host' : Tcp TM B G C O := { host with rows := put (some rowReset) }
-  have hSettle : Tcp.settle TcpMem host at_ = ok (true, host') := by
-    rw [TcpEffect.Tcp.settle_eq, rowRead, Std.bind_ok]
-    simp only [hClosed, hNoRep, hNoRst, hPrep, Bool.or_false, decide_eq_true_eq, not_true_eq_false,
-      ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, rowMut, hReset]
-    simp [host', hPrep]
-  obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 host.rows at_ row put rowMut rowReset
-  refine ⟨host', rowReset, hSettle, hReset,
-    (rowsAfter at_).trans (by rw [ite_eq_left rfl]), sameCount,
-    fun i hi => (rowsAfter i).trans (by rw [ite_eq_right hi]), rfl, hPrep, rfl⟩
-
 end TcpApplicationOps
 
 #print axioms tcpSockets_recv_slice_invalid_handle
@@ -468,6 +420,5 @@ end TcpApplicationOps
 #print axioms tcpSockets_close_invalid_handle
 #print axioms socketSet_release_tcp_invalid_handle
 #print axioms tcpSockets_recv_slice_single_run_clear
-#print axioms tcp_settle_closed_row_spec
 
 end StackGlue.Poll

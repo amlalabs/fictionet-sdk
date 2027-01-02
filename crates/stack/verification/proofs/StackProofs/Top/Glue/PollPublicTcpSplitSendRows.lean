@@ -1,8 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRing
 import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
-import TcpLayer.Lemmas.Data.User.UserSendDataSpec
-import TcpLayer.Effect.Tcp.HostCall
-import TcpLayer.Effect.Tcp.HostSend
+import TcpLayer.Top.Calls.SendWritten
 import TcpLayer.Top.Calls.Status
 
 /-! # What a split send does to the connection
@@ -76,47 +74,15 @@ theorem tcp_send_written_rows (laws : TcpStorageLaws TcpMem) {host next : Tcp TM
         (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst conn connection.generation = ok true)
     (ran : Tcp.host_call TcpMem host now (.SendWritten connection count false) = ok (said, next)) :
     TcpHostSendWritten laws host next now connection.row count said := by
-  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok] at ran
-  simp only [uncurry_apply_pair, TcpEffect.Tcp.host_send_eq, TcpEffect.text_untimed_eq] at ran
-  have clock : TcpLayerStepClock.stepped host now =
-      { host with clock := TcpLayerStepClock.effNow host now } := by
-    unfold TcpLayerStepClock.stepped TcpLayerStepClock.effNow
-    split <;> rfl
-  rw [clock] at ran
-  obtain ⟨found, put, read', borrow⟩ := laws.rows.1 host.rows connection.row
-  obtain rfl := Library.ok_inj (read.symm.trans read')
-  have written := laws.rows.2.1 host.rows connection.row conn put borrow
-  simp only [borrow, Std.bind_ok, uncurry_apply_pair, owner, ↓reduceIte] at ran
-  set moment := TcpLayerStepClock.effNow host now with momentEq
-  have later : (if moment > conn.now then ok moment else ok conn.now : Result U64) =
-      ok (if moment > conn.now then moment else conn.now) := by split <;> rfl
-  rw [later, Std.bind_ok] at ran
-  set row : fictionet_layer_tcp.conn.Conn B G :=
-    { conn with now := if moment > conn.now then moment else conn.now } with rowEq
-  obtain ⟨⟨outcome, row'⟩, sent, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨outcome', row'', sent', _, _, _, _, _, accepted⟩ :=
-    TcpLayerTopDataUser.user_send_written_spec (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst
-      (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row count false wf
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (sent.symm.trans sent')
-  obtain ⟨rows, others⟩ := written row'
-  have whole : ∀ untimed said', said' = said →
-      { host with text_untimed := untimed, clock := moment, rows := put (some row') } = next →
-      ((said' = .Taken ∧ TcpConnTaken laws conn row' moment count) ∨ ((∃ e, said' = .Refused e) ∧ row' = row)) →
-      TcpHostSendWritten laws host next now connection.row count said := by
-    rintro _ _ rfl rfl outcome
-    exact ⟨rfl, rows, fun i other => by rw [others i, ite_eq_right other],
-      conn, row', read, by rw [others _, ite_eq_left rfl], outcome⟩
-  cases (TcpEffect.send_written_urgent_effect _ _ _ _ _ _ _ _).mp sent with
-  | taken _ _ _ _ commit =>
-    obtain ⟨_, room, _, _, buffer, len, _⟩ := accepted rfl
-    obtain ⟨said', next'⟩ := Library.ok_pair_inj ran
-    exact whole _ _ said' next' (.inl ⟨rfl, congrArg (TcpEffect.plainRow row count) buffer, by rw [wf.stored]; exact room, len,
-      ringBytes_counted (bufLaw laws) (by rw [buffer]) (by rw [buffer]) len⟩)
-  | refused _ | pastLimit _ _ | noRoom _ _ _ _ =>
-    obtain ⟨e, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨said', next'⟩ := Library.ok_pair_inj ran
-    exact whole _ _ said' next' (.inr ⟨⟨e, rfl⟩, rfl⟩)
+  rw [fictionet_layer_tcp.conn.Conn.matches_name_eq] at owner
+  obtain ⟨_, _, conn', called, host_, rows, others, answer⟩ :=
+    TcpTop.send_written_returns laws wf read ((TcpEffect.matchesName_iff conn _).mp (Library.ok_inj owner)) now count
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans ran)
+  refine ⟨host_, rows, fun i other => by rw [others i, ite_eq_right other], conn, conn', read,
+    by rw [others _, ite_eq_left rfl], ?_⟩
+  cases answer with
+  | taken _ room counted => exact .inl ⟨rfl, rfl, room, counted, ringBytes_counted (bufLaw laws) rfl rfl counted⟩
+  | refused _ => exact .inr ⟨⟨_, rfl⟩, rfl⟩
 
 /-- The run lent is the first run of the free room as it lay, and the host after the
 loan has `written` in it and nothing else changed. -/

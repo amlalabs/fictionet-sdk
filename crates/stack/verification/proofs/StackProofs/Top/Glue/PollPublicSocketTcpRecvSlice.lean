@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveRead
 import StackProofs.Top.Glue.PollTcpReadInPlace
 import StackProofs.Top.Glue.PollTcpRowReads
-import StackProofs.Top.Glue.PollTcpConsumeBuffer
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 import StackProofs.Effect.Sockets.TcpReadInto
+import TcpLayer.Top.Calls.ConsumedRow
 
 /-! # What `recv_slice` answers, and what it leaves
 
@@ -56,7 +56,7 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (front.symm.trans ready)
       exact octets
     obtain ⟨_, writes⟩ := law.2.1 table.host.rows slot found back place row1
-    obtain ⟨wf, _, rest⟩ := consume_recv_buffer (bufLaw laws) received consumed
+    obtain ⟨wf, _, rest⟩ := TcpTop.consume_recv_buffer (bufLaw laws) received consumed
     have kept : layer.Rows.row TcpRows (back (some row1)) slot = ok (some row1) := by simpa using writes slot
     obtain rfl := told
     refine ⟨.copied count written unread counted (by rw [bytes, octets]), row1, by rw [hosted]; exact kept, wf, ?_⟩

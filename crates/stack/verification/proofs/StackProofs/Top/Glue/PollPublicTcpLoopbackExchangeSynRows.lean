@@ -1,7 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackRing
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
-import TcpLayer.Effect.Ring.Reset
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Output.Outgoing
@@ -11,6 +9,8 @@ import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartIdle
+import TcpLayer.Top.Calls.ActiveRings
+import TcpLayer.Top.Calls.PassiveRow
 
 /-! # Bare-IP loopback TCP SYN row invariants and wire descriptions
 
@@ -127,19 +127,10 @@ theorem loopback_listen_row_quiet_fields_from_open
     listenRow.reset = .None ∧
     listenRow.now = 0#u64 := by
   obtain ⟨rowL0, hPass, hEq⟩ := openedRow
-  rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
-    closedState] at hPass
-  dsimp only at hPass
-  rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
-  obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
-    (TcpEffect.passiveInitialState (TcpEffect.settingsReset { closedRow with orphaned := false }))
-  rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
-    TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
-  have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
-  rw [hEq, hRow]
-  refine ⟨?_, rfl, closedOwes, ⟨closedReset, closedNow⟩⟩
-  change conn.Timers.NONE.wake = seq.FAR
-  rw [conn.Timers.NONE_eq]
+  have made := TcpTop.passive_row_of_open (TcpLayerTopInv.bufLaw vecTcpStorageLaws) closedState hPass
+  rw [hEq]
+  exact ⟨by rw [made.timers, conn.Timers.NONE_eq], made.tw_at_far, made.owes.trans closedOwes,
+    made.reset.trans closedReset, made.now.trans closedNow⟩
 
 theorem loopback_listen_row_quiet_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
@@ -341,6 +332,13 @@ theorem loopback_syn_sent_row_ready_fields_from_open
     LoopbackSynSentReadyFields synSentRow serverPort clientPort ∧
       LoopbackClientSynAckRowReady synSentRow := by
   obtain ⟨rowC0, hAct, hEq⟩ := openedRow
+  obtain ⟨sendRing, recvRing, shifted⟩ := TcpTop.active_row_rings (TcpLayerTopInv.bufLaw vecTcpStorageLaws) hAct
+  have shiftZero : rowC0.incarnation.agreed.receive_shift = 0#u8 := by
+    rw [closedRecvBuf, TcpEffect.shift_for_eq] at shifted
+    rw [← Result.ok_injective shifted, SameVec.vec_view, UScalar.eq_of_val_eq (j := 8192#usize)
+      ((Slice.len_val _).trans loopback_tcp_buf_len)]
+    unfold TcpEffect.shiftForValue
+    decide
   have hRun := TcpEffect.open_active_with_mtu_to_run bRef bMut eRef eMut hAct
   cases hRun with
   | @opened _ started refrRow _ _ _ _ cgAct _ hRst _ _ _ _ hStart hCong hRefr =>
@@ -357,7 +355,6 @@ theorem loopback_syn_sent_row_ready_fields_from_open
       rw [TcpLayerSettleIdle.settle_idle_eq] at hSettle
       have hSettleEq : settled = _ := (Result.ok_injective hSettle).symm
       have hSeatedFields :
-          seated.recv_buffer.storage = loopbackTcpBuf ∧
           seated.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
           seated.settings = conn.Settings.DEFAULT ∧
           seated.reset = conn.Reset.None ∧
@@ -370,20 +367,12 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         split at hSeat
         · obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
           obtain rfl := Result.ok_injective (by simpa [lift] using hSeat)
-          exact ⟨closedRecvBuf, closedNextRtt, rfl, closedReset, rfl, closedResend, rfl, rfl⟩
+          exact ⟨closedNextRtt, rfl, closedReset, rfl, closedResend, rfl, rfl⟩
         · obtain rfl := Result.ok_injective hSeat
-          exact ⟨closedRecvBuf, closedNextRtt, rfl, closedReset, rfl, closedResend, rfl, rfl⟩
-      rw [TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _)] at hClrRx; obtain rfl := Result.ok_injective hClrRx
-      rw [TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _)] at hClrTx; obtain rfl := Result.ok_injective hClrTx
+          exact ⟨closedNextRtt, rfl, closedReset, rfl, closedResend, rfl, rfl⟩
       rw [TcpEffect.runs_clear_eq] at hClrEa; obtain rfl := Result.ok_injective hClrEa
-      have hCapEq : cap = 8192#usize :=
-        Result.ok_injective (hCap.symm.trans (LoopbackRing.of_reset hSeatedFields.1).capacity)
-      rw [hCapEq] at hShift
-      have hShift0 : shift = 0#u8 := by
-        rw [TcpEffect.shift_for_eq] at hShift
-        rw [← Result.ok_injective hShift]; unfold TcpEffect.shiftForValue; decide
       have hRttRto : rtt.rto = 1000#u128 := by
-        rw [hSeatedFields.2.1] at hRtt
+        rw [hSeatedFields.1] at hRtt
         unfold fictionet_core.rtt.Tcp.new at hRtt
         simp only [lift, Std.bind_ok] at hRtt
         rw [← Result.ok_injective hRtt]
@@ -398,11 +387,11 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         obtain ⟨_, _, hw⟩ := Library.bind_ok_inv hw
         rw [← Result.ok_injective hw]
       have hStSettings : started.settings = conn.Settings.DEFAULT := by
-        rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.1
+        rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.1
       have hStEcn : started.incarnation.ecn = conn.EcnState.OFF := by
         rw [hStartEq, hIdleEq, hSettleEq]
         change ({ conn.EcnState.OFF with enabled := seated.settings.offer_ecn } : conn.EcnState) = _
-        rw [hSeatedFields.2.2.1]; unfold conn.Settings.DEFAULT conn.EcnState.OFF; rfl
+        rw [hSeatedFields.2.1]; unfold conn.Settings.DEFAULT conn.EcnState.OFF; rfl
       have hStEarly : started.early.len = 0#usize := by rw [hStartEq, hIdleEq, hSettleEq]; rfl
       have hStSendCold : started.incarnation.send_cold = conn.SendCold.EMPTY := by
         rw [hStartEq, hIdleEq, hSettleEq]; rfl
@@ -434,14 +423,14 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         rw [hStartEq, hIdleEq, hSettleEq] at hIss
         exact hIss
       have hIdleOff : TcpLayerSettleIdle.idleOf seated.settings = .Off := by
-        rw [hSeatedFields.2.2.1]
+        rw [hSeatedFields.2.1]
         unfold TcpLayerSettleIdle.idleOf conn.Settings.DEFAULT
         have hAnd : (seq.FAR &&& seq.FAR) = seq.FAR :=
           UScalar.eq_of_val_eq (by change seq.FAR.val &&& seq.FAR.val = seq.FAR.val; simp)
         simp [hAnd]
       have hTimersNone : idled.incarnation.timers = conn.Timers.NONE := by
         rw [hIdleEq]
-        exact loopback_armed_default_timers settled (by rw [hSettleEq]; exact hSeatedFields.2.2.1)
+        exact loopback_armed_default_timers settled (by rw [hSettleEq]; exact hSeatedFields.2.1)
           (by rw [hSettleEq]; rfl)
       have hDevMss : TcpEffect.deviceMss
           (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) 1500#u32 = 1460#u64 := by
@@ -453,12 +442,12 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         isn := by rw [← hEq]; exact clientIsnDue
         owes := by rw [← hEq]; exact clientOwes
         ackOwed := by rw [hRefrEq]; change started.incarnation.ack_owed = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
-        reset := by rw [hRefrEq]; change started.reset = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.1
-        now := by rw [hRefrEq]; change started.now = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.1
+        reset := by rw [hRefrEq]; change started.reset = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.1
+        now := by rw [hRefrEq]; change started.now = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.1
         timers := by rw [hRefrEq]; change started.incarnation.timers = _; rw [hStartEq]; exact hTimersNone
         twAtFar := by rw [hRefrEq]
         reopenFromTw := by rw [hRefrEq]
-        resend := by rw [hRefrEq]; change started.incarnation.resend = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.2.1
+        resend := by rw [hRefrEq]; change started.incarnation.resend = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.1
         keepAliveOwed := by rw [hRefrEq]; change started.incarnation.keep_alive_owed = _; rw [hStartEq, hIdleEq, hSettleEq]
         flightRetryEnd := by
           rw [hRefrEq]; change started.flight.retry_end = _; rw [hStartEq, hIdleEq, hSettleEq]
@@ -476,20 +465,20 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         scaling := by rw [hRefrEq]; change started.incarnation.agreed.scaling = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         sack := by rw [hRefrEq]; change started.incarnation.agreed.sack = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         agreedEcn := by rw [hRefrEq]; change started.incarnation.agreed.ecn = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
-        receiveShift := by rw [hRefrEq]; change started.incarnation.agreed.receive_shift = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hShift0
+        receiveShift := shiftZero
         receiveMss := by rw [hRefrEq]; exact hDevMss
         ecn := by rw [hRefrEq]; exact hStEcn
         synTimestamp := by rw [hRefrEq]; change started.settings.offer_timestamps = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
         activeTsMode := by rw [hRefrEq]; change started.incarnation.send_cold.active_ts_offer = _; rw [hStSendCold]; unfold conn.SendCold.EMPTY; rfl
         sendIss := by rw [← hEq]; exact clientIss
-        sendUna := by rw [hRefrEq]; change started.incarnation.send.una = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.2.2.1.trans hSeatedIss
+        sendUna := by rw [hRefrEq]; change started.incarnation.send.una = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.2.1.trans hSeatedIss
         sendNext := by rw [← hEq]; exact clientNext
-        sendMax := by rw [hRefrEq]; change started.incarnation.send.max = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.2.2.2.trans hSeatedIss
+        sendMax := by rw [hRefrEq]; change started.incarnation.send.max = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.2.2.trans hSeatedIss
         sendFin := by rw [hRefrEq]; change started.incarnation.send.fin = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         urgentActive := by rw [hRefrEq]; change started.incarnation.send_cold.urgent_active = _; rw [hStSendCold]; unfold conn.SendCold.EMPTY; rfl
-        sendBufLen := by rw [hRefrEq]; change started.send_buffer.len = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
-        recvBufRing := by rw [hRefrEq]; change LoopbackRing started.recv_buffer; rw [hStartEq, hIdleEq, hSettleEq]; exact .of_reset hSeatedFields.1
-        recvBufLen := by rw [hRefrEq]; change started.recv_buffer.len = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
+        sendBufLen := congrArg (·.len) sendRing
+        recvBufRing := recvRing ▸ .empty closedRecvBuf
+        recvBufLen := congrArg (·.len) recvRing
         recvNext := by rw [hRefrEq]
         recvEdge := by rw [hRefrEq]
         recvFin := by
@@ -506,7 +495,7 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         simp [RttProofs.config, fictionet_core.rtt.TcpConfig.DEFAULT,
           RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
       have rttInitial := RttProofs.tcp_new_spec _ cfgValid
-      rw [hSeatedFields.2.1] at hRtt
+      rw [hSeatedFields.1] at hRtt
       rw [hRtt] at rttInitial
       have rttBound : (RttProofs.tcp rtt).Bounded := by
         have initial : RttProofs.tcp rtt =
@@ -516,24 +505,18 @@ theorem loopback_syn_sent_row_ready_fields_from_open
           exact h
         rw [initial]
         exact RttSpec.FiniteTcp.initial_bounded _ cfgFits
-      rw [hRefrEq]
-      refine ⟨?_, ?_, hDevMss, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      rw [hRefrEq] at shiftZero sendRing recvRing ⊢
+      refine ⟨?_, shiftZero, hDevMss, ?_, congrArg (·.len) recvRing, ?_, congrArg (·.len) sendRing, ?_, ?_⟩
       · change started.now = _
-        rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.1
-      · change started.incarnation.agreed.receive_shift = _
-        rw [hStartEq, hIdleEq, hSettleEq]; exact hShift0
+        rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.1
       · change started.incarnation.send_cold.path_mss = _
         rw [hStSendCold]; unfold conn.SendCold.EMPTY; rfl
-      · change started.recv_buffer.len = _
-        rw [hStartEq, hIdleEq, hSettleEq]; rfl
       · change started.incarnation.send.fin = _
-        rw [hStartEq, hIdleEq, hSettleEq]; rfl
-      · change started.send_buffer.len = _
         rw [hStartEq, hIdleEq, hSettleEq]; rfl
       · change (RttProofs.config started.rtt_config).Valid
         rw [hStartEq, hIdleEq, hSettleEq]
         change (RttProofs.config seated.next_rtt_config).Valid
-        rwa [hSeatedFields.2.1]
+        rwa [hSeatedFields.1]
       · change (RttProofs.tcp started.rtt).Bounded
         rw [hStartEq, hIdleEq, hSettleEq]
         exact rttBound

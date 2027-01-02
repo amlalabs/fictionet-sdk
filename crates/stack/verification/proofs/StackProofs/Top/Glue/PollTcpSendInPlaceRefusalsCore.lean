@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollRowsWriteBack
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
@@ -27,7 +28,7 @@ variable {mem : memory.Memory M B G C O}
 exact same well-formed ring under `BufferAsRefInjective`. -/
 private theorem free_runs_write_empty_eq
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (inj : BufferAsRefInjective bR)
+    (lw : PoolProofs.Lawful bR bM) (inj : TcpTop.BufferAsRefInjective bR)
     {r : ring.Ring B} {o : Option (Slice U8 × Slice U8)}
     {back : Option (Slice U8 × Slice U8) → ring.Ring B}
     (hwf : RingWf lw r)
@@ -70,7 +71,7 @@ private theorem free_runs_write_empty_eq
 `RowsAgree` and all non-row host fields. -/
 theorem stream_send_room_unchanged_rows_agree
     (laws : TcpStorageLaws mem)
-    (inj : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (inj : TcpTop.BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     {host : fictionet_layer_tcp.Tcp M B G C O} {nm : fictionet_interface_streams.tcp.TcpName}
     {o : Option (Slice U8 × Slice U8)}
     {back : Option (Slice U8 × Slice U8) → fictionet_layer_tcp.Tcp M B G C O}
@@ -109,7 +110,7 @@ call (`Err .InvalidHandle`, `Err .InvalidState`, or `Err .WouldBlock`) on the
 actual returned socket state `back w`. -/
 theorem tcp_send_room_refused_rows_agree
     (laws : TcpStorageLaws TcpMem)
-    (inj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
+    (inj : TcpTop.BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
     {ts : TcpSocks} {h : sockets.TcpHandle} {err : sockets.tcp.SendError}
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → TcpSocks}
     (hwf : ∀ at_ row, layer.Rows.row TcpRows ts.host.rows at_ = ok (some row) → row.orphaned = false →

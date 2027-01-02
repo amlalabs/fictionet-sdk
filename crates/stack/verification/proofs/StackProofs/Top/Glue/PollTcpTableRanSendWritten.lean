@@ -102,7 +102,7 @@ theorem tcp_send_written_cases {laws : TcpLayerTopInv.TcpStorageLaws TcpMem}
 theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpMem} {mtu : U32} {opens : Usize → Prop}
  (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (buffers : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (buffers : TcpTop.BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
     {ts ts' : TcpSocks}
     (rings : ∀ at_ row, layer.Rows.row RowsOps ts.host.rows at_ = ok (some row) → row.orphaned = false →
       RingWf (bufLaw laws) row.send_buffer)

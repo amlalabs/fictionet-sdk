@@ -1,5 +1,4 @@
-import TcpLayer.Lemmas.Data.Send.SendRoomWrite
-import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
+import TcpLayer.Top.Calls.WriteAsSend
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import StackProofs.Top.Glue.PollTcpWriteInPlace
@@ -14,8 +13,7 @@ premise on the row's clock. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
 open TcpLayerStepClock (effNow)
-open TcpLayerTopInv (RingWf bufLaw ringByteAt)
-open TcpLayerTopDataRing (ring_write_spec ringBytes)
+open TcpLayerTopInv (RingWf bufLaw)
 
 set_option autoImplicit false
 
@@ -47,7 +45,7 @@ def tcpWriteCalls (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) (now 
 
 /-- What `write_send_at` queued, as the octets written in free room and a SEND of them. -/
 theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.TcpStorageLaws mem) {mtu : U32}
-    {opens : Usize → Prop} {now : U64} (exact_ : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+    {opens : Usize → Prop} {now : U64} (exact_ : TcpTop.BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     {host : Tcp TM B G C O} {at_ : Usize} {data : Slice U8} {row : conn.Conn B G}
     {back : Option (conn.Conn B G) → C} {buffer : ring.Ring B} {count : Usize}
     (place : layer.Rows.row_mut mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows at_ =
@@ -64,45 +62,13 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
         tcpTakenOctets data count), .inl (.Taken, []))]
       (writtenHost host now (back (some (TcpEffect.plainRow row count buffer))) (TcpEffect.plainRow row count buffer)) := by
   have law := laws.rows
-  obtain ⟨_, _, _, _, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit (bufLaw laws) exact_ wf some_ written
-  rw [mid] at commit
-  unfold tcpTakenOctets
-  generalize payloadIs : Slice.from (data.val.take count.val) _ = payload at size ⊢
-  have payloadVal : payload.val = data.val.take count.val := by rw [← payloadIs]; exact Slice.from_val _ _
-  obtain ⟨taken, buffer', again, wf', cap, takes, start, length, bytes, _⟩ :=
-    ring_write_spec (bufLaw laws) row.send_buffer data wf
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans written)
-  let rowMid : conn.Conn B G := { row with send_buffer := { row.send_buffer with storage := buffer'.storage } }
-  let rowFinal : conn.Conn B G := TcpEffect.plainRow row taken buffer'
-  have counted (len : Usize) (is : len.val = row.send_buffer.len.val + taken.val) :
-      ({ rowMid.send_buffer with len } : ring.Ring B) = buffer' := by
-    have lens : len = buffer'.len := UScalar.eq_of_val_eq (is.trans length.symm)
-    subst lens
-    have sizes : buffer'.size = row.send_buffer.size := UScalar.eq_of_val_eq cap
-    cases buffer'
-    simp only [rowMid] at start sizes ⊢
-    rw [← start, ← sizes]
-  have capacity := wf.sized.2.1
-  have sized : 0 < row.send_buffer.size.val := by omega
-  have stored : 0 < ((bufLaw laws).view row.send_buffer.storage).length := wf.stored ▸ sized
-  have copied : ((bufLaw laws).view buffer'.storage).length = row.send_buffer.size.val := wf'.stored.trans cap
-  have byte (k : Nat) (inside : k < row.send_buffer.len.val) :
-      ringByteAt (bufLaw laws) rowMid.send_buffer k = ringByteAt (bufLaw laws) row.send_buffer k := by
-    have here := (TcpLayerTopDataUserHelpers.ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) buffer' wf'
-      (show k < buffer'.len.val by omega)).1
-    have before := (TcpLayerTopDataUserHelpers.ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.send_buffer wf
-      inside).1
-    have same : ringByteAt (bufLaw laws) rowMid.send_buffer k = ringByteAt (bufLaw laws) buffer' k := by
-      unfold ringByteAt
-      simp only [rowMid, start]
-    rw [same]
-    rw [bytes, List.getElem?_append_left (by
-      rw [TcpLayerTopDataRing.ringBytes, TcpLayerTopDataRing.ringSlice_length _ _ _ stored]; exact inside)] at here
-    unfold ringByteAt
-    dsimp only
-    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-    exact congrArg (fun octet : U8 => UInt8.ofNat octet.val) (Option.some.inj (here.symm.trans before))
-  have held : TcpLayerTopFrameSendHeld.SendHeld (bufLaw laws) row rowMid := ⟨buffer'.storage, rfl, by rw [← wf'.stored, ← wf.stored] at cap; exact cap, byte⟩
+  let rowMid : conn.Conn B G := { row with send_buffer := { row.send_buffer with storage := buffer.storage } }
+  let rowFinal : conn.Conn B G := TcpEffect.plainRow row count buffer
+  obtain ⟨held, takes, ran, octets⟩ := TcpTop.write_as_send mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) exact_ (mid := rowMid) wf open_ within written some_ rfl
+  have taken : (tcpTakenOctets data count).val = data.val.take count.val := Slice.from_val _ _
+  have size : Slice.len (tcpTakenOctets data count) = count := UScalar.eq_of_val_eq (by
+    rw [Slice.len_val, Slice.length, taken, List.length_take]; exact Nat.min_eq_left takes)
   have read := rowsLawful_row_of_row_mut law place
   obtain ⟨countMid, placed⟩ := law.2.1 host.rows at_ row back place rowMid
   have room : TcpLayerTopFrameSendHeld.RowsHeld mem laws host (back (some rowMid)) := by
@@ -131,38 +97,10 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     by_cases here : j = at_
     · rw [ite_eq_left here, ite_eq_left here]
     · rw [ite_eq_right here, ite_eq_right here, placed j, ite_eq_right here]
-  have ran : user.Conn.send_written_urgent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst rowMid (Slice.len payload) false = ok (.Ok (), rowFinal) := by
-    have withinMid : user.Conn.send_past_limit mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst rowMid = ok false := within
-    obtain ⟨room, roomRun, roomEnough⟩ : ∃ room, ring.Ring.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst rowMid.send_buffer = ok room ∧ ¬ taken > room := by
-      obtain ⟨room, run, value, _⟩ := Library.ok_of_spec (Usize.sub_spec capacity)
-      refine ⟨room, TcpEffect.room_eq.trans run, fun over => ?_⟩
-      have : room.val < taken.val := over
-      omega
-    have openMid : user.Conn.send_refusal rowMid = ok none := open_
-    have commit' : ring.Ring.commit mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst rowMid.send_buffer taken = ok buffer' := commit
-    rw [size]
-    exact TcpEffect.send_written_urgent_of_run _ _ _ _ (.taken openMid withinMid roomRun roomEnough commit')
-  have midBytes : ringBytes (bufLaw laws) rowMid.send_buffer = ringBytes (bufLaw laws) row.send_buffer := by
-    have cut := TcpLayerTopDataSendRoom.ringSlice_take ((bufLaw laws).view buffer'.storage).val buffer'.start.val
-      row.send_buffer.len.val buffer'.len.val (by omega)
-    have all : TcpLayerTopDataRing.ringSlice ((bufLaw laws).view buffer'.storage).val buffer'.start.val buffer'.len.val =
-      ringBytes (bufLaw laws) row.send_buffer ++ data.val.take taken.val := bytes
-    have size : (ringBytes (bufLaw laws) row.send_buffer).length = row.send_buffer.len.val :=
-      TcpLayerTopDataRing.ringSlice_length _ _ _ stored
-    rw [all, List.take_left' size, start] at cut
-    exact cut.symm
-  have payloadLength : payload.val.length = taken.val := by
-    have := congrArg UScalar.val size
-    rwa [Slice.len_val] at this
-  refine .room room (.sent (nm := ⟨at_, row.generation⟩) (data := payload) place2 ⟨rfl, owned⟩ ran
-    (fun len is => ?_) (.rows agree (.nil _)))
-  rw [counted len (by rw [is, payloadLength]), bytes, midBytes, payloadVal]
+  refine .room room (.sent (nm := ⟨at_, row.generation⟩) (data := tcpTakenOctets data count) place2 ⟨rfl, owned⟩
+    (by rw [size]; exact ran) (fun len is => ?_) (.rows agree (.nil _)))
+  rw [taken]
+  exact octets len (by rw [is]; exact congrArg (_ + ·) ((Slice.len_val _).symm.trans (congrArg UScalar.val size)))
 
 variable {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
@@ -181,7 +119,7 @@ def tcpSendSliceCalls (ts : sockets.tcp.TcpSockets TM TE B G C O) (h : sockets.T
 
 /-- `send_slice` makes the host calls `tcpSendSliceCalls` names. -/
 theorem public_tcp_send_slice_calls
-    (exact_ : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (exact_ : TcpTop.BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
     {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {h : sockets.TcpHandle} {data : Slice U8}
     {result : core.result.Result Usize sockets.tcp.SendError}
     (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -248,7 +186,7 @@ theorem public_tcp_send_slice_calls
 
 /-- `send_slice` makes one SEND of the octets it took, or none when it took none. -/
 theorem public_tcp_send_slice_ran
-    (exact_ : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (exact_ : TcpTop.BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
     {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {h : sockets.TcpHandle} {data : Slice U8}
     {result : core.result.Result Usize sockets.tcp.SendError}
     (ready : ∀ at_ row, layer.Rows.row

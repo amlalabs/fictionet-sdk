@@ -5,7 +5,7 @@ Ring-buffer and receive-consume equivalence lemmas bridging slice-based TCP I/O
 -/
 
 import TcpLayer.Top.Join.SettleRel
-import StackProofs.Top.Glue.PollTcpRingWrites
+import TcpLayer.Top.Calls.RingWrites
 import StackProofs.Lemmas.StackStorageSliceVec
 
 set_option autoImplicit false
@@ -33,7 +33,7 @@ theorem open_resolution_device_mtu
 
 /-- Borrowed `&mut [U8]` TCP buffers have injective `AsRef`. -/
 theorem borrowBufferAsRefInjective :
-    BufferAsRefInjective borrowTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst := by
+    TcpTop.BufferAsRefInjective borrowTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst := by
   intro b₁ b₂ s h₁ h₂
   change ok b₁ = ok s at h₁
   change ok b₂ = ok s at h₂
@@ -41,7 +41,7 @@ theorem borrowBufferAsRefInjective :
 
 /-- Owned `Vec<U8>` TCP buffers have injective `AsRef`. -/
 theorem vecBufferAsRefInjective :
-    BufferAsRefInjective vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst := by
+    TcpTop.BufferAsRefInjective vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst := by
   intro b₁ b₂ s h₁ h₂
   unfold vecTcpMemory at h₁ h₂
   dsimp only [core.convert.AsRef.as_ref, alloc.vec.Vec.Insts.CoreConvertAsRefSlice,
@@ -55,9 +55,6 @@ theorem vecBufferAsRefInjective :
 
 #print axioms borrowBufferAsRefInjective
 #print axioms vecBufferAsRefInjective
-#print axioms ring_write_zero_eq
-#print axioms ring_write_pos_eq_free_runs_commit
-#print axioms user_conn_consume_eq_nonempty
 
 #print axioms open_resolution_device_mtu
 

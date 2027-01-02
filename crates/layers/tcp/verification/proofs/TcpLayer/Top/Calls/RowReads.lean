@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import StorageLaws
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Tcp.TcpStateOf
+import TcpLayer.Inv.TopInv.OfFrame
 
 /-! # What the reads by place read
 
@@ -9,6 +10,7 @@ import TcpLayer.Effect.Tcp.TcpStateOf
 `row_syn_acknowledged` of a place, from the row it holds. No other proof unfolds them. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpLayerTopInv (RingWf)
 
 set_option autoImplicit false
 
@@ -128,6 +130,26 @@ theorem row_can_send_some {room : Usize}
   unfold stream.Tcp.row_can_send
   simp only [read, free, Std.bind_ok]
   cases row.incarnation.state <;> cases row.incarnation.send.fin <;> simp [sendsIn]
+
+/-- A row can send while its buffer has a free octet. -/
+theorem row_can_send_held
+    {law : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    (ring : RingWf law row.send_buffer) :
+    stream.Tcp.row_can_send mem s slot = ok (sendsIn row.incarnation.state row.incarnation.send.fin &&
+      decide (row.send_buffer.len.val < (law.view row.send_buffer.storage).length)) := by
+  obtain ⟨room, free, left, -⟩ := Library.ok_of_spec (Usize.sub_spec ring.sized.2.1)
+  rw [row_can_send_some read (TcpEffect.room_eq.trans free), ring.stored, left]
+  congr 3
+  exact propext Nat.sub_pos_iff_lt
+
+/-- A row without an octet to send answers too. -/
+theorem row_can_send_empty (unsent : row.send_buffer.len = 0#usize) :
+    stream.Tcp.row_can_send mem s slot = ok (sendsIn row.incarnation.state row.incarnation.send.fin &&
+      decide (0 < row.send_buffer.size.val)) := by
+  obtain ⟨room, free, left, -⟩ := Library.ok_of_spec
+    (Usize.sub_spec (x := row.send_buffer.size) (y := row.send_buffer.len) (by rw [unsent]; exact Nat.zero_le _))
+  rw [row_can_send_some read (TcpEffect.room_eq.trans free), left, unsent]
+  rfl
 
 /-- The SYN of a row is acknowledged once SND.UNA is past ISS (RFC 9293 3.10.7.4). -/
 theorem row_syn_acknowledged_some : stream.Tcp.row_syn_acknowledged mem s slot =

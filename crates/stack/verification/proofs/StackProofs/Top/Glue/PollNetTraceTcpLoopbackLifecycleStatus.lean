@@ -36,10 +36,6 @@ theorem status_of_unopened {ss : AppVecSockets} {handle : sockets.TcpHandle} {i 
     rw [show vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries =
       ok ss.tcp.entries.slice from rfl, Std.bind_ok, read, Std.bind_ok]
     simp [unopened]
-  obtain ⟨room, hasRoom⟩ : ∃ room, ring.Ring.room vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
-      vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok room := by
-    obtain ⟨room, run, _⟩ := Library.ok_of_spec (Usize.sub_spec (x := row.send_buffer.size) (y := 0#usize) (by scalar_tac))
-    exact ⟨room, TcpEffect.room_eq.trans (unsent ▸ run)⟩
   have maySend : stream.Tcp.row_may_send vecTcpMemory ss.tcp.host i = ok false := by
     unfold stream.Tcp.row_may_send
     rw [at_, Std.bind_ok]
@@ -48,10 +44,8 @@ theorem status_of_unopened {ss : AppVecSockets} {handle : sockets.TcpHandle} {i 
     unfold stream.Tcp.row_may_recv
     rw [at_, Std.bind_ok]
     simp [closed, unread]
-  have canSend : stream.Tcp.row_can_send vecTcpMemory ss.tcp.host i = ok false := by
-    unfold stream.Tcp.row_can_send
-    rw [at_, Std.bind_ok]
-    cases fin : row.incarnation.send.fin <;> simp [closed, fin, hasRoom]
+  have canSend : stream.Tcp.row_can_send vecTcpMemory ss.tcp.host i = ok false :=
+    (TcpTop.row_can_send_empty at_ unsent).trans (by rw [closed]; rfl)
   have noOctets : stream.Tcp.row_unread vecTcpMemory ss.tcp.host i = ok 0#usize := by
     rw [tcp_row_unread_eq at_, unread]
   have notReady : stream.Tcp.row_ready vecTcpMemory ss.tcp.host i = ok false := by

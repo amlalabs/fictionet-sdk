@@ -8,6 +8,7 @@ import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_def
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
+import TcpLayer.Top.Calls.Readable
 import TcpLayer.Top.Calls.Sizes
 
 /-! # What the public reads of a TCP connection answer: the statement
@@ -35,14 +36,6 @@ structure TcpLiveAt (tcp : sockets.TcpMemory TM TE B G C O) (table : TcpSocks) (
   rowAt : tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
     table.host.rows slot = ok (some row)
   owned : row.orphaned = false
-
-/-- The unread octets of `buffer`, as the two runs they lie in. The first ends at the
-end of the storage when the octets pass it. -/
-structure TcpUnreadRuns {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}
-    (law : PoolProofs.Lawful refB mutB) (buffer : ring.Ring B) (first second : Slice U8) : Prop where
-  octets : first.val ++ second.val = ringBytes law buffer
-  total : first.length + second.length = buffer.len.val
-  firstRun : first.length = min buffer.len.val ((law.view buffer.storage).length - buffer.start.val)
 
 /-- The peer sends no more: its FIN came, or the state says so. -/
 def TcpReceiveEnded (row : conn.Conn B G) : Prop :=
@@ -87,7 +80,7 @@ variable {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (
 run only. With `max` zero the answer is empty though octets are unread. -/
 inductive TcpLivePeek (max : Usize) : core.result.Result (Slice U8) sockets.tcp.RecvError → Prop
   | octets (first second data : Slice U8) (unread : row.recv_buffer.len ≠ 0#usize)
-      (runs : TcpUnreadRuns law row.recv_buffer first second) (value : data.val = first.val.take max.val) :
+      (runs : TcpTop.UnreadRuns law row.recv_buffer first second) (value : data.val = first.val.take max.val) :
       TcpLivePeek max (.Ok data)
   | refused (error : sockets.tcp.RecvError) (none_ : row.recv_buffer.len = 0#usize)
       (why : TcpNothingUnread row error) : TcpLivePeek max (.Err error)

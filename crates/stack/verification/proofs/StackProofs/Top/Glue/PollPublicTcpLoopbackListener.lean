@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackRing
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAnswersAtOnce
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTx
-import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Top.Calls.PassiveRow
 
 /-! # The loopback listener that a SYN finds
 
@@ -74,29 +74,13 @@ theorem loopback_listen_row_readback :
     (listenRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
   obtain ⟨rowL0, hPass, hEq⟩ := listenCall
-  rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
-    closedState] at hPass
-  dsimp only at hPass
-  rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
-  obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
-    (TcpEffect.passiveInitialState (TcpEffect.settingsReset { closedRow with orphaned := false }))
-  have hMask := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bRef bMut eRef eMut _ m hm
-  rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
-    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
-  have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
-  rw [hEq, hRow]
-  refine ⟨⟨rfl, .of_reset closedRecvBuf, closedNextRtt, closedReset, closedResend,
-    hClosedUrg, rfl, rfl, rfl, rfl, closedPending,
-    by unfold TcpEffect.passiveRow TcpEffect.passiveInitialState TcpEffect.settingsReset conn.RetransLimits.DEFAULT; rfl,
-    closedNow, hClosedKeepAlive, .of_reset closedSendBuf⟩, rfl, rfl, ?_⟩
-  change ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) = _
-  rw [UScalar.val_and, Nat.and_assoc]
-  have limit : (~~~conn.COLD_DEFERRED : U8).val &&& conn.COLD_LIMITED.val =
-      conn.COLD_LIMITED.val := by
-    rw [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]
-    decide
-  rw [limit]
-  exact hMask
+  have made := TcpTop.passive_row_of_open (bufLaw vecTcpStorageLaws) closedState hPass
+  rw [hEq]
+  exact ⟨⟨by rw [made.settings], made.recv_ring ▸ .empty closedRecvBuf, made.next_rtt_config.trans closedNextRtt,
+    made.reset.trans closedReset, made.resend.trans closedResend, made.urgent_active.trans hClosedUrg, made.timers,
+    made.tw_at_far, made.from_tw, made.keep_alive_owed, (congrArg (·.pending) made.reports).trans closedPending,
+    made.negative_advice_owed, made.now.trans closedNow, made.last_keep_alive.trans hClosedKeepAlive,
+    made.send_ring ▸ .empty closedSendBuf⟩, made.generation, made.owned, made.limited⟩
 
 /-- A passive open leaves a listener that has nothing to do. -/
 theorem LoopbackListening.of_open (state : listenRow.incarnation.state = .Listen) : LoopbackListening listenRow := by

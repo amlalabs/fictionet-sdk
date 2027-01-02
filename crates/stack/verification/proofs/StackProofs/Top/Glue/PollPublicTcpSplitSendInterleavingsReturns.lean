@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsState
+import TcpLayer.Top.Calls.SendWritten
 import TcpLayer.Top.Calls.Status
 
 /-! # `send_written` returns, and what it answers
@@ -79,8 +80,8 @@ theorem tcpSockets_send_name_returns (laws : TcpStorageLaws TcpMem) {table : Tcp
         exact no live
       by_cases live : TcpEntryLive entry conn
       · have same : conn.generation = generation := Option.some.inj (live.opened.symm.trans opened)
-        obtain ⟨_, ran, _⟩ := TcpTop.status_live (nm := ⟨slot, generation⟩) readRow ⟨same, live.owned⟩
-          live.state (wf _ readRow live.owned).sized.2.1
+        obtain ⟨_, ran, _⟩ := TcpTop.status_held (nm := ⟨slot, generation⟩) readRow ⟨same, live.owned⟩
+          live.state (wf _ readRow live.owned)
         refine .inl ⟨conn, readRow, live, ?_⟩
         rw [same]
         exact said ran
@@ -88,70 +89,6 @@ theorem tcpSockets_send_name_returns (laws : TcpStorageLaws TcpMem) {table : Tcp
           by_contra fun open_ => live ?_)⟩
         cases same
         exact ⟨by rw [owned.1]; exact opened, owned.2, open_⟩
-
-/-- The layer's SEND on a live row returns, and takes the octets exactly when the row
-does. -/
-theorem tcpHostCall_send_returns (laws : TcpStorageLaws TcpMem) {host : Tcp TM B G C O} {now : U64} {slot : Usize}
-    {conn : conn.Conn B G} (wf : RingWf (bufLaw laws) conn.send_buffer)
-    (read : (TcpRows).row host.rows slot = ok (some conn)) (owned : conn.orphaned = false) (count : Usize) :
-    ∃ said next, Tcp.host_call TcpMem host now (.SendWritten ⟨slot, conn.generation⟩ count false) =
-      ok (said, next) ∧
-      ((said = .Taken ∧ TcpConnTakes laws conn count) ∨
-        ((∃ e, said = .Refused e) ∧ ¬ TcpConnTakes laws conn count)) := by
-  obtain ⟨moment, stepped, clock⟩ : ∃ moment stepped, Tcp.step_clock TcpMem host now = ok (moment, stepped) := by
-    rw [TcpLayerStepClock.step_clock_eq]
-    exact ⟨_, _, rfl⟩
-  have rows : stepped.rows = host.rows := by
-    rw [TcpLayerStepClock.step_clock_ite] at clock
-    split at clock <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj clock; rfl)
-  obtain ⟨_, back, read', edit⟩ := laws.rows.1 host.rows slot
-  obtain rfl := Library.ok_inj (read.symm.trans read')
-  have matched : fictionet_layer_tcp.conn.Conn.matches_name (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst
-      (TcpMem).coreconvertAsMutSelf_BufferSliceU8Inst (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst
-      (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst conn conn.generation = ok true := by
-    unfold fictionet_layer_tcp.conn.Conn.matches_name
-    simp only [owned, Bool.false_eq_true, ↓reduceIte, decide_true]
-  have later : ∃ at_, (if moment > conn.now then ok moment else ok conn.now : Result U64) = ok at_ := by
-    split <;> exact ⟨_, rfl⟩
-  obtain ⟨at_, later⟩ := later
-  obtain ⟨said, conn', sent, _, _, _, _, refused, taken⟩ :=
-    TcpLayerTopDataUser.user_send_written_spec (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst
-      (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { conn with now := at_ } count false wf
-  obtain ⟨refusal, refusalRun, open_, _⟩ := TcpLayerTopDataUser.user_send_refusal_spec { conn with now := at_ }
-  have whole : ∀ {answer}, (match said with
-        | .Ok _ => ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken, { stepped with
-            rows := back (some conn'), text_untimed := stepped.text_untimed || TcpEffect.textUntimed conn' })
-        | .Err e => do
-          let te ← tcp_error_of e
-          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, { stepped with rows := back (some conn') }) :
-        Result (fictionet_interface_streams.tcp.TcpHostAnswer × Tcp TM B G C O)) = answer →
-      Tcp.host_call TcpMem host now (.SendWritten ⟨slot, conn.generation⟩ count false) = answer := by
-    rintro _ rfl
-    rw [TcpEffect.Tcp.host_call_eq, clock, Std.bind_ok]
-    simp only [uncurry_apply_pair, TcpEffect.Tcp.host_send_eq]
-    rw [rows, edit, Std.bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [matched, Std.bind_ok]
-    simp only [↓reduceIte]
-    rw [later, Std.bind_ok, sent, Std.bind_ok]
-    cases said with
-    | Ok _ => simp only [TcpEffect.text_untimed_eq, Std.bind_ok]; rfl
-    | Err _ => rfl
-  cases said with
-  | Ok _ =>
-    obtain ⟨none, room, sequence, _⟩ := taken rfl
-    refine ⟨_, _, whole rfl, .inl ⟨rfl, ?_⟩⟩
-    obtain ⟨fin, state⟩ := open_.mp (Library.ok_inj (refusalRun.symm.trans none))
-    exact ⟨⟨state, fin, sequence⟩, wf.stored ▸ room⟩
-  | Err e =>
-    obtain ⟨te, error⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> exact ⟨_, rfl⟩
-    refine ⟨_, _, whole (by dsimp only; rw [error, Std.bind_ok]), .inr ⟨⟨_, rfl⟩, fun takes => ?_⟩⟩
-    have none := open_.mpr ⟨takes.fin, takes.state⟩
-    rw [none] at refusalRun
-    rcases (refused e rfl).2 with some_ | ⟨_, _, past | over⟩
-    · cases Library.ok_inj (refusalRun.symm.trans some_)
-    · exact Nat.not_lt.mpr past takes.sequence
-    · exact Nat.not_lt.mpr (wf.stored ▸ takes.room) over
 
 /-- Every `send_written` returns. -/
 theorem tcpSockets_send_written_returns (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut)
@@ -191,8 +128,8 @@ theorem tcpSockets_send_written_returns (laws : TcpStorageLaws TcpMem) (entries 
   simp only [selected.selected, tcpSockets_room_at_at selected, drop, Std.bind_ok, uncurry_apply_pair]
   rw [ite_eq_right zero, ite_eq_right cond, cleared.send_name selected rfl rfl]
   rcases tcpSockets_send_name_returns laws (wf _) selected with ⟨conn, readRow, live, named⟩ | ⟨_, named⟩
-  · obtain ⟨said, next, called, _⟩ :=
-      tcpHostCall_send_returns laws (wf _ _ readRow live.owned) readRow live.owned (now := dropped.now) count
+  · obtain ⟨said, next, _, called, _⟩ := TcpTop.send_written_returns laws (nm := ⟨slot, conn.generation⟩)
+      (wf _ _ readRow live.owned) readRow ⟨rfl, live.owned⟩ dropped.now count
     rw [← host] at called
     simp only [named, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch, sockets.tcp.TcpSockets.mark_input,
       called, uncurry_apply_pair]
@@ -243,14 +180,15 @@ theorem tcpSockets_send_written_taken_iff (laws : TcpStorageLaws TcpMem)
     obtain ⟨rfl, rfl⟩ := same other
     rcases tcpSockets_send_name_returns laws (wf _) other with ⟨conn, read, live, name_⟩ | ⟨_, unnamed⟩
     · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.ran.symm.trans name_))
-      obtain ⟨_, _, called', outcome⟩ :=
-        tcpHostCall_send_returns laws (wf _ _ read live.owned) read live.owned (now := table.now) count
+      obtain ⟨_, _, _, called', _, _, _, outcome⟩ := TcpTop.send_written_returns laws (nm := ⟨_, conn.generation⟩)
+        (wf _ _ read live.owned) read ⟨rfl, live.owned⟩ table.now count
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj (called.symm.trans called')
-      rcases outcome with ⟨rfl, takes⟩ | ⟨⟨_, rfl⟩, no⟩
-      · exact ⟨fun _ => ⟨current, fits, conn, read, live, takes⟩, fun _ => ⟨_, ran⟩⟩
-      · refine ⟨fun taken => (not_ok (by simp [tcpWrittenAnswer]) taken).elim, fun ⟨_, _, conn', read', _, takes⟩ => ?_⟩
+      cases outcome with
+      | taken takes room => exact ⟨fun _ => ⟨current, fits, conn, read, live, takes, room⟩, fun _ => ⟨_, ran⟩⟩
+      | refused no =>
+        refine ⟨fun taken => (not_ok (by simp [tcpWrittenAnswer]) taken).elim, fun ⟨_, _, conn', read', _, takes⟩ => ?_⟩
         obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
-        exact (no takes).elim
+        exact (no ⟨takes.toTakesSend, takes.room⟩).elim
     · cases Library.ok_inj (named.ran.symm.trans unnamed)
 
 end StackGlue.Poll

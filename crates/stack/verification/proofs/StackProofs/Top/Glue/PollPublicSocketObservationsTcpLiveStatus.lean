@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import FictionetCore.Groups.addresses_Endpoint
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.RowReads
 /-! # The native result of `status` on a connection, CLOSED or not -/
 
@@ -33,14 +32,13 @@ private theorem status_closed (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemo
       TcpLiveStatus (bufLaw laws) (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val)
         entry row status := by
   have unread := unread_iff row.recv_buffer.len
-  obtain ⟨room, free, _⟩ := Library.ok_of_spec (Usize.sub_spec sends.sized.2.1)
   have status := at_.layer_status_closed gone
   unfold sockets.tcp.TcpSockets.status sockets.tcp.TcpSockets.status_at sockets.tcp.TcpSockets.state_at
     sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default
   simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, tcpSockets_buffer_sizes laws at_.rowAt,
     TcpTop.row_state_closed at_.rowAt gone,
     sockets.tcp.state_of, at_.name_at, status, TcpTop.row_unread_some at_.rowAt, TcpTop.row_ready_some at_.rowAt,
-    TcpTop.row_may_send_some at_.rowAt, TcpTop.row_may_recv_some at_.rowAt, TcpTop.row_can_send_some at_.rowAt (TcpEffect.room_eq.trans free),
+    TcpTop.row_may_send_some at_.rowAt, TcpTop.row_may_recv_some at_.rowAt, TcpTop.row_can_send_held at_.rowAt sends,
     gone, TcpTop.sendsIn, TcpTop.receivesIn, Bool.false_and, Bool.false_or, Std.bind_ok, uncurry_apply_pair]
   refine ⟨_, by simp; rfl, ?_⟩
   constructor <;> simp [tcpSocketState, TcpMaySend, TcpReceiveOpen, gone, unread,
@@ -65,7 +63,6 @@ private theorem status_open (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemory
   have stateAt : sockets.tcp.TcpSockets.state_at tcp table slot = ok (tcpSocketState row.incarnation.state) := by
     unfold sockets.tcp.TcpSockets.state_at stream.Tcp.row_state
     simp only [at_.rowAt, stateOf, socketOf, Std.bind_ok]
-  have stored := sends.stored
   have roomPos : 0 < said.room.val ↔ row.send_buffer.len.val < ((bufLaw laws).view row.send_buffer.storage).length := by
     omega
   unfold sockets.tcp.TcpSockets.status sockets.tcp.TcpSockets.status_at

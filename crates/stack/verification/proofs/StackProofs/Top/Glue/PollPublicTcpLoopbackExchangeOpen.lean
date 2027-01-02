@@ -1,12 +1,12 @@
 import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
 import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
-import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.Tcp.HostOpenPassive
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.User.StartSending
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Open.Returns
+import TcpLayer.Top.Calls.PassiveRow
 
 /-! # Public TCP `listen`, `connect`, and pre-poll negative checks on bare-IP loopback
 
@@ -163,16 +163,9 @@ theorem loopback_closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U1
       rowL.recv_buffer.len = 0#usize ∧
       rowL.incarnation.recv.fin = false ∧
       rowL.reset = row.reset := by
-  rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
-    hClosed]
-  dsimp only
-  rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok]
-  obtain ⟨m, hm, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bRef bMut eRef eMut
-    (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-  rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
-    TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
-  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hNow, ?_, rfl, rfl⟩
-  simp
+  obtain ⟨rowL, run, made⟩ := TcpTop.open_passive_row (TcpLayerTopInv.bufLaw vecTcpStorageLaws) hClosed port .Any 1#u64
+  exact ⟨rowL, run, made.state, made.generation, made.listener_port, made.bound, made.owned, made.now.trans hNow,
+    by rw [made.recv_ring]; rfl, made.recv_fin, made.reset⟩
 
 theorem loopback_start_sending_orphaned_eq {row started : LoopbackTcpRow}
     (hStart : fictionet_layer_tcp.user.Conn.start_sending bRef bMut eRef eMut row = ok started) :

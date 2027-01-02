@@ -72,7 +72,7 @@ theorem loopback_receive_window_kept (row : LoopbackTcpRow) (window : U16) (unre
     have val4096 : (8192 : Nat) ⌈/⌉ 2 = 4096 := by decide
     rwa [show half = 4096#usize from UScalar.eq_of_val_eq (val.trans val4096)] at run
   have step : conn.Conn.update_step bRef bMut eRef eMut row = ok 1460#u64 := by
-    rw [conn.Conn.update_step_eq, TcpEffect.capacity_eq, Std.bind_ok, recvCap.size, division, Std.bind_ok]
+    rw [conn.Conn.update_step_eq, recvCap.capacity, Std.bind_ok, division, Std.bind_ok]
     have castHalf : (lift (UScalar.cast .U64 4096#usize) : Result U64) = ok 4096#u64 := by
       have eq : UScalar.cast .U64 4096#usize = 4096#u64 :=
         UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)

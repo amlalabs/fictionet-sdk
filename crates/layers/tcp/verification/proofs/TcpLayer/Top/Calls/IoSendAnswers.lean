@@ -71,7 +71,8 @@ private theorem size_of_named (rel : TcpRel mem laws config key cookieKey device
     (owned : TcpEffect.ownsName row nm.generation) :
     TcpLayerAnswers.sendSize row = ((config.after l).places (tcpNameId nm)).send_bytes.val := by
   rw [show tcpNameId nm = slotRecordId nm.row row by unfold slotRecordId; rw [owned.1]]
-  exact (row_wf_of_rel rel read owned.2).2.2
+  have ⟨wf, _, size⟩ := row_wf_of_rel rel read owned.2
+  exact wf.stored.symm.trans size
 
 /-- A full send buffer: the octets given to SEND are as many past those acknowledged as it holds. -/
 private theorem full_log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)

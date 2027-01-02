@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpRingWrites
+import TcpLayer.Top.Calls.RingWrites
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollTcpHostRan
 import TcpLayer.Effect.Stream.WriteSendAt
@@ -41,7 +41,7 @@ inductive TcpWriteInPlace (host : Tcp M B G C O) (now : U64) (at_ : Usize) (data
       TcpWriteInPlace host now at_ data answer { host with rows }
 
 theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful bR bM)
-    (exact_ : BufferAsRefInjective bR) {host next : Tcp M B G C O} {now : U64} {at_ : Usize} {data : Slice U8} {answer}
+    (exact_ : TcpTop.BufferAsRefInjective bR) {host next : Tcp M B G C O} {now : U64} {at_ : Usize} {data : Slice U8} {answer}
     (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → row.orphaned = false →
       RingWf buffers row.send_buffer)
     (run : stream.Tcp.write_send_at mem host now at_ data = ok (answer, next)) :
@@ -72,7 +72,7 @@ theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProof
         have ran := TcpEffect.write_send_at_taken mem host now at_ data place owned accepts within written
         by_cases none_ : count.val = 0
         · obtain rfl : count = 0#usize := UScalar.eq_of_val_eq none_
-          obtain rfl := ring_write_zero_eq buffers exact_ ring written
+          obtain rfl := TcpTop.ring_write_zero_eq buffers exact_ ring written
           have same : TcpEffect.plainRow row 0#usize row.send_buffer = row := by
             simp only [TcpEffect.plainRow, TcpEffect.rearmedIf, TcpEffect.sendOwes, gt_iff_lt, lt_irrefl, decide_false,
               Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte]

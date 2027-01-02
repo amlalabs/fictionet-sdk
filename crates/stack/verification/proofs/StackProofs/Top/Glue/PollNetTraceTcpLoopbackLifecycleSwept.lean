@@ -44,9 +44,8 @@ theorem swept_row {ss : AppVecSockets} {old client : sockets.TcpHandle} {spare :
   have rowCount : tcpRows.count ss.tcp.host.rows = ok (loopbackEntriesCount (spare.map Prod.snd)) := by
     rw [start.rows, loopbackTcpRowsOf_count]
     cases spare <;> rfl
-  obtain ⟨resetHost, row, settle, reset, rowAt, sameCount, _⟩ :=
-    tcp_settle_closed_row_spec (tcp := vecTcpSocketsMemory) vecTcpStorageLaws
-      atZero start.closedState start.closedReports start.closedReset start.prepared
+  obtain ⟨row, resetRows, settle, cleared, sameCount, rowsAfter⟩ :=
+    TcpTop.settle_closed_read vecTcpStorageLaws atZero start.closedState start.closedReports start.closedReset start.prepared
   have nonzero : ss.tcp.count ≠ 0#usize := by
     intro zero
     have count := start.count
@@ -56,16 +55,13 @@ theorem swept_row {ss : AppVecSockets} {old client : sockets.TcpHandle} {spare :
     rw [start.clientNamed]
     intro eq
     cases eq
-  obtain ⟨sweep, _⟩ := finish_egress_poll_leaving_slot0_settles ss resetHost
+  obtain ⟨sweep, _⟩ := finish_egress_poll_leaving_slot0_settles ss { ss.tcp.host with rows := resetRows }
     start.leaving start.clientEntry (spare.map Prod.snd) start.touched start.room start.pending start.reports start.now
     nonzero rowCount (sameCount.trans rowCount) start.entries start.leavingState clientKept start.spareKept settle
     start.noUdp.leaving
   have same_ := (Library.ok_pair_inj (after.sweep.symm.trans sweep)).2
-  refine ⟨row, by rw [same_]; exact rowAt, ?_⟩
-  obtain ⟨closed, -, -, -, -, -, -, -, -, -, -, unread, -, -, unsent, -⟩ :=
-    TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ reset
   rw [same_]
-  exact ⟨closed, unread, unsent, rfl, sameCount.trans rowCount⟩
+  exact ⟨row, (rowsAfter _).trans (ite_eq_left rfl), cleared.state, cleared.unread, cleared.unsent, rfl, sameCount.trans rowCount⟩
 
 section
 

@@ -337,22 +337,25 @@ theorem row_places_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu 
   let ⟨_, wf⟩ := slot_wf_of_rel rel read
   (TcpLayerTopStart.rowPlaces_of_read laws read).trans (wf.stored.held (LetGo.not_of_held held))
 
-/-- The rings of a row hold no more than their sizes. -/
-theorem row_sized_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+/-- Whether a row can send is answered, also of one that the program released. -/
+theorem row_can_send_ok (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {slot : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
-    RingSized row.send_buffer ∧ RingSized row.recv_buffer :=
-  let ⟨_, wf⟩ := slot_wf_of_rel rel read
-  ⟨wf.send_ring, wf.recv_ring⟩
+    ∃ can, stream.Tcp.row_can_send mem s slot = ok can := by
+  obtain ⟨_, wf⟩ := slot_wf_of_rel rel read
+  obtain ⟨_, free, -⟩ := Library.ok_of_spec (Usize.sub_spec wf.send_ring.2.1)
+  exact ⟨_, row_can_send_some read (TcpEffect.room_eq.trans free)⟩
 
 /-- The rings of a row that the program holds are well formed, and its send buffer has the octets of its place. -/
 theorem row_wf_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {slot : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row))
     (held : row.orphaned = false) : RingWf (bufLaw laws) row.send_buffer ∧ RingWf (bufLaw laws) row.recv_buffer ∧
-      row.send_buffer.size.val = ((config.after l).places (tcpNameId ⟨slot, row.generation⟩)).send_bytes.val := by
+      ((bufLaw laws).view row.send_buffer.storage).length =
+        ((config.after l).places (tcpNameId ⟨slot, row.generation⟩)).send_bytes.val := by
   obtain ⟨_, wf⟩ := slot_wf_of_rel rel read
-  exact ⟨wf.send_wf, wf.recv_wf, wf.send_storage⟩
+  have send := wf.send_wf (LetGo.not_of_held held)
+  exact ⟨send, wf.recv_wf (LetGo.not_of_held held), send.stored.trans wf.send_storage⟩
 
 end CoreFacts
 

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpClosedRelease
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleClosedReadRow
 import TcpLayer.Top.Calls.Pull
+import TcpLayer.Top.Calls.SettleClosed
 
 /-! # The release of a CLOSED row frees it at once
 
@@ -55,8 +56,8 @@ theorem ClosedRowAt.release {ss : AppVecSockets} {handle : sockets.TcpHandle} {e
   have placed : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ss.tcp.host.rows 0#usize =
       ok (some row, back) := by rw [at_.rows]; exact place
   have same : back (some row) = ss.tcp.host.rows := (put row).trans at_.rows.symm
-  obtain ⟨clean, settle, state, received, sent, receive, send⟩ :=
-    tcp_settle_closed_row_host (mem := vecTcpMemory) vecTcpStorageLaws placed at_.closed rowReports reset prepared
+  obtain ⟨clean, settle, cleared⟩ :=
+    TcpTop.settle_closed_row vecTcpStorageLaws placed at_.closed rowReports reset prepared
   rw [put] at settle
   let leaving : sockets.TcpEntry := { entry with tag := 0#u64, state := .Leaving, opened := none, room := 0#usize }
   let left : Table := { ss.tcp with
@@ -114,8 +115,8 @@ theorem ClosedRowAt.release {ss : AppVecSockets} {handle : sockets.TcpHandle} {e
     rw [named, Std.bind_ok]
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
     rw [release, Std.bind_ok]
-  exact ⟨clean, _, all, state, received, sent,
-    fun room => ⟨receive ▸ room.receive, send ▸ room.send⟩, rfl, entry_set (freed entry) list, rfl, rfl⟩
+  exact ⟨clean, _, all, cleared.state, cleared.unread, cleared.unsent,
+    fun room => room.settled cleared, rfl, entry_set (freed entry) list, rfl, rfl⟩
 
 #print axioms ClosedRowAt.release
 

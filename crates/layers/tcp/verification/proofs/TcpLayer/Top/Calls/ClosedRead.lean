@@ -1,9 +1,7 @@
-import StackProofs.Top.Glue.PollTcpReadInPlace
-import StackProofs.Top.Glue.PollTcpRowReads
+import TcpLayer.Top.Calls.Reads
 import TcpLayer.Lemmas.Data.User.Closed.Slot
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
-import StackProofs.Top.Glue.PollTcpRingWrites
 
 /-! # A read of a CLOSED row runs
 
@@ -16,7 +14,7 @@ open Machines.Storage TcpLayerTopInv TcpLayerTopDataRing
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpTop
 
 variable {M B G C O : Type}
 
@@ -25,7 +23,7 @@ section Consume
 variable {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef G (Slice assemble.Run)} {eM : core.convert.AsMut G (Slice assemble.Run)}
 
-theorem consume_nonempty_closed (law : PoolProofs.Lawful bR bM) {row : conn.Conn B G} {count : Usize}
+private theorem consume_nonempty_closed (law : PoolProofs.Lawful bR bM) {row : conn.Conn B G} {count : Usize}
     (closed : row.incarnation.state = .Closed) (wf : RingWf law row.recv_buffer) :
     ∃ buffer cold mask, user.Conn.consume_nonempty bR bM eR eM row count =
         ok (closedRead row row.now buffer cold mask) ∧ RingWf law buffer ∧
@@ -70,7 +68,7 @@ variable {mem : memory.Memory M B G C O}
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-- The native read of a CLOSED row with unread octets, into a buffer with room. -/
-theorem tcp_read_recv_at_closed
+theorem read_recv_at_closed
     (buffers : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {host : Tcp M B G C O} (now : U64) {at_ : Usize} {row : conn.Conn B G}
     {back : Option (conn.Conn B G) → C} {out : Slice U8}
@@ -87,7 +85,7 @@ theorem tcp_read_recv_at_closed
       buffer.len.val = row.recv_buffer.len.val - count.val ∧ buffer.storage = row.recv_buffer.storage ∧
       written.val = (ringBytes buffers row.recv_buffer).take count.val ++ out.val.drop count.val := by
   obtain ⟨first, second, count, written, ready, counted, bytes, reads⟩ :=
-    TcpTop.read_recv_at_ready buffers place owned wf unread room
+    read_recv_at_ready buffers place owned wf unread room
   obtain ⟨_, _, front, octets⟩ := ring_front_spec buffers row.recv_buffer wf
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((show _ = ok _ from front).symm.trans ready)
   have held : count.val ≤ row.recv_buffer.len.val := by omega
@@ -98,7 +96,6 @@ theorem tcp_read_recv_at_closed
   rw [reads, native, Std.bind_ok]
   rfl
 
-#print axioms consume_nonempty_closed
-#print axioms tcp_read_recv_at_closed
+#print axioms read_recv_at_closed
 
-end StackGlue.Poll
+end TcpTop

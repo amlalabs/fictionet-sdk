@@ -1,15 +1,13 @@
+import TcpLayer.Top.Calls.InvReads
 import TcpLayer.Top.Calls.InvSteps
 import StackWork.Tcp.HostCall.Bounded
 import TcpLayer.Lemmas.Handshake.Open.Returns
-import TcpLayer.Lemmas.Data.Recv.ReceiveRow
-import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
-import TcpLayer.Top.Join.RowsKept
 
 /-! # The work of `host_call`
 
 Under `TcpTopInvPlus` a request of the host API returns and its counted run
 takes at most `hostCallBound`: `n` the rows' `count`, `O` the owed ring's
-places. A RECEIVE returns by `tcp_host_receive_spec`, any other request the API admits by
+places. A RECEIVE returns by `receive_returns`, any other request the API admits by
 `call_step_plus`; the one it does not, an active OPEN of an IPv6 connection on a
 device that does not carry IPv6, returns by `host_open_active_returns`.
 
@@ -69,15 +67,7 @@ theorem tcp_host_call_work
       | _ => exact absurd trivial admitted
     by_cases receive : ∃ nm k, call = .ReceiveRead nm k
     · obtain ⟨nm, k, rfl⟩ := receive
-      obtain ⟨_, _, rows, _⟩ := inv.witness
-      rw [TcpEffect.Tcp.host_call_eq]
-      obtain ⟨eff, hclk, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-      rw [hclk, bind_ok]
-      obtain ⟨answer, after, ran, _⟩ := TcpLayerTopDataUser.tcp_host_receive_spec mem laws
-        { s with clock := eff } eff nm k fun row read =>
-          have slot := TcpLayerTopJoin.slotSome_of_read laws ⟨n, hn⟩ read
-          ⟨fun _ => (rows.1.slot_wf nm.row row slot).recv_wf, TcpLayerTopDataRecv.receive_row rows.1 slot⟩
-      exact ⟨_, ran⟩
+      exact TcpTop.receive_returns inv now nm k
     obtain ⟨x, s', es, hcall, -⟩ :=
       TcpLayerTopAssemblyDischarges.call_step_plus now (call, Slice.new U8) admitted receive inv
     cases call with

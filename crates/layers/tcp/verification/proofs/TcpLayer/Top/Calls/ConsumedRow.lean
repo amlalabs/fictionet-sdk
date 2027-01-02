@@ -11,7 +11,7 @@ open TcpLayerTopDataRing (ring_consume_spec ring_clear_spec ringBytes ringSlice_
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpTop
 
 variable {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -63,4 +63,4 @@ theorem consume_recv_buffer (law : PoolProofs.Lawful bR bM) {row next : conn.Con
       obtain rfl := Library.ok_inj (consumed.symm.trans trim)
       exact ⟨wf', len, bytes⟩
 
-end StackGlue.Poll
+end TcpTop

@@ -64,7 +64,7 @@ theorem tcpWrittenOctets_val {B : Type} {bR : core.convert.AsRef B (Slice U8)} {
 any host whose rows read the same. When the buffer has room for the count, they are
 exactly the ones past the octets held. -/
 theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
-    (buffers : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (buffers : TcpTop.BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     {host next : Tcp M B G C O} {other : C} {now : U64}
     {connection : fictionet_interface_streams.tcp.TcpName} {count : Usize} {conn : conn.Conn B G}
     {said : fictionet_interface_streams.tcp.TcpHostAnswer}

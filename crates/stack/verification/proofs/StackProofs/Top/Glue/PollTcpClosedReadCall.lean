@@ -1,7 +1,7 @@
 import StackProofs.Effect.Sockets.TcpReadInto
-import StackProofs.Top.Glue.PollTcpClosedRead
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
+import TcpLayer.Top.Calls.ClosedRead
 import TcpLayer.Top.Calls.RowReads
 
 /-! # `recv_slice` on a CLOSED row
@@ -47,7 +47,7 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
       buffer.len.val = row.recv_buffer.len.val - count.val ∧ buffer.storage = row.recv_buffer.storage ∧
       written.val = (ringBytes (bufLaw laws) row.recv_buffer).take count.val ++ out.val.drop count.val := by
   obtain ⟨count, buffer, cold, mask, written, run, rest⟩ :=
-    tcp_read_recv_at_closed (bufLaw laws) table.now place at_.owned closed wf unread room
+    TcpTop.read_recv_at_closed (bufLaw laws) table.now place at_.owned closed wf unread room
   have ready : stream.Tcp.row_ready tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok true := by
     rw [tcp_row_ready_eq at_.rowAt]
     exact congrArg ok (decide_eq_true unread)
