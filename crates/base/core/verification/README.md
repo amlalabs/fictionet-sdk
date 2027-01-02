@@ -194,8 +194,10 @@ checked as its body.
   `Fin n`, a structure with such a proof field), are: one constructor
   answer, `new a₁ … aₙ = ok (some s₀)` or `= ok s₀`, with `new` a function
   of an Aeneas translation and `s₀` a binder; storage laws, an application
-  of `Machines.Storage.SliceLawful`, `Machines.Storage.RowsLawful` or
-  `PoolProofs.Lawful` to storage the constructor or the form's layers take;
+  of `Machines.Storage.SliceLawful`, `Machines.Storage.RowsLawful`,
+  `Machines.Storage.GrowsLawful` or `PoolProofs.Lawful`, each argument a
+  binder that the constructor or the form's layers take or a field of one,
+  and `GrowsLawful` on `StackShape.growingFields` only;
   and liveness, an application of `Machines.Calls.Driven` (the proposal's
   form, not in core yet) that does not name `s₀`. Nothing on the start
   state, an input, a call, the configuration or any other parameter: the
@@ -231,10 +233,13 @@ checked as its body.
   (today `Machines.Calls.MeetsRfc` for a layer and
   `Machines.Calls.StackMeetsRfc` for the four-layer stack) and `Rel` its
   relation: no clauses written by hand, so no antecedent carries a
-  hypothesis into the conclusion. Each layer is an instance of an Aeneas
-  translation, the API's
-  call runs a translated function, and only `Rel` names `s₀`: the RFC spec
-  is a function of the configuration, never read off the code's state.
+  hypothesis into the conclusion. Before `F` may stand one of
+  `StackShape.clauseForms`, `C m s₀ Rel`, on storage `m` that a layer takes,
+  the same `s₀` and the same `Rel`; it says more of the form's relation. Each
+  layer is an instance of an Aeneas translation, the API's call runs a
+  translated function, and of the form's arguments only `Rel` names `s₀`: the
+  RFC spec is a function of the configuration, never read off the code's
+  state.
 - **C2, the API.** Every `Api` of the form admits every call: `admits`
   reduces to `True`. A call the code cannot serve is answered with the
   RFC's error, which the spec allows.

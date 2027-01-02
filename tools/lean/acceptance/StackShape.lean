@@ -41,8 +41,10 @@ a notation, a local `def` or `abbrev` is checked as written out.
     built state. An optional call has identity in the absent case and the
     translated call in the present case, both reaching the related state;
   - lawfulness of the storage the user supplies: an application of one of
-    `storageForms`, forms of `core/verification`, whose arguments name only
-    binders the constructor or the form's layers take, never `s₀`;
+    `storageForms`, forms of `core/verification`, each of whose arguments is
+    a binder the constructor or the form's layers take, never `s₀`, or a
+    field of one: a term written in place could make the law false of every
+    storage. `GrowsLawful` is for `growingFields` only;
   - liveness: an application of one of `livenessForms`, forms of
     `core/verification`, that does not name `s₀`.
   Any other is refused with its binder's name and its text: one on the
@@ -73,7 +75,9 @@ a notation, a local `def` or `abbrev` is checked as written out.
   `core/verification` (a layer's `MeetsRfc`, or the four-layer stack's
   `StackMeetsRfc`), with the existential relation as its relation: one
   designated form, not clauses written by hand, so no antecedent can carry a
-  hypothesis into the conclusion. Each layer the form takes is an instance
+  hypothesis into the conclusion. Before `F` may stand one of `clauseForms`,
+  `C m s₀ Rel`, on a binder `m` that a layer of the form takes, the same `s₀`
+  and the same `Rel`: it says more of the form's relation. Each layer the form takes is an instance
   of an Aeneas translation, its API's call runs a function of a translation, and
   no argument but the relation names the start state `s₀`: the RFC spec is
   a function of the configuration, not read off the code's state.
@@ -107,7 +111,17 @@ def forms : Array Name := #[`Machines.Calls.MeetsRfc, `Machines.Calls.StackMeets
 
 /-- The forms a hypothesis on the storage the user supplies may take. -/
 def storageForms : Array Name :=
-  #[`Machines.Storage.SliceLawful, `Machines.Storage.RowsLawful, `PoolProofs.Lawful]
+  #[`Machines.Storage.SliceLawful, `Machines.Storage.RowsLawful, `Machines.Storage.GrowsLawful, `PoolProofs.Lawful]
+
+/-- `GrowsLawful` is for these fields of one memory only: no other storage of a top theorem grows. -/
+def growingFields : Array Name :=
+  #[`fictionet_layer_ip.memory.Memory.MESSAGE_BYTES_GROW,
+    `fictionet_layer_ip.memory.Memory.coreconvertAsRefSelf_MessageBytesSliceU8Inst,
+    `fictionet_layer_ip.memory.Memory.more_message_bytes]
+
+/-- The clauses that may stand beside the form: `∃ Rel, Rel s₀ [] [] ∧ C m s₀ Rel ∧ F …`. Each says more of the relation
+of the form, and is about the storage `m`, the start state and that relation, in this order. -/
+def clauseForms : Array Name := #[`Ip.Calls.LossesRefused]
 
 /-- The forms a liveness hypothesis may take: the caller polled on time.
 The proposal's `Driven` is not in `core/verification` yet, so no theorem
@@ -558,6 +572,20 @@ partial def antecedents (e : Expr) (acc : Array String) : MetaM (Array String) :
       withLocalDecl n bi t fun x => antecedents (b.instantiate1 x) acc
     | _ => return acc
 
+/-- Whether `a` is one of the binders `xs`, or a field of one (`mem.rows.count`). -/
+partial def ownField (xs : Array Expr) (a : Expr) : MetaM Bool := do
+  if xs.contains a then return true
+  let .const c _ := a.getAppFn | return false
+  let some field ← getProjectionFnInfo? c | return false
+  if a.getAppNumArgs == field.numParams + 1 then ownField xs a.appArg! else return false
+
+/-- Whether the arguments of the storage form `t` are the storage's own, and for `GrowsLawful` the `growingFields` of one memory. -/
+def ownStorage (xs : Array Expr) (t : Expr) : MetaM Bool := do
+  let values ← t.getAppArgs.filterM fun a => return !(← notValue a)
+  unless ← values.allM (ownField xs) do return false
+  return !t.isAppOf `Machines.Storage.GrowsLawful ||
+    (values.map (·.getAppFn.constName) == growingFields && values.all (·.appArg! == values[0]!.appArg!))
+
 /-- The names of the binders among `xs` that `e` names. -/
 def namesIn (xs : Array Expr) (e : Expr) : MetaM (List String) := do
   let mut out := []
@@ -658,7 +686,14 @@ def checkArgument (ctx : RfcAcceptance.Context) (found : Found) (nm : Name) (a s
     found ← checkLiterals found s!"the form's argument {nm}" value
   return (found, machine)
 
-/-- Checks C1 to C4 on the conclusion `body`: `∃ Rel, Rel s₀ [] [] ∧ F …`.
+/-- A clause beside the form, when `e` is `C m s₀ Rel ∧ F …` with `C` one of `clauseForms`: the clause, and `F …`. -/
+def clauseBeside (ctx : RfcAcceptance.Context) (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``And, #[clause, form]) := e.getAppFnArgs | return none
+  let .const c _ := clause.getAppFn | return none
+  unless clauseForms.contains c && (← framework ctx c) do return none
+  return some (clause, form)
+
+/-- Checks C1 to C4 on the conclusion `body`: `∃ Rel, Rel s₀ [] [] ∧ F …`, or with a clause before `F`.
 The form's layers (one for a layer's form, four for the stack's). -/
 def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr) (body : Expr) :
     MetaM (Found × Array Expr) := do
@@ -670,7 +705,9 @@ def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr
         String.join lines), #[])
   let (``Exists, #[_, .lam n t b bi]) := body.getAppFnArgs | handWritten
   withLocalDecl n bi t fun r => do
-    let (``And, #[first, form]) := (b.instantiate1 r).getAppFnArgs | handWritten
+    let (``And, #[first, rest]) := (b.instantiate1 r).getAppFnArgs | handWritten
+    let beside ← clauseBeside ctx rest
+    let form := (beside.map (·.2)).getD rest
     let .const f ls := form.getAppFn | handWritten
     unless forms.contains f && (← framework ctx f) do return ← handWritten
     let startOk := first.getAppFn == r && first.getAppNumArgs == 3 &&
@@ -699,6 +736,16 @@ def checkForm (ctx : RfcAcceptance.Context) (found : Found) (start : Option Expr
       if let some m := m then machines := machines.push m
     unless related do
       found := found.refuse "C1 (form): the form's relation is not the existential `Rel`"
+    if let some (clause, _) := beside then
+      let values ← clause.getAppArgs.filterM fun a => return !(← notValue a)
+      let fits := match values with
+        | #[m, s', r'] => m.isFVar && machines.any (·.containsFVar m.fvarId!) && s' == s && r' == r
+        | _ => false
+      if fits then
+        found := found.note s!"clause: {clause.getAppFn.constName!}"
+      else
+        found := found.refuse
+          s!"C1 (form): the clause beside the form is not on storage a layer takes, the start state and the form's relation: {← short clause}"
     return (found, machines)
 
 /-- The binder `s` of a conclusion `∃ Rel, Rel s [] [] ∧ …`. -/
@@ -789,7 +836,10 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
           if !t.containsFVar x.fvarId! || (← isTypeLike (← inferType x)) then continue
           if acceptedPath.states.contains x || !users.any (·.containsFVar x.fvarId!) then
             others := others.push x
-        if others.isEmpty then
+        if !(← ownStorage xs t) then
+          found := found.refuse
+            s!"B1 (hypotheses): {name} is a storage form, and not on the fields of a storage that it is for: {← short t}"
+        else if others.isEmpty then
           found := found.note s!"storage: {name}, {head.get!}"
           found ← checkLiterals found s!"hypothesis {name}" t
         else
