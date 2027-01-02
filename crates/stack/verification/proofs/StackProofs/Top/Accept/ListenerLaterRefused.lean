@@ -32,7 +32,7 @@ theorem StandsWith.listen_refused_closed {opens : Usize → Prop} {endpoint : so
     {made : List (TcpSettleCall × TcpSettleAnswer)}
     (stands : StandsWith codeOffsets s n a m g r) (minted : h.tag ≠ 0#u64)
     (run : sockets.tcp_calls.TcpSockets.listen p.tcp a.sockets.tcp h endpoint = ok (.Err .InvalidState, next))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens a.sockets.tcp made next)
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens a.sockets.tcp made next)
     (named : tcpListenCalls p.tcp a.sockets.tcp h endpoint = ok made)
     (rel : TcpTop.TcpRel TcpMem p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu (tcpAtMtu next.host s.mtu)
       (r.and more).tcpLog (r.and more).tcpEvents)

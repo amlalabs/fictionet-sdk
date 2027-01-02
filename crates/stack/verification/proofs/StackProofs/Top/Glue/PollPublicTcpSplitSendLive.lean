@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendState
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
-import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
+import StackProofs.Top.Glue.PollTcpPlaceName
 
 /-! # What either half of a split send leaves of the public state as it was -/
 

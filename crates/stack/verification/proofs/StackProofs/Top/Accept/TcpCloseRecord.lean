@@ -25,19 +25,19 @@ variable {p : PublicProfile} {before : p.State} {s : Settings} {n : Nat} {m : Pu
   {at_ : Usize} {answer : core.result.Result Unit sockets.tcp.CloseError} {next : p.TcpTable}
 
 theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r) (minted : handle.tag ≠ 0#u64)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
+    (made : TcpTableRanCalls p.tcp m.base.mtu opens before.sockets.tcp calls next)
     (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next))
     (named : tcpCloseCalls p.tcp before.sockets.tcp handle = ok calls)
     (slot : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_)) :
     ∃ who said, calls = [(.inl (.Close who, tcpNoOctets), .inl (said, []))] ∧
       ((answer = .Err .InvalidState ∧ (∃ e, said = .Refused e) ∧
           ∀ {steps} {r' : Records}, PublicReached p (before.withTcp next) (m.tcpRan steps calls) →
-            r'.tcpLog = r.tcpLog ++ steps → r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls →
+            r'.tcpLog = r.tcpLog ++ steps → r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls →
             ∀ {nm}, g.nm handle = some nm → Over codeOffsets s r' nm) ∨
         (answer = .Ok () ∧ g.nm handle = some who ∧
           (g.over handle ≠ some .aborted ∧ g.over handle ≠ some .reset) ∧
           ∀ {steps} {r' : Records}, PublicReached p (before.withTcp next) (m.tcpRan steps calls) →
-            r'.tcpLog = r.tcpLog ++ steps → r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls →
+            r'.tcpLog = r.tcpLog ++ steps → r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls →
             ConnectionNow codeOffsets s r' who
                 (fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true) ∧
               (said = .Taken ∨ (∃ e, said = .Refused e) ∧ ConnectionNow codeOffsets s r' who fun _ log =>

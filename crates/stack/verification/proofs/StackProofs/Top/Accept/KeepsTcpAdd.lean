@@ -21,7 +21,7 @@ theorem keepsProgram_addTcp (answer : core.result.Result sockets.TcpHandle socke
     {buffers : sockets.layout.TcpBuffers} (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
     KeepsProgram codeOffsets s (PublicCall.addTcp (p := p) (before := before) buffers answer next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
-  obtain ⟨_, _, _, calls, grown, named, -, -, ran_⟩ := public_tcp_add_calls (laws := p.storage.tcpLayer)
+  obtain ⟨_, _, _, calls, grown, named, -, -, ran_⟩ := public_tcp_add_calls p.storage.tcpLayer
     (mtu := m.base.mtu) p.storage.tcpMemory p.storage.tcpEntries ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢

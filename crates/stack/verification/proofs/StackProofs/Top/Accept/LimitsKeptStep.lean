@@ -8,7 +8,7 @@ import StackProofs.Top.Accept.OptionsOnRecord
 
 A poll calls nothing of TCP. After TCP logged the end of a dial nothing changes: the ledger reads that the connection is
 over (`StandsWith.over_iff_closes`). Before it, TCP took every SET on the dial, since a connection that refused one has
-on record what ended it (`CallsOnRecord.refused`). So the last limit on record is the one of the last SET
+on record what ended it (`TcpTop.CallsOnRecord.refused`). So the last limit on record is the one of the last SET
 (`given_goes_on`), and that is the one of the options (`ProgramOf.runs`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

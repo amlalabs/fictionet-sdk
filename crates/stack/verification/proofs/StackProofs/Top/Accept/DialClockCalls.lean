@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.DialsPolled
 import StackProofs.Top.Accept.TcpNamesKept
 import StackProofs.Top.Accept.TcpAlongTurns
 import StackProofs.Top.Accept.TcpOnClock
-import StackProofs.Top.Glue.PollTcpHostRanDial
+import TcpLayer.Top.Calls.RanDials
 
 /-! # When a public call gives a dial its number
 

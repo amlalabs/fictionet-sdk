@@ -21,18 +21,19 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
 
-theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (now : U64)
+/-- The calls that the host makes for it send nothing but the reset of an ABORT. -/
+theorem TcpRel.refused_steps (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (now : U64)
     {q : HostQ} {who : Nat} {asked : UserAsk} {err : fictionet_interface_streams.tcp.TcpError} {why : CallError}
     (asks : ∀ us, tcpReading.above us (.call q) = .call who asked) (other : asked ≠ .receive)
     (unread : ∀ nm count, q.1 ≠ .ReceiveRead nm count) (told : tcpErrorMatches err why) (out : List U8) :
     let r := tcpForm config key cookieKey deviceMtu
     ∃ es, TcpRel mem laws config key cookieKey deviceMtu (stepped s now) (log ++ es)
         (h ++ [.above (.call (.inl q)), .up (.answer (.inl (.Refused err, out)))]) ∧
-      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) := by
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) ∧ OnlyAborts (project es) := by
   have rows : (stepped s now).rows = s.rows := by rw [stepped_eq]
-  refine (OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0))
+  refine OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0))
     (.of_rows (fun _ _ => rfl) rows)
-    fun lasting base names => ?_).imp fun _ ⟨after, timed, onTime, _⟩ => ⟨after, timed, onTime⟩
+    fun lasting base names => ?_
   obtain ⟨cs, reads, inv, notBefore, due, records⟩ := base.witness_records
   obtain ⟨after, timed, onTime, reads1, inv1, notBefore1, due1⟩ :=
     tcpTopRel_snoc_hostRefused_with (s' := stepped s now) base.toRel reads inv notBefore due now
@@ -47,5 +48,15 @@ theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu 
     names.of_call lasting base.toRel after
       (.of_rowsKept (.of_rows rows) (fun _ _ is => nomatch is) fun _ _ is => nomatch is)
       (fun nm count is => (unread nm count is).elim) (names.opened.of_hostless rfl), .one rfl⟩
+
+theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (now : U64)
+    {q : HostQ} {who : Nat} {asked : UserAsk} {err : fictionet_interface_streams.tcp.TcpError} {why : CallError}
+    (asks : ∀ us, tcpReading.above us (.call q) = .call who asked) (other : asked ≠ .receive)
+    (unread : ∀ nm count, q.1 ≠ .ReceiveRead nm count) (told : tcpErrorMatches err why) (out : List U8) :
+    let r := tcpForm config key cookieKey deviceMtu
+    ∃ es, TcpRel mem laws config key cookieKey deviceMtu (stepped s now) (log ++ es)
+        (h ++ [.above (.call (.inl q)), .up (.answer (.inl (.Refused err, out)))]) ∧
+      r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) :=
+  (rel.refused_steps now asks other unread told out).imp fun _ ⟨after, timed, onTime, _⟩ => ⟨after, timed, onTime⟩
 
 end TcpTop

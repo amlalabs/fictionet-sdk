@@ -27,22 +27,22 @@ def settleCalls (settled : List ((Usize × Option TcpProtoSpec.HostCalls.RowPlac
 
 /-- A settlement and a pull of a report are calls the program does not make. -/
 private theorem no_user_of_inr {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (inner : ∀ call ∈ calls, ∃ q a, call = (.inr q, .inr a)) : ∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e := by
+    (inner : ∀ call ∈ calls, ∃ q a, call = (.inr q, .inr a)) : ∀ e ∈ TcpTop.callEvents calls, ¬ TcpUserEvent e := by
   intro e here
   obtain ⟨_, mine, here⟩ := List.mem_flatMap.mp here
   obtain ⟨_, _, rfl⟩ := inner _ mine
   rcases List.mem_pair.mp here with rfl | rfl <;> exact id
 
 theorem pullCalls_no_user (reports : List (layer.Pulled TcpNotice)) :
-    ∀ e ∈ tcpHostEvents (pullCalls reports), ¬ TcpUserEvent e :=
+    ∀ e ∈ TcpTop.callEvents (pullCalls reports), ¬ TcpUserEvent e :=
   no_user_of_inr fun _ here => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; exact ⟨_, _, rfl⟩
 
-theorem settleCalls_no_user (settled) : ∀ e ∈ tcpHostEvents (settleCalls settled), ¬ TcpUserEvent e :=
+theorem settleCalls_no_user (settled) : ∀ e ∈ TcpTop.callEvents (settleCalls settled), ¬ TcpUserEvent e :=
   no_user_of_inr fun _ here => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; exact ⟨_, _, rfl⟩
 
 /-- Each pull of a report is a host call, at the time of the pulls. -/
-theorem TcpPullSteps.hostRan {laws : TcpLayerTopInv.TcpStorageLaws mem} {now : U64} {a b : fictionet_layer_tcp.Tcp TM B G C O} {reports}
-    (steps : TcpPullSteps mem now a reports b) : TcpHostRan mem laws mtu opens now a (pullCalls reports) b := by
+theorem TcpPullSteps.hostRan {now : U64} {a b : fictionet_layer_tcp.Tcp TM B G C O} {reports}
+    (steps : TcpPullSteps mem now a reports b) : TcpTop.CallsRan mem mtu opens now a (pullCalls reports) b := by
   induction steps with
   | nil s => exact .nil s
   | cons read _ ih =>

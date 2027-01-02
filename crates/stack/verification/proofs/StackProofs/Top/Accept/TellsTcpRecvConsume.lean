@@ -37,7 +37,7 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
       ok (.Ok (count, owes), host, filled))
     (named : tcpReadIntoCalls p.tcp p.storage.tcpLayer before.sockets.tcp at_ out = ok calls)
     (same : calls = [] → r' = r) (step : Step) :
-    ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
+    ∃ told, TellsTcp codeOffsets s r' step (userCalls (TcpTop.callEvents calls)) g told
       (.tcpTaken handle out.length (.Ok (filled.val.take count.val))) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
@@ -136,7 +136,7 @@ private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n befor
     (called : fictionet_layer_tcp.Tcp.host_call TcpMem before.sockets.tcp.host before.sockets.tcp.now (.ReceiveRead nm count) =
       ok (answer, host)) (r' : Records) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r' step
-      (userCalls (tcpHostEvents [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))]))
+      (userCalls (TcpTop.callEvents [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))]))
       g told (.tcpConsume handle count (.Ok ())) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have has : g.nm handle = some nm := recv_name_says stands.program minted row ofRow

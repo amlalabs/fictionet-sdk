@@ -112,7 +112,7 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {calls : List (TcpSettleCall × TcpSettleAnswer)}
 
 private theorem gives_of_step {setting : Option TcpSetting} (step : tcpGiveStep tcp one nm setting = ok (calls, two)) :
-    Gives nm (userCalls (tcpHostEvents calls)) setting.toList := by
+    Gives nm (userCalls (TcpTop.callEvents calls)) setting.toList := by
   cases setting with
   | none => cases Library.ok_inj step; exact .nil
   | some setting =>
@@ -131,7 +131,7 @@ private theorem gives_of_differs {same : Bool} {X : Type} {pick : Result X} {of 
     (picked : pick = ok x) (step : (if same then ok ([], one) else do
       let x ← pick
       tcpGiveStep tcp one nm (some (of x))) = ok (calls, two)) :
-    Gives nm (userCalls (tcpHostEvents calls)) (if same then none else some (of x)).toList := by
+    Gives nm (userCalls (TcpTop.callEvents calls)) (if same then none else some (of x)).toList := by
   subst picked
   cases same with
   | true => cases Library.ok_inj step; exact .nil
@@ -156,14 +156,14 @@ private theorem same_settings_eq (run : sockets.tcp.same_settings old new = ok t
 
 /-- `give_changed` gives the settings that differ, and the connection that ran with the old ones runs with the new. -/
 theorem tcpGiveChangedCalls_gives (named : tcpGiveChangedCalls tcp ts nm old new = ok calls) :
-    ∃ settings, Gives nm (userCalls (tcpHostEvents calls)) settings ∧
-      ∀ {prior}, RunsAs prior nm old → RunsAs (prior ++ userCalls (tcpHostEvents calls)) nm new := by
+    ∃ settings, Gives nm (userCalls (TcpTop.callEvents calls)) settings ∧
+      ∀ {prior}, RunsAs prior nm old → RunsAs (prior ++ userCalls (TcpTop.callEvents calls)) nm new := by
   obtain ⟨same, compared, named⟩ := Library.bind_ok_inv named
   cases same with
   | true =>
     cases Library.ok_inj named
     cases same_settings_eq compared
-    exact ⟨[], .nil, fun runs => by rw [userCalls_tcpHostEvents_nil, List.append_nil]; exact runs⟩
+    exact ⟨[], .nil, fun runs => by rw [userCalls_callEvents_nil, List.append_nil]; exact runs⟩
   | false =>
     obtain ⟨⟨_, _⟩, ackDelay, named⟩ := Library.bind_ok_inv named
     obtain ⟨⟨_, _⟩, timestamps, named⟩ := Library.bind_ok_inv named
@@ -183,7 +183,7 @@ theorem tcpGiveChangedCalls_gives (named : tcpGiveChangedCalls tcp ts nm old new
       (by cases new.hop_limit <;> rfl) hopLimit
     have cubic := gives_of_differs (x := match new.algorithm with | .Cubic => true | .Reno => false)
       (by cases new.algorithm <;> rfl) cubic
-    simp only [userCalls_tcpHostEvents_append]
+    simp only [userCalls_callEvents_append]
     have gives := (gives_of_step ackDelay).append (gives_of_step timestamps) |>.append (gives_of_step nagle)
       |>.append hopLimit |>.append (gives_of_step tos) |>.append cubic |>.append (gives_of_step userTimeout)
       |>.append (gives_of_step interval) |>.append (gives_of_step keepAlive)
@@ -208,14 +208,14 @@ theorem tcpGiveChangedCalls_gives (named : tcpGiveChangedCalls tcp ts nm old new
 /-- `give_changed` from the settings of the old options to those of the new. -/
 theorem runsWith_of_give_changed {asked asked' : sockets.tcp.TcpOptions} {prior : List UserCall}
     (named : tcpGiveChangedCalls tcp ts nm old new = ok calls) (of : SettingsOf asked old) (of' : SettingsOf asked' new)
-    (runs : RunsWith prior nm asked) : RunsWith (prior ++ userCalls (tcpHostEvents calls)) nm asked' :=
+    (runs : RunsWith prior nm asked) : RunsWith (prior ++ userCalls (TcpTop.callEvents calls)) nm asked' :=
   let ⟨_, _, kept⟩ := tcpGiveChangedCalls_gives named
   of'.runs_iff.2 (kept (of.runs_iff.1 runs))
 
 /-- `give_changed` on a connection just opened, which was settings no setting before. -/
 theorem runsWith_of_opened {asked : sockets.tcp.TcpOptions} {prior : List UserCall}
     (named : tcpGiveChangedCalls tcp ts nm sockets.tcp.Settings.OPENED new = ok calls) (of : SettingsOf asked new)
-    (unset : NoSetOn nm prior) : RunsWith (prior ++ userCalls (tcpHostEvents calls)) nm asked := by
+    (unset : NoSetOn nm prior) : RunsWith (prior ++ userCalls (TcpTop.callEvents calls)) nm asked := by
   obtain ⟨_, _, kept⟩ := tcpGiveChangedCalls_gives named
   refine of.runs_iff.2 (kept ?_)
   constructor <;> rw [unset.settingNow] <;>
@@ -224,7 +224,7 @@ theorem runsWith_of_opened {asked : sockets.tcp.TcpOptions} {prior : List UserCa
 
 /-- Every user call of `give_changed` is a SET on `nm`, taken or refused for want of a connection. -/
 theorem tcpGiveChangedCalls_userCalls (named : tcpGiveChangedCalls tcp ts nm old new = ok calls) :
-    ∀ c ∈ userCalls (tcpHostEvents calls), ∃ s, c = .set nm s ∨ c = .refused (.Set nm s) .ConnectionDoesNotExist :=
+    ∀ c ∈ userCalls (TcpTop.callEvents calls), ∃ s, c = .set nm s ∨ c = .refused (.Set nm s) .ConnectionDoesNotExist :=
   fun _ mem => let ⟨_, gives, _⟩ := tcpGiveChangedCalls_gives named
   gives.of_mem mem
 

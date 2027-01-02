@@ -44,7 +44,7 @@ theorem StandsWith.place_sizes (stands : StandsWith o s n before m g r) {es : Sl
 /-- A new socket has a place that the records tell of, and memory that a new one may have. -/
 theorem StandsWith.new_memory {call : PublicCall p before after} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     {steps : List TcpSettleEv} (stands : StandsWith o s n before m g r) (has : call.TcpCallsOf calls)
-    (onRecord : CallsOnRecord m.tcpLog calls steps) (made : (shownBy call).newTcp = some h) (log : more.tcpLog = steps)
+    (onRecord : TcpTop.CallsOnRecord m.tcpLog calls steps) (made : (shownBy call).newTcp = some h) (log : more.tcpLog = steps)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (.Ok h, added)) :
     h.row.val < tcpPlacesNow s (r.and more) ∧ ∃ memory, TcpMemoryAt s (r.and more) h.row buffers memory := by
   subst log

@@ -44,7 +44,7 @@ private theorem options_later {set : Program} {options} (none_ : g.nm h = none)
   exact ⟨tells.1, tells.2.1, tells.2.2.1, tells.2.2.2.1, fun _ named => nomatch none_.symm.trans named⟩
 
 theorem TakesFresh.later (takes : TakesFresh o s r step listener h calls g listens)
-    {asked : List (TcpSettleCall × TcpSettleAnswer)} (events : rest.tcpEvents = tcpHostEvents asked)
+    {asked : List (TcpSettleCall × TcpSettleAnswer)} (events : rest.tcpEvents = TcpTop.callEvents asked)
     (memory : s.tcpAtOpen = false → ∀ e ∈ rest.tcpLog, ∀ slot, e.fitted slot = none)
     (unset : ∀ nm, listens.nm h = some nm → NoSetOn nm (userCalls rest.tcpEvents)) :
     TakesFresh o s (r.and rest) step listener h calls g listens := by
@@ -97,7 +97,7 @@ theorem ListenerAlong.fresh (along : ListenerAlong s n i began r step ss g more)
     ?_, all ▸ ((ListenerParts.one tells₁ (.inl ⟨_, shown₁.said⟩)).call tells₂ (.inr (.inl ⟨_, shown₂.said⟩))).call tells₃
       (.inr (.inr ⟨_, shown₃.said⟩)), fresh, tcps⟩
   · rw [show (l₁.and (l₂.and l₃)).tcpEvents = l₁.tcpEvents ++ (l₂.tcpEvents ++ l₃.tcpEvents) from rfl, ← List.append_assoc,
-      events₃, userCalls_append_tcpHostEvents, events₂, userCalls_append_tcpHostEvents, quiet]
+      events₃, userCalls_append_callEvents, events₂, userCalls_append_callEvents, quiet]
     rfl
   · rw [quiet] at one
     have := (show TellsTcp codeOffsets s (r.and (more.and l₁)) step [] g added (.tcpAdd listener.buffers (.Ok h)) from one).later_added

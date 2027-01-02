@@ -79,7 +79,7 @@ private theorem ListenerAlong.refused_leaves {e : sockets.tcp.ListenError}
   have entry {es e} (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
       (here : es[slot]? = some e) : ∃ es' icmp abandoned, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref
         table.entries = ok es' ∧ es'[slot]? = some { e with icmp, abandoned } := by
-    obtain ⟨_, named, -⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := s.mtu)
+    obtain ⟨_, named, -⟩ := public_tcp_listen_calls (mtu := s.mtu)
       (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) run
     obtain ⟨_, es', read', left, -⟩ := public_tcp_listen_err_calls p.storage.tcpEntries run named
     cases Library.ok_inj (read.symm.trans read')

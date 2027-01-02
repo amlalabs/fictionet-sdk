@@ -338,12 +338,11 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
         (written_kept at_ wrote rfl rfl rfl).kept opened
   | tcpSendSlice _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_send_slice] at ran
-    exact live.numbered_kept numbered (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
-      ⟨fun owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1, reached.tcp.1.owned_of_send place⟩) ran)
+    exact live.numbered_kept numbered (public_tcp_send_slice_ran reached.tcp.1 ran)
       (tcp_send_slice_kept entries ran).kept (frame.send_slice ran start)
   | tcpSendRoom _ _ _ _ _ ran length =>
     rw [StackEffect.tcp_view_send_room] at ran
-    exact live.numbered_kept numbered (reached.tcp_send_room_calls ran length).ran
+    exact live.numbered_kept numbered (tcp_send_room_calls ran length).ran
       (tcp_send_room_answer_kept ran _).kept
       (frame.send_room ran _ start)
   | tcpSendWritten _ _ _ _ _ ran =>
@@ -353,8 +352,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
         (tcp_send_written_kept entries ran).kept (frame.send_written ran start)
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_recv_slice] at ran
-    exact live.numbered_kept numbered (public_tcp_recv_slice_ran (fun _ _ place owned =>
-      (TcpTop.row_wf_of_rel reached.tcp.1 place owned).2.1) ran) (tcp_recv_slice_kept entries ran).kept
+    exact live.numbered_kept numbered (public_tcp_recv_slice_ran reached.tcp.1 ran) (tcp_recv_slice_kept entries ran).kept
       (frame.recv_slice ran start)
   | tcpConsume _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_consume] at ran

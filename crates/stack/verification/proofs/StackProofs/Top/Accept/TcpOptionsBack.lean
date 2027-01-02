@@ -96,7 +96,7 @@ theorem tcp_options_back
 theorem tcp_options_settings {set : p.Sockets} (minted : h.tag ≠ 0#u64)
     (ran : sockets.tcp.TcpSockets.set_options p.tcp set.tcp h asked = ok (.Ok (), next)) :
     ∃ kept, TcpSettingsAt p.tcp (UScalar.cast .Usize h.row) kept next ∧ SettingsOf asked kept := by
-  obtain ⟨_, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32) (opens := fun _ => True) ran
+  obtain ⟨_, named, -⟩ := public_tcp_set_options_calls (mtu := 0#u32) (opens := fun _ => True) ran
   obtain ⟨_, kept, written, of, -⟩ := tcp_options_written minted ran named
   obtain ⟨es, read, here⟩ := written.now
   exact ⟨kept, ⟨es, _, read, (tcpEntryAt_iff (set := { set with tcp := next }) read).mp ⟨es, read, here⟩, rfl⟩, of⟩

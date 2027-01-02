@@ -23,7 +23,7 @@ theorem tellsCall_listen_refused (minted : handle.tag ≠ 0#u64) (endpoint : soc
     TellsCall codeOffsets s
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Err .InvalidState) next ran) := by
   rw [StackEffect.tcp_view_listen] at ran
-  have calls_ mtu := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
+  have calls_ mtu := public_tcp_listen_calls (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
   refine tellsCall_tcp named @fun _ m g _ _ _ stands _ _ _ reached _ => ?_

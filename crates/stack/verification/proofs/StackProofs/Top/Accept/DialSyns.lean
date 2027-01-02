@@ -47,13 +47,13 @@ theorem DialSyns.opened {medium : fictionet_layer_link.Medium} {g : Program} {r 
 /-- An active OPEN on record is a host call that was answered with the name. -/
 theorem call_of_opened {calls : List (TcpSettleCall × TcpSettleAnswer)} {row : Usize}
     {la ra : addresses.Address} {lp rp : U16} {nm : fictionet_interface_streams.tcp.TcpName}
-    (opened : .opened (.OpenActive row la lp ra rp) nm ∈ userCalls (tcpHostEvents calls)) :
+    (opened : .opened (.OpenActive row la lp ra rp) nm ∈ userCalls (TcpTop.callEvents calls)) :
     ∃ data out, (.inl (.OpenActive row la lp ra rp, data), .inl (.Named nm, out)) ∈ calls := by
   induction calls with
   | nil => cases opened
   | cons c rest ih =>
     obtain ⟨⟨_, data⟩ | _, ⟨_, out⟩ | _⟩ := c
-    · rw [userCalls_tcpHostEvents_cons_inl] at opened
+    · rw [userCalls_callEvents_cons_inl] at opened
       rcases List.mem_cons.mp opened with is | later
       · unfold userCallOf at is
         split at is <;> cases is
@@ -76,7 +76,7 @@ theorem opened_quiet {step : Step} (saw : call.Saw m next seen) (shown : StepOf 
     step.wrote = [] ∧ (∃ x, .conn (tcpNameId nm) x ∈ toHostLog (TcpLayerTopJoin.project (recordsSeen seen items).tcpLog) ∧
       x.ev.isOpen = true) ∧ ∃ past later, (recordsSeen seen items).tcpLog = past ++ later ∧
       TcpTop.OpenQuiet (m.tcpLog ++ past) nm flow.pair ∧ ∃ opens calls data out,
-        TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp ∧
+        TcpGrewRan p.tcp m.base.mtu opens before.sockets.tcp calls after.sockets.tcp ∧
         (.inl (.OpenActive row flow.source flow.port flow.remote.address flow.remote.port, data),
           .inl (.Named nm, out)) ∈ calls := by
   have none_ : userCalls (recordsSeen seen items).tcpEvents ≠ [] := List.ne_nil_of_mem opened
@@ -86,7 +86,7 @@ theorem opened_quiet {step : Step} (saw : call.Saw m next seen) (shown : StepOf 
   | nothing | receiveLimit => cases opened
   | tcp _ calls named steps _ _ onRecord _ grown ran =>
     have is := recordsSeen_tcpRanSeen (p := p) steps calls
-    rw [show (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls from
+    rw [show (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = TcpTop.callEvents calls from
       congrArg Records.tcpEvents is] at opened
     obtain ⟨_, _, asked⟩ := call_of_opened opened
     obtain ⟨past, later, split, quiet⟩ := onRecord.quiet _ _ _ _ _ _ _ _ asked

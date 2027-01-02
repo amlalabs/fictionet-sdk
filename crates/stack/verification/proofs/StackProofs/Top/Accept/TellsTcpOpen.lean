@@ -27,14 +27,14 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag �
     (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
     TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
   rw [StackEffect.tcp_view_listen] at ran
-  have calls_ mtu := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
+  have calls_ mtu := public_tcp_listen_calls (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
   refine tellsCall_tcp named @fun _ m _ _ _ _ stands _ _ _ _ _ => ?_
   obtain ⟨_, again, made⟩ := calls_ m.base.mtu
   cases Library.ok_inj (named.symm.trans again)
-  obtain ⟨held, call, nm, once, listens, runs⟩ := stands.opens_listening (early := []) made.grew stands.program.tcpTable
-    stands.reached.tcpLive stands.table.named minted ran named
+  obtain ⟨held, call, nm, once, listens, runs⟩ := stands.opens_listening (early := []) (made.grew p.storage.tcpLayer)
+    stands.program.tcpTable stands.reached.tcpLive stands.table.named minted ran named
   exact ⟨_, held, call, nm, once, listens, rfl, runs⟩
 
 theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -44,7 +44,7 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   rw [StackEffect.tcp_view_connect] at ran
-  have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
+  have calls_ mtu device := public_tcp_connect_calls (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ _ rfl
   refine tellsCall_tcp named @fun _ m _ _ _ step stands shown _ _ _ _ => ?_
@@ -54,8 +54,8 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
   obtain ⟨es, _, read, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨context, -, -, -, -, slot, nm, source, drawn, port, _, pre, post, row, -, ends, fixed, chosen, -, -, -, -, split,
     first, -, gave⟩ := public_tcp_connect_ok_entries p.storage.tcpEntries ran named read
-  obtain ⟨held, once, runs⟩ := stands.opens_once (early := []) made.grew table stands.reached.tcpLive stands.table.named made minted row read
-    split rfl (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) gave
+  obtain ⟨held, once, runs⟩ := stands.opens_once (early := []) (made.grew p.storage.tcpLayer) table
+    stands.reached.tcpLive stands.table.named made minted row read split rfl (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) gave
   have addressing : step.addressing = before.ifaceState.cx.asked :=
     (Library.ok_inj ((public_context_reads _).addressing.symm.trans shown.addressing)).symm.trans
       (by rw [context])

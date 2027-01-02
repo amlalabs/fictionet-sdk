@@ -11,8 +11,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {mtu : U32} {opens : Usize → Prop}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" =>
@@ -36,7 +35,7 @@ partial_fixpoint
 /-- The loop makes the host calls `tcpPullCalls` names. -/
 theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEffect.ReportsTaken tcp now ts ts') :
     ∃ calls, tcpPullCalls tcp now ts = ok calls ∧
-      TcpHostRan TcpMem laws mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) ∧
+      TcpTop.CallsRan TcpMem mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) ∧
       ts'.host.device_mtu = ts.host.device_mtu := by
   have ignores := TcpTop.pull_any_mtu (mem := TcpMem) now
   induction taken with
@@ -81,20 +80,20 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
 /-- `pull_reports` makes the host calls `tcpPullCalls` names. -/
 theorem tcp_pull_reports_calls {ts ts' : TcpSocks} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts ts.now = ok (pulled, ts')) :
-    ∃ calls, tcpPullCalls tcp ts.now ts = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
+    ∃ calls, tcpPullCalls tcp ts.now ts = ok calls ∧ TcpTableRanCalls tcp mtu opens ts calls ts' :=
   let ⟨calls, named, ran, kept⟩ :=
-    tcp_reports_taken_calls (laws := laws) (mtu := mtu) (StackEffect.tcpSockets_pull_reports_taken run)
+    tcp_reports_taken_calls (mtu := mtu) (StackEffect.tcpSockets_pull_reports_taken run)
   ⟨calls, named, ran, .inl kept, ((StackEffect.Kept.pull_reports_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock⟩
 
 /-- The entry of `slot` after TCP's host calls `calls`: each report pulled for `slot` is kept on it. -/
 def tcpEntryAfterCalls (slot : Usize) (entry : sockets.TcpEntry)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) : sockets.TcpEntry :=
-  tcpEntryTold slot (tcpHostEvents calls) entry
+  tcpEntryTold slot (TcpTop.callEvents calls) entry
 
 theorem tcpEntryAfterCalls_append (slot : Usize) (entry : sockets.TcpEntry)
     (a b : List (TcpSettleCall × TcpSettleAnswer)) :
     tcpEntryAfterCalls slot entry (a ++ b) = tcpEntryAfterCalls slot (tcpEntryAfterCalls slot entry a) b := by
-  unfold tcpEntryAfterCalls tcpHostEvents
+  unfold tcpEntryAfterCalls TcpTop.callEvents
   rw [List.flatMap_append, tcpEntryTold_append]
 
 theorem tcpEntryAfterCalls_of_no_reports (slot : Usize) (entry : sockets.TcpEntry)
@@ -106,7 +105,7 @@ theorem tcpEntryAfterCalls_of_no_reports (slot : Usize) (entry : sockets.TcpEntr
   | cons head rest ih =>
     have first : tcpEntryAfterCalls slot entry [head] = entry := by
       have quiet := none_ head List.mem_cons_self
-      simp only [tcpEntryAfterCalls, tcpEntryTold, tcpHostEvents, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+      simp only [tcpEntryAfterCalls, tcpEntryTold, TcpTop.callEvents, List.flatMap_cons, List.flatMap_nil, List.append_nil,
         List.foldl_cons, List.foldl_nil]
       split <;> simp_all
     rw [← List.singleton_append, tcpEntryAfterCalls_append, first]
@@ -118,7 +117,7 @@ theorem tcpEntryAfterCalls_keeps (slot : Usize) (entry : sockets.TcpEntry)
     e'.state = entry.state ∧ e'.tag = entry.tag ∧ e'.generation = entry.generation ∧ e'.opened = entry.opened ∧
       e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧ e'.room_epoch = entry.room_epoch ∧
       e'.shown = entry.shown ∧ e'.next = entry.next := by
-  obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (tcpHostEvents calls) entry
+  obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (TcpTop.callEvents calls) entry
   simp only [tcpEntryAfterCalls, is, and_self]
 
 private theorem list_set_opt_none' {α : Type} (l : List α) (i : Nat) : l.set_opt i none = l := by
@@ -246,7 +245,7 @@ theorem tcp_pull_reports_entries
 /-- The same at any time `now`, not only the clock of the table: the calls alone. -/
 theorem tcp_pull_reports_host_ran {ts ts' : TcpSocks} {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (pulled, ts')) :
-    ∃ calls, TcpHostRan TcpMem laws mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) :=
+    ∃ calls, TcpTop.CallsRan TcpMem mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) :=
   let ⟨calls, _, ran, _⟩ := tcp_reports_taken_calls (StackEffect.tcpSockets_pull_reports_taken run)
   ⟨calls, ran⟩
 

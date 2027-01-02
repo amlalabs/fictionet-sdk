@@ -10,8 +10,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {mtu : U32} {opens : Usize → Prop}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -22,7 +21,7 @@ theorem TcpTableRanCalls.of_receive {one two : TcpSocks} {nm : fictionet_interfa
     (readable : stream.Tcp.readable TcpMem one.host nm = ok (first, second))
     (called : Tcp.host_call TcpMem one.host one.now (.ReceiveRead nm count) = ok (answer, two.host))
     (clock : two.now = one.now := by rfl) :
-    TcpTableRanCalls tcp laws mtu opens one
+    TcpTableRanCalls tcp mtu opens one
       [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))] two := by
   have ignores := TcpTop.host_call_any_mtu (mem := TcpMem) one.now (.ReceiveRead nm count)
     (fun _ _ _ _ _ h => nomatch h)
@@ -63,7 +62,7 @@ noncomputable def tcpConsumeCalls (ts : TcpSocks) (h : sockets.TcpHandle) (count
 theorem public_tcp_consume_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {count : Usize}
     {result : core.result.Result Unit sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.consume tcp ts h count = ok (result, ts')) :
-    ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp mtu opens ts calls ts' := by
   cases StackEffect.tcpSockets_consume_effect.mp run with
   | badHandle row => exact ⟨[], by simp only [tcpConsumeCalls, row, Std.bind_ok], .refl _⟩
   | noConnection row named => exact ⟨[], by simp only [tcpConsumeCalls, row, named, Std.bind_ok], .refl _⟩

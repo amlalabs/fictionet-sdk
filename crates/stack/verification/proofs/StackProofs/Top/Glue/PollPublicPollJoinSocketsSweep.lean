@@ -17,8 +17,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- What host calls put on TCP's history stays above TCP. -/
-theorem tcpHostEvents_above {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} :
-    ∀ e ∈ tcpHostEvents calls, EvAboveOnly e := by
+theorem callEvents_above {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} :
+    ∀ e ∈ TcpTop.callEvents calls, EvAboveOnly e := by
   intro e here
   obtain ⟨⟨_, _⟩, _, here⟩ := List.mem_flatMap.mp here
   rcases List.mem_cons.mp here with rfl | here
@@ -26,8 +26,8 @@ theorem tcpHostEvents_above {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpL
   · rcases List.mem_singleton.mp here with rfl; trivial
 
 /-- A report on TCP's history is the answer of a host call. -/
-private theorem tcpHostEvents_tells {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} :
-    (∃ e ∈ tcpHostEvents calls, TellsReport e) → ∃ call ∈ calls, TellsReport (.up (.answer call.2)) := by
+private theorem callEvents_tells {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} :
+    (∃ e ∈ TcpTop.callEvents calls, TellsReport e) → ∃ call ∈ calls, TellsReport (.up (.answer call.2)) := by
   rintro ⟨e, here, report⟩
   obtain ⟨call, made, here⟩ := List.mem_flatMap.mp here
   rcases List.mem_cons.mp here with rfl | here
@@ -50,17 +50,17 @@ theorem PublicPollAt.tcpLive {before : p.State} {model : PublicModel p} (at_ : P
 to TCP's log is on that clock. -/
 theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p.TcpTable}
     (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {calls}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
+    (ran : TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst model.base.mtu opens
       before.ifaceState.stack.last_now before.sockets.tcp.host calls next.host)
-    (quiet : ∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e)
+    (quiet : ∀ e ∈ TcpTop.callEvents calls, ¬ TcpUserEvent e)
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → told)
-    (reports : TcpReportsKept before.sockets.tcp next (tcpHostEvents calls)) :
+    (reports : TcpReportsKept before.sockets.tcp next (TcpTop.callEvents calls)) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ last.linkLog = model.linkLog) := by
   obtain ⟨steps, after, _, _, texts, listeners, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
-  exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above quiet after (stamped _ (.refl _ _))
-    (heard ∘ Or.imp_right tcpHostEvents_tells) reports
+  exact (at_.tcpStep top.clock_inv.device_mtu_eq callEvents_above quiet after (stamped _ (.refl _ _))
+    (heard ∘ Or.imp_right callEvents_tells) reports
       (.since top.clock_inv.device_mtu_eq (by rwa [synced.tcp_at_mtu]) (by rwa [synced.tcp_at_mtu]))
     listeners.micros).weaken
     (fun _ h => h)
@@ -70,14 +70,14 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
 theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {next : p.TcpTable}
     (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop}
       {now : U64} {calls}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens now
+    (ran : TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst model.base.mtu opens now
       before.sockets.tcp.host calls next.host) :
     ∃ last : PublicModel p, last.base = model.base ∧ PublicPollAt p (before.withTcp next) last ∧
       PublicSynced p (before.withTcp next) last := by
   obtain ⟨steps, after, _⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
-  exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }, rfl,
-    at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq⟩
+  exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ TcpTop.callEvents calls }, rfl,
+    at_.tcpStepped top.clock_inv.device_mtu_eq callEvents_above after, top.clock_inv.device_mtu_eq⟩
 
 /-- TCP's reports. Link is not called. -/
 theorem public_tcp_reports_ran {p : PublicProfile} {before : p.State} {told : p.Sockets}
@@ -91,7 +91,7 @@ theorem public_tcp_reports_ran {p : PublicProfile} {before : p.State} {told : p.
   refine at_.tcpRan (next := { read with touched := read.touched || more, reported := read.reported || more })
     synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_
   swap
-  · exact List.append_nil (tcpHostEvents _) ▸ kept.reported.trans (.of_entries rfl)
+  · exact List.append_nil (TcpTop.callEvents _) ▸ kept.reported.trans (.of_entries rfl)
   rintro (mark | tells)
   · refine SocketMarksKept.marked ?_ mark
     cases more <;> exact ⟨id, by rw [same]; simp, by rw [same]; simp⟩

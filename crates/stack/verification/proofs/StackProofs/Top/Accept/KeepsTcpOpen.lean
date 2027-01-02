@@ -20,15 +20,15 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
   rw [StackEffect.tcp_view_listen] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
-  obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, once, -, toldIs, runs⟩ := told_
-  exact stands.keeps_listening reached (by exact named) made.grew shown tells clock rfl (.refl g) stands.program.tcpTable (.refl _ _)
-    stands.tableFrom minted (early := []) rfl (List.forall_mem_nil _) (.refl (opens := fun _ => True) _) ran named toldIs once runs
+  exact stands.keeps_listening reached (by exact named) (made.grew p.storage.tcpLayer) shown tells clock rfl
+    (.refl g) stands.program.tcpTable (.refl _ _) stands.tableFrom minted (early := []) rfl (List.forall_mem_nil _) (.refl (opens := fun _ => True) _) ran named toldIs once runs
 
 private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
@@ -39,7 +39,7 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   rw [StackEffect.tcp_view_connect] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
-  obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows
     stands.reached.lower.deviceMtu (fun _ => tcp_row_of_slot) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
@@ -53,7 +53,8 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, _, _, once, -, -, -, -, toldIs, runs⟩ := told_
-  exact stands.keeps_opened (listens := none) reached (by exact named) made.grew stands.tableFrom made made.1.within shown tells clock rfl (.refl g)
+  exact stands.keeps_opened (listens := none) reached (by exact named) (made.grew p.storage.tcpLayer)
+    stands.tableFrom made made.1.within shown tells clock rfl (.refl g)
     stands.program.tcpTable (.refl _ _) split rfl onRow
     (fun c mem => TcpUnopened.onRow <| tcpUnopened_iff.mpr <|
       (first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩)) given
@@ -66,7 +67,7 @@ private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Err e) next ran) := by
   rw [StackEffect.tcp_view_listen] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
-  obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
@@ -85,7 +86,7 @@ private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minte
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Err e) next cx' ran) := by
   rw [StackEffect.tcp_view_connect] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
-  obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows stands.reached.lower.deviceMtu
     (fun _ _ => trivial) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read

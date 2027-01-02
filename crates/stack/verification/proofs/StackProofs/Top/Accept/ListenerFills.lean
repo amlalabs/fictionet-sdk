@@ -37,7 +37,7 @@ theorem NoTcpPlace.mono {denied also : Denied → Prop} {buffers} (no : NoTcpPla
 /-- What comes after the fill, at the records `r`, makes no place, gives none other memory where places have theirs from the start,
 and sets no options on a socket that `took` holds of. -/
 structure AfterFill (s : Settings) (took : sockets.TcpHandle → Prop) (told : Program) (r rest : Records) : Prop where
-  events : ∃ asked : List (TcpSettleCall × TcpSettleAnswer), rest.tcpEvents = tcpHostEvents asked
+  events : ∃ asked : List (TcpSettleCall × TcpSettleAnswer), rest.tcpEvents = TcpTop.callEvents asked
   places : tcpPlacesNow s (r.and rest) = tcpPlacesNow s r
   quiet : s.tcpAtOpen = false → ∀ e ∈ rest.tcpLog, ∀ slot, e.fitted slot = none
   unset : ∀ h nm, took h → told.nm h = some nm → NoSetOn nm (userCalls rest.tcpEvents)
@@ -130,14 +130,14 @@ theorem ListenerAlong.fill (along : ListenerAlong s n i began r step ss g more)
       obtain ⟨also, rest_⟩ := then_.events
       obtain ⟨_, _, _, _, is, add, options, listen⟩ := takes.later (rest := later.and rest) (asked := asked ++ also)
         (by rw [show (later.and rest).tcpEvents = later.tcpEvents ++ rest.tcpEvents from rfl, later_, rest_]
-            simp only [tcpHostEvents, List.flatMap_append])
+            simp only [TcpTop.callEvents, List.flatMap_append])
         (fun keeps e member slot => (List.mem_append.mp member).elim (onward₃.memory keeps e · slot) (then_.quiet keeps e · slot))
         (fun nm named c member => by
           rw [show (later.and rest).tcpEvents = later.tcpEvents ++ rest.tcpEvents from rfl, rest_,
-            userCalls_append_tcpHostEvents, ← rest_] at member
+            userCalls_append_callEvents, ← rest_] at member
           exact (List.mem_append.mp member).elim (left.unset nm named c) (then_.unset h nm new (left.named.trans named) c))
       have events : userCalls (first.and later).tcpEvents = userCalls first.tcpEvents ++ userCalls later.tcpEvents := by
-        rw [show (first.and later).tcpEvents = first.tcpEvents ++ later.tcpEvents from rfl, later_, userCalls_append_tcpHostEvents]
+        rw [show (first.and later).tcpEvents = first.tcpEvents ++ later.tcpEvents from rfl, later_, userCalls_append_callEvents]
       have fills := fills rest { then_ with
         places := by simpa only [Records.and_and] using then_.places
         unset := fun k nm other => then_.unset k nm fun is => other (has' is) }

@@ -17,7 +17,7 @@ theorem PublicCall.closeTcp_steps {p : PublicProfile} {before : p.State} {model 
     (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withTcp next)).StepsSaw model := by
   rw [StackEffect.tcp_view_close] at ran
-  obtain ⟨calls, named, done⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+  obtain ⟨calls, named, done⟩ := public_tcp_close_calls (mtu := model.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
   exact .tcpRan rfl reached named done
 

@@ -38,7 +38,7 @@ theorem TellsOne.no_userCalls (tells : TellsOne o s r' more g told step) (other 
 
 /-- A call on TCP's sockets adds host calls to TCP's record, each with its answer, and TCP's log has their SENDs. -/
 private theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m next seen) :
-    (∃ calls, PublicObservation.tcps seen = tcpHostEvents calls ∧ ∀ nm, sentLogged (PublicObservation.tcpSteps seen) nm =
+    (∃ calls, PublicObservation.tcps seen = TcpTop.callEvents calls ∧ ∀ nm, sentLogged (PublicObservation.tcpSteps seen) nm =
       (calls.flatMap (TcpTop.sentBy (tcpNameId nm))).flatten) ∨ onTcp (shownBy call) = false := by
   cases saw with
   | nothing | receiveLimit => exact .inl ⟨[], rfl, fun _ => rfl⟩
@@ -52,8 +52,8 @@ private theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m
 
 /-- Of host calls that all have an answer, the SENDs that TCP took are those the user has on record. -/
 private theorem sentBy_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (nm : TcpName)
-    (answered : ∀ q, UserCall.unanswered q ∉ userCalls (tcpHostEvents calls)) :
-    (calls.flatMap (TcpTop.sentBy (tcpNameId nm))).flatten = tcpOcts (sentIn nm (userCalls (tcpHostEvents calls))) := by
+    (answered : ∀ q, UserCall.unanswered q ∉ userCalls (TcpTop.callEvents calls)) :
+    (calls.flatMap (TcpTop.sentBy (tcpNameId nm))).flatten = tcpOcts (sentIn nm (userCalls (TcpTop.callEvents calls))) := by
   induction calls with
   | nil => rfl
   | cons head rest ih =>
@@ -61,7 +61,7 @@ private theorem sentBy_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (
     obtain ⟨⟨call, data⟩ | q, answer⟩ := head
     · obtain ⟨said, out⟩ | q := answer
       · rw [ih fun q here => answered q (List.mem_cons_of_mem _ here)]
-        change _ = tcpOcts (sentIn nm (userCallOf call data said out :: userCalls (tcpHostEvents rest)))
+        change _ = tcpOcts (sentIn nm (userCallOf call data said out :: userCalls (TcpTop.callEvents rest)))
         cases call <;> cases said <;> try rfl
         rename_i who _ _
         by_cases same : who = nm

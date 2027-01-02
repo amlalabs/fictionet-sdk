@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollTcpFreshMemory
-import StackProofs.Top.Glue.PollTcpHostRanRelated
+import TcpLayer.Top.Calls.RanRecord
 import TcpLayer.Top.Calls.MemoryAsked
 import TcpLayer.Top.Calls.OpenWithoutMemory
 
@@ -20,7 +20,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : fictionet_layer_tcp.memory.Memory M Bf Rn
   {host last : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {calls : List (TcpSettleCall × TcpSettleAnswer)}
   {log : List TcpSettleEv} {events : List LayerEvSettle} {nm : TcpName}
 
-theorem TcpHostRan.bare_before (ran : TcpHostRan mem laws mtu opens now host calls last)
+theorem _root_.TcpTop.CallsRan.bare_before (ran : TcpTop.CallsRan mem mtu opens now host calls last)
     (rel : TcpTop.TcpRel mem laws config key cookieKey mtu host log events) (none_ : BringNone calls)
     (bare : TcpTop.Bare mem last nm) : ¬ ((config.after log).places (tcpNameId nm)).HasMemory := by
   obtain ⟨steps, after, _, onRecord, -⟩ := ran.stepped rel

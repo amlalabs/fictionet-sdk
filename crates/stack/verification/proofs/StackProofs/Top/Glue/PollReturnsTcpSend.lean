@@ -82,7 +82,7 @@ theorem PublicReached.tcpSendRoom_returns (reached : PublicReached p before m) (
       obtain ⟨_, _, rel⟩ := reached.tcpLive
       obtain ⟨room, back, rooms⟩ : ∃ room back, stream.Tcp.send_room _ before.sockets.tcp.host nm = ok (room, back) :=
         have ⟨_, _, ran⟩ := TcpTop.send_room_returns rel nm
-        ⟨_, TcpTop.send_room_any_mtu ran before.sockets.tcp.host.device_mtu⟩
+        ⟨_, _, TcpTop.send_room_any_mtu ran before.sockets.tcp.host.device_mtu⟩
       obtain ⟨entries, put, _, borrow, _⟩ := p.storage.tcpEntries before.sockets.tcp.entries
       simp only [asked, rooms, borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
       cases takes with

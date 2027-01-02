@@ -1,8 +1,8 @@
 import StackProofs.Lemmas.LeftOnly
 import StackProofs.Lemmas.KeptBeside
 import StackProofs.Top.Glue.PollNetTraceTcpRefusal
-import StackProofs.Top.Glue.PollTcpHostRanNames
-import StackProofs.Top.Glue.PollTcpHostRanRelated
+import TcpLayer.Top.Calls.RanNames
+import TcpLayer.Top.Calls.RanRecord
 import TcpLayer.Top.Calls.DialsNumbered
 import TcpLayer.Top.Calls.LeftAlone
 
@@ -12,7 +12,7 @@ TCP leaves a packet alone only while it owes a reply or a reset (`TcpTop.taken_o
 not finished then. And TCP's log has a segment as refused exactly when it is (`StackAccept.RefusedOnRecord`).
 Each SYN of a dial has the number that the clock gave its row (`TcpTop.DialsStand`).
 `TcpLeftRel` is TCP's relation with these clauses. A poll keeps them (`tcp_left_meets_rfc`), and so do
-the host's calls, which offer TCP no packet (`TcpHostRan.stepped_left`). -/
+the host's calls, which offer TCP no packet (`TcpTop.CallsRan.stepped_left`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
@@ -78,15 +78,15 @@ theorem tcp_left_meets_rfc {memoryOf} :
   unfold TcpLeftRel
   simpa only [and_assoc] using tcp_left_beside.restrict_log (TcpTop.dials_stand_keeps fun rel => rel.1)
 
-/-- `TcpHostRan.stepped` with these clauses: the host's calls offer TCP no packet and hand none down. -/
-theorem TcpHostRan.stepped_left {opens : Usize → Prop} {now : U64}
+/-- `TcpTop.CallsRan.stepped` with these clauses: the host's calls offer TCP no packet and hand none down. -/
+theorem _root_.TcpTop.CallsRan.stepped_left {opens : Usize → Prop} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
+    (ran : TcpTop.CallsRan mem deviceMtu opens now host calls last)
     (live : TcpLeftRel mem laws config key cookieKey deviceMtu host log events) :
-    ∃ steps, TcpLeftRel mem laws config key cookieKey deviceMtu last (log ++ steps) (events ++ tcpHostEvents calls) ∧
-      (calls = [] → steps = []) ∧ CallsOnRecord log calls steps ∧
+    ∃ steps, TcpLeftRel mem laws config key cookieKey deviceMtu last (log ++ steps) (events ++ TcpTop.callEvents calls) ∧
+      (calls = [] → steps = []) ∧ TcpTop.CallsOnRecord log calls steps ∧
       TcpTop.TextStood mem laws config key cookieKey deviceMtu host log last (log ++ steps) ∧
-      TcpTop.ListenersStand mem config key cookieKey deviceMtu host log last (log ++ steps) (events ++ tcpHostEvents calls) ∧
+      TcpTop.ListenersStand mem config key cookieKey deviceMtu host log last (log ++ steps) (events ++ TcpTop.callEvents calls) ∧
       (∀ from_,
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now log →
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now (log ++ steps)) := by
@@ -97,6 +97,6 @@ theorem TcpHostRan.stepped_left {opens : Usize → Prop} {now : U64}
     rcases here with rfl | rfl <;> trivial, quiet, onRecord, texts, ran.listeners live.1 after, stamped⟩
 
 #print axioms tcp_left_meets_rfc
-#print axioms TcpHostRan.stepped_left
+#print axioms TcpTop.CallsRan.stepped_left
 
 end StackGlue.Poll

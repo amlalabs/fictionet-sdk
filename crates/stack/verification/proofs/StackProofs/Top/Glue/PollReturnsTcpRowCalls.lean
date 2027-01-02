@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollTcpAtMtu
-import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
+import StackProofs.Top.Glue.PollTcpPlaceName
 import TcpLayer.Top.Calls.PlaceCloses
 
 /-! # CLOSE and ABORT of a row by its place return

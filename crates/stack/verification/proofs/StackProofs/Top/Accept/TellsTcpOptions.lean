@@ -10,7 +10,7 @@ the asked hop limit is not `some 0`, every host call made is a `Set` on the hand
 connection (either taken or refused for want of a connection), and the connection runs with the
 asked options: before the call it ran with those the handle had (`ProgramOf.runs`).
 
-Stated for `userCalls (tcpHostEvents calls)` where `tcpSetOptionsCalls` names `calls`. An arm of
+Stated for `userCalls (TcpTop.callEvents calls)` where `tcpSetOptionsCalls` names `calls`. An arm of
 the clause, not the clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -30,8 +30,8 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle asked = ok (.Ok (), next))
     (named : tcpSetOptionsCalls p.tcp before.sockets.tcp handle asked = ok calls)
-    (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step) :
-    TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g
+    (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls) (step : Step) :
+    TellsTcp o s r' step (userCalls (TcpTop.callEvents calls)) g
       { g with
         options := put g.options handle asked, answered := put g.answered handle none
         timeout := put g.timeout handle
@@ -71,7 +71,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
   · intro nm hNm
     obtain ⟨gen, hEo, rfl⟩ := Option.map_eq_some_iff.mp (hSock.nm.symm.trans hNm)
     rw [hEo] at hCallsAt
-    rw [hEvents, userCalls_append_tcpHostEvents]
+    rw [hEvents, userCalls_append_callEvents]
     exact runsWith_of_give_changed hCallsAt.1 hSock.options hNewSettings (program.runs handle _ hNm)
 
 #print axioms tellsTcp_options_ok

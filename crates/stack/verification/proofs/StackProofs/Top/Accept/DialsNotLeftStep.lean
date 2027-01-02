@@ -41,7 +41,7 @@ private theorem StandsWith.refused_left (stands : StandsWith o s n before m g r)
     (leaves : TcpTop.LeavesCall nm asked) :
     row.incarnation.state = .TimeWait ∨ row.incarnation.state = .Listen := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel) read
+  have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (TcpTop.rows_counted rel) read
   cases call with
   | listen _ _ _ answer _ ran =>
     rw [StackEffect.tcp_view_listen] at ran
@@ -86,7 +86,7 @@ theorem StandsWith.not_left_step {seen : List (PublicObservation p)} {step : Ste
   | tcp _ calls made steps _ _ onRecord =>
     have log : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpLog = steps :=
       congrArg Records.tcpLog (recordsSeen_tcpRanSeen steps calls)
-    have events : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls :=
+    have events : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = TcpTop.callEvents calls :=
       congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)
     obtain ⟨n', asked, data, out, taken, same, leaves⟩ := onRecord.left _ x t user (log ▸ entry) is leaves
     obtain rfl := tcpNameId_inj same

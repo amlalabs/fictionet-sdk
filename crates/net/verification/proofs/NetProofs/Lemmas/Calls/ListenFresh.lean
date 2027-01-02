@@ -93,12 +93,12 @@ theorem listen_fresh (stands : Between (stateOf (withSockets n ss) dev) m) {list
     obtain ⟨_, there, inUse⟩ := used es was
     exact inUse ((add_tcp_free laws memory entries sized add).free was there)
   -- The entry of the new socket, call by call.
-  obtain ⟨_, asked, -⟩ := public_tcp_set_options_calls (laws := laws) (mtu := 0#u32) (opens := fun _ => True) set
+  obtain ⟨_, asked, -⟩ := public_tcp_set_options_calls (mtu := 0#u32) (opens := fun _ => True) set
   obtain ⟨-, -, -, -, -, _, _, _, again, readSet, -, -, -, -, -, -, -, -, -, wrote, -⟩ :=
     public_tcp_set_options_ok_entries entries set asked read
   cases Library.ok_inj (row.symm.trans again)
   have hereSet := wrote _ here
-  obtain ⟨_, asked, -⟩ := public_tcp_listen_calls (laws := laws) (mtu := 0#u32) (opens := fun _ => True) laws.rows
+  obtain ⟨_, asked, -⟩ := public_tcp_listen_calls (mtu := 0#u32) (opens := fun _ => True) laws.rows
     (fun _ _ => trivial) listen
   obtain ⟨-, -, -, -, _, _, _, _, _, _, again, -, -, -, readLast, -, wrote, -⟩ :=
     public_tcp_listen_ok_entries entries listen asked readSet

@@ -17,7 +17,7 @@ theorem PublicCall.listen_steps {p : PublicProfile} {before : p.State} {model : 
     (PublicCall.listen (p := p) (before := before) handle minted endpoint answer next ran : PublicCall p before
     (before.withTcp next)).StepsSaw model := by
   rw [StackEffect.tcp_view_listen] at ran
-  obtain ⟨calls, named, done⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+  obtain ⟨calls, named, done⟩ := public_tcp_listen_calls (mtu := model.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   exact .tcpRan rfl reached named done
 

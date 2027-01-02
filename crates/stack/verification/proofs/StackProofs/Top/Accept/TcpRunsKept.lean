@@ -43,7 +43,7 @@ theorem noSetOn_userCalls {nm : TcpName} {events : List TcpLayerTopJoin.LayerEvS
 /-- Host calls with no SET on `nm` are user calls with none. -/
 theorem noSetOn_hostCalls {nm : TcpName} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (none_ : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n ≠ nm) :
-    NoSetOn nm (userCalls (tcpHostEvents calls)) := by
+    NoSetOn nm (userCalls (TcpTop.callEvents calls)) := by
   refine noSetOn_userCalls fun setting data mem => ?_
   obtain ⟨⟨_, _⟩, asked, is⟩ := List.mem_flatMap.mp mem
   rcases List.mem_pair.mp is with is | is <;> cases is
@@ -88,7 +88,7 @@ theorem TcpTableOf.others_apart (table : TcpTableOf o s set g r) {h k : sockets.
 socket, when that of `h` does. -/
 theorem TcpTableOf.runs_after (table : TcpTableOf o s set g r) {g' : Program} {r' : Records}
     {h : sockets.TcpHandle} (held : h ∈ g.tcps) {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (events : r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls)
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = UScalar.cast .Usize h.row)
     (others : ∀ k, k ≠ h → g'.nm k = g.nm k ∧ g'.options k = g.options k)
     (here : ∀ nm, g'.nm h = some nm → RunsWith (userCalls r'.tcpEvents) nm (g'.options h)) :
@@ -97,7 +97,7 @@ theorem TcpTableOf.runs_after (table : TcpTableOf o s set g r) {g' : Program} {r
   by_cases eq : k = h
   · subst eq; exact here nm has
   rw [(others k eq).1] at has
-  rw [(others k eq).2, events, userCalls_append_tcpHostEvents]
+  rw [(others k eq).2, events, userCalls_append_callEvents]
   refine (table.runs k nm has).and_calls (noSetOn_hostCalls ?_)
   rintro c mem _ setting data is rfl
   exact table.others_apart held eq has (sets c mem _ setting data is)

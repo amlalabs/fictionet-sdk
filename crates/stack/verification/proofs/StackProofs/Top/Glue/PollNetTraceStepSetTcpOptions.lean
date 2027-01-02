@@ -18,7 +18,7 @@ theorem PublicCall.setTcpOptions_steps {p : PublicProfile} {before : p.State} {m
       before (before.withTcp next)).StepsSaw model := by
   rw [StackEffect.tcp_view_set_options] at ran
   obtain ⟨calls, named, done⟩ :=
-    public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    public_tcp_set_options_calls (mtu := model.base.mtu)
     (opens := fun _ => True) ran
   exact .tcpRan rfl reached named done
 

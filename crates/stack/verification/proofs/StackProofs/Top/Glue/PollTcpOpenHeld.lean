@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.ReportsTaken
-import StackProofs.Top.Glue.PollTcpHostRanNumbers
+import StackProofs.Top.Glue.PollTcpTableLiveHolders
+import TcpLayer.Top.Calls.RanHolders
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 import TcpLayer.Top.Calls.OpenWithoutMemory
 
@@ -28,13 +29,14 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
+variable (tcp) in
 /-- `call` runs on `one` as on the host with the device MTU `mtu`, and is one host call of the table. -/
-def OpenRuns (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32) (call : TcpHostCall)
+def OpenRuns (mtu : U32) (call : TcpHostCall)
     (one : sockets.tcp.TcpSockets TM TE B G C O) : Prop :=
   ∀ {host : fictionet_layer_tcp.Tcp TM B G C O} {answer : TcpHostAnswer},
     fictionet_layer_tcp.Tcp.host_call TcpMem one.host one.now call = ok (answer, host) →
       fictionet_layer_tcp.Tcp.host_call TcpMem (tcpAtMtu one.host mtu) one.now call = ok (answer, tcpAtMtu host mtu) ∧
-        TcpTableRanCalls tcp laws mtu (fun _ => True) one [(.inl (call, tcpNoOctets), .inl (answer, []))]
+        TcpTableRanCalls tcp mtu (fun _ => True) one [(.inl (call, tcpNoOctets), .inl (answer, []))]
           { one with host }
 
 private theorem keeps_mtu (host : fictionet_layer_tcp.Tcp TM B G C O) (mtu : U32) :
@@ -51,7 +53,7 @@ private theorem keeps_clock {host after : fictionet_layer_tcp.Tcp TM B G C O} {c
 the call and of the one after it. -/
 theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCall call = true)
     (runs : ∀ one : sockets.tcp.TcpSockets TM TE B G C O,
-      one.host.device_mtu = ts.host.device_mtu ∨ one.host.device_mtu = mtu → OpenRuns laws mtu call one)
+      one.host.device_mtu = ts.host.device_mtu ∨ one.host.device_mtu = mtu → OpenRuns tcp mtu call one)
     (rel : TcpTop.TcpRel TcpMem laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (asked : StackEffect.OpenAsked tcp ts call (.Err e) next) :
     ∃ last after now log' events', TcpTop.TcpRel TcpMem laws config key cookieKey mtu last log' events' ∧
@@ -71,10 +73,10 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
   rcases StackEffect.tcpSockets_open_refused_ran rest with ⟨other, is, rfl⟩ | ⟨rfl, _, mid, pulled, rest⟩
   · cases is
     exact ⟨tcpAtMtu ts.host mtu, _, _, _, _, rel, keeps_mtu .., start, first, fun is => absurd is other⟩
-  obtain ⟨_, -, pulls⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) pulled
+  obtain ⟨_, -, pulls⟩ := tcp_pull_reports_calls (mtu := mtu) (opens := fun _ => True) pulled
   have both := made.trans pulls
   have counted {a : fictionet_layer_tcp.Tcp TM B G C O} (kept : TcpTop.OpenKeeps TcpMem (tcpAtMtu ts.host mtu) a) :=
-    kept.rows.count.trans (related_counted rel).choose_spec
+    kept.rows.count.trans (TcpTop.rows_counted rel).choose_spec
   have later : TcpTop.OpenKeeps TcpMem (tcpAtMtu ts.host mtu) mid.host :=
     (StackEffect.reports_taken_keep (fun kept run => kept.trans (.of_pull laws ⟨_, counted kept⟩ run))
       (StackEffect.tcpSockets_pull_reports_taken pulled) start).1
@@ -96,7 +98,7 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
           (any_mtu_ran (TcpTop.pull_any_mtu _) (TcpTop.pull_nothing_again laws.rows none_) mtu)⟩⟩
 
 private theorem passive_runs (one : sockets.tcp.TcpSockets TM TE B G C O) :
-    OpenRuns laws mtu (.OpenPassive nm.row port bound) one := fun called =>
+    OpenRuns tcp mtu (.OpenPassive nm.row port bound) one := fun called =>
   ⟨any_mtu_ran (TcpTop.host_call_any_mtu (mem := TcpMem) _ (.OpenPassive nm.row port bound) nofun) called mtu,
     .of_host_call ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) called⟩
 

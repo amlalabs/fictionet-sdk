@@ -91,7 +91,7 @@ theorem ListenerAlong.opens (along : ListenerAlong s n i began r step ss g more)
     obtain ⟨rfl, left⟩ := gives.whole (by rw [list]; exact on.has) (by rw [list]; exact on.once)
     refine ⟨told, first.and later, Records.and_and ▸ gone.stands, ⟨_, _, filled.onward.trans (Records.and_and ▸ gone.onward)⟩,
       ⟨middle, _, filled.parts, Records.and_and ▸ gone.parts⟩, right some_ fits hop, port, _, _, middle, part, ?_, fills, short, ?_, gives⟩
-    · rw [show (first.and later).tcpEvents = first.tcpEvents ++ later.tcpEvents from rfl, events, userCalls_append_tcpHostEvents]
+    · rw [show (first.and later).tcpEvents = first.tcpEvents ++ later.tcpEvents from rfl, events, userCalls_append_callEvents]
     · rw [left, tcps, list, List.filter_append, List.filter_eq_nil_iff.mpr (by simp), List.nil_append, List.filter_eq_self]
       simpa using fun h has there => others h there has
 

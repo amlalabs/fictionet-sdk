@@ -24,18 +24,18 @@ variable {p : PublicProfile} {ss after : p.Sockets} {known : sockets.TcpHandle �
 local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
 theorem ListenerStep.grew (step : ListenerStep p.tcp p.udp known ss after) :
-    ∃ calls, TcpGrewRan p.tcp p.storage.tcpLayer mtu (fun _ => True) ss.tcp calls after.tcp := by
+    ∃ calls, TcpGrewRan p.tcp mtu (fun _ => True) ss.tcp calls after.tcp := by
   have rows := p.storage.tcpLayer.rows
   have memory := p.storage.tcpMemory
   cases step with
-  | next _ run => rw [set_next_only run]; exact ⟨[], TcpTableRanCalls.grew ⟨.nil _, .inl rfl, rfl⟩⟩
+  | next _ run => rw [set_next_only run]; exact ⟨[], TcpTableRanCalls.grew p.storage.tcpLayer ⟨.nil _, .inl rfl, rfl⟩⟩
   | add run =>
-    obtain ⟨_, _, _, _, grown, -, -, -, ran⟩ := public_tcp_add_calls memory p.storage.tcpEntries run
+    obtain ⟨_, _, _, _, grown, -, -, -, ran⟩ := public_tcp_add_calls p.storage.tcpLayer memory p.storage.tcpEntries run
     exact ⟨_, _, _, grown, ran⟩
-  | setOptions _ run => exact (public_tcp_set_options_calls run).imp fun _ ran => ran.2.grew
-  | listen _ run => exact (public_tcp_listen_calls rows (fun _ _ => trivial) run).imp fun _ ran => ran.2.grew
-  | release _ run => exact (public_tcp_release_calls rows memory run).imp fun _ ran => ran.2.grew
-  | remove _ run => exact (public_tcp_remove_calls rows memory run).imp fun _ ran => ran.2.grew
+  | setOptions _ run => exact (public_tcp_set_options_calls run).imp fun _ ran => ran.2.grew p.storage.tcpLayer
+  | listen _ run => exact (public_tcp_listen_calls rows (fun _ _ => trivial) run).imp fun _ ran => ran.2.grew p.storage.tcpLayer
+  | release _ run => exact (public_tcp_release_calls rows memory run).imp fun _ ran => ran.2.grew p.storage.tcpLayer
+  | remove _ run => exact (public_tcp_remove_calls rows memory run).imp fun _ ran => ran.2.grew p.storage.tcpLayer
 
 section Steps
 
@@ -48,7 +48,7 @@ include steps rel
 /-- What every step keeps of the host and its log holds after all of them. -/
 theorem ListenerSteps.along {I : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → List TcpSettleEv → Prop}
     (keeps : ∀ {one two : p.TcpTable} {calls log events more},
-      TcpGrewRan p.tcp p.storage.tcpLayer mtu (fun _ => True) one calls two →
+      TcpGrewRan p.tcp mtu (fun _ => True) one calls two →
       TcpTop.TcpRel Mem p.storage.tcpLayer config key cookieKey mtu (tcpAtMtu one.host mtu) log events →
       I (tcpAtMtu one.host mtu) log → I (tcpAtMtu two.host mtu) (log ++ more))
     (start : I (tcpAtMtu ss.tcp.host mtu) log) : ∃ log, I (tcpAtMtu after.tcp.host mtu) log := by

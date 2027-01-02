@@ -28,7 +28,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 /-- Where no SET on a connection is among the host calls, its record was given nothing but octets to send. -/
 private theorem only_sends {nm : fictionet_interface_streams.tcp.TcpName}
     {made : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
-    (none_ : ∀ setting, .set nm setting ∉ userCalls (tcpHostEvents made)) :
+    (none_ : ∀ setting, .set nm setting ∉ userCalls (TcpTop.callEvents made)) :
     ∀ given ∈ made.flatMap (TcpTop.givenBy (tcpNameId nm)), ∃ octets, given = .octets octets := by
   intro given inside
   obtain ⟨⟨call, answer⟩, there, by_⟩ := List.mem_flatMap.mp inside

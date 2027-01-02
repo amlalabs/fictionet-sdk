@@ -5,7 +5,8 @@ import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpPeekConsume
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
-import StackProofs.Top.Glue.PollTcpHostRan
+import StackProofs.Top.Glue.PollTcpAtMtu
+import TcpLayer.Top.Calls.CallsRan
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import TcpLayer.Effect.Tcp.HostCall
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room

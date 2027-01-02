@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollTcpTableRanClose
 the ABORT is refused. `abort` and `remove_tcp` begin with this ABORT, on the host the table has. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
-open Machines.Storage
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -19,23 +18,19 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {ts : so
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-theorem tcpAbortAtCall_name (law : RowsLawful TcpRows) {host : Tcp TM B G C O} {now : U64}
+theorem tcpAbortAtCall_name {host : Tcp TM B G C O} {now : U64}
     {call : TcpSettleCall × TcpSettleAnswer} (asked : tcpAbortAtCall tcp host now at_ = ok call)
     {row : conn.Conn B G} (read : layer.Rows.row TcpRows host.rows at_ = ok (some row)) :
     ∃ who data answer, call = (.inl (.Abort who, data), answer) ∧
       (who = ⟨at_, row.generation⟩ ∨ row.incarnation.state = .Closed ∨ row.orphaned = true) := by
-  unfold tcpAbortAtCall at asked
-  obtain ⟨⟨_, _⟩, place, asked⟩ := Library.bind_ok_inv asked
+  simp only [tcpAbortAtCall, read, Std.bind_ok] at asked
   obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
-  obtain rfl := Library.ok_inj asked
-  obtain ⟨_, _, seen, lent⟩ := law.1 host.rows at_
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (lent.symm.trans place)
-  obtain rfl := Library.ok_inj (seen.symm.trans read)
-  refine ⟨_, _, _, rfl, ?_⟩
-  dsimp only [tcpPlaceName]
-  split
-  · cases state : row.incarnation.state <;> simp_all [tcpStateClosed]
-  · exact .inl rfl
+  refine ⟨_, _, _, (Library.ok_inj asked).symm, ?_⟩
+  by_cases closed : row.incarnation.state = .Closed
+  · exact .inr (.inl closed)
+  cases owned : row.orphaned with
+  | true => exact .inr (.inr rfl)
+  | false => exact .inl (tcpPlaceName_open closed owned)
 
 theorem tcpAbortCalls_first (named : tcpAbortCalls tcp ts h = ok calls)
     (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_)) :

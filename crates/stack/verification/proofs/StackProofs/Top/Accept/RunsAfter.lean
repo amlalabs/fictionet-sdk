@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.RunAhead
 import StackProofs.Top.Accept.TcpTableFrom
-import StackProofs.Top.Glue.PollTcpHostRanRuns
+import TcpLayer.Top.Calls.RanOctets
 
 /-! # The octets shown of a connection, after the host calls of one TCP call
 
@@ -29,14 +29,14 @@ local notation "Memory" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
 theorem RunAhead.ran {one two : p.TcpTable} {log' : List TcpSettleEv} {shown marked : Nat}
     (ahead : RunAhead Memory s.tcp r.tcpLog one.host nm shown marked) (from_ : TcpTableFrom p s r one) (holds : HoldsSettings s m)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one calls two) (grown : r.tcpLog <+: log')
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens one calls two) (grown : r.tcpLog <+: log')
     (apart : ∀ who count data answer, (.inl (.ReceiveRead who count, data), answer) ∈ calls → who.row ≠ nm.row) :
     RunAhead Memory s.tcp log' two.host nm shown marked := by
   obtain ⟨more, _, rel⟩ := from_
   refine ahead.after grown (fun k fits run => ?_) le_rfl
   have run := (ran_at holds ran).runs rel (TcpLayerTopJoin.named_append ahead.named)
     (TcpLayerTopJoin.placesAfter_named ahead.named more).symm fits run
-  rwa [takenOf_eq_zero apart] at run
+  rwa [TcpTop.takenOf_eq_zero apart] at run
 
 /-- While octets wait, what was shown fits in the ring. -/
 theorem StandsWith.shown_fits (stands : StandsWith codeOffsets s n before m g r) {k : sockets.TcpHandle}
@@ -58,10 +58,10 @@ theorem StandsWith.shown_fits (stands : StandsWith codeOffsets s n before m g r)
 
 theorem StandsWith.ahead_received (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
-    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls)
     {k : sockets.TcpHandle} {e : sockets.TcpEntry} (named : TcpNamed before.sockets k e) (has : g.nm k = some nm)
-    {taken : List U8} (gave : TcpTop.Gave nm (tcpHostEvents calls) taken) (took : takenOf calls nm.row ≤ taken.length)
+    {taken : List U8} (gave : TcpTop.Gave nm (TcpTop.callEvents calls) taken) (took : TcpTop.takenOf calls nm.row ≤ taken.length)
     {marked : Nat} (marks : e.shown.val ≤ marked + taken.length) :
     RunAhead Memory s.tcp r'.tcpLog after.sockets.tcp.host nm ((g.shown k).drop taken.length).length marked := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds

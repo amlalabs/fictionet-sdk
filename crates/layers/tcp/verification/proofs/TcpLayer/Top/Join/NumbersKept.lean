@@ -234,14 +234,13 @@ theorem opened_number (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {now : U64} {call} {data : Slice U8} {who : fictionet_interface_streams.tcp.TcpName} {octets : List U8}
     (run : TcpProtoSpec.HostCalls.inPlaceCall mem before now (call, data) = ok ((.Named who, octets), after))
-    (opening : opensCall call = true) {row : conn.Conn Bf Rn} (slot : SlotSome mem after who.row row) :
-    row.generation = who.generation ∧ who.generation ≠ 0#u64 ∧ row.orphaned = false := by
+    (opening : opensCall call = true) :
+    ∃ row, SlotSome mem after who.row row ∧ row.generation = who.generation ∧ who.generation ≠ 0#u64 ∧ row.orphaned = false := by
   cases callRows_in_place laws counted run with
   | kept _ unnamed => exact (unnamed opening who rfl).elim
   | opened answered later _ there holder =>
     cases answered
-    obtain rfl := SlotSome.unique slot there
-    exact ⟨UScalar.eq_of_val_eq (congrArg (·.1) holder),
+    exact ⟨_, there, UScalar.eq_of_val_eq (congrArg (·.1) holder),
       fun zero => (nomatch later.symm.trans (congrArg UScalar.val zero)), congrArg (·.2.2) holder⟩
   | released _ answered => cases answered
 

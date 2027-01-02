@@ -47,9 +47,9 @@ theorem TellsTcp.later_not_added {o : Offsets} {buffers e} (tells : TellsTcp o s
   ⟨tells.1, tells.2.1, tells.2.2.later places quiet⟩
 
 theorem RunsWith.later {nm : TcpName} {options} (runs : RunsWith (userCalls r.tcpEvents) nm options)
-    (events : more.tcpEvents = tcpHostEvents asked) (unset : NoSetOn nm (userCalls more.tcpEvents)) :
+    (events : more.tcpEvents = TcpTop.callEvents asked) (unset : NoSetOn nm (userCalls more.tcpEvents)) :
     RunsWith (userCalls (r.and more).tcpEvents) nm options := by
-  rw [show (r.and more).tcpEvents = r.tcpEvents ++ more.tcpEvents from rfl, events, userCalls_append_tcpHostEvents, ← events]
+  rw [show (r.and more).tcpEvents = r.tcpEvents ++ more.tcpEvents from rfl, events, userCalls_append_callEvents, ← events]
   exact runs.and_calls unset
 
 /-- Options that a socket got. Its connection is over then as later, for its row keeps its state. It may get the same options
@@ -57,7 +57,7 @@ once more. -/
 theorem TellsTcp.later_options {options}
     (tells : TellsTcp codeOffsets s r step calls g g' (.tcpOptions h options (.Ok ())))
     (stands : StandsWith codeOffsets s n a m told r) (after : StandsWith codeOffsets s n' b m' told' (r.and more))
-    (same : told.nm h = g.nm h) (events : more.tcpEvents = tcpHostEvents asked)
+    (same : told.nm h = g.nm h) (events : more.tcpEvents = TcpTop.callEvents asked)
     (kept : NamesKept s r a b)
     (stays : ∀ nm, g.nm h = some nm → TcpRowSendKept TcpMem nm.row a.sockets.tcp.host b.sockets.tcp.host ∧
       (NoSetOn nm (userCalls more.tcpEvents) ∨ RunsWith (userCalls (r.and more).tcpEvents) nm options)) :
@@ -72,7 +72,7 @@ theorem TellsTcp.later_options {options}
 
 /-- A socket that listens. -/
 theorem TellsTcp.later_listens {o : Offsets} {at_} (tells : TellsTcp o s r step calls g g' (.tcpListen h at_ (.Ok ())))
-    (events : more.tcpEvents = tcpHostEvents asked)
+    (events : more.tcpEvents = TcpTop.callEvents asked)
     (unset : ∀ nm, g'.nm h = some nm → NoSetOn nm (userCalls more.tcpEvents)) :
     TellsTcp o s (r.and more) step calls g g' (.tcpListen h at_ (.Ok ())) := by
   obtain ⟨has, call, nm, opens, listens, rfl, runs⟩ := tells

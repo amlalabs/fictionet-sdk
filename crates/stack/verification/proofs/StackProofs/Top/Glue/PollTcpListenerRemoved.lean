@@ -43,7 +43,7 @@ private theorem remove_listening (live : TcpTableLive p m one) {row : fictionet_
   obtain ⟨aborted, host, _, abort, left, freed⟩ := StackEffect.tcpSockets_remove_iff.mp run
   obtain ⟨_, _, _, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
   obtain ⟨_, mid, did, _, pulled, settle, ends⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp freed
-  obtain ⟨_, -, calls⟩ := tcp_remove_calls (laws := laws) (mtu := m.base.mtu) laws.rows memory run
+  obtain ⟨_, -, calls⟩ := tcp_remove_calls (mtu := m.base.mtu) laws.rows memory run
   obtain ⟨_, _, final⟩ := live.ran calls.ran
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, there, over⟩, owed, number⟩ :=
@@ -78,7 +78,7 @@ theorem socketSet_remove_tcp_listening (live : TcpTableLive p m ss.tcp) (table :
       p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref last.tcp.entries = ok es' ∧ es'.length = es.length ∧
       ∀ (i : Usize) (e e' : sockets.TcpEntry), es[i]? = some e → es'[i]? = some e' → e'.generation = e.generation ∧
         if i = slot then e'.state = .Free else e'.state = e.state ∧ e'.tag = e.tag := by
-  obtain ⟨calls, named, -⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows
+  obtain ⟨calls, named, -⟩ := public_tcp_remove_calls (mtu := m.base.mtu) p.storage.tcpLayer.rows
     p.storage.tcpMemory run
   obtain ⟨-, -, -, -, _, _, _, _, _, settled, again, -, -, -, readLast, length, gone, others⟩ :=
     public_tcp_remove_ok_entries p.storage.tcpEntries run named read

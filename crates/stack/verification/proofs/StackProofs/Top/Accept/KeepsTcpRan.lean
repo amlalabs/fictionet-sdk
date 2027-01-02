@@ -35,7 +35,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 /-- The records of a call on the TCP table are those of its host calls. -/
 theorem saw_tcp_records (saw : call.Saw m next seen) (has : call.TcpCallsOf calls)
     (read : UdpItemsOf (PublicObservation.udps seen) items) : ∃ steps, next = m.tcpRan steps calls ∧
-      recordsSeen seen items = { tcpLog := steps, tcpEvents := tcpHostEvents calls } := by
+      recordsSeen seen items = { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } := by
   obtain ⟨steps, -, -, rfl, rfl⟩ := saw.of_tcp has
   obtain rfl := no_items read (udps_tcpRanSeen steps _)
   exact ⟨steps, rfl, recordsSeen_tcpRanSeen steps _⟩
@@ -80,7 +80,7 @@ theorem Settles.onRow {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer} : Se
 
 /-- Settlements are no calls of TCP's user. -/
 theorem userCalls_settles {early : List (TcpSettleCall × TcpSettleAnswer)} (settles : ∀ c ∈ early, ∃ slot, Settles slot c) :
-    userCalls (tcpHostEvents early) = [] := by
+    userCalls (TcpTop.callEvents early) = [] := by
   induction early with
   | nil => rfl
   | cons c rest ih =>
@@ -124,22 +124,22 @@ in. -/
 theorem StandsWith.keeps_tcp (stands : StandsWith o s n before m g r) (has : call.TcpCallsOf calls)
     (shown : StepOf call step)
     (tells : TellsOne o s r
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
+      { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : after.sockets.udp = before.sockets.udp)
     (now : after.sockets.tcp.now = before.sockets.tcp.now) (sameUdp : Program.SameUdp g told)
-    (table : TcpTableOf o s after.sockets (told.reported (tcpHostEvents calls))
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })) :
+    (table : TcpTableOf o s after.sockets (told.reported (TcpTop.callEvents calls))
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })) :
     ProgramOf o s after
-      (told.after o s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-        { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
+      (told.after o s step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+        { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } tcpNow)
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) := by
   obtain ⟨noPoll, unpolled, noFrame, unsettled⟩ := tcp_step_quiet (o := o) (s := s) has shown
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
-  have held : SettingsHeld after _ := .step (r' := r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
+  have held : SettingsHeld after _ := .step (r' := r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
     (tcpNow := g.tcpNow) stands.reached stands.settings shown tells
-  have same := Program.after_reported o s told step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-    { tcpLog := steps, tcpEvents := tcpHostEvents calls } g.tcpNow noPoll noFrame fun _ => rfl
-  have toldUdp : Program.SameUdp g (told.reported (tcpHostEvents calls)) := { sameUdp with }
+  have same := Program.after_reported o s told step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+    { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g.tcpNow noPoll noFrame fun _ => rfl
+  have toldUdp : Program.SameUdp g (told.reported (TcpTop.callEvents calls)) := { sameUdp with }
   obtain ⟨_, ran, at_, -⟩ := shown.device
   exact stands.program.frame_tcp_records udp (List.append_nil _) (List.append_nil _)
     (toldUdp.then same) (table.same same.sameTcp) held.limit held.anyIp ⟨_, ran, at_⟩ ⟨_, shown.addressing, rfl⟩
@@ -153,23 +153,23 @@ the call shows: that what it told of the handle is true. -/
 theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
     (stands : StandsWith codeOffsets s n before m g r) (reached : PublicReached p after (m.tcpRan steps calls))
     (has : call.TcpCallsOf calls)
-    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpGrewRan p.tcp m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (from_ : TcpTableFrom p s r mid.tcp)
-    (wrote : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' mid.tcp calls after.sockets.tcp)
+    (wrote : TcpTableRanCalls p.tcp m.base.mtu opens' mid.tcp calls after.sockets.tcp)
     (onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c) (shown : StepOf call step)
     (tells : TellsOne codeOffsets s r
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
+      { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : after.sockets.udp = before.sockets.udp)
     (sameUdp : Program.SameUdp g told)
     (table : TcpTableOf codeOffsets s mid base r) (alike : Program.SameOthers handle g base)
     (written : TcpRowWritten mid after.sockets handle calls old new) (same : Program.SameOthers handle base told)
     (rows : told.tcpRows = base.tcpRows) (once : told.tcps.Nodup)
     (here : TcpHandleHeld codeOffsets s after.sockets told
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) handle calls new) :
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) handle calls new) :
     ProgramOf codeOffsets s after
-      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-        { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
+      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+        { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } tcpNow)
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) := by
   refine stands.keeps_tcp has shown tells clock udp ran.now sameUdp (table.written written
     ((from_.live stands.holds).heldBut_of wrote fun c mem => (onRow c mem).within)
     same rows once
@@ -203,12 +203,12 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
     {pre post : List (TcpSettleCall × TcpSettleAnswer)}
     (stands : StandsWith codeOffsets s n before m g r) (reached : PublicReached p after (m.tcpRan steps calls))
     (has : call.TcpCallsOf calls)
-    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpGrewRan p.tcp m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (from_ : TcpTableFrom p s r mid.tcp)
-    (wrote : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' mid.tcp calls after.sockets.tcp)
+    (wrote : TcpTableRanCalls p.tcp m.base.mtu opens' mid.tcp calls after.sockets.tcp)
     (within : ∀ c ∈ calls, NumbersWithin (· = UScalar.cast .Usize handle.row) c.1 c.2) (shown : StepOf call step)
     (tells : TellsOne codeOffsets s r
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
+      { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : after.sockets.udp = before.sockets.udp)
     (sameUdp : Program.SameUdp g base)
     (table : TcpTableOf codeOffsets s mid base r) (alike : Program.SameOthers handle g base)
@@ -220,12 +220,12 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
       opened := some nm.generation, listen := listens.getD ⟨none, 0#u16⟩, icmp := none, abandoned := 0#u64,
       room := 0#usize, shown := 0#usize })
     (toldIs : told = { base.opened handle nm' listens with dials })
-    (once : OpensOnce (userCalls (tcpHostEvents calls)) before_ asked' nm')
-    (runs : RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm' (told.options handle)) :
+    (once : OpensOnce (userCalls (TcpTop.callEvents calls)) before_ asked' nm')
+    (runs : RunsWith (userCalls (r.tcpEvents ++ TcpTop.callEvents calls)) nm' (told.options handle)) :
     ProgramOf codeOffsets s after
-      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-        { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
+      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+        { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } tcpNow)
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) := by
   obtain ⟨-, rfl⟩ := once.eq_of_mem (split ▸ mem_userCalls_open opening)
   subst toldIs
   have held : handle ∈ base.tcps := (table.tcps handle).mpr ⟨_, written.was⟩
@@ -252,13 +252,13 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
   · exact stands.not_reported ran split opening given
   · obtain ⟨_, _, _, _, _, _, _, entry⟩ := TcpTop.opened_entry (nm := nm') (out := [])
       (tcpRel_of_reached stands.reached stands.records stands.holds) (rel_ran stands.records stands.holds reached)
-      (by simp [split, tcpHostEvents, Machines.Calls.ups])
+      (by simp [split, TcpTop.callEvents, Machines.Calls.ups])
     have there := List.mem_append_right (toHostLog (TcpLayerTopJoin.project r.tcpLog)) entry
     rw [← toHostLog_append, ← TcpLayerTopJoin.project_append] at there
     exact TcpProtoSpec.HostForm.mem_names_of_conn_mem there
   · obtain ⟨_, _, rel⟩ := from_
     rw [split, List.append_assoc, List.singleton_append] at wrote
-    have runs := (ran_at stands.holds wrote).opened_runs opening rel (takenOf_eq_zero fun _ _ _ _ mem => by
+    have runs := (ran_at stands.holds wrote).opened_runs opening rel (TcpTop.takenOf_eq_zero fun _ _ _ _ mem => by
       obtain ⟨_, _, is⟩ := given _ mem; cases is) (rel_ran stands.records stands.holds reached) rfl
     exact runs
   · exact runs
@@ -268,35 +268,35 @@ theorem StandsWith.keeps_listening {mid : p.Sockets} {before_ : Option TcpName} 
     {endpoint : sockets.ListenEndpoint} {asked : TcpHostCall} {early late : List (TcpSettleCall × TcpSettleAnswer)} {host}
     (stands : StandsWith codeOffsets s n before m g r) (reached : PublicReached p after (m.tcpRan steps calls))
     (has : call.TcpCallsOf calls)
-    (made : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (made : TcpGrewRan p.tcp m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (shown : StepOf call step)
     (tells : TellsOne codeOffsets s r
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
+      { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : after.sockets.udp = before.sockets.udp)
     (sameUdp : Program.SameUdp g base)
     (table : TcpTableOf codeOffsets s mid base r) (alike : Program.SameOthers handle g base)
     (from_ : TcpTableFrom p s r mid.tcp) (minted : handle.tag ≠ 0#u64) (is : calls = early ++ late)
     (settles : ∀ c ∈ early, Settles (UScalar.cast .Usize handle.row) c)
-    (settled : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) mid.tcp early { mid.tcp with host })
+    (settled : TcpTableRanCalls p.tcp m.base.mtu (fun _ => True) mid.tcp early { mid.tcp with host })
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp { mid.tcp with host } handle endpoint = ok (.Ok (), after.sockets.tcp))
     (named : tcpListenCalls p.tcp { mid.tcp with host } handle endpoint = ok late)
     (toldIs : told = base.opened handle nm (some endpoint))
-    (once : OpensOnce (userCalls (tcpHostEvents calls)) before_ asked nm)
-    (runs : RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm (told.options handle)) :
+    (once : OpensOnce (userCalls (TcpTop.callEvents calls)) before_ asked nm)
+    (runs : RunsWith (userCalls (r.tcpEvents ++ TcpTop.callEvents calls)) nm (told.options handle)) :
     ProgramOf codeOffsets s after
-      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-        { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
+      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+        { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } tcpNow)
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) := by
   subst is
   obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries mid.tcp.entries
   obtain ⟨-, -, -, epoch, slot, nm', bound, es', pre, post, row, onRow, -, -, entries', length, here, others, rfl,
     first, given, -⟩ := public_tcp_listen_ok_entries p.storage.tcpEntries ran named entries
   obtain rfl := tcp_row_of_slot row
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries (set := { mid with tcp := { mid.tcp with host } }) minted row entries entries' length others epoch
-  obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   cases Library.ok_inj (named.symm.trans again)
-  obtain ⟨_, again, listenedAt⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨_, again, listenedAt⟩ := public_tcp_listen_calls (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   cases Library.ok_inj (named.symm.trans again)
   exact stands.keeps_opened (nm := nm') (listens := some endpoint)

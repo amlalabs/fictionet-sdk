@@ -151,7 +151,7 @@ structure TcpHandleHeld (o : Offsets) (s : Settings) (set : p.Sockets) (g : Prog
   kept : h ∈ g.tcps → e.tag = h.tag ∧ TcpSocketOf set g h e
   gone : h ∉ g.tcps → e.tag = 0#u64 ∧ g.nm h = none ∧
     (e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = h.row ∧ LeftRow set.tcp x)
-  unreported : ∀ nm, g.nm h = some nm → reportsOn nm (tcpHostEvents calls) = []
+  unreported : ∀ nm, g.nm h = some nm → reportsOn nm (TcpTop.callEvents calls) = []
   over : ∀ {how nm}, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   shown : ShownWaits o s r (g.nm h) (g.shown h)
   ahead : ∀ nm, g.nm h = some nm → RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r.tcpLog set.tcp.host nm
@@ -164,14 +164,14 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       set'.tcp.host)
     (same : Program.SameOthers h g g') (rows : g'.tcpRows = g.tcpRows)
     (once : g'.tcps.Nodup) (here : TcpHandleHeld o s set' g' r' h calls new)
-    (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (events : r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls)
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = UScalar.cast .Usize h.row)
     (over : ∀ {how} k nm, k ≠ h → g'.over k = some how → g'.nm k = some nm →
       ConnectionNow o s r' nm fun _ log => OverAs how log)
     (shown : ∀ k, k ≠ h → ShownWaits o s r' (g'.nm k) (g'.shown k))
     (ahead : ∀ k e nm, k ≠ h → TcpNamed set k e → g'.nm k = some nm →
       RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r'.tcpLog set'.tcp.host nm (g'.shown k).length e.shown.val) :
-    TcpTableOf o s set' (g'.reported (tcpHostEvents calls)) r' := by
+    TcpTableOf o s set' (g'.reported (TcpTop.callEvents calls)) r' := by
   have isHeld : h ∈ g.tcps := (table.tcps h).mpr ⟨_, written.was⟩
   have keeps := fun (row : U32) e => tcpEntryAfterCalls_keeps (UScalar.cast .Usize row) e calls
   -- A handle that names an entry on the row of `h` is `h`.
@@ -215,7 +215,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
     · obtain ⟨rfl, in_, rfl⟩ := on_row named row
       exact (here.kept in_).2.unreported here.unreported
     · obtain ⟨e₀, was, rfl⟩ := (off_row row).1 named
-      exact ((table.tcp k e₀ was).others same fun is => row (is ▸ rfl)).reported written.epoch (tcpHostEvents calls)
+      exact ((table.tcp k e₀ was).others same fun is => row (is ▸ rfl)).reported written.epoch (TcpTop.callEvents calls)
   · by_cases row_ : row = h.row
     · subst row_
       obtain rfl := at_.unique written.now

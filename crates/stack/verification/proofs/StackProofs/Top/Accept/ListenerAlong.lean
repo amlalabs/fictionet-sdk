@@ -62,7 +62,7 @@ structure ListenerTells (s : Settings) (r more later : Records) (part : Step) (g
   refused : ∀ h at_ e, part.call = .tcpListen h at_ (.Err e) → ∀ nm, NoSetOn nm (userCalls later.tcpEvents)
   /-- Only calls of TCP came on record. A SET was on the socket of the call. -/
   events : ∃ asked : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer),
-    later.tcpEvents = tcpHostEvents asked ∧ ∀ c ∈ asked, ∀ nm setting data, c.1 = .inl (.Set nm setting, data) →
+    later.tcpEvents = TcpTop.callEvents asked ∧ ∀ c ∈ asked, ∀ nm setting data, c.1 = .inl (.Set nm setting, data) →
       ∃ h ∈ g.tcps, setsOn part.call = some h ∧ nm.row = .cast .Usize h.row
 
 theorem CallsOnly.and (first : CallsOnly more) (then_ : CallsOnly later) : CallsOnly (more.and later) :=

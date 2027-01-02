@@ -57,7 +57,7 @@ theorem TcpTableOf.grown (table : TcpTableOf o s set g r) (from_ : TcpTableFrom 
         obtain ⟨old, prior⟩ := numbered.seated.row _ ‹_› (UScalar.cast .Usize x.1) e
           ((slice_getElem?_eq_val _ _).trans (by rw [handleRow_val]; exact here))
         rw [on] at slot
-        have counted := related_counted rel
+        have counted := TcpTop.rows_counted rel
         obtain ⟨_, -, longer, -⟩ := grown.storage.rows
         rw [grown.host] at slot
         cases TcpLayerTopJoin.SlotSome.unique slot

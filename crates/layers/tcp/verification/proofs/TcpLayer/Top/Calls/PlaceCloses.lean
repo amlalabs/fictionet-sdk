@@ -61,11 +61,11 @@ private theorem named_returns (rel : TcpRel mem laws config key cookieKey device
 theorem close_at_returns (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (now : U64) (place : Usize) :
     ∃ answer next, stream.Tcp.close_at mem s now place = ok (answer, next) :=
   place_returns laws (call := .Close) (fun _ => named_returns rel now trivial rfl) (TcpEffect.close_at_vacant mem s now place)
-    (TcpEffect.close_at_seated mem s now place) fun select is => ⟨_, TcpEffect.close_at_closed mem s now place select is⟩
+    (TcpEffect.close_at_seated mem s now place) fun select is => ⟨_, TcpEffect.close_at_gone mem s now place select (.inl is)⟩
 
 theorem abort_at_returns (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (now : U64) (place : Usize) :
     ∃ answer next, stream.Tcp.abort_at mem s now place = ok (answer, next) :=
   place_returns laws (call := .Abort) (fun _ => named_returns rel now trivial rfl) (TcpEffect.abort_at_vacant mem s now place)
-    (TcpEffect.abort_at_seated mem s now place) fun select is => ⟨_, TcpEffect.abort_at_closed mem s now place select is⟩
+    (TcpEffect.abort_at_seated mem s now place) fun select is => ⟨_, TcpEffect.abort_at_gone mem s now place select (.inl is)⟩
 
 end TcpTop

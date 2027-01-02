@@ -16,8 +16,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32} {opens : Usize → Prop}
 
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -40,10 +39,10 @@ def tcpFreeIfSettledCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
 theorem tcp_free_if_settled_calls (memory : TcpMemoryLaws tcp) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.free_if_settled tcp ts at_ = ok ts') :
     ∃ calls, tcpFreeIfSettledCalls tcp ts at_ = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ts calls ts' := by
+      TcpTableRanCalls tcp mtu (fun _ => True) ts calls ts' := by
   obtain ⟨_, mid, did, host, pulled, settle, freed⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp run
-  obtain ⟨pulls, named, ran⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) pulled
-  obtain ⟨_, back, settled⟩ := TcpTableRanCalls.of_settle (laws := laws) (mtu := mtu) (opens := fun _ => True)
+  obtain ⟨pulls, named, ran⟩ := tcp_pull_reports_calls (mtu := mtu) (opens := fun _ => True) pulled
+  obtain ⟨_, back, settled⟩ := TcpTableRanCalls.of_settle (mtu := mtu) (opens := fun _ => True)
     memory (one := mid) (two := { mid with host }) trivial settle
   have settle := StackEffect.tcpSockets_settle_iff.mpr ⟨_, settle, rfl⟩
   rcases freed with ⟨-, rfl⟩ | ⟨-, _, _, -, rfl⟩ <;>
@@ -71,11 +70,11 @@ theorem tcp_remove_calls (law : RowsLawful TcpRows) (memory : TcpMemoryLaws tcp)
     {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.remove tcp ts at_ = ok ts') :
     ∃ calls, tcpRemoveCalls tcp ts at_ = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ts calls ts' := by
+      TcpTableRanCalls tcp mtu (fun _ => True) ts calls ts' := by
   obtain ⟨_, host, left, abort, leave, freed⟩ := StackEffect.tcpSockets_remove_iff.mp run
-  obtain ⟨call, named, aborted⟩ := TcpTableRanCalls.of_abort_at (laws := laws) (mtu := mtu) (one := ts)
+  obtain ⟨call, named, aborted⟩ := TcpTableRanCalls.of_abort_at (mtu := mtu) (one := ts)
     (two := { ts with host }) law abort
-  obtain ⟨rest, restNamed, ran⟩ := tcp_free_if_settled_calls (laws := laws) (mtu := mtu) memory freed
+  obtain ⟨rest, restNamed, ran⟩ := tcp_free_if_settled_calls (mtu := mtu) memory freed
   have kept := tcp_leave_kept leave
   exact ⟨call :: rest, by simp only [tcpRemoveCalls, named, abort, leave, restNamed, Std.bind_ok],
     (aborted.then_host kept.1 kept.2).trans ran⟩
@@ -97,17 +96,17 @@ def tcpCloseCalls (ts : TcpSocks) (h : sockets.TcpHandle) :
 theorem public_tcp_close_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.tcp.CloseError}
     (run : sockets.tcp_calls.TcpSockets.close tcp ts h = ok (result, ts')) :
-    ∃ calls, tcpCloseCalls tcp ts h = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpCloseCalls tcp ts h = ok calls ∧ TcpTableRanCalls tcp mtu opens ts calls ts' := by
   cases StackEffect.close_to_run run with
   | stale row => exact ⟨[], by simp only [tcpCloseCalls, row, Std.bind_ok], .refl _⟩
   | @gone at_ dropped res host row drop close _ =>
-    obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (laws := laws) (mtu := mtu) (one := dropped)
+    obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (mtu := mtu) (one := dropped)
       (two := { dropped with host }) law close
     exact ⟨[call], by simp only [tcpCloseCalls, row, drop, named, Std.bind_ok],
       (TcpTableRanCalls.of_host (tcp_drop_room_host drop)
         (((StackEffect.Kept.drop_room_leaves (StackEffect.Kept.TableKept.refl _)).of_run drop).clock)).trans closed⟩
   | @taken at_ dropped res host row drop close _ =>
-    obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (laws := laws) (mtu := mtu) (one := dropped)
+    obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (mtu := mtu) (one := dropped)
       (two := { dropped with host }) law close
     exact ⟨[call], by simp only [tcpCloseCalls, row, drop, named, Std.bind_ok],
       ((TcpTableRanCalls.of_host (tcp_drop_room_host drop)
@@ -117,8 +116,8 @@ theorem public_tcp_close_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h
 theorem public_tcp_close_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.tcp.CloseError}
     (run : sockets.tcp_calls.TcpSockets.close tcp ts h = ok (result, ts')) :
-      TcpTableRan tcp laws mtu opens ts ts' := by
-  obtain ⟨_, _, named⟩ := public_tcp_close_calls (laws := laws) (mtu := mtu) law run
+      TcpTableRan tcp mtu opens ts ts' := by
+  obtain ⟨_, _, named⟩ := public_tcp_close_calls (mtu := mtu) law run
   exact named.ran
 
 variable (tcp) in
@@ -139,10 +138,10 @@ def tcpAbortCalls (ts : TcpSocks) (h : sockets.TcpHandle) :
 theorem public_tcp_abort_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.tcp_calls.TcpSockets.abort tcp ts h = ok (result, ts')) :
-    ∃ calls, tcpAbortCalls tcp ts h = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpAbortCalls tcp ts h = ok calls ∧ TcpTableRanCalls tcp mtu opens ts calls ts' := by
   rcases StackEffect.tcpSockets_abort_iff.mp run with ⟨row, -, rfl⟩ | ⟨_, dropped, _, host, row, drop, abort, -, rfl⟩
   · exact ⟨[], by simp only [tcpAbortCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok], .refl _⟩
-  · obtain ⟨call, named, ran⟩ := TcpTableRanCalls.of_abort_at (laws := laws) (mtu := mtu) (one := dropped)
+  · obtain ⟨call, named, ran⟩ := TcpTableRanCalls.of_abort_at (mtu := mtu) (one := dropped)
       (two := { dropped with host }) law abort
     exact ⟨[call], by simp only [tcpAbortCalls, row, core.result.Result.Insts.CoreOpsTry.branch, drop, named,
       Std.bind_ok], ((TcpTableRanCalls.of_host (tcp_drop_room_host drop)
@@ -153,8 +152,8 @@ theorem public_tcp_abort_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h
 theorem public_tcp_abort_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.tcp_calls.TcpSockets.abort tcp ts h = ok (result, ts')) :
-      TcpTableRan tcp laws mtu opens ts ts' := by
-  obtain ⟨_, _, named⟩ := public_tcp_abort_calls (laws := laws) (mtu := mtu) law run
+      TcpTableRan tcp mtu opens ts ts' := by
+  obtain ⟨_, _, named⟩ := public_tcp_abort_calls (mtu := mtu) law run
   exact named.ran
 
 variable (tcp) in
@@ -180,19 +179,19 @@ theorem tcp_release_calls (law : RowsLawful TcpRows) (memory : TcpMemoryLaws tcp
     {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.release tcp ts at_ = ok ts') :
     ∃ calls, tcpReleaseCalls tcp ts at_ = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ts calls ts' := by
+      TcpTableRanCalls tcp mtu (fun _ => True) ts calls ts' := by
   rcases StackEffect.tcpSockets_release_iff.mp run with ⟨name_, removed⟩ | ⟨nm, answer, host, name_, call, done⟩
-  · obtain ⟨calls, named, ran⟩ := tcp_remove_calls (laws := laws) (mtu := mtu) law memory removed
+  · obtain ⟨calls, named, ran⟩ := tcp_remove_calls (mtu := mtu) law memory removed
     exact ⟨calls, by simp only [tcpReleaseCalls, name_, Std.bind_ok, named], ran⟩
-  · have asked : TcpTableRanCalls tcp laws mtu (fun _ => True) ts
+  · have asked : TcpTableRanCalls tcp mtu (fun _ => True) ts
         [(.inl (.Release nm, tcpNoOctets), .inl (answer, []))] { ts with host } :=
       .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
     rcases done with ⟨rfl, left, _, leave, gave, rfl⟩ | ⟨other, removed⟩
     · obtain ⟨same, clock⟩ : left.host = host ∧ left.now = ts.now := tcp_leave_kept leave
-      obtain ⟨_, back, ran⟩ := gave.calls (laws := laws) (mtu := mtu) (opens := fun _ => True) memory trivial
+      obtain ⟨_, back, ran⟩ := gave.calls (mtu := mtu) (opens := fun _ => True) memory trivial
       rw [same] at back
       exact ⟨_, by simp only [tcpReleaseCalls, name_, Std.bind_ok, call, back, List.singleton_append], (asked.then_host same clock).trans ran⟩
-    · obtain ⟨rest, named, ran⟩ := tcp_remove_calls (laws := laws) (mtu := mtu) law memory removed
+    · obtain ⟨rest, named, ran⟩ := tcp_remove_calls (mtu := mtu) law memory removed
       refine ⟨_, ?_, asked.trans ran⟩
       cases answer <;> first
         | exact absurd rfl other
@@ -222,10 +221,10 @@ theorem public_tcp_remove_calls (law : RowsLawful TcpRows) (memory : TcpMemoryLa
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.remove_tcp tcp udp ss h = ok (result, ss')) :
     ∃ calls, tcpRemoveTcpCalls tcp ss.tcp h = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp := by
+      TcpTableRanCalls tcp mtu (fun _ => True) ss.tcp calls ss'.tcp := by
   rcases StackEffect.socketSet_remove_tcp_iff.mp run with ⟨row, -, rfl⟩ | ⟨_, _, row, removed, -, rfl⟩
   · exact ⟨[], by simp only [tcpRemoveTcpCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok], .refl _⟩
-  · obtain ⟨calls, named, ran⟩ := tcp_remove_calls (laws := laws) (mtu := mtu) law memory removed
+  · obtain ⟨calls, named, ran⟩ := tcp_remove_calls (mtu := mtu) law memory removed
     exact ⟨calls, by simp only [tcpRemoveTcpCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, named],
       ran⟩
 
@@ -235,10 +234,10 @@ theorem public_tcp_release_calls (law : RowsLawful TcpRows) (memory : TcpMemoryL
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.release_tcp tcp udp ss h = ok (result, ss')) :
     ∃ calls, tcpReleaseTcpCalls tcp ss.tcp h = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp := by
+      TcpTableRanCalls tcp mtu (fun _ => True) ss.tcp calls ss'.tcp := by
   rcases StackEffect.socketSet_release_tcp_iff.mp run with ⟨row, -, rfl⟩ | ⟨_, _, row, released, -, rfl⟩
   · exact ⟨[], by simp only [tcpReleaseTcpCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok], .refl _⟩
-  · obtain ⟨calls, named, ran⟩ := tcp_release_calls (laws := laws) (mtu := mtu) law memory released
+  · obtain ⟨calls, named, ran⟩ := tcp_release_calls (mtu := mtu) law memory released
     exact ⟨calls, by simp only [tcpReleaseTcpCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, named],
       ran⟩
 
@@ -247,8 +246,8 @@ theorem public_tcp_remove_ran (law : RowsLawful TcpRows) (memory : TcpMemoryLaws
     {ss ss' : Socks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.remove_tcp tcp udp ss h = ok (result, ss')) :
-      TcpTableRan tcp laws mtu (fun _ => True) ss.tcp ss'.tcp := by
-  obtain ⟨_, _, named⟩ := public_tcp_remove_calls (laws := laws) (mtu := mtu) law memory run
+      TcpTableRan tcp mtu (fun _ => True) ss.tcp ss'.tcp := by
+  obtain ⟨_, _, named⟩ := public_tcp_remove_calls (mtu := mtu) law memory run
   exact named.ran
 
 /-- `release_tcp` makes the host's RELEASE. One the host refuses goes on as `remove_tcp`. -/
@@ -256,8 +255,8 @@ theorem public_tcp_release_ran (law : RowsLawful TcpRows) (memory : TcpMemoryLaw
     {ss ss' : Socks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.release_tcp tcp udp ss h = ok (result, ss')) :
-      TcpTableRan tcp laws mtu (fun _ => True) ss.tcp ss'.tcp := by
-  obtain ⟨_, _, named⟩ := public_tcp_release_calls (laws := laws) (mtu := mtu) law memory run
+      TcpTableRan tcp mtu (fun _ => True) ss.tcp ss'.tcp := by
+  obtain ⟨_, _, named⟩ := public_tcp_release_calls (mtu := mtu) law memory run
   exact named.ran
 
 /-- `remove_tcp` changes the TCP table alone. -/

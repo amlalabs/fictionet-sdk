@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpHostRanNames
+import TcpLayer.Top.Calls.RanNames
 import StackProofs.Top.Glue.PollTcpListenerGrew
 import TcpLayer.Top.Calls.ListenersGrown
 
@@ -35,6 +35,6 @@ theorem ListenerSteps.numbered (steps : ListenerSteps p.tcp p.udp known ss after
   have numbered := numbered.grown p.storage.tcpLayer (TcpTop.rows_counted rel) longer without
   rw [grown.host] at later
   rw [TcpTableRanCalls, grown.host] at ran
-  exact numbered.kept (ran.1.listenersKept later)
+  exact ran.1.numbered later numbered
 
 end StackGlue.Poll

@@ -1,10 +1,9 @@
 import StackProofs.Effect.SocketViewCalls
-import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
-import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
+import TcpLayer.Top.Calls.SendAnyMtu
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import TcpLayer.Top.Calls.IoAnswersCore
 
@@ -15,34 +14,23 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- `send_room` calls no host; the octets the caller wrote lie in free room. -/
-theorem PublicReached.tcp_send_room_calls {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {opens : Usize → Prop} {handle : sockets.TcpHandle}
-    {answer : core.result.Result (Slice U8) sockets.tcp.SendError}
+theorem tcp_send_room_calls {p : PublicProfile} {before : p.TcpTable} {mtu : U32} {opens : Usize → Prop}
+    {handle : sockets.TcpHandle} {answer : core.result.Result (Slice U8) sockets.tcp.SendError}
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable} {written : Slice U8}
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
+    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before handle = ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
-    TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp []
-      (back (loanReturned answer written)) := by
-  have clock := (((StackEffect.Kept.send_room_leaves (tcp := p.tcp) (StackEffect.Kept.TableKept.refl _)).of_run ran)
-      (loanReturned answer written)).clock
-  have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read owned => (TcpTop.row_wf_of_rel reached.tcp.1 read owned).1
-  cases answer with
-  | Err refusal =>
-    obtain ⟨host, agree⟩ := tcp_send_room_refused_rows_agree p.storage.tcpLayer p.storage.tcpBuffers rings ran
-      (.Err refusal)
-    have same : tcpAtMtu (back (.Err refusal)).host model.base.mtu =
-        { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Err refusal)).host.rows } := by
-      rw [host]
-    exact ⟨.rows agree (same ▸ .nil _), .inl (congrArg (·.device_mtu) host), clock⟩
-  | Ok lent =>
-    have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
-      .of_run p.storage.tcpEntries ran
-    obtain ⟨_, _, _, _, _, _, _, filled, held⟩ := call.filled p.storage.tcpLayer rings (length lent rfl)
-    have same : tcpAtMtu (back (.Ok written)).host model.base.mtu =
-        { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Ok written)).host.rows } := by
-      rw [filled.host]
-    exact ⟨.room ⟨held.1, held.2, held.3⟩ (same ▸ .nil _), .inl (congrArg (·.device_mtu) filled.host), clock⟩
+    TcpTableRanCalls p.tcp mtu opens before [] (back (loanReturned answer written)) := by
+  have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
+  rw [show tcpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at call
+  generalize back (loanReturned answer written) = after at call
+  cases call with
+  | invalidHandle | noConnection | notSending => exact .refl _
+  | full _ _ _ lent =>
+    exact ⟨.room (TcpTop.send_room_any_mtu lent mtu) rfl (.nil _), .inl (TcpTop.send_room_keeps_mtu lent _), rfl⟩
+  | @room _ _ _ _ _ second _ _ _ _ lent _ left _ =>
+    rw [left]
+    exact ⟨.room (written := some (written, second)) (TcpTop.send_room_any_mtu lent mtu) (by simp [length _ rfl]) (.nil _),
+      .inl (TcpTop.send_room_keeps_mtu lent _), rfl⟩
 
 /-- `tcpSendRoom` moves a reached state to a reached state. -/
 theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
@@ -55,7 +43,7 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length : PublicCall
       p before (before.withTcp (back (loanReturned answer written)))).StepsSaw model := by
   rw [StackEffect.tcp_view_send_room] at ran
-  exact .tcpRan rfl reached rfl (reached.tcp_send_room_calls (opens := fun _ => False) ran length)
+  exact .tcpRan rfl reached rfl (tcp_send_room_calls (opens := fun _ => False) ran length)
 
 #print axioms PublicCall.tcpSendRoom_steps
 

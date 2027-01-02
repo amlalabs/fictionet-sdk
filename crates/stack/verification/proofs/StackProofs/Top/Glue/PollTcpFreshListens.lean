@@ -51,7 +51,7 @@ theorem tcp_set_options_fresh_host {answer buffers}
   | Ok _ =>
     have entries := p.storage.tcpEntries
     obtain ⟨-, _, _, left, now⟩ := StackEffect.add_tcp_named entries add
-    obtain ⟨_, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+    obtain ⟨_, named, -⟩ := public_tcp_set_options_calls (mtu := 0#u32)
       (opens := fun _ => True) set
     obtain ⟨-, -, -, -, -, _, _, _, at_, -, -, -, -, -, -, -, -, -, -, -, -, sets⟩ :=
       public_tcp_set_options_ok_entries entries set named left
@@ -105,7 +105,7 @@ theorem TcpTableLive.fresh_listens (live : TcpTableLive p m ss.tcp) (numbered : 
   have live := live.add_tcp add
   have filled := given.has_memory larger_ numbered_ (open_ _ rfl) fun keeps => by
     rw [looked.keeps keeps]; exact filled keeps
-  obtain ⟨_, -, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨_, -, made⟩ := public_tcp_set_options_calls (mtu := m.base.mtu)
     (opens := fun _ => True) set
   have still := tcp_set_options_fresh_host add set
   rw [← host, ← still] at filled
@@ -114,7 +114,7 @@ theorem TcpTableLive.fresh_listens (live : TcpTableLive p m ss.tcp) (numbered : 
     ⟨rfl, held, there, rfl, unopened.owned, unopened.closed⟩
   rw [← still] at stands there
   have live := live.ran made.ran
-  obtain ⟨calls, asks, listens⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨calls, asks, listens⟩ := public_tcp_listen_calls (mtu := m.base.mtu)
     (opens := fun _ => True) laws.rows (fun _ _ => trivial) listen
   have after := live.ran listens.ran
   cases listen_err_cases listen with

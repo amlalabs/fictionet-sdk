@@ -27,17 +27,17 @@ theorem StandsWith.keeps_no_row {e : sockets.Full} (stands : StandsWith codeOffs
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (.Err e, after.sockets))
     (named : tcpAddCalls p.tcp before.sockets.tcp buffers = ok calls) (shown : StepOf call step)
     (tells : TellsOne codeOffsets s r
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } g g step)
+      { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g g step)
     (clock : TcpClock g step tcpNow) :
     ProgramOf codeOffsets s after
-      (g.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-        { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
+      (g.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+        { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } tcpNow)
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) := by
   have laws := p.storage.tcpLayer
   have sized := stands.table.seated.sized
   obtain ⟨larger, looked⟩ := StackEffect.add_tcp_refused laws p.storage.tcpMemory p.storage.tcpEntries sized add
   obtain ⟨_, grown, given, -⟩ := looked.took laws p.storage.tcpMemory sized
-  obtain ⟨_, _, -, again, -, ran⟩ := looked.calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpMemory
+  obtain ⟨_, _, -, again, -, ran⟩ := looked.calls p.storage.tcpLayer (mtu := m.base.mtu) p.storage.tcpMemory
   cases Library.ok_inj (named.symm.trans again)
   obtain ⟨host, is⟩ := given.only
   have alone := tcp_add_only add
@@ -45,7 +45,7 @@ theorem StandsWith.keeps_no_row {e : sockets.Full} (stands : StandsWith codeOffs
   have unsettled := stands.unsettled add named
   have table := stands.table_grown grown
   have from_ := stands.tableFrom.grown grown
-  have grew : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) before.sockets.tcp calls after.sockets.tcp :=
+  have grew : TcpGrewRan p.tcp m.base.mtu (fun _ => True) before.sockets.tcp calls after.sockets.tcp :=
     ⟨_, _, grown, is ▸ ran⟩
   have quiet {opens : Usize → Prop} : ∀ c ∈ calls, NumbersWithin opens c.1 c.2 := fun c mem => by
     obtain ⟨_, _, rfl⟩ := unsettled c mem

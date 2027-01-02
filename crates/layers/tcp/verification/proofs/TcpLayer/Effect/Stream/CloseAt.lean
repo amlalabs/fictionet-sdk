@@ -69,15 +69,18 @@ theorem close_at_seated {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn)
       refine congrArg (Std.bind _) (funext fun owes => ?_)
       cases res <;> simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, closeSaid]
 
-/-- A CLOSED row the program holds. -/
-theorem close_at_closed {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+/-- A CLOSED row, or one that the program released. -/
+theorem close_at_gone {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       (TcpLayerStepClock.stepped s now).rows place = ok (some row, back))
-    (closed : row.incarnation.state = .Closed) :
+    (gone : row.incarnation.state = .Closed ∨ row.orphaned = true) :
     stream.Tcp.close_at mem s now place =
       ok (some (.Err .ConnectionDoesNotExist), { TcpLayerStepClock.stepped s now with rows := back (some row) }) := by
-  have same : { row.incarnation with state := .Closed } = row.incarnation := by rw [← closed]
-  simp only [stream.Tcp.close_at, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair, select, closed, same,
-    Bool.true_or, ↓reduceIte]
+  have same : ∀ state, row.incarnation.state = state → { row.incarnation with state := state } = row.incarnation := by
+    rintro _ rfl; rfl
+  simp only [stream.Tcp.close_at, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair, select]
+  cases state : row.incarnation.state <;>
+    simp only [same _ state, bind_ok, uncurry_apply_pair, Bool.true_or, Bool.false_or, ↓reduceIte]
+  all_goals exact ite_eq_left (gone.resolve_left fun closed => nomatch state.symm.trans closed)
 
 end TcpEffect

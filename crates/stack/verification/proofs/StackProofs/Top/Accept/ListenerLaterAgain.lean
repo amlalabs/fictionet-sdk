@@ -106,7 +106,7 @@ theorem StandsWith.listen_refused_leaves {endpoint : sockets.ListenEndpoint} {ne
     (∀ other, SameButReports TcpMem other a.sockets.tcp.host next.host) ∧ CantOpen p.storage.tcpLayer next.host slot := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   obtain ⟨row, read, owner⟩ := stands.row_at minted at_
-  have there := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel) read
+  have there := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (TcpTop.rows_counted rel) read
   obtain ⟨keeps, cant⟩ := tcp_listen_refused_leaves (nm := ⟨slot, row.generation⟩) rel at_
     ⟨rfl, row, there, rfl, owner.elim (·.2.owned) (·.2.2), closed row read⟩ run
   exact ⟨fun _ => .of_rel p.storage.tcpLayer keeps.rows fun _ _ => id, cant⟩

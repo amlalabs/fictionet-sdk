@@ -1,7 +1,7 @@
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TellsOne
 import StackProofs.Top.Glue.PollNetTraceSawOne
-import StackProofs.Top.Glue.PollTcpHostRanShut
+import TcpLayer.Top.Calls.RanEnds
 import StackProofs.Top.Glue.PollTcpSetsNamed
 
 /-! # The SETs on record are on connections TCP's log names
@@ -43,7 +43,7 @@ theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {ste
   cases saw with
   | nothing | receiveLimit => cases new
   | tcp _ calls named steps =>
-    rw [show (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls from
+    rw [show (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = TcpTop.callEvents calls from
       congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)] at new
     obtain ⟨⟨_, _⟩, asked, is⟩ := List.mem_flatMap.mp new
     rcases List.mem_pair.mp is with is | is <;> cases is

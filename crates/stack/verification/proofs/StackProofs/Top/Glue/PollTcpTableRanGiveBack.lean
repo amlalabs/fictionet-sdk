@@ -1,5 +1,6 @@
 import StackProofs.Lemmas.TcpSettleAsked
 import StackProofs.Top.Glue.PollTcpTableRan
+import TcpLayer.Top.Calls.MemoryMut
 
 /-! # The settlements of a row as host calls
 
@@ -16,8 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {mtu : U32} {opens : Usize → Prop}
   {one two : sockets.tcp.TcpSockets TM TE B G C O} {at_ : Usize}
 
 local notation "HostCalls" => List (TcpSettleCall × TcpSettleAnswer)
@@ -39,11 +39,11 @@ theorem _root_.StackEffect.TcpRowFitted.calls (memory : TcpMemoryLaws tcp) {plac
     ∃ calls, tcpRefitCalls tcp one.host at_ places = ok calls ∧
       (calls = [] ∧ found = none ∨ ∃ did : Bool, found = (if did then some at_ else none) ∧
         calls = [(.inr (.inl (at_, some (memoryPlaces places))), .inr (.inl did))]) ∧
-      TcpTableRanCalls tcp laws mtu opens one calls { one with host } := by
+      TcpTableRanCalls tcp mtu opens one calls { one with host } := by
   obtain ⟨_, _, brought, same, has, -⟩ := memory.rowMemory one.host.rows places
   have rows (rows) (is : rows = _) :
-      TcpTableRanCalls tcp laws mtu opens one [] { one with host := { one.host with rows } } :=
-    ⟨.rows (is ▸ same) (.nil _), .inl rfl, rfl⟩
+      TcpTableRanCalls tcp mtu opens one [] { one with host := { one.host with rows } } :=
+    ⟨.lent (TcpTop.memory_mut_eq _ _) (is ▸ same) (.nil _), .inl rfl, rfl⟩
   cases fitted with
   | refused refused =>
     exact ⟨[], by simp only [tcpRefitCalls, refused, Std.bind_ok, uncurry_apply_pair], .inl ⟨rfl, rfl⟩,
@@ -93,7 +93,7 @@ theorem tcpGiveBackCalls_clear {host : Tcp TM B G C O} {calls : HostCalls} (name
 theorem _root_.StackEffect.TcpGaveBack.calls (memory : TcpMemoryLaws tcp) {host} (open_ : opens at_)
     (back : TcpGaveBack tcp one.host at_ host) :
     ∃ calls, tcpGiveBackCalls tcp one.host at_ = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens one calls { one with host } := by
+      TcpTableRanCalls tcp mtu opens one calls { one with host } := by
   cases back with
   | keeps whether =>
     exact ⟨[], by simp only [tcpGiveBackCalls, whether, Std.bind_ok, Bool.false_eq_true, ↓reduceIte], .refl _⟩
@@ -101,16 +101,16 @@ theorem _root_.StackEffect.TcpGaveBack.calls (memory : TcpMemoryLaws tcp) {host}
     exact ⟨[], by simp only [tcpGiveBackCalls, whether, none_, Std.bind_ok, Bool.false_eq_true, ↓reduceIte],
       .refl _⟩
   | offers whether has fitted =>
-    obtain ⟨calls, named, -, ran⟩ := fitted.calls (laws := laws) (mtu := mtu) memory open_
+    obtain ⟨calls, named, -, ran⟩ := fitted.calls (mtu := mtu) memory open_
     exact ⟨calls, by simp only [tcpGiveBackCalls, whether, has, named, Std.bind_ok, ↓reduceIte], ran⟩
 
 /-- A settlement the table ran, with its place and its answer, after the calls that gave memory back. -/
 theorem TcpTableRanCalls.of_settle (memory : TcpMemoryLaws tcp) {settled : Bool} (asked : opens at_)
     (ran : TcpSettled tcp one.host at_ settled two.host) (clock : two.now = one.now := by rfl) :
     ∃ back, tcpGiveBackCalls tcp one.host at_ = ok back ∧
-      TcpTableRanCalls tcp laws mtu opens one (back ++ [(.inr (.inl (at_, none)), .inr (.inl settled))]) two := by
+      TcpTableRanCalls tcp mtu opens one (back ++ [(.inr (.inl (at_, none)), .inr (.inl settled))]) two := by
   obtain ⟨gave, settle⟩ := ran
-  obtain ⟨calls, named, first⟩ := gave.calls (laws := laws) (mtu := mtu) memory asked
+  obtain ⟨calls, named, first⟩ := gave.calls (mtu := mtu) memory asked
   exact ⟨calls, named, first.trans (.of_settleWith (memoryOf := fun _ => none) trivial asked settle clock)⟩
 
 end StackGlue.Poll

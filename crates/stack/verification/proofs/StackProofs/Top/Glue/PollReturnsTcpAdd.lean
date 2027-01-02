@@ -69,7 +69,7 @@ private theorem given_returns (memory_ : TcpTableLive p m table) (counted : TcpE
   obtain ⟨given, rows, brought, same, has, -⟩ := p.storage.tcpMemory.rowMemory table.host.rows _
   refine ⟨_, given, rows, places, brought, fun new is => ?_⟩
   have live : TcpTableLive p m { table with host := { table.host with rows } } :=
-    memory_.ran (opens := fun _ => False) ⟨⟨[], .rows same (.nil _)⟩, .inl rfl, rfl⟩
+    memory_.ran (opens := fun _ => False) ⟨⟨[], .lent (TcpTop.memory_mut_eq _ _) same (.nil _)⟩, .inl rfl, rfl⟩
   obtain ⟨did, next, refit⟩ := live.refit at_ (has new is)
   exact ⟨did, next, refit, name_returns (table := { table with host := next }) ⟨counted.read⟩ free⟩
 

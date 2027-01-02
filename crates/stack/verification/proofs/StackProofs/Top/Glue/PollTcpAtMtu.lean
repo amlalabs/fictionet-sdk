@@ -1,9 +1,10 @@
-import StackProofs.Top.Glue.PollTcpHostRan
+import FictionetLayerTcp.Groups.Tcp_host_call
 import TcpLayer.Top.Calls.AnyMtu
 import TcpLayer.Top.DeviceMtu.Write
 
 /-! # TCP's calls at the interface's device MTU
 
+The stack reads TCP's host at the interface's device MTU (`tcpAtMtu`).
 `TcpTop.AnyMtu` says with the public call `Tcp::set_device_mtu` that a call does not read the device MTU. Here is the same
 for `tcpAtMtu`. This file and `tcpAtMtu` go when the stack's relation to TCP names the MTU by that call too. -/
 
@@ -12,6 +13,10 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+/-- A fresh TCP host has the device MTU zero. The first sync with the interface, or an active open, writes the
+interface's. -/
+abbrev tcpAtMtu {TM B G C O : Type} (host : Tcp TM B G C O) (mtu : U32) : Tcp TM B G C O := { host with device_mtu := mtu }
 
 variable {TM B G C O α : Type} {mem : memory.Memory TM B G C O} {host next : Tcp TM B G C O} {a : α}
   {run : Tcp TM B G C O → Result (α × Tcp TM B G C O)}

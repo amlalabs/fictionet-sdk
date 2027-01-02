@@ -27,10 +27,10 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n 
 /-- A refused open made OPENs that were refused, and an ABORT of the connection the handle had. -/
 theorem StandsWith.around_of_refused {opens aborts : Usize → Prop} {next : p.TcpTable}
     (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
+    (made : TcpTableRanCalls p.tcp m.base.mtu opens before.sockets.tcp calls next)
     (unopened : ∀ c ∈ calls, ∃ slot, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot) ∧
       TcpUnopened (opensCall · = true) slot (aborts slot) c) :
-    ∀ c ∈ userCalls (tcpHostEvents calls), AroundOpen (g.nm handle) none c := by
+    ∀ c ∈ userCalls (TcpTop.callEvents calls), AroundOpen (g.nm handle) none c := by
   cases calls with
   | nil => exact List.forall_mem_nil _
   | cons first rest =>
@@ -97,7 +97,7 @@ theorem StandsWith.has_memory {opens : Usize → Prop} {next : p.TcpTable} {slot
     (at_ : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
     (owner : g.nm handle = none ∧ TcpEffect.Unopened row ∨
       g.nm handle = some ⟨slot, row.generation⟩ ∧ row.generation ≠ 0#u64 ∧ row.orphaned = false)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
+    (made : TcpTableRanCalls p.tcp m.base.mtu opens before.sockets.tcp calls next)
     (none_ : BringNone calls) :
     ¬ TcpTop.Bare p.tcp.fictionet_layer_tcpmemoryMemoryInst next.host ⟨slot, row.generation⟩ := by
   intro bare
@@ -119,7 +119,7 @@ theorem StandsWith.listen_refused {opens : Usize → Prop} {endpoint : sockets.L
     (stands : StandsWith codeOffsets s n before m g r) (minted : handle.tag ≠ 0#u64)
     (run : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint =
       ok (.Err .InvalidState, next))
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
+    (made : TcpTableRanCalls p.tcp m.base.mtu opens before.sockets.tcp calls next)
     (named : tcpListenCalls p.tcp before.sockets.tcp handle endpoint = ok calls)
     (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
       (tcpAtMtu next.host s.mtu) (r.and more).tcpLog (r.and more).tcpEvents) :
@@ -132,7 +132,7 @@ theorem StandsWith.listen_refused {opens : Usize → Prop} {endpoint : sockets.L
   | @refused slot _ _ _ _ at_ =>
   have rel₀ := tcpRel_of_reached stands.reached stands.records stands.holds
   obtain ⟨row, read, owner⟩ := stands.row_at minted at_
-  have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel₀) read
+  have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (TcpTop.rows_counted rel₀) read
   have owned : row.orphaned = false := owner.elim (·.2.owned) (·.2.2)
   have found := tcp_listen_refused (nm := ⟨slot, row.generation⟩) rel₀ at_ ⟨rfl, row, seat, rfl, owned, rfl⟩ run
   rw [or_assoc, or_assoc] at found

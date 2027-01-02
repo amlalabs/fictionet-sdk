@@ -22,15 +22,15 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 /-- The way of the TCP table in a call that is no poll. -/
 def TcpMoved (m : PublicModel p) (before after : p.Sockets) : Prop :=
   (∀ reads, ∃ now micros, TcpTablePolled p.tcp p.udp reads (clockedSockets before now micros).tcp after) ∨
-    ∃ calls, TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) before.tcp calls after.tcp
+    ∃ calls, TcpGrewRan p.tcp m.base.mtu (fun _ => True) before.tcp calls after.tcp
 
 theorem PublicReached.tcp_moved (reached : PublicReached p before m) (call : PublicCall p before after)
     (quiet : call.isPoll = false) (one : call.onListener = false) : TcpMoved m before.sockets after.sockets := by
   have rows := p.storage.tcpLayer.rows
   have entries := p.storage.tcpEntries
-  have made {after : p.Sockets} (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True)
+  have made {after : p.Sockets} (ran : TcpTableRan p.tcp m.base.mtu (fun _ => True)
       before.sockets.tcp after.tcp) : TcpMoved m before.sockets after :=
-    .inr (ran.1.imp fun _ calls => TcpTableRanCalls.grew ⟨calls, ran.2⟩)
+    .inr (ran.1.imp fun _ calls => TcpTableRanCalls.grew p.storage.tcpLayer ⟨calls, ran.2⟩)
   have still {after : p.Sockets} (same : after.tcp.host = before.sockets.tcp.host)
       (now : after.tcp.now = before.sockets.tcp.now := by rfl) : TcpMoved m before.sockets after :=
     made ⟨⟨[], same ▸ .nil _⟩, .inl (congrArg _ same), now⟩
@@ -53,7 +53,7 @@ theorem PublicReached.tcp_moved (reached : PublicReached p before m) (call : Pub
   | learnNeighbour4 _ _ _ _ ran =>
     exact .inl fun reads => ⟨_, _, unblocked_polled reads (interface_learn_neighbour4_told ran)⟩
   | addTcp _ _ _ ran =>
-    obtain ⟨_, _, _, _, grown, -, -, -, ran⟩ := public_tcp_add_calls p.storage.tcpMemory entries ran
+    obtain ⟨_, _, _, _, grown, -, -, -, ran⟩ := public_tcp_add_calls p.storage.tcpLayer p.storage.tcpMemory entries ran
     exact .inr ⟨_, _, _, grown, ran⟩
   | removeTcp _ _ _ _ ran => exact made (public_tcp_remove_ran rows p.storage.tcpMemory ran)
   | releaseTcp _ _ _ _ ran => exact made (public_tcp_release_ran rows p.storage.tcpMemory ran)
@@ -72,18 +72,16 @@ theorem PublicReached.tcp_moved (reached : PublicReached p before m) (call : Pub
     exact read (TcpAbandonedRead.of_run entries (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran)).same_or_written
   | tcpSendSlice _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_send_slice] at ran
-    exact made (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
-      ⟨fun owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1, reached.tcp.1.owned_of_send place⟩) ran)
+    exact made (public_tcp_send_slice_ran reached.tcp.1 ran)
   | tcpSendRoom _ _ _ _ _ ran length =>
-    exact made (reached.tcp_send_room_calls (StackEffect.tcp_view_send_room p.tcp ▸ ran) length).ran
+    exact made (tcp_send_room_calls (StackEffect.tcp_view_send_room p.tcp ▸ ran) length).ran
   | tcpSendWritten _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_send_written] at ran
     exact made (public_tcp_send_written_calls entries p.storage.tcpBuffers
       (fun _ _ place owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1) ran).choose_spec.2.ran
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_recv_slice] at ran
-    exact made (public_tcp_recv_slice_ran (fun _ _ place owned =>
-      (TcpTop.row_wf_of_rel reached.tcp.1 place owned).2.1) ran)
+    exact made (public_tcp_recv_slice_ran reached.tcp.1 ran)
   | tcpConsume _ _ _ _ _ ran =>
     exact made (public_tcp_consume_calls (StackEffect.tcp_view_consume p.tcp ▸ ran)).choose_spec.2.ran
   | tcpPeekSlice _ _ _ _ _ _ ran =>

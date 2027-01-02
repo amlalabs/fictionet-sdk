@@ -67,7 +67,7 @@ theorem CallRan.tcpCalls {p : PublicProfile} {o : Offsets} {s : Settings} {n : N
     {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program}
     {r : Records} {step : Step} (c : CallRan o s n call m next seen entries calls items g r step)
     (one : ofListener step.call = true) :
-    ∃ made, call.TcpCallsOf made ∧ (recordsSeen seen items).tcpEvents = tcpHostEvents made := by
+    ∃ made, call.TcpCallsOf made ∧ (recordsSeen seen items).tcpEvents = TcpTop.callEvents made := by
   have saw := c.saw
   rw [c.ran.shown.said] at one
   cases saw with

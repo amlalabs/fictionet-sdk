@@ -13,8 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32} {opens : Usize → Prop}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -60,9 +59,9 @@ theorem tcp_finish_open_calls {ts ts' : TcpSocks} {at_ : Usize} {nm : fictionet_
     {listen : sockets.ListenEndpoint}
     (run : sockets.tcp.TcpSockets.finish_open tcp ts at_ nm listen = ok ts') :
     ∃ calls, tcpFinishOpenCalls tcp ts at_ nm listen = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   obtain ⟨_, _, _, held, lent, given⟩ := StackEffect.tcpSockets_finish_open_ran run
-  obtain ⟨calls, named, ran⟩ := tcp_give_changed_calls (laws := laws) (mtu := mtu) given
+  obtain ⟨calls, named, ran⟩ := tcp_give_changed_calls (mtu := mtu) given
   exact ⟨calls, (tcpFinishOpenCalls_eq held lent).trans named, (TcpTableRanCalls.of_host rfl).trans ran⟩
 
 variable (tcp) in
@@ -75,17 +74,17 @@ def tcpAbortBeforeOpenCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := 
 theorem tcp_abort_before_open_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts') :
     ∃ calls, tcpAbortBeforeOpenCalls tcp ts at_ = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   obtain ⟨_, host, abort, rfl⟩ := StackEffect.tcpSockets_abort_before_open_ran run
-  obtain ⟨call, named, ran⟩ := TcpTableRanCalls.of_abort_at (laws := laws) (mtu := mtu) (one := ts)
+  obtain ⟨call, named, ran⟩ := TcpTableRanCalls.of_abort_at (mtu := mtu) (one := ts)
     (two := { ts with host }) law abort
   exact ⟨[call], by simp only [tcpAbortBeforeOpenCalls, named, Std.bind_ok],
     ran.then_host (by split <;> rfl) (by split <;> rfl)⟩
 
 theorem tcp_abort_before_open_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts') :
-      TcpTableRan tcp laws mtu opens ts ts' :=
-  let ⟨_, _, named⟩ := tcp_abort_before_open_calls (laws := laws) (mtu := mtu) law run
+      TcpTableRan tcp mtu opens ts ts' :=
+  let ⟨_, _, named⟩ := tcp_abort_before_open_calls (mtu := mtu) law run
   named.ran
 
 variable (tcp) in
@@ -106,15 +105,15 @@ def tcpOpenRefusedCalls (ts : TcpSocks) (call : fictionet_interface_streams.tcp.
 theorem tcp_open_refused_calls {ts ts' : TcpSocks}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {error : fictionet_interface_streams.tcp.TcpError}
     {result : OpenAnswer}
-    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens ts one →
+    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp mtu opens ts one →
       one.host.device_mtu = ts.host.device_mtu → Tcp.host_call TcpMem one.host one.now call = ok (answer, host) →
-      TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
+      TcpTableRanCalls tcp mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts call error = ok (result, ts')) :
     ∃ calls, tcpOpenRefusedCalls tcp ts call error = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   rcases StackEffect.tcpSockets_open_refused_ran run with ⟨other, -, rfl⟩ | ⟨rfl, _, mid, pulled, rest⟩
   · exact ⟨[], by cases error <;> first | exact absurd rfl other | rfl, .refl _⟩
-  · obtain ⟨pulls, named, ran⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) (opens := opens)
+  · obtain ⟨pulls, named, ran⟩ := tcp_pull_reports_calls (mtu := mtu) (opens := opens)
       pulled
     rcases rest with ⟨rfl, -, rfl⟩ | ⟨rfl, _, host, called, -, rfl⟩
     · exact ⟨pulls, by simp only [tcpOpenRefusedCalls, named, pulled, Std.bind_ok, Bool.false_eq_true, ↓reduceIte], ran⟩
@@ -126,12 +125,12 @@ is that try. -/
 theorem tcp_open_refused_ran {ts ts' : TcpSocks}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {error : fictionet_interface_streams.tcp.TcpError}
     {result : OpenAnswer}
-    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens ts one →
+    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp mtu opens ts one →
       one.host.device_mtu = ts.host.device_mtu → Tcp.host_call TcpMem one.host one.now call = ok (answer, host) →
-      TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
+      TcpTableRanCalls tcp mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts call error = ok (result, ts')) :
-    TcpTableRan tcp laws mtu opens ts ts' :=
-  let ⟨_, _, named⟩ := tcp_open_refused_calls (laws := laws) (mtu := mtu) again run
+    TcpTableRan tcp mtu opens ts ts' :=
+  let ⟨_, _, named⟩ := tcp_open_refused_calls (mtu := mtu) again run
   named.ran
 
 variable (tcp) in
@@ -148,15 +147,15 @@ def tcpAskOpenCalls (ts : TcpSocks) (call : fictionet_interface_streams.tcp.TcpH
 /-- An open that asks `call` makes the host calls `tcpAskOpenCalls` names. `again` is one OPEN. -/
 theorem tcp_ask_open_calls {ts ts' : TcpSocks}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {result : OpenAnswer}
-    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp laws mtu opens ts one →
+    (again : ∀ {one : TcpSocks} {host answer}, TcpTableRan tcp mtu opens ts one →
       one.host.device_mtu = ts.host.device_mtu → Tcp.host_call TcpMem one.host one.now call = ok (answer, host) →
-      TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
+      TcpTableRanCalls tcp mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] { one with host })
     (ran : StackEffect.OpenAsked tcp ts call result ts') :
-    ∃ calls, tcpAskOpenCalls tcp ts call = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpAskOpenCalls tcp ts call = ok calls ∧ TcpTableRanCalls tcp mtu opens ts calls ts' := by
   obtain ⟨said, host, called, rest⟩ := ran
   have opened := again (.refl ts) rfl called
   rcases rest with ⟨e, rfl, refused⟩ | ⟨other, -, rfl⟩
-  · obtain ⟨rest, named, ran⟩ := tcp_open_refused_calls (laws := laws) (mtu := mtu)
+  · obtain ⟨rest, named, ran⟩ := tcp_open_refused_calls (mtu := mtu)
       (fun ran kept => again (opened.ran.trans ran) (kept.trans (tcp_host_call_keeps_mtu called))) refused
     exact ⟨_ :: rest, by simp only [tcpAskOpenCalls, called, Std.bind_ok, named], opened.trans ran⟩
   · refine ⟨_, ?_, opened⟩
@@ -167,15 +166,15 @@ theorem tcp_open_passive_calls {ts ts' : TcpSocks} {at_ : Usize} {port : U16}
     {bound : fictionet_interface_streams.tcp.TcpBound} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts at_ port bound = ok (result, ts')) :
     ∃ calls, tcpAskOpenCalls tcp ts (.OpenPassive at_ port bound) = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
+      TcpTableRanCalls tcp mtu opens ts calls ts' :=
   tcp_ask_open_calls (fun _ _ called => .of_host_call (call := .OpenPassive at_ port bound) ⟨nofun, nofun⟩ nofun
     (fun _ is => by cases is; exact asked) called) (StackEffect.tcpSockets_open_passive_ran run)
 
 theorem tcp_open_passive_ran {ts ts' : TcpSocks} {at_ : Usize} {port : U16}
     {bound : fictionet_interface_streams.tcp.TcpBound} {result : OpenAnswer} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts at_ port bound = ok (result, ts')) :
-    TcpTableRan tcp laws mtu opens ts ts' :=
-  let ⟨_, _, named⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) asked run
+    TcpTableRan tcp mtu opens ts ts' :=
+  let ⟨_, _, named⟩ := tcp_open_passive_calls (mtu := mtu) asked run
   named.ran
 
 variable (tcp) in
@@ -198,12 +197,12 @@ theorem tcp_listen_after_time_wait_calls (law : RowsLawful TcpRows) {ts ts' : Tc
     {result : core.result.Result fictionet_interface_streams.tcp.TcpName sockets.tcp.ListenError} (asked : opens at_)
     (run : sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp ts at_ port bound = ok (result, ts')) :
     ∃ calls, tcpListenAfterTimeWaitCalls tcp ts at_ port bound = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   obtain ⟨state, state_, rest⟩ := StackEffect.tcpSockets_listen_after_time_wait_ran run
   rcases rest with ⟨other, -, rfl⟩ | ⟨rfl, _, _, aborted, opened, -⟩
   · exact ⟨[], by simp only [tcpListenAfterTimeWaitCalls, state_, Std.bind_ok], .refl _⟩
-  · obtain ⟨first, firstNamed, ran⟩ := tcp_abort_before_open_calls (laws := laws) (mtu := mtu) law aborted
-    obtain ⟨rest, restNamed, ran2⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) asked opened
+  · obtain ⟨first, firstNamed, ran⟩ := tcp_abort_before_open_calls (mtu := mtu) law aborted
+    obtain ⟨rest, restNamed, ran2⟩ := tcp_open_passive_calls (mtu := mtu) asked opened
     exact ⟨first ++ rest, by simp only [tcpListenAfterTimeWaitCalls, state_, Std.bind_ok, firstNamed, aborted,
       restNamed], ran.trans ran2⟩
 
@@ -241,7 +240,7 @@ theorem public_tcp_listen_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {
     {endpoint : sockets.ListenEndpoint} {result : core.result.Result Unit sockets.tcp.ListenError}
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
     (run : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (result, ts')) :
-    ∃ calls, tcpListenCalls tcp ts h endpoint = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+    ∃ calls, tcpListenCalls tcp ts h endpoint = ok calls ∧ TcpTableRanCalls tcp mtu opens ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.listen at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -258,25 +257,25 @@ theorem public_tcp_listen_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {
       obtain ⟨bound, bound_, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨opened, ts1⟩, open_, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
-      obtain ⟨first, firstNamed, ran⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) (asked at_ row) open_
+      obtain ⟨first, firstNamed, ran⟩ := tcp_open_passive_calls (mtu := mtu) (asked at_ row) open_
       cases opened with
       | Ok nm =>
         obtain ⟨_, finished, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        obtain ⟨rest, restNamed, ran2⟩ := tcp_finish_open_calls (laws := laws) (mtu := mtu) finished
+        obtain ⟨rest, restNamed, ran2⟩ := tcp_finish_open_calls (mtu := mtu) finished
         exact ⟨first ++ rest, by simp only [tcpListenCalls, row, Std.bind_ok, eq_false port, ↓reduceIte, bound_,
           firstNamed, open_, restNamed], ran.trans ran2⟩
       | Err _ =>
         obtain ⟨⟨r2, ts2⟩, waited, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
         obtain ⟨second, secondNamed, ran2⟩ :=
-          tcp_listen_after_time_wait_calls (laws := laws) (mtu := mtu) law (asked at_ row) waited
+          tcp_listen_after_time_wait_calls (mtu := mtu) law (asked at_ row) waited
         obtain ⟨named, branch, run⟩ := Library.bind_ok_inv run
         cases named with
         | Continue nm =>
           obtain ⟨_, finished, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          obtain ⟨rest, restNamed, ran3⟩ := tcp_finish_open_calls (laws := laws) (mtu := mtu) finished
+          obtain ⟨rest, restNamed, ran3⟩ := tcp_finish_open_calls (mtu := mtu) finished
           exact ⟨first ++ second ++ rest, by simp only [tcpListenCalls, row, Std.bind_ok, eq_false port, ↓reduceIte,
             bound_, firstNamed, open_, secondNamed, waited, branch, restNamed], (ran.trans ran2).trans ran3⟩
         | Break _ =>
@@ -291,8 +290,8 @@ theorem public_tcp_listen_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h 
     {endpoint : sockets.ListenEndpoint} {result : core.result.Result Unit sockets.tcp.ListenError}
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
     (run : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (result, ts')) :
-    TcpTableRan tcp laws mtu opens ts ts' :=
-  let ⟨_, _, named⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) (opens := opens)
+    TcpTableRan tcp mtu opens ts ts' :=
+  let ⟨_, _, named⟩ := public_tcp_listen_calls (mtu := mtu) (opens := opens)
     law asked run
   named.ran
 

@@ -60,7 +60,7 @@ structure RowAdded (o : Offsets) (s : Settings) (before : p.State) (m : PublicMo
     Prop where
   alone : ∃ host, added = { before.sockets with tcp := { made with host } }
   settles : ∀ c ∈ calls, Settles (UScalar.cast .Usize h.row) c
-  ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) made calls added.tcp
+  ran : TcpTableRanCalls p.tcp m.base.mtu (fun _ => True) made calls added.tcp
   from_ : TcpTableFrom p s r made
   fresh : h ∉ g.tcps
   apart : ∀ k ∈ g.tcps, k.row ≠ h.row
@@ -75,7 +75,7 @@ theorem StandsWith.row_added (stands : StandsWith o s n before m g r)
   obtain ⟨larger, _, looked, is, entries, final, old, generation, taken⟩ :=
     StackEffect.add_tcp_taken laws p.storage.tcpMemory p.storage.tcpEntries sized add
   obtain ⟨_, grown, given, -⟩ := looked.took laws p.storage.tcpMemory sized
-  obtain ⟨_, calls, -, named, are, ran⟩ := looked.calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpMemory
+  obtain ⟨_, calls, -, named, are, ran⟩ := looked.calls p.storage.tcpLayer (mtu := m.base.mtu) p.storage.tcpMemory
   obtain ⟨host, rfl⟩ := given.only
   obtain ⟨last, count, rfl⟩ : ∃ entries count,
       added = { before.sockets with tcp := { larger with host, entries, count } } := ⟨_, _, is⟩
@@ -95,7 +95,7 @@ theorem StandsWith.unsettled {e : sockets.Full} (stands : StandsWith o s n befor
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (.Err e, added))
     (named : tcpAddCalls p.tcp before.sockets.tcp buffers = ok calls) :
     ∀ c ∈ calls, ∃ slot sizes, c = (.inr (.inl (slot, sizes)), .inr (.inl false)) := by
-  obtain ⟨_, _, _, _, -, again, are, ⟨-, none_⟩, -⟩ := public_tcp_add_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨_, _, _, _, -, again, are, ⟨-, none_⟩, -⟩ := public_tcp_add_calls p.storage.tcpLayer (mtu := m.base.mtu)
     p.storage.tcpMemory p.storage.tcpEntries add
   cases Library.ok_inj (named.symm.trans again)
   cases none_ stands.table.seated.sized e rfl

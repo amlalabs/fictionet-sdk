@@ -45,7 +45,7 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : addr
       ok (.Err e, next, cx)) :
     TellsCall codeOffsets s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) := by
   rw [StackEffect.tcp_view_connect] at ran
-  have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
+  have calls_ mtu device := public_tcp_connect_calls (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ _ rfl
   refine tellsCall_tcp named @fun _ m g _ _ _ stands _ _ _ reached _ => ?_
@@ -56,7 +56,7 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : addr
   have rel₀ := tcpRel_of_reached stands.reached stands.records stands.holds
   have rel := rel_ran stands.records stands.holds reached
   obtain ⟨held, seen, owner⟩ := stands.row_at minted row
-  have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel₀) seen
+  have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (TcpTop.rows_counted rel₀) seen
   have owned : held.orphaned = false := owner.elim (·.2.owned) (·.2.2)
   obtain ⟨rfl, drew, cause⟩ := tcp_connect_refused (nm := ⟨place, held.generation⟩)
     (stands.reached.lower.deviceMtu.trans stands.holds.mtu.symm) rel₀ row ⟨rfl, held, seat, rfl, owned, rfl⟩ read opens

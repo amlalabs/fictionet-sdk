@@ -95,7 +95,7 @@ theorem StandsWith.no_place (stands : StandsWith o s n before m g r) {e : socket
 theorem StandsWith.no_place_after {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     {steps : List TcpSettleEv} (stands : StandsWith o s n before m g r) {e : sockets.Full} {added : p.Sockets}
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (.Err e, added))
-    (named : tcpAddCalls p.tcp before.sockets.tcp buffers = ok calls) (onRecord : CallsOnRecord m.tcpLog calls steps)
+    (named : tcpAddCalls p.tcp before.sockets.tcp buffers = ok calls) (onRecord : TcpTop.CallsOnRecord m.tcpLog calls steps)
     (log : more.tcpLog = steps) : NoTcpPlace s (r.and more) g (TcpStorageDenies before.sockets.tcp added.tcp) buffers :=
   (stands.no_place add).and fun e member slot => Option.eq_none_iff_forall_ne_some.mpr fun _ fitted => by
     obtain ⟨_, _, came⟩ := onRecord.fitted e (log ▸ member) slot _ fitted

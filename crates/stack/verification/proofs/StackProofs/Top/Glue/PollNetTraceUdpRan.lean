@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollUdpPublicSocketsReused
 
 /-! # Calls that reach the UDP layer and queue, send and report nothing
 
-Such a call is, for the layer, host calls with their answers, as `TcpHostRan` is for
+Such a call is, for the layer, host calls with their answers, as `TcpTop.CallsRan` is for
 TCP. The UDP history goes on by exactly those, every accepted datagram stays at its
 place, and the other layers stay. -/
 

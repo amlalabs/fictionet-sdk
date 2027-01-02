@@ -13,7 +13,7 @@ theorem PublicCall.addTcp_steps {p : PublicProfile} {before : p.State} {model : 
       (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
     (PublicCall.addTcp (p := p) (before := before) buffers answer next ran : PublicCall p before
     (before.withSockets next)).StepsSaw model := by
-  obtain ⟨_, _, _, calls, grown, named, -, -, done⟩ := public_tcp_add_calls (laws := p.storage.tcpLayer)
+  obtain ⟨_, _, _, calls, grown, named, -, -, done⟩ := public_tcp_add_calls p.storage.tcpLayer
     (mtu := model.base.mtu) p.storage.tcpMemory p.storage.tcpEntries ran
   have named' : (PublicCall.addTcp (p := p) (before := before) buffers answer next ran).TcpCallsOf calls := named
   have alone := tcp_add_only ran

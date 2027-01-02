@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
 import TcpLayer.Top.Answers.CloseAt
-import TcpLayer.Top.Answers.Host
 
 /-! # What `close` asks of the host at the row of its handle
 
@@ -10,7 +9,6 @@ and not released the CLOSE is on the connection of the row (RFC 9293 3.10.4). Th
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
-open TcpLayerStepClock (stepped_eq step_clock_eq)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -68,23 +66,16 @@ private theorem close_at_row (run : sockets.tcp_calls.TcpSockets.close tcp ts h 
     rw [tcp_drop_room_host drop, ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock] at close
     exact ⟨_, close, .inr ⟨rfl, left⟩⟩
 
-private theorem close_call (law : RowsLawful TcpRows) (named : tcpCloseCalls tcp ts h = ok calls)
+private theorem close_call {res host} (named : tcpCloseCalls tcp ts h = ok calls)
     (slot : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-    (read : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row)) :
-    ∃ said host, calls = [(.inl (.Close (tcpPlaceName at_ (some row)), tcpNoOctets), .inl (said, []))] ∧
-      Tcp.host_call TcpMem ts.host ts.now (.Close (tcpPlaceName at_ (some row))) = ok (said, host) := by
+    (read : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row))
+    (close : stream.Tcp.close_at TcpMem ts.host ts.now at_ = ok (res, host)) :
+    calls = [(.inl (.Close (tcpPlaceName at_ (some row)), tcpNoOctets), .inl (TcpEffect.closeSaid res, []))] := by
   simp only [tcpCloseCalls, slot, Std.bind_ok] at named
   obtain ⟨_, drop, named⟩ := Library.bind_ok_inv named
-  obtain ⟨_, asked, named⟩ := Library.bind_ok_inv named
-  obtain rfl := Library.ok_inj named
-  rw [tcp_drop_room_host drop, ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock] at asked
-  obtain ⟨⟨_, _⟩, place, asked⟩ := Library.bind_ok_inv asked
-  obtain ⟨⟨said, host⟩, called, asked⟩ := Library.bind_ok_inv asked
-  obtain rfl := Library.ok_inj asked
-  obtain ⟨_, _, seen, lent⟩ := law.1 ts.host.rows at_
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (lent.symm.trans place)
-  obtain rfl := Library.ok_inj (seen.symm.trans read)
-  exact ⟨said, host, rfl, called⟩
+  rw [tcp_drop_room_host drop, ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock] at named
+  simp only [tcpCloseAtCall, read, close, Std.bind_ok] at named
+  exact (Library.ok_inj named).symm
 
 /-- `close` at a CLOSED row. -/
 theorem public_tcp_close_closed (law : RowsLawful TcpRows)
@@ -95,14 +86,7 @@ theorem public_tcp_close_closed (law : RowsLawful TcpRows)
       ∃ who, calls = [(.inl (.Close who, tcpNoOctets), .inl (.Refused .ConnectionDoesNotExist, []))] := by
   obtain ⟨_, close, outcome⟩ := close_at_row run slot
   obtain rfl := TcpLayerAnswers.close_at_closed_answer law read closed close
-  obtain ⟨_, _, rfl, called⟩ := close_call law named slot read
-  have notNamed : ¬ TcpEffect.ownsName row (tcpPlaceName at_ (some row)).generation := by
-    rintro ⟨same, -⟩
-    simp only [tcpPlaceName, closed, tcpStateClosed, Bool.true_or, ↓reduceIte] at same
-    split at same <;> simp_all
-  rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, Std.bind_ok, uncurry_apply_pair, stepped_eq, tcpPlaceName_at] at called
-  obtain rfl := (TcpLayerAnswers.close_answer law read called).1 notNamed
-  exact ⟨(outcome.resolve_right fun is => is.2 trivial).1, _, rfl⟩
+  exact ⟨(outcome.resolve_right fun is => is.2 trivial).1, _, close_call named slot read close⟩
 
 /-- `close` at a row that is not CLOSED and that the program holds. -/
 theorem public_tcp_close_open (law : RowsLawful TcpRows)
@@ -114,12 +98,8 @@ theorem public_tcp_close_open (law : RowsLawful TcpRows)
       Tcp.host_call TcpMem ts.host ts.now (.Close ⟨at_, row.generation⟩) = ok (said, ts'.host) ∧
       (answer = .Ok () ∨ said = .Refused .ConnectionDoesNotExist) := by
   obtain ⟨res, close, outcome⟩ := close_at_row run slot
-  obtain ⟨_, _, rfl, called⟩ := close_call law named slot read
-  have asked : tcpPlaceName at_ (some row) = ⟨at_, row.generation⟩ := by
-    cases state : row.incarnation.state <;> simp_all [tcpPlaceName, tcpStateClosed]
-  rw [asked] at called ⊢
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans (TcpLayerAnswers.close_at_open law read open_ close))
-  refine ⟨_, rfl, called, outcome.symm.imp And.left fun ⟨_, none_⟩ => ?_⟩
+  refine ⟨_, tcpPlaceName_open open_ owned ▸ close_call named slot read close,
+    TcpLayerAnswers.close_at_open law read open_ close, outcome.symm.imp And.left fun ⟨_, none_⟩ => ?_⟩
   unfold StackEffect.NoConnection at none_
   split at none_ <;> first | rfl | exact none_.elim
 

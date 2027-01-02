@@ -143,10 +143,10 @@ theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettl
     (has : call.TcpCallsOf calls)
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (steps : List TcpLayerTopJoin.TcpSettleEv)
       (step : Step), StandsWith o s n before m g r → StepOf call step →
-      (calls = [] → steps = []) → CallsOnRecord m.tcpLog calls steps → PublicReached p after (m.tcpRan steps calls) →
-      RecordsOf n (m.tcpRan steps calls) (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) →
-      ∃ told, TellsTcp o s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) step
-        (userCalls (tcpHostEvents calls)) g told (shownBy call)) : TellsCall o s call := by
+      (calls = [] → steps = []) → TcpTop.CallsOnRecord m.tcpLog calls steps → PublicReached p after (m.tcpRan steps calls) →
+      RecordsOf n (m.tcpRan steps calls) (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) →
+      ∃ told, TellsTcp o s (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) step
+        (userCalls (TcpTop.callEvents calls)) g told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw valid reached shown read
   obtain ⟨steps, silent, onRecord, rfl, rfl⟩ := saw.of_tcp has
   obtain rfl := no_items read (udps_tcpRanSeen steps _)
@@ -160,7 +160,7 @@ theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettl
 /-- The records after a call that made no host call are those before it. -/
 theorem Records.and_silent (r : Records) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {calls : List (TcpSettleCall × TcpSettleAnswer)} (silent : calls = [] → steps = []) (none_ : calls = []) :
-    r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls } = r := by
+    r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } = r := by
   rw [silent none_, none_]
   exact Records.and_nothing r
 
@@ -176,7 +176,7 @@ theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.ta
     (ran : sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
     TellsCall o s (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran) := by
   rw [StackEffect.tcp_view_set_options] at ran
-  obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+  obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (mtu := 0#u32)
     (opens := fun _ => True) ran
   refine tellsCall_tcp named fun steps step stands _ _ _ _ _ => ?_
   cases answer with

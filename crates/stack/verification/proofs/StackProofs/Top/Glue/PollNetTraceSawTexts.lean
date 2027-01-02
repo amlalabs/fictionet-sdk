@@ -118,7 +118,7 @@ private theorem PublicCall.stood (reached : PublicReached p before m)
 /-- A call that does not set the stack made its host calls of TCP, or leaves TCP's host. -/
 theorem PublicCall.Saw.tcp_or_kept (saw : call.Saw m next seen) (still : call.setsStack = false) :
     (∃ calls more larger opens, call.TcpCallsOf calls ∧ StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more ∧
-      TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens larger calls after.sockets.tcp) ∨
+      TcpTableRanCalls p.tcp m.base.mtu opens larger calls after.sockets.tcp) ∨
       after.sockets.tcp.host = before.sockets.tcp.host := by
   cases saw with
   | tcp _ calls named _ _ _ _ _ grown ran => exact .inl ⟨calls, _, _, _, named, grown, ran⟩

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollTcpTableRan
+import TcpLayer.Top.Calls.MemoryMut
 import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
@@ -109,7 +110,7 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
     {h : sockets.TcpHandle} {count : Usize} {answer : core.result.Result Unit sockets.tcp.SendError}
     (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
     ∃ calls, tcpSendWrittenCalls tcp laws ts h count = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   have clock := ((StackEffect.Kept.send_written_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock
   obtain ⟨calls, made, case_⟩ := tcp_send_written_cases (laws := laws) entries run
   refine ⟨calls, made, ?_⟩
@@ -119,7 +120,8 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
     have called' := any_mtu_ran (TcpTop.host_call_any_mtu ts.now (.SendWritten connection count false) nofun) called mtu
     obtain ⟨rows, _, _, replay, agree, _⟩ := tcp_send_written_replay laws buffers (host := tcpAtMtu ts.host mtu)
       (.refl _ _) (rings _) (named.row ▸ read) called'
-    refine ⟨.call (memoryOf := fun _ => none) (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)),
+    refine ⟨.call (memoryOf := fun _ => none) (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_
+        (.lent (TcpTop.memory_mut_eq _ _) agree (.nil _)),
       .inl (tcp_host_call_keeps_mtu called), clock⟩
     dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
     rw [replay]

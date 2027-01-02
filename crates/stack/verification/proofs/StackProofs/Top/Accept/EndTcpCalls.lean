@@ -26,7 +26,7 @@ theorem tellsCall_removeTcp (handle : sockets.TcpHandle) (minted : handle.tag �
     TellsCall codeOffsets s (PublicCall.removeTcp (p := p) (before := before) handle minted answer next ran) := by
   cases answer with
   | Ok done =>
-    obtain ⟨_, named, -⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+    obtain ⟨_, named, -⟩ := public_tcp_remove_calls (mtu := 0#u32)
       p.storage.tcpLayer.rows p.storage.tcpMemory ran
     exact tellsCall_tcp named fun _ step stands _ _ _ reached _ =>
       ⟨_, tellsTcp_remove_ok stands minted reached ran named rfl rfl step⟩
@@ -46,7 +46,7 @@ theorem tellsCall_releaseTcp (handle : sockets.TcpHandle) (minted : handle.tag �
     TellsCall codeOffsets s (PublicCall.releaseTcp (p := p) (before := before) handle minted answer next ran) := by
   cases answer with
   | Ok done =>
-    obtain ⟨_, named, -⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+    obtain ⟨_, named, -⟩ := public_tcp_release_calls (mtu := 0#u32)
       p.storage.tcpLayer.rows p.storage.tcpMemory ran
     exact tellsCall_tcp named fun _ step stands _ _ _ reached _ =>
       ⟨_, tellsTcp_release_ok stands minted reached ran named rfl rfl step⟩
@@ -67,7 +67,7 @@ theorem tellsCall_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
   cases answer with
   | Ok done =>
     rw [StackEffect.tcp_view_abort] at ran
-    obtain ⟨_, named, -⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+    obtain ⟨_, named, -⟩ := public_tcp_abort_calls (mtu := 0#u32)
       (opens := fun _ => True) p.storage.tcpLayer.rows ran
     exact tellsCall_tcp named fun _ step stands _ _ _ reached _ =>
       ⟨_, tellsTcp_abort_ok stands minted reached ran named rfl rfl step⟩
@@ -88,10 +88,10 @@ theorem tellsCall_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
   rw [StackEffect.tcp_view_close] at ran
   rcases tcp_close_row ran with ⟨rfl, -, row⟩ | ⟨slot, row⟩
   · exact tellsCall_close_unknown row (StackEffect.tcp_view_close _ ▸ ran)
-  obtain ⟨calls, named, -⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+  obtain ⟨calls, named, -⟩ := public_tcp_close_calls (mtu := 0#u32)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
   refine tellsCall_tcp named @fun _ m _ r _ _ stands _ _ _ reached _ => ?_
-  obtain ⟨_, named', made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨_, named', made⟩ := public_tcp_close_calls (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, held, -⟩ := stands.program.tcp_row minted row

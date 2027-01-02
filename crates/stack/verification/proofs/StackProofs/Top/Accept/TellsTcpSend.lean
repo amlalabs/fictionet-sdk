@@ -39,7 +39,7 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
     (some_ : count = 0#usize → data.val = [])
     (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r') (holds' : HoldsSettings s m')
     (step : Step) :
-    ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
+    ∃ told, TellsTcp codeOffsets s r' step (userCalls (TcpTop.callEvents calls)) g told
       (.tcpSend handle data.val (.Ok count)) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have wrote' := TcpTop.write_send_at_any_mtu wrote s.mtu
@@ -166,10 +166,10 @@ private theorem tellsTcp_sendRoom_full (stands : StandsWith codeOffsets s n befo
       cases runs with
       | none => exact .inl rfl
       | some pair => exact .inr ⟨pair.1, pair.2, rfl, empty pair.1 pair.2 rfl⟩
-    obtain ⟨_, lends'⟩ := TcpTop.send_room_any_mtu lends s.mtu
     exact ⟨_, rfl, rfl, .full ⟨_, has, connectionNow_of_log (TcpTop.send_room_full_log
       (tcpRel_of_reached stands.reached stands.records stands.holds)
-      (stands.program.row_owns stands.table has) (by rw [names.row]; exact state) lends' none_)⟩ rfl⟩
+      (stands.program.row_owns stands.table has) (by rw [names.row]; exact state)
+      (TcpTop.send_room_any_mtu lends s.mtu) none_)⟩ rfl⟩
 
 /-- `send_room` found a connection that takes no data, or one whose sequence numbers are used up. -/
 private theorem tellsTcp_sendRoom_state (stands : StandsWith codeOffsets s n before m g r)
@@ -252,7 +252,7 @@ private theorem tellsTcp_sendWritten_called (stands : StandsWith codeOffsets s n
       before.sockets.tcp.host.rows slot = ok (some conn)) {next : p.TcpTable}
     (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (.Ok (), next))
     (step : Step) :
-    ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents [(.inl (.SendWritten nm count false,
+    ∃ told, TellsTcp codeOffsets s r' step (userCalls (TcpTop.callEvents [(.inl (.SendWritten nm count false,
         tcpWrittenOctets (TcpLayerTopInv.bufLaw p.storage.tcpLayer) conn.send_buffer count), .inl (.Taken, []))]))
       g told (.tcpWritten handle count (.Ok ())) := by
   obtain ⟨-, held, loan, rfl, octets, lent⟩ := written_taken stands positive fits ran

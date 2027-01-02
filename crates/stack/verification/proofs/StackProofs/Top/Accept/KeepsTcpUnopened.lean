@@ -24,14 +24,14 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es)
     (left : TcpTableAfter p.tcp set.tcp es calls set'.tcp es')
     (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False) set.tcp.host set'.tcp.host)
-    (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (events : r'.tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls)
     (unset : ∀ c ∈ calls, ∀ n setting data, c.1 ≠ .inl (.Set n setting, data))
     (over : ∀ {how} k nm, g.over k = some how → g.nm k = some nm →
       ConnectionNow o s r' nm fun _ log => OverAs how log)
     (shown : ShownReceivable o s g r')
     (ahead : ∀ k e nm, TcpNamed set k e → g.nm k = some nm →
       RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r'.tcpLog set'.tcp.host nm (g.shown k).length e.shown.val) :
-    TcpTableOf o s set' (g.reported (tcpHostEvents calls)) r' := by
+    TcpTableOf o s set' (g.reported (TcpTop.callEvents calls)) r' := by
   have at_ (row : U32) (e : sockets.TcpEntry) := tcpEntryAt_after (e := e) read left.read left.length
     (left.entry (UScalar.cast .Usize row))
   have named {k : sockets.TcpHandle} {e : sockets.TcpEntry} := tcpNamed_after (e := e) (at_ k.row)
@@ -43,7 +43,7 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
       unheld := table.unheld
       tcp := fun k _ now => by
         obtain ⟨e, was, rfl⟩ := named.1 now
-        exact (table.tcp k e was).reported left.epoch (tcpHostEvents calls)
+        exact (table.tcp k e was).reported left.epoch (TcpTop.callEvents calls)
       leaving := fun row _ now is => by
         obtain ⟨e, was, rfl⟩ := (at_ row _).1 now
         obtain ⟨x, mem, on, had⟩ := table.leaving row e was ((keeps _ _).1.symm.trans is)
@@ -59,7 +59,7 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
         rw [(keeps _ _).2.2.2.2.2.2.2.2.1]
         exact ahead k e nm was has
       runs := fun k nm has => by
-        rw [events, userCalls_append_tcpHostEvents]
+        rw [events, userCalls_append_callEvents]
         exact (table.runs k nm has).and_calls
           (noSetOn_hostCalls fun c mem n setting data is _ => unset c mem n setting data is) }
 
@@ -68,18 +68,18 @@ theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p 
     {m : PublicModel p} {step : Step} {tcpNow : Nat} {steps : List TcpLayerTopJoin.TcpSettleEv}
     {opens aborts : Usize → Prop} (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls)) (has : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (shown : StepOf call step)
     (tells : TellsOne codeOffsets s r
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
+      { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (toldIs : told = g) (udp : after.sockets.udp = before.sockets.udp)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
     (left : TcpTableAfter p.tcp before.sockets.tcp es calls after.sockets.tcp es')
     (unopened : ∀ c ∈ calls, ∃ slot, TcpUnopened (opensCall · = true) slot (aborts slot) c) :
     ProgramOf codeOffsets s after
-      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-        { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
-      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
+      (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls })
+        { tcpLog := steps, tcpEvents := TcpTop.callEvents calls } tcpNow)
+      (r.and { tcpLog := steps, tcpEvents := TcpTop.callEvents calls }) := by
   subst toldIs
   have quiet : ∀ c ∈ calls, NumbersWithin (fun _ => False) c.1 c.2 := fun c mem =>
     let ⟨_, unopened⟩ := unopened c mem
@@ -91,8 +91,8 @@ theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p 
   exact stands.keeps_tcp has shown tells clock udp ran.2.2 (.refl _) (stands.program.tcpTable.reported read left
     (stands.reached.tcpLive.heldBut_of ran quiet) rfl
     (fun c mem => let ⟨_, unopened⟩ := unopened c mem; unopened.not_set)
-    (fun _ _ over has => stands.over_after reached ran.grew rfl rfl over has)
-    (fun k => stands.shown_after reached ran.grew rfl rfl (k := k) (taken := [])
+    (fun _ _ over has => stands.over_after reached (ran.grew p.storage.tcpLayer) rfl rfl over has)
+    (fun k => stands.shown_after reached (ran.grew p.storage.tcpLayer) rfl rfl (k := k) (taken := [])
       (fun _ _ c mem => (quiet c mem).mono fun _ => False.elim)
       fun _ _ => gave_nothing fun _ _ _ _ mem => (unread _ _ _ _ mem).elim)
     fun k e nm named has => (stands.program.ahead k e nm named has).ran stands.tableFrom stands.holds ran

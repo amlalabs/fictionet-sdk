@@ -20,9 +20,7 @@ theorem PublicCall.tcpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran : PublicCall p before
     (before.withTcp next)).StepsSaw model := by
   rw [StackEffect.tcp_view_send_slice] at ran
-  obtain ⟨calls, named, done⟩ := public_tcp_send_slice_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨fun owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1,
-      reached.tcp.1.owned_of_send place⟩) ran
+  obtain ⟨calls, named, done⟩ := public_tcp_send_slice_calls (opens := fun _ => True) reached.tcp.1 ran
   exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.tcpSendSlice_steps

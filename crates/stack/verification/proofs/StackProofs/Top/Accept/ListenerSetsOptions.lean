@@ -91,7 +91,7 @@ theorem ListenerAlong.sets_options {here : Option sockets.TcpHandle} {left : Usi
       rw [mid_]; exact ⟨rfl, rfl, rfl⟩
     have events : userCalls (first.and later).tcpEvents = userCalls first.tcpEvents ++ userCalls later.tcpEvents := by
       obtain ⟨_, is⟩ := done.onward.events
-      rw [show (first.and later).tcpEvents = first.tcpEvents ++ later.tcpEvents from rfl, is, userCalls_append_tcpHostEvents]
+      rw [show (first.and later).tcpEvents = first.tcpEvents ++ later.tcpEvents from rfl, is, userCalls_append_callEvents]
     obtain ⟨_, later_⟩ := done.onward.events
     have is_ : next = g.follows h := by
       obtain ⟨found, row⟩ := tcp_row_of_returns table' h

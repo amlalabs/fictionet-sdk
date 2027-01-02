@@ -37,7 +37,7 @@ A NAME THE CODE DID NOT USE. `abort` calls TCP's ABORT "at a place", not the hos
 name, and `close` its CLOSE the same way. Where the place holds no row, or a closed or orphaned one,
   TCP refuses and no name was in play.
 TCP's history has only ABORT of a name, so the call stands there as ABORT of a name no row at the place
-has, answered "connection does not exist" (`tcpPlaceName`, PollPublicTcpLifecycleStreamRows.lean:
+has, answered "connection does not exist" (`tcpPlaceName`, PollTcpPlaceName.lean:
 generation 0, or 1 where the row's is 0). The generation is fixed by that definition, not by the run:
 any generation other than the row's gives the same host run. -/
 

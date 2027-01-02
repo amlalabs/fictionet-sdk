@@ -19,7 +19,7 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
     {buffers : sockets.layout.TcpBuffers} (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
     TellsCall o s (PublicCall.addTcp (p := p) (before := before) buffers answer next ran) := by
-  obtain ⟨_, _, _, calls, -, named, -⟩ := public_tcp_add_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+  obtain ⟨_, _, _, calls, -, named, -⟩ := public_tcp_add_calls p.storage.tcpLayer (mtu := 0#u32)
     p.storage.tcpMemory p.storage.tcpEntries ran
   refine tellsCall_tcp named @fun _ _ g _ steps step stands shown _ onRecord _ _ => ?_
   cases answer with

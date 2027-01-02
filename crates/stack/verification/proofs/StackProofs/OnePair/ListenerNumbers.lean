@@ -112,8 +112,8 @@ private theorem hands_up_of_received (stood : Stood codeOffsets s n before m g r
   obtain ⟨made, events, -⟩ := saw.madeCalls (Bool.eq_false_of_not_eq_true still) reached stood.with_.table
   have kept := there.crossed.tcp
   rw [follows.base, follows.tcpLog, follows.tcpEvents, events] at kept
-  have none_ : Machines.Calls.belows (tcpHostEvents made) = [] := by
-    simp [Machines.Calls.belows, tcpHostEvents, List.filterMap_flatMap, Machines.Calls.Ev.asBelow]
+  have none_ : Machines.Calls.belows (TcpTop.callEvents made) = [] := by
+    simp [Machines.Calls.belows, TcpTop.callEvents, List.filterMap_flatMap, Machines.Calls.Ev.asBelow]
   have few := TcpTop.heard_in_call reached.crossed.tcp.below kept nm
   rw [none_, List.countP_nil, Nat.le_zero, List.countP_eq_zero] at few
   exact few x inside (by simp [is, Heard])

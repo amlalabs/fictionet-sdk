@@ -93,7 +93,7 @@ theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
       rw [is] at aborted opens
       split at aborted
       next aborts =>
-        obtain ⟨_, -, ran⟩ := tcp_abort_before_open_calls (laws := p.storage.tcpLayer) (mtu := mtu)
+        obtain ⟨_, -, ran⟩ := tcp_abort_before_open_calls (mtu := mtu)
           (opens := fun _ => True) p.storage.tcpLayer.rows aborted
         obtain ⟨_, there⟩ := ran.1.related rel
         have closed := tcp_abort_before_open_left p.storage.tcpLayer stands

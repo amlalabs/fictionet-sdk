@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollTcpTableRan
-import TcpLayer.Top.Calls.HostAnswers
 
 /-! # The host call an ABORT at a place is -/
 
@@ -19,8 +18,10 @@ theorem tcpAbortAtCall_answered {host : Tcp TM B G C O} {now : U64} {at_ : Usize
       (ans = .Taken ∨ ∃ e, ans = .Refused e) := by
   unfold tcpAbortAtCall at asked
   obtain ⟨place, _, asked⟩ := Library.bind_ok_inv asked
-  obtain ⟨said, answered, asked⟩ := Library.bind_ok_inv asked
+  obtain ⟨said, _, asked⟩ := Library.bind_ok_inv asked
   obtain rfl := Library.ok_inj asked
-  exact ⟨_, _, by rw [← tcpPlaceName_at], TcpTop.host_call_abort_answer answered⟩
+  refine ⟨_, _, by rw [← tcpPlaceName_at], ?_⟩
+  unfold TcpEffect.abortSaid
+  split <;> simp
 
 end StackGlue.Poll

@@ -1,17 +1,18 @@
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
+import TcpLayer.Top.Calls.RanPlaces
+import TcpLayer.Top.Calls.ReadAnyMtu
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 /-! # `recv_slice` as the host's RECEIVE
 
 The table copies unread octets out of the row and consumes them there, in one lookup: a
-RECEIVE on the row itself (`TcpHostRan.received`), with no premise on the row's clock. When
-it gives no octet it makes no call. -/
+RECEIVE on the row itself (`TcpTop.CallsRan.of_read`). When it gives no octet it makes no call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
-open TcpLayerTopInv (RingWf bufLaw)
+open TcpLayerTopInv (bufLaw)
 
 set_option autoImplicit false
 
@@ -19,6 +20,9 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}
+  {events : List TcpLayerTopJoin.LayerEvSettle}
   {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {out written : Slice U8}
 
 variable (tcp) in
@@ -44,45 +48,26 @@ noncomputable def tcpReadIntoCalls (laws : TcpLayerTopInv.TcpStorageLaws tcp.fic
 
 /-- `read_into` makes the host calls `tcpReadIntoCalls` names. -/
 theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (ready : ∀ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → row.orphaned = false →
-          RingWf (bufLaw laws) row.recv_buffer)
+    (live : TcpTop.TcpRel tcp.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
     ∃ calls, tcpReadIntoCalls tcp laws ts at_ out = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   obtain ⟨said, host, read, last, _⟩ := tcp_read_into_outcome run
-  cases tcp_read_recv_at_outcome laws.rows (bufLaw laws) ready read with
-  | kept rows _ same nothing =>
-    obtain ⟨found, _, held, _⟩ := laws.rows.1 ts.host.rows at_
-    refine ⟨[], ?_, ?_, .inl (by rw [last]), ((StackEffect.Kept.read_into_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock⟩
-    · cases said with
-      | Err _ => simp only [tcpReadIntoCalls, read, held, Std.bind_ok]
-      | Ok given =>
-        obtain ⟨count, owes⟩ := given
-        obtain ⟨rfl, _⟩ := nothing.zero rfl
-        simp only [tcpReadIntoCalls, read, held, Std.bind_ok, ↓reduceIte]
-    · rw [last]
-      exact .rows (rows := rows) same (.nil _)
-  | took row row1 back first second _ count place owned _ counted some_ _ consumed =>
-    have held := rowsLawful_row_of_row_mut laws.rows place
-    have more : ¬ count = 0#usize := by
-      intro none_
-      rw [none_] at some_
-      exact absurd some_ (by decide)
-    have ran := TcpHostRan.received (laws := laws) (deviceMtu := mtu) (opens := opens) (now := ts.now)
-      (host := tcpAtMtu ts.host mtu) (nm := ⟨at_, row.generation⟩) (data := tcpNoOctets) place ⟨rfl, owned⟩ some_ (by omega) consumed (.nil _)
-    refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), ((StackEffect.Kept.read_into_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock⟩
-    simp only [tcpReadIntoCalls, read, held, Std.bind_ok, eq_false more, ↓reduceIte]
-
-theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (ready : ∀ row, layer.Rows.row
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → row.orphaned = false →
-          RingWf (bufLaw laws) row.recv_buffer)
-    (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-    TcpTableRan tcp laws mtu opens ts ts' := by
-  obtain ⟨_, _, named⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) ready run
-  exact named.ran
+  have atMtu := TcpTop.read_recv_at_any_mtu read mtu
+  have clock := ((StackEffect.Kept.read_into_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock
+  have kept := TcpTop.read_recv_at_keeps_mtu read
+  rw [← last] at atMtu kept
+  obtain ⟨_, _, place, _⟩ := laws.rows.1 ts.host.rows at_
+  cases said with
+  | Err _ => exact ⟨[], by simp only [tcpReadIntoCalls, read, place, Std.bind_ok], .unread atMtu nofun (.nil _), .inl kept, clock⟩
+  | Ok given =>
+    obtain ⟨count, _⟩ := given
+    by_cases none_ : count = 0#usize
+    · exact ⟨[], by simp only [tcpReadIntoCalls, read, place, Std.bind_ok, none_, ↓reduceIte],
+        .unread atMtu (fun _ _ is => by cases is; exact none_) (.nil _), .inl kept, clock⟩
+    · obtain ⟨_, held, ran⟩ := TcpTop.CallsRan.of_read live tcpNoOctets atMtu none_
+      dsimp only at held
+      exact ⟨_, by simp only [tcpReadIntoCalls, read, held, Std.bind_ok, none_, ↓reduceIte], ran, .inl kept, clock⟩
 
 variable (tcp) in
 /-- The host calls of `recv_slice`, read off its own path: none for a handle the table does not hold
@@ -99,12 +84,10 @@ noncomputable def tcpRecvSliceCalls (laws : TcpLayerTopInv.TcpStorageLaws tcp.fi
 
 /-- `recv_slice` makes the host calls `tcpRecvSliceCalls` names. -/
 theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → row.orphaned = false →
-          RingWf (bufLaw laws) row.recv_buffer)
+    (live : TcpTop.TcpRel tcp.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
     ∃ calls, tcpRecvSliceCalls tcp laws ts h out = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -118,7 +101,7 @@ theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.resul
     obtain ⟨_, has, run⟩ := Library.bind_ok_inv run
     split at run
     next yes =>
-      obtain ⟨calls, named, ran⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) (ready at_) run
+      obtain ⟨calls, named, ran⟩ := tcp_read_into_calls live run
       exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_true yes, ↓reduceIte, named], ran⟩
     next no =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -129,13 +112,10 @@ theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.resul
 
 /-- `recv_slice` makes one RECEIVE of the octets it gave, or none when it gave none. -/
 theorem public_tcp_recv_slice_ran {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}
-    (ready : ∀ at_ row, layer.Rows.row
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → row.orphaned = false →
-          RingWf (bufLaw laws) row.recv_buffer)
+    (live : TcpTop.TcpRel tcp.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
-    TcpTableRan tcp laws mtu opens ts ts' := by
-  obtain ⟨_, _, named⟩ := public_tcp_recv_slice_calls (laws := laws) (mtu := mtu) ready run
+    TcpTableRan tcp mtu opens ts ts' := by
+  obtain ⟨_, _, named⟩ := public_tcp_recv_slice_calls live run
   exact named.ran
 
 #print axioms public_tcp_recv_slice_calls

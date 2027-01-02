@@ -16,6 +16,15 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s : Tcp M Bf Rn Rw Ow} {place : Usize} {row row1 : conn.Conn Bf Rn}
   {back : Option (conn.Conn Bf Rn) → Rw}
 
+/-- Tables that read alike at every place hold the same rows. -/
+theorem RowsHeld.of_reads {rows : Rw}
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) : RowsHeld mem laws s rows :=
+  ⟨count, fun i r found => ⟨r, (reads i).symm.trans found, .refl r⟩,
+    fun i r found => ⟨r, (reads i).trans found, .refl r⟩⟩
+
 theorem RowsHeld.of_write
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (some row, back))
     (held : SendHeld (bufLaw laws) row row1) : RowsHeld mem laws s (back (some row1)) := by

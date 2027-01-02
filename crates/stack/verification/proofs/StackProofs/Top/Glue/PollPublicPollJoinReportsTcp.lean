@@ -41,24 +41,24 @@ theorem TcpReportsKept.written {entries : Slice sockets.TcpEntry} {back : Slice 
 theorem TcpReportsKept.pulled {now : U64} {notice : TcpNotice}
     (read : (TcpLayerTopInv.tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).pull before.host now = ok (.Up notice, after.host))
     (one : sockets.tcp.TcpSockets.pull_one p.tcp before now = ok (true, after)) :
-    TcpReportsKept before after (tcpHostEvents (pullCalls [.Up notice])) := by
+    TcpReportsKept before after (TcpTop.callEvents (pullCalls [.Up notice])) := by
   obtain ⟨_, _, pull, told⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (read.symm.trans pull)
   cases notice with
   | Report told' =>
     obtain ⟨_, _, lent, wrote⟩ := StackEffect.tcpSockets_keep_report_iff.mp told.2
     exact .written lent (congrArg (·.entries) wrote) (fun slot e _ => ⟨e.state, e.room, by
-      obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (tcpHostEvents (pullCalls [.Up (.Report told')])) e
-      rw [is]; exact is, .inl rfl⟩) (by simp [BringsMemory, tcpHostEvents, pullCalls])
+      obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (TcpTop.callEvents (pullCalls [.Up (.Report told')])) e
+      rw [is]; exact is, .inl rfl⟩) (by simp [BringsMemory, TcpTop.callEvents, pullCalls])
   | _ => exact (TcpReportsKept.of_entries (congrArg (·.entries) told.2)).silent (fun _ _ => rfl) (by
-      simp [BringsMemory, tcpHostEvents, pullCalls])
+      simp [BringsMemory, TcpTop.callEvents, pullCalls])
 
 /-- All the pulls of a poll. -/
 theorem TcpPullReportReads.reported {now : U64} {reads : List (TcpNotice × p.TcpTable)}
     (run : TcpPullReportReads p.tcp now before reads after) :
-    TcpReportsKept before after (tcpHostEvents (pullCalls (reads.map (fun r => .Up r.1) ++ [.Nothing]))) := by
+    TcpReportsKept before after (TcpTop.callEvents (pullCalls (reads.map (fun r => .Up r.1) ++ [.Nothing]))) := by
   induction run with
-  | last _ => exact (TcpReportsKept.of_entries rfl).silent (fun _ _ => rfl) (by simp [BringsMemory, tcpHostEvents, pullCalls])
+  | last _ => exact (TcpReportsKept.of_entries rfl).silent (fun _ _ => rfl) (by simp [BringsMemory, TcpTop.callEvents, pullCalls])
   | step read one _ ih => exact (TcpReportsKept.pulled read one).trans ih
 
 private theorem entry_of_leaving {slot : Usize} {es : Slice sockets.TcpEntry}
@@ -79,12 +79,12 @@ place. -/
 private theorem TcpReportsKept.settled {slot : Usize} {sizes} {did : Bool} (kept : TcpReportsKept before after [])
     (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true)
     (brought : ∀ memory, sizes = some memory → memory = StackEffect.noPlaces ∧ p.tcp.AT_OPEN = ok true) :
-    TcpReportsKept before after (tcpHostEvents (settleCalls [((slot, sizes), did)])) := by
+    TcpReportsKept before after (TcpTop.callEvents (settleCalls [((slot, sizes), did)])) := by
   intro old read
   obtain ⟨new, readNew, each, -, length⟩ := kept old read
   refine ⟨new, readNew, each, fun at_ memory brings => ?_, length⟩
   obtain ⟨rfl, is⟩ : at_ = slot ∧ some memory = sizes := by
-    simpa [BringsMemory, tcpHostEvents, settleCalls] using brings
+    simpa [BringsMemory, TcpTop.callEvents, settleCalls] using brings
   obtain ⟨rfl, whether⟩ := brought memory is.symm
   exact ⟨whether, StackEffect.noPlaces_bare, entry_of_leaving leaving read⟩
 
@@ -106,8 +106,8 @@ private theorem TcpReportsKept.freed {slot : Usize} {es : Slice sockets.TcpEntry
 
 /-- From `before` to `after` the host made settlements alone, and the entries hold what they tell. -/
 def OnlySettled (mtu : U32) (now : U64) (before after : p.TcpTable) : Prop :=
-  ∃ settled, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu (fun _ => True) now before.host
-    (settleCalls settled) after.host ∧ TcpReportsKept before after (tcpHostEvents (settleCalls settled))
+  ∃ settled, TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst mtu (fun _ => True) now before.host
+    (settleCalls settled) after.host ∧ TcpReportsKept before after (TcpTop.callEvents (settleCalls settled))
 
 private theorem OnlySettled.step {mtu : U32} {now : U64} {slot : Usize} {did : Bool} {mid : p.TcpTable} {memoryOf sizes}
     (rest : OnlySettled mtu now mid after) (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true)
@@ -164,11 +164,11 @@ the reports. -/
 theorem finish_egress_poll_ran (mtu : U32) {ss out : p.Sockets} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, out)) :
     out = { ss with tcp := out.tcp, udp := out.udp, arrived_changed := false } ∧ StackEffect.UdpSwept p.udp ss.udp out.udp ∧
-      ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu (fun _ => True)
+      ∃ calls, TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst mtu (fun _ => True)
         ss.tcp.now ss.tcp.host calls out.tcp.host ∧
-        (∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e) ∧
+        (∀ e ∈ TcpTop.callEvents calls, ¬ TcpUserEvent e) ∧
         (SocketsMarked ss ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → swept = true) ∧
-        TcpReportsKept ss.tcp out.tcp (tcpHostEvents calls) := by
+        TcpReportsKept ss.tcp out.tcp (TcpTop.callEvents calls) := by
   replace run := StackEffect.socketSet_finish_egress_poll_ran run
   obtain ⟨_, _, run, -, left, rfl⟩ := run
   unfold sockets.upper.SocketSet.finish_tcp_poll at run
@@ -199,7 +199,7 @@ theorem finish_egress_poll_ran (mtu : U32) {ss out : p.Sockets} {swept : Bool}
       obtain ⟨host, entries⟩ : ts.host = left.host ∧ ts.entries = left.entries := by
         rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
       refine ⟨_, host ▸ pulls.hostRan.trans settles, ?_, ?_, ?_⟩
-      · rw [tcpHostEvents, List.flatMap_append]
+      · rw [TcpTop.callEvents, List.flatMap_append]
         exact List.forall_mem_append.mpr ⟨pullCalls_no_user _, settleCalls_no_user _⟩
       · rintro ((mark | ⟨_, mark⟩) | ⟨call, here, report⟩)
         · simp [mark]
@@ -209,7 +209,7 @@ theorem finish_egress_poll_ran (mtu : U32) {ss out : p.Sockets} {swept : Bool}
           simp [some_, this]
         · obtain ⟨_, _, rfl⟩ := List.mem_map.mp here
           cases report
-      · rw [tcpHostEvents, List.flatMap_append]
+      · rw [TcpTop.callEvents, List.flatMap_append]
         have reports := swept.trans (.of_entries entries)
         rw [List.append_nil] at reports
         exact rooms.trans (read.reported.trans reports)

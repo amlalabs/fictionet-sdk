@@ -144,7 +144,7 @@ theorem add_tcp_fresh_memory {answer} (add : sockets.SocketSet.add_tcp tcp udp s
     (named : tcpAddCalls tcp ss.tcp buffers = ok calls) (is : ∀ h, answer = .Ok h ↔ fresh = some h) :
     FreshMemory tcp (some buffers) calls fresh := by
   obtain ⟨_, _, found, _, -, made, row, ⟨given, refused⟩, -⟩ :=
-    public_tcp_add_calls (laws := laws) (mtu := 0#u32) memory entries add
+    public_tcp_add_calls laws (mtu := 0#u32) memory entries add
   cases Library.ok_inj (named.symm.trans made)
   cases row with
   | none stays => exact ⟨nofun, fun gives h has => nomatch (stays gives).symm.trans (given h ((is h).mpr has))⟩

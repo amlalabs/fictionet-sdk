@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpNamedNumbered
-import StackProofs.Top.Glue.PollTcpHostRanNumbers
+import StackProofs.Top.Glue.PollTcpTableLiveHolders
+import TcpLayer.Top.Calls.RanHolders
 import StackProofs.Top.Glue.PollTcpSeated
 import TcpLayer.Top.Join.AbortTaken
 import TcpLayer.Top.Join.Unopened
@@ -24,7 +25,7 @@ local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
 theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamedNumbered p.tcp one)
     {who : fictionet_interface_streams.tcp.TcpName} {data : Slice U8} {octets : List U8}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one (pre ++ post) two)
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens one (pre ++ post) two)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2)
     (taken : (.inl (.Abort who, data), .inl (.Taken, octets)) ∈ pre)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
@@ -33,12 +34,13 @@ theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamed
   obtain ⟨first, rest, rfl⟩ := List.append_of_mem taken
   have calls := ran.1
   rw [List.append_assoc, List.cons_append] at calls
-  obtain ⟨_, _, _, before, _, abort, _⟩ := calls.at_call (by constructor <;> nofun)
-  obtain ⟨_, there⟩ := before.related rel
+  obtain ⟨_, _, _, _, before, there, step, -, -⟩ := calls.split rel
+  cases step with
+  | call _ _ abort =>
   obtain ⟨⟨_, _⟩, inner, abort⟩ := Library.bind_ok_inv abort
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj abort
   cases Sum.inl.inj said
-  obtain ⟨row, slot, open_, owned⟩ := TcpLayerTopJoin.abort_taken p.storage.tcpLayer (related_counted there) inner
+  obtain ⟨row, slot, open_, owned⟩ := TcpLayerTopJoin.abort_taken p.storage.tcpLayer (TcpTop.rows_counted there) inner
   obtain ⟨old, held, same⟩ := before.heldBut rel (fun c mem => quiet c (List.mem_append_left _ mem)) _ row slot id
   have number := (named es read _ e old here inUse held).generation
   cases opened : e.opened with
@@ -52,7 +54,7 @@ theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamed
 /-- After calls that give no name, the row of an entry that keeps no connection is unopened. -/
 theorem TcpTableLive.still_unopened (live : TcpTableLive p m one) (named : TcpNamedNumbered p.tcp one)
     (seated : TcpSeated p.tcp one) {slot : Usize} {mid : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    (before : TcpHostRan Mem p.storage.tcpLayer m.base.mtu opens one.now (tcpAtMtu one.host m.base.mtu) pre mid)
+    (before : TcpTop.CallsRan Mem m.base.mtu opens one.now (tcpAtMtu one.host m.base.mtu) pre mid)
     (unnamed : ∀ c ∈ pre, ∀ who octets, c.2 ≠ .inl (.Named who, octets))
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
     (here : es[slot]? = some e) (inUse : e.state = .Named) (unopened : e.opened = none) :
@@ -67,12 +69,15 @@ theorem TcpTableLive.still_unopened (live : TcpTableLive p m one) (named : TcpNa
 /-- So the settlement at the end of such calls lets it go. -/
 theorem TcpTableLive.settled_unopened (live : TcpTableLive p m one) (named : TcpNamedNumbered p.tcp one)
     (seated : TcpSeated p.tcp one) {slot : Usize} {settled : Bool}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens one
       (pre ++ [(.inr (.inl (slot, none)), .inr (.inl settled))]) two)
     (unnamed : ∀ c ∈ pre, ∀ who octets, c.2 ≠ .inl (.Named who, octets))
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
     (here : es[slot]? = some e) (inUse : e.state = .Named) (unopened : e.opened = none) : settled = true := by
-  obtain ⟨_, _, _, before, -, settle, -⟩ := ran.1.at_call (by constructor <;> nofun)
+  obtain ⟨_, _, rel⟩ := id live
+  obtain ⟨_, _, _, _, before, -, step, -, -⟩ := ran.1.split rel
+  cases step with
+  | call _ _ settle =>
   obtain ⟨⟨_, _⟩, inner, settle⟩ := Library.bind_ok_inv settle
   obtain ⟨said, -⟩ := Library.ok_pair_inj settle
   cases Sum.inl.inj (Sum.inr.inj said)

@@ -53,7 +53,7 @@ private theorem Filled.events {told : Program} {later : Records}
     (filled : Filled s n i began r step mid last g more listener kept told later) :
     userCalls (more.and later).tcpEvents = userCalls more.tcpEvents ++ userCalls later.tcpEvents := by
   obtain ⟨_, is⟩ := filled.onward.events
-  rw [show (more.and later).tcpEvents = more.tcpEvents ++ later.tcpEvents from rfl, is, userCalls_append_tcpHostEvents]
+  rw [show (more.and later).tcpEvents = more.tcpEvents ++ later.tcpEvents from rfl, is, userCalls_append_callEvents]
 
 /-- What `accept` told, and what it was made of. -/
 structure Accepted (s : Settings) (n : Nat) (i : p.Iface) (began g : Program) (r : Records) (step : Step) (ss last : p.Sockets)

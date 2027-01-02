@@ -3,7 +3,8 @@ import StackProofs.Lemmas.SidesAnswered
 import LinkLayer.Top.Form.Agree
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollAppliedHeld
-import StackProofs.Top.Glue.PollTcpHostRan
+import StackProofs.Top.Glue.PollTcpAtMtu
+import TcpLayer.Top.Calls.CallsRan
 import StackProofs.Top.Glue.PollNetTraceLeftOnly
 import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState

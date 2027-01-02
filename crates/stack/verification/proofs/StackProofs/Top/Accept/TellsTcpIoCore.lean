@@ -285,7 +285,7 @@ theorem StandsWith.read_size (stands : StandsWith codeOffsets s n before m g r) 
 /-- `userCalls` of a single in-place TCP host call. -/
 theorem userCalls_single_inl (call : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (answer : fictionet_interface_streams.tcp.TcpHostAnswer) (out : List U8) :
-    userCalls (tcpHostEvents [(.inl (call, data), .inl (answer, out))]) =
+    userCalls (TcpTop.callEvents [(.inl (call, data), .inl (answer, out))]) =
       [userCallOf call data answer out] := rfl
 
 end StackAccept

@@ -19,8 +19,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {stack : stackOn! lm im}
 
-variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {mtu : U32} {opens : Usize → Prop}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -37,7 +36,7 @@ theorem tcp_open_active_once_calls {ts ts' : TcpSocks} {at_ : Usize}
     (set : ts.host.device_mtu = mtu)
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu) :
     ∃ calls, tcpAskOpenCalls tcp ts (activeOpen at_ ends) = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
+      TcpTableRanCalls tcp mtu opens ts calls ts' :=
   tcp_ask_open_calls (fun _ kept called => .of_open_active (kept.trans set) v6 asked called)
     (StackEffect.tcpSockets_open_active_once_ran run)
 
@@ -74,19 +73,19 @@ private theorem tcp_retry_ephemeral_calls {at_ : Usize} (asked : opens at_)
     (ran : EphemeralTries tcp at_ ts ends tries result ts') (set : ts.host.device_mtu = mtu)
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu) :
     ∃ calls, tcpRetryEphemeralCalls tcp ts at_ ends tries = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   induction ran with
   | over counted done =>
     refine ⟨[], ?_, .refl _⟩
     unfold tcpRetryEphemeralCalls
     simp only [counted, Std.bind_ok, eq_false done, ↓reduceIte]
   | last counted less drawn add opened free =>
-    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) asked opened set v6
+    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls asked opened set v6
     refine ⟨first, ?_, ran⟩
     unfold tcpRetryEphemeralCalls
     simp only [counted, Std.bind_ok, eq_true less, ↓reduceIte, drawn, add, named, opened, free, Bool.false_eq_true]
   | more counted less drawn add opened _ ih =>
-    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) asked opened set v6
+    obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls asked opened set v6
     obtain ⟨rest, restNamed, ran2⟩ := ih (ran.ran.mtu_set set) v6
     refine ⟨first ++ rest, ?_, ran.trans ran2⟩
     unfold tcpRetryEphemeralCalls
@@ -111,12 +110,12 @@ private theorem tcp_open_active_calls {ts ts' : TcpSocks} {at_ : Usize}
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu)
     (run : sockets.tcp_calls.TcpSockets.open_active tcp ts at_ ends drawn = ok (result, ts')) :
     ∃ calls, tcpOpenActiveCalls tcp ts at_ ends drawn = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   obtain ⟨_, _, once, rest⟩ := StackEffect.tcpSockets_open_active_ran run
-  obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls (laws := laws) asked once set v6
+  obtain ⟨first, named, ran⟩ := tcp_open_active_once_calls asked once set v6
   rcases rest with ⟨no, rfl, rfl⟩ | ⟨rfl, rfl, tries⟩
   · exact ⟨first, by simp only [tcpOpenActiveCalls, named, once, Std.bind_ok, no, Bool.false_eq_true, ↓reduceIte], ran⟩
-  · obtain ⟨rest, restNamed, ran2⟩ := tcp_retry_ephemeral_calls (laws := laws) asked tries (ran.ran.mtu_set set) v6
+  · obtain ⟨rest, restNamed, ran2⟩ := tcp_retry_ephemeral_calls asked tries (ran.ran.mtu_set set) v6
     exact ⟨first ++ rest, by simp only [tcpOpenActiveCalls, named, once, Std.bind_ok, tcpEndsTaken, Bool.and_self,
       ↓reduceIte, restNamed], ran.trans ran2⟩
 
@@ -186,7 +185,7 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
     (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote endpoint = ok (result, ts', i')) :
     ∃ calls, tcpConnectCalls tcp ts h i.cx i.stack remote endpoint = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+      TcpTableRanCalls tcp mtu opens ts calls ts' := by
   have kept := tcp_connect_keeps_device_mtu run
   cases StackEffect.tcpSockets_connect_ran run with
   | stale row => exact ⟨[], by simp only [tcpConnectCalls, row, Std.bind_ok], .refl _⟩
@@ -199,7 +198,7 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
       ended =>
     obtain ⟨first, firstNamed, ran1⟩ : ∃ first,
         (if tcpConnectAborts state then tcpAbortBeforeOpenCalls tcp ts at_ else ok []) = ok first ∧
-          TcpTableRanCalls tcp laws mtu opens ts first mid := by
+          TcpTableRanCalls tcp mtu opens ts first mid := by
       cases aborts : tcpConnectAborts state <;> rw [aborts] at aborted
       · cases Library.ok_inj aborted
         exact ⟨[], rfl, .refl _⟩
@@ -207,17 +206,17 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
     have set : host.device_mtu = mtu := by
       cases Library.ok_inj wide
       exact kept.trans device
-    have widened : TcpTableRanCalls tcp laws mtu opens mid [] { mid with host } := by
+    have widened : TcpTableRanCalls tcp mtu opens mid [] { mid with host } := by
       cases Library.ok_inj wide
       exact ⟨.nil _, .inr set, rfl⟩
     have v6 (a) (there : remote.address = .V6 a) : TcpProtoSpec.HostCalls.tcpV6Device mtu :=
       .inr (device ▸ tcp_active_ends_v6 chosen a there)
-    obtain ⟨second, secondNamed, ran2⟩ := tcp_open_active_calls (laws := laws) (asked at_ row) set v6 open_
+    obtain ⟨second, secondNamed, ran2⟩ := tcp_open_active_calls (asked at_ row) set v6 open_
     have ran := (ran1.trans widened).trans ran2
     rw [List.append_nil] at ran
     cases opened with
     | Ok nm =>
-      obtain ⟨rest, restNamed, ran3⟩ := tcp_finish_open_calls (laws := laws) (mtu := mtu) ended.2
+      obtain ⟨rest, restNamed, ran3⟩ := tcp_finish_open_calls (mtu := mtu) ended.2
       exact ⟨first ++ second ++ rest, by simp only [tcpConnectCalls, row, Std.bind_ok, read, from_, ↓reduceIte, chosen,
         core.result.Result.Insts.CoreOpsTry.branch, port_, firstNamed, aborted,
         iface.context.Context.impl.device_ip_mtu, wide, secondNamed, open_,

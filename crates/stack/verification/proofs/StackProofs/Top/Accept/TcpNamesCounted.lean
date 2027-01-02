@@ -49,20 +49,20 @@ theorem gotNames_append (a b : List LayerEvSettle) :
 theorem NamesUsed.and (used : NamesUsed r) (more : Records) : NamesUsed (r.and more) :=
   Nat.le_trans used (gotNames_append _ _)
 
-private theorem names_of_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (opened : NamedByOpens calls) :
-    (tcpHostEvents calls).countP namedAnswer ≤ (userCalls (tcpHostEvents calls)).countP UserCall.gotName := by
+private theorem names_of_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (opened : TcpTop.NamedByOpens calls) :
+    (TcpTop.callEvents calls).countP namedAnswer ≤ (userCalls (TcpTop.callEvents calls)).countP UserCall.gotName := by
   induction calls with
   | nil => exact Nat.le_refl _
   | cons c calls ih =>
     have ih := ih fun _ _ _ later => opened _ _ _ (List.mem_cons_of_mem _ later)
     obtain ⟨question, answer⟩ := c
-    change (.above (.call question) :: .up (.answer answer) :: tcpHostEvents calls).countP namedAnswer ≤ _
+    change (.above (.call question) :: .up (.answer answer) :: TcpTop.callEvents calls).countP namedAnswer ≤ _
     rw [List.countP_cons_of_neg Bool.false_ne_true]
     by_cases named : namedAnswer (.up (.answer answer)) = true
     · obtain ⟨nm, out, rfl⟩ : ∃ nm out, answer = .inl (.Named nm, out) := by
         unfold namedAnswer at named; split at named <;> grind
       obtain ⟨call, data, rfl, opens⟩ := opened _ _ _ (List.mem_cons_self ..)
-      rw [userCalls_tcpHostEvents_cons_inl, List.countP_cons_of_pos named, List.countP_cons_of_pos]
+      rw [userCalls_callEvents_cons_inl, List.countP_cons_of_pos named, List.countP_cons_of_pos]
       · exact Nat.succ_le_succ ih
       · cases call <;> first | rfl | cases opens
     · rw [List.countP_cons_of_neg named]
@@ -99,11 +99,11 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
   cases saw with
   | nothing | receiveLimit => exact quiet rfl
   | tcp _ calls _ steps _ _ _ _ _ ran =>
-    have is : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls :=
+    have is : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = TcpTop.callEvents calls :=
       congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)
     unfold NamesCounted
-    rw [show (r.and (recordsSeen (tcpRanSeen steps calls) items)).tcpEvents = r.tcpEvents ++ tcpHostEvents calls from
-      congrArg (r.tcpEvents ++ ·) is, userCalls_append_tcpHostEvents, List.countP_append, List.countP_append]
+    rw [show (r.and (recordsSeen (tcpRanSeen steps calls) items)).tcpEvents = r.tcpEvents ++ TcpTop.callEvents calls from
+      congrArg (r.tcpEvents ++ ·) is, userCalls_append_callEvents, List.countP_append, List.countP_append]
     exact Nat.add_le_add counted (names_of_calls ran.1.named_by_opens)
   | poll _ polls => exact quiet (by cases call <;> first | exact told_ | cases polls)
   | taken => exact quiet told_

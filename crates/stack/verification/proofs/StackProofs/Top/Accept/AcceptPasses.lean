@@ -23,7 +23,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {i : p.Iface} {ss₀ ss la
 
 theorem OpenedSince.later {nm : fictionet_interface_streams.tcp.TcpName} (opened : OpenedSince r now nm) (more : Records) :
     OpenedSince (r.and more) now nm :=
-  ⟨opened.1, named_append opened.2⟩
+  ⟨opened.1, TcpLayerTopJoin.named_append opened.2⟩
 
 /-- The socket has its row, and reads as at `ss₀`; or it listened since, with a connection that was opened since `r`. -/
 def Walked (r : Records) (ss₀ ss : p.Sockets) (g₀ g : Program) (more : Records) (h : sockets.TcpHandle) : Prop :=
@@ -172,7 +172,7 @@ theorem ListenerAlong.passes (start : ListenerAlong s n i began r step ss₀ g�
       by_cases on : k = h ∧ listened = .Ok ()
       · obtain ⟨rfl, rfl⟩ := on
         obtain ⟨listens, nm, named, ⟨new, is⟩⟩ := opened rfl
-        exact .inr ⟨⟨_, listens⟩, nm, named, fun old => new (named_append old), is⟩
+        exact .inr ⟨⟨_, listens⟩, nm, named, fun old => new (TcpLayerTopJoin.named_append old), is⟩
       · exact (walked k (tcps₁ ▸ has)).onward onward₁ (tcps₁ ▸ has) on
     obtain ⟨on, told, later₂, passed, rest, ready, done⟩ :=
       ih along₁ (tcps₁.trans same) walked₁ fun k is => stood₁.with_.table.tagged.next_of (is ▸ follows)
@@ -196,7 +196,7 @@ theorem ListenerAlong.passes (start : ListenerAlong s n i began r step ss₀ g�
       obtain ⟨apart, apart_⟩ := List.forall_mem_cons.mp apart
       have events : userCalls (later₁.and later₂).tcpEvents = userCalls later₁.tcpEvents ++ userCalls later₂.tcpEvents := by
         obtain ⟨_, is⟩ := onward₂.events
-        rw [show (later₁.and later₂).tcpEvents = later₁.tcpEvents ++ later₂.tcpEvents from rfl, is, userCalls_append_tcpHostEvents]
+        rw [show (later₁.and later₂).tcpEvents = later₁.tcpEvents ++ later₂.tcpEvents from rfl, is, userCalls_append_callEvents]
       rw [← Records.and_and (r := more)] at onward end_ ⊢
       rw [events]
       obtain ⟨closed, e, kind, no⟩ := with₀.closed_shows (minted h rfl) still.2.2

@@ -126,7 +126,7 @@ theorem tcpAddCalls_set_nothing (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictio
     (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp) {buffers answer}
     (add : sockets.SocketSet.add_tcp tcp udp ss buffers = ok (answer, after)) : SetsNothing (tcpAddCalls tcp ss.tcp buffers) := by
   intro _ named c mem nm setting data is
-  obtain ⟨_, _, _, _, -, made, row, -⟩ := public_tcp_add_calls (laws := laws) (mtu := 0#u32) memory entries add
+  obtain ⟨_, _, _, _, -, made, row, -⟩ := public_tcp_add_calls laws (mtu := 0#u32) memory entries add
   cases Library.ok_inj (named.symm.trans made)
   cases row with
   | none => cases mem
@@ -208,12 +208,12 @@ private theorem PublicCall.TcpCallsOf.sets_kept (has : call.TcpCallsOf calls)
 theorem PublicReached.set_held (reached : PublicReached p before m) (kept : PublicTcpTableKept p before.sockets.tcp)
     (has : call.TcpCallsOf calls) {nm : TcpName} {setting data answer}
     (set : (.inl (.Set nm setting, data), answer) ∈ calls) :
-    ∃ row, TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host nm.row row ∧
-      HeldFor (some nm.generation) row := by
+    TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host nm := by
   obtain ⟨-, es, e, read, here, inUse, opened⟩ := (has.sets_kept kept).kept _ set _ _ _ rfl
   have kept := reached.tcpTableKept kept call
   obtain ⟨row, slot⟩ := kept.seated.row es read _ e here
-  exact ⟨row, slot, opened ▸ kept.named es read _ e row here inUse slot⟩
+  have held : HeldFor (some nm.generation) row := opened ▸ kept.named es read _ e row here inUse slot
+  exact ⟨fun zero => held.numbered (congrArg some zero), row, slot.choose_spec.2.2, held.generation, held.owned⟩
 
 /-- **A SET a call made is on a connection TCP's log names after the call**, and is of an option. -/
 theorem PublicReached.set_named (reached : PublicReached p before m)
@@ -222,9 +222,8 @@ theorem PublicReached.set_named (reached : PublicReached p before m)
     (set : (.inl (.Set nm setting, data), answer) ∈ calls) :
     OfOptions setting ∧ tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project next.tcpLog)) := by
   obtain ⟨other, -⟩ := (has.sets_kept kept).kept _ set _ _ _ rfl
-  obtain ⟨row, slot, held⟩ := reached.set_held kept has set
-  exact ⟨other, TcpTop.row_named reached'.tcp.1 slot.choose_spec.2.2 held.generation
-    fun zero => held.numbered (congrArg some zero)⟩
+  obtain ⟨numbered, _, read, same, -⟩ := reached.set_held kept has set
+  exact ⟨other, TcpTop.row_named reached'.tcp.1 read same numbered⟩
 
 /-- **After a SET of a call come only SETs.** -/
 theorem PublicCall.TcpCallsOf.sets_last (has : call.TcpCallsOf calls) (kept : PublicTcpTableKept p before.sockets.tcp) :

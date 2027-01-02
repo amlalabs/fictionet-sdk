@@ -22,19 +22,19 @@ theorem ListenerStep.reached (step : ListenerStep p.tcp p.udp known state.socket
     ∃ next seen, PublicStepValid p state (· = []) (· = []) m next seen ∧ PublicReached p (state.withSockets after) next := by
   have grew {larger table : p.TcpTable} {more : Bool} {opens : Usize → Prop} {calls}
       (grown : StackEffect.TcpTableGrown p.tcp state.sockets.tcp larger more)
-      (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens larger calls table) :
+      (ran : TcpTableRanCalls p.tcp m.base.mtu opens larger calls table) :
       ∃ next seen, PublicStepValid p state (· = []) (· = []) m next seen ∧ PublicReached p (state.withTcp table) next :=
     let ⟨_, _, _, _, _, valid, there⟩ :=
       tcpRanOn_made (onDevice := (· = [])) (onIp := (· = [])) (iface := state.ifaceState) reached.lower rfl reached grown ran.1 ran.2.1 rfl
     ⟨_, _, valid, there⟩
   have ran {table : p.TcpTable} {opens : Usize → Prop} {calls}
-      (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens state.sockets.tcp calls table) :=
+      (ran : TcpTableRanCalls p.tcp m.base.mtu opens state.sockets.tcp calls table) :=
     grew (.same p.storage.tcpLayer.rows _) ran
   cases step with
   | next _ run => exact ⟨m, [], .nothing rfl rfl, reached.tcpFacade (by rw [set_next_only run])⟩
   | add run =>
     obtain ⟨_, _, _, _, grown, -, -, -, done⟩ :=
-      public_tcp_add_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpMemory p.storage.tcpEntries run
+      public_tcp_add_calls p.storage.tcpLayer (mtu := m.base.mtu) p.storage.tcpMemory p.storage.tcpEntries run
     rw [tcp_add_only run]
     exact grew grown done
   | setOptions _ run =>

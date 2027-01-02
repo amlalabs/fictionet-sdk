@@ -1,6 +1,6 @@
 import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollTcpHostRanRelated
+import TcpLayer.Top.Calls.RanRecord
 import StackProofs.Top.Glue.PollTcpTableRanGiveBack
 import StackProofs.Top.Glue.PollTcpTableRanPull
 import TcpLayer.Top.Calls.PullsEnd
@@ -33,7 +33,7 @@ theorem PublicReached.tcpLive {before : p.State} {m : PublicModel p} (reached : 
 variable {m : PublicModel p} {one two : p.TcpTable}
 
 theorem TcpTableLive.hostRan (live : TcpTableLive p m one) {opens : Usize → Prop} {now : U64}
-    (ran : ∃ calls, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.mtu opens now
+    (ran : ∃ calls, TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu opens now
       (tcpAtMtu one.host m.base.mtu) calls (tcpAtMtu two.host m.base.mtu)) : TcpTableLive p m two := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨_, calls⟩ := ran
@@ -41,7 +41,7 @@ theorem TcpTableLive.hostRan (live : TcpTableLive p m one) {opens : Usize → Pr
   exact ⟨_, _, after⟩
 
 theorem TcpTableLive.ran (live : TcpTableLive p m one) {opens : Usize → Prop}
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens one two) : TcpTableLive p m two :=
+    (ran : TcpTableRan p.tcp m.base.mtu opens one two) : TcpTableLive p m two :=
   live.hostRan ran.1
 
 /-- The same table, or one that differs beside the host. -/
@@ -146,7 +146,7 @@ theorem TcpTableLive.give_back (live : TcpTableLive p m one) (at_ : Usize) :
 theorem TcpTableLive.settle (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ settled next, StackEffect.TcpSettled p.tcp one.host at_ settled next := by
   obtain ⟨mid, back⟩ := live.give_back at_
-  obtain ⟨_, -, calls⟩ := back.calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => True)
+  obtain ⟨_, -, calls⟩ := back.calls (mtu := m.base.mtu) (opens := fun _ => True)
     p.storage.tcpMemory trivial
   obtain ⟨_, _, run⟩ := returns_at_own_mtu (mtu := m.base.mtu)
     (TcpTop.settleWith_any_mtu (memoryOf := fun _ => none) at_ none) (by

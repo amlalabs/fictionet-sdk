@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TellsOne
 import StackProofs.Top.Glue.PollNetTraceSawOne
-import StackProofs.Top.Glue.PollTcpHostRanAnswered
+import TcpLayer.Top.Calls.RanAnswered
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 import TcpLayer.Top.Calls.OpenedNames
 
@@ -76,11 +76,11 @@ private theorem TellsOne.listening {step : Step} (tells : TellsOne o s r more g 
 private theorem answered_of_listen {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
     {call : PublicCall p before after} (saw : call.Saw m next seen)
     (which : ∃ h at_ answer, shownBy call = .tcpListen h at_ answer) : TcpTop.CallsAnswered (recordsSeen seen items).tcpEvents := by
-  obtain ⟨calls, has, answered⟩ : ∃ calls, call.TcpCallsOf calls ∧ TcpTop.CallsAnswered (tcpHostEvents calls) := by
+  obtain ⟨calls, has, answered⟩ : ∃ calls, call.TcpCallsOf calls ∧ TcpTop.CallsAnswered (TcpTop.callEvents calls) := by
     cases call with
     | listen _ _ _ _ _ ran =>
       rw [StackEffect.tcp_view_listen] at ran
-      obtain ⟨calls, has, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+      obtain ⟨calls, has, made⟩ := public_tcp_listen_calls (mtu := 0#u32)
         (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
       exact ⟨calls, has, made.1.answered⟩
     | _ => obtain ⟨_, _, _, is⟩ := which; cases is

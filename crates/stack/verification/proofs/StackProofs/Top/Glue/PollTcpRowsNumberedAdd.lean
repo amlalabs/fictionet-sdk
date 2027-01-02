@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollTcpHostRanNumbers
+import StackProofs.Top.Glue.PollTcpTableLiveHolders
+import TcpLayer.Top.Calls.RanHolders
 import StackProofs.Top.Glue.PollTcpNewEntry
 import StackProofs.Top.Glue.PollTcpTableGrown
 import StackProofs.Top.Glue.PollTcpTableRanAdd
@@ -55,7 +56,7 @@ theorem TcpTableLive.numbered_add_tcp (live : TcpTableLive p m ss.tcp) (numbered
     public_tcp_add_entries laws memory entriesLaw numbered.seated.sized run
   have live := live.grown grown
   have numbered := numbered.grown laws entriesLaw grown
-  obtain ⟨calls, ran⟩ := TcpRowGiven.calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) memory given
+  obtain ⟨calls, ran⟩ := TcpRowGiven.calls (mtu := m.base.mtu) memory given
   have free := numbered.free.keep entriesLaw (opens := fun _ => False) (given.numbers laws memory)
     (.of_entries given.entries) fun _ no => no.elim
   have named := numbered.named.step (live.heldBut ran.ran) (fun es read => TcpOpenedKept.refl larger es (given.entries ▸ read))

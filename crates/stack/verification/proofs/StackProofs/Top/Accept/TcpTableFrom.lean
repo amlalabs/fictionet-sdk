@@ -39,7 +39,7 @@ theorem TcpTableFrom.grown (from_ : TcpTableFrom p s r one) {more : Bool}
 
 theorem TcpTableFrom.ran (from_ : TcpTableFrom p s r one) (holds : HoldsSettings s m) {opens : Usize → Prop}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one calls two) : TcpTableFrom p s r two := by
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens one calls two) : TcpTableFrom p s r two := by
   obtain ⟨_, _, rel⟩ := from_
   obtain ⟨_, after⟩ := (ran_at holds ran).related rel
   exact ⟨_, _, List.append_assoc .. ▸ after⟩

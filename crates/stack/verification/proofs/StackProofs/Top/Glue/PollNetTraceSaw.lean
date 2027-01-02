@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
-import StackProofs.Top.Glue.PollTcpHostRanAnswered
+import TcpLayer.Top.Calls.RanAnswered
 import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
@@ -121,11 +121,11 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   | tcp {before after : p.State} (call : PublicCall p before after)
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
-      (model : PublicModel p) (onRecord : CallsOnRecord model.tcpLog calls steps)
+      (model : PublicModel p) (onRecord : TcpTop.CallsOnRecord model.tcpLog calls steps)
       (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
       {larger : p.TcpTable} {more : Bool} (grown : StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more)
       {opens : Usize → Prop}
-      (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens larger calls after.sockets.tcp)
+      (ran : TcpTableRanCalls p.tcp model.base.mtu opens larger calls after.sockets.tcp)
       (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host steps) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
   /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
@@ -186,7 +186,7 @@ theorem PublicCall.StepsSaw.tcpRanOn {larger next : p.TcpTable} {more : Bool} {i
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     (named : call.TcpCallsOf calls) (grown : StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens larger calls next)
+    (ran : TcpTableRanCalls p.tcp model.base.mtu opens larger calls next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
   let ⟨steps, quiet, onRecord, timed, texts, valid, after⟩ :=
@@ -198,7 +198,7 @@ theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p befo
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls
+    (ran : TcpTableRanCalls p.tcp model.base.mtu opens before.sockets.tcp calls
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=

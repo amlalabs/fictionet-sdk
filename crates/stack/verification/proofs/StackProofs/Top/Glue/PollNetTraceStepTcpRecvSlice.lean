@@ -20,8 +20,7 @@ theorem PublicCall.tcpRecvSlice_steps {p : PublicProfile} {before : p.State} {mo
     (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran : PublicCall p
       before (before.withTcp next)).StepsSaw model := by
   rw [StackEffect.tcp_view_recv_slice] at ran
-  obtain ⟨calls, named, done⟩ := public_tcp_recv_slice_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (fun _ _ place owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).2.1) ran
+  obtain ⟨calls, named, done⟩ := public_tcp_recv_slice_calls (opens := fun _ => True) reached.tcp.1 ran
   exact .tcpRan rfl reached named done
 
 #print axioms PublicCall.tcpRecvSlice_steps

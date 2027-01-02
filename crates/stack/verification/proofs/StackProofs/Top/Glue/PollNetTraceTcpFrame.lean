@@ -1,11 +1,11 @@
 import StackProofs.Top.Glue.PollNetTraceTcpGrown
-import StackProofs.Top.Glue.PollTcpHostRanRelated
+import TcpLayer.Top.Calls.RanRecord
 import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # Calls that reach the TCP layer
 
 A call on the TCP table is, for the layer, a list of host calls with their answers
-(`TcpHostRan`). `PublicCall.Steps.tcpRan` gives the reached state after it:
+(`TcpTop.CallsRan`). `PublicCall.Steps.tcpRan` gives the reached state after it:
 the TCP history goes on by exactly those calls, and the other layers stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -19,14 +19,14 @@ namespace StackGlue.Poll
 /-- A host call crosses nothing below TCP. -/
 private theorem lifted_app_events (calls : List (TcpSettleCall × TcpSettleAnswer)) {Ab' Rq' Ur' Rf' Q' A' : Type}
     (fa : _ → Ab') (fr : _ → Rq') (fu : _ → Ur') (ff : _ → Rf') (fq : TcpSettleCall → Q') (fx : TcpSettleAnswer → A') :
-    came ((tcpHostEvents calls).map (Ev.lift fa fr fu ff fq fx)) = [] ∧
-      downs ((tcpHostEvents calls).map (Ev.lift fa fr fu ff fq fx)) = [] := by
+    came ((TcpTop.callEvents calls).map (Ev.lift fa fr fu ff fq fx)) = [] ∧
+      downs ((TcpTop.callEvents calls).map (Ev.lift fa fr fu ff fq fx)) = [] := by
   induction calls with
   | nil => exact ⟨rfl, rfl⟩
   | cons head rest ih => exact ih
 
 private theorem app_events_below (calls : List (TcpSettleCall × TcpSettleAnswer)) :
-    arrivals (tcpHostEvents calls) = [] ∧ faileds (tcpHostEvents calls) = [] := by
+    arrivals (TcpTop.callEvents calls) = [] ∧ faileds (TcpTop.callEvents calls) = [] := by
   induction calls with
   | nil => exact ⟨rfl, rfl⟩
   | cons head rest ih => exact ih
@@ -36,7 +36,7 @@ variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 /-- What the calls show. -/
 def tcpRanSeen (steps : List TcpLayerTopJoin.TcpSettleEv) (calls : List (TcpSettleCall × TcpSettleAnswer)) :
     List (PublicObservation p) :=
-  steps.map .tcpStep ++ (tcpHostEvents calls).map .tcp
+  steps.map .tcpStep ++ (TcpTop.callEvents calls).map .tcp
 
 section Seen
 
@@ -45,7 +45,7 @@ open PublicObservation
 variable (steps : List TcpLayerTopJoin.TcpSettleEv) (calls : List (TcpSettleCall × TcpSettleAnswer))
 
 private theorem seen_tcp : tcpSteps (tcpRanSeen (p := p) steps calls) = steps ∧
-    tcps (tcpRanSeen (p := p) steps calls) = tcpHostEvents calls := by
+    tcps (tcpRanSeen (p := p) steps calls) = TcpTop.callEvents calls := by
   constructor <;> simp [tcpRanSeen, tcpSteps, tcps, List.filterMap_map]
 
 private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] ∧
@@ -62,7 +62,7 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
 theorem tcpRanSeen_tcpSteps : tcpSteps (tcpRanSeen (p := p) steps calls) = steps := (seen_tcp steps calls).1
 
 /-- TCP's events are the host calls with their answers. -/
-theorem tcpRanSeen_tcps : tcps (tcpRanSeen (p := p) steps calls) = tcpHostEvents calls := (seen_tcp steps calls).2
+theorem tcpRanSeen_tcps : tcps (tcpRanSeen (p := p) steps calls) = TcpTop.callEvents calls := (seen_tcp steps calls).2
 
 /-- Neither Link's nor IP's log has a step in it. -/
 theorem tcpRanSeen_lower :
@@ -80,7 +80,7 @@ end Seen
 /-- The model after the host calls `calls`, with the steps `steps` of TCP's own log. -/
 abbrev PublicModel.tcpRan (model : PublicModel p) (steps : List TcpLayerTopJoin.TcpSettleEv)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) : PublicModel p :=
-  { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }
+  { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ TcpTop.callEvents calls }
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU: the step it made. The table may grow before them (`larger`). The interface may change where the model does not read it.
@@ -90,11 +90,11 @@ theorem tcpRanOn_made {larger next : p.TcpTable} {more : Bool} {iface : p.Iface}
     (lower : PublicLowerReached p iface model) (device : onDevice []) (reached : PublicReached p before model)
     (grown : StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more)
     {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
+    (ran : TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst model.base.mtu opens
       larger.now (tcpAtMtu larger.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = larger.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : onIp []) :
-    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord model.tcpLog calls steps ∧
+    ∃ steps, (calls = [] → steps = []) ∧ TcpTop.CallsOnRecord model.tcpLog calls steps ∧
       Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps) ∧
       PublicTextStood model before.sockets.tcp.host next.host steps ∧
       PublicStepValid p before onDevice onIp model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
@@ -118,7 +118,7 @@ theorem tcpRanOn_made {larger next : p.TcpTable} {more : Bool} {iface : p.Iface}
   · have udp := reached.udp.withTcp next
     exact { udp with }
   · obtain ⟨lower, ip, _, udp, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
-    refine ⟨lower, ip, live.1.1, udp, stays, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_,
+    refine ⟨lower, ip, live.1.1, udp, stays, crossed, _, below, written, ?_, .first (TcpTop.callEvents calls) merge ?_ ?_,
       answered.on_first (lifted_app_events calls _ _ _ _ _ _)⟩
     · constructor
       · rw [linked.1, came_append, (lifted_app_events calls _ _ _ _ _ _).1, List.append_nil]

@@ -45,7 +45,7 @@ private theorem StandsWith.closed_refused {before next : p.State} {m m' : Public
   cases call <;> cases is
   case listen _ minted ran =>
     rw [StackEffect.tcp_view_listen] at ran
-    obtain ⟨_, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (opens := fun _ => True)
+    obtain ⟨_, named, made⟩ := public_tcp_listen_calls (opens := fun _ => True)
       p.storage.tcpLayer.rows (fun _ _ => trivial) ran
     refine stands.listen_refused_closed minted ran made named
       (tcpRel_of_reached after.reached after.records after.holds) fun nm row_ has read => ?_

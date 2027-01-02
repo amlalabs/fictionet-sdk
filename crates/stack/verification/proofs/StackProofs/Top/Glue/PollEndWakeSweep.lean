@@ -4,7 +4,7 @@ import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollEndWakeTcp
-import StackProofs.Top.Glue.PollTcpHostRanRelated
+import TcpLayer.Top.Calls.RanRecord
 
 /-! # TCP through the sweep after the loop
 
@@ -107,8 +107,8 @@ theorem sweep_tcp_keeps {before : p.State} {m : PublicModel p} {swept : Bool} {n
       ok (swept, next))
     (clocked : before.sockets.tcp.now = before.ifaceState.stack.last_now)
     (held : I before.sockets.tcp.host) : I next.tcp.host ∧ next.tcp.now = before.sockets.tcp.now := by
-  have ran {a b question answer} {now : U64} {opens : Usize → Prop} (call : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      p.storage.tcpLayer m.base.mtu opens now a [(question, answer)] b)
+  have ran {a b question answer} {now : U64} {opens : Usize → Prop}
+      (call : TcpTop.CallsRan p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu opens now a [(question, answer)] b)
       (rel : ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg
         m.base.tcpKey m.base.cookieKey m.base.mtu a log events) :
       ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg

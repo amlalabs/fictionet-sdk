@@ -43,7 +43,7 @@ comes next after those of `linked` came to `b` and `told`, with `rest` on record
 waits as long as it did, and memory changed hands only where a socket takes it when it opens. -/
 structure ListenerOnward (s : Settings) (r : Records) (on linked : sockets.TcpHandle → Prop) (a b : p.Sockets)
     (g told : Program) (rest : Records) : Prop where
-  events : ∃ asked : List (TcpSettleCall × TcpSettleAnswer), rest.tcpEvents = tcpHostEvents asked
+  events : ∃ asked : List (TcpSettleCall × TcpSettleAnswer), rest.tcpEvents = TcpTop.callEvents asked
   kept : ∀ nm : fictionet_interface_streams.tcp.TcpName, tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)) →
     TcpTop.NameKept TcpMem (tcpAtMtu a.tcp.host s.mtu) (tcpAtMtu b.tcp.host s.mtu) nm
   owed : a.tcp.host.owed_len.val ≤ b.tcp.host.owed_len.val
@@ -66,8 +66,8 @@ theorem ListenerOnward.trans (first : ListenerOnward s r on linked a b g told mo
     ListenerOnward s r (fun h => on h ∨ also h) (fun h => linked h ∨ linked' h) a c g last (more.and rest) where
   events := by
     obtain ⟨⟨one, is⟩, two, is'⟩ := And.intro first.events then_.events
-    exact ⟨one ++ two, by simp only [Records.and, is, is', tcpHostEvents, List.flatMap_append]⟩
-  kept nm named := (first.kept nm named).trans (then_.kept nm (named_append named))
+    exact ⟨one ++ two, by simp only [Records.and, is, is', TcpTop.callEvents, List.flatMap_append]⟩
+  kept nm named := (first.kept nm named).trans (then_.kept nm (TcpLayerTopJoin.named_append named))
   owed := first.owed.trans then_.owed
   memory atOpen e here := (List.mem_append.mp here).elim (first.memory atOpen e) (then_.memory atOpen e)
   others h has no := by
@@ -79,7 +79,7 @@ theorem ListenerOnward.trans (first : ListenerOnward s r on linked a b g told mo
     obtain ⟨asked, is⟩ := then_.events
     have unset := two.unset nm (one.named.trans named)
     rw [is] at unset
-    rw [show (more.and rest).tcpEvents = more.tcpEvents ++ rest.tcpEvents from rfl, is, userCalls_append_tcpHostEvents]
+    rw [show (more.and rest).tcpEvents = more.tcpEvents ++ rest.tcpEvents from rfl, is, userCalls_append_callEvents]
     exact fun call here => (List.mem_append.mp here).elim (one.unset nm named call) (unset call)
   lists h has no unlinked := by
     obtain ⟨⟨no, no'⟩, unlinked, unlinked'⟩ := And.intro (not_or.mp no) (not_or.mp unlinked)

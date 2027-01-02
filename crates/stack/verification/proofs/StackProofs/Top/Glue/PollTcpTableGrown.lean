@@ -79,7 +79,7 @@ theorem TcpTableLive.grown (live : TcpTableLive p m one) (grown : TcpTableGrown 
 
 theorem TcpTableLive.add_tcp {ss after : p.Sockets} (live : TcpTableLive p m ss.tcp) {answer}
     {buffers} (run : sockets.SocketSet.add_tcp p.tcp p.udp ss buffers = ok (answer, after)) : TcpTableLive p m after.tcp := by
-  obtain ⟨_, _, _, _, grown, -, -, -, ran⟩ := public_tcp_add_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+  obtain ⟨_, _, _, _, grown, -, -, -, ran⟩ := public_tcp_add_calls p.storage.tcpLayer (mtu := m.base.mtu)
     p.storage.tcpMemory p.storage.tcpEntries run
   exact (live.grown grown).ran ran.ran
 

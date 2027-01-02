@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpOpenErrCases
 import StackProofs.Top.Glue.PollTcpOpenHeld
 import StackProofs.Top.Glue.PollTcpStateAtRow
+import TcpLayer.Top.Answers.CloseAt
 
 /-! # `listen` refused by the host
 
@@ -8,7 +9,6 @@ A row in TIME-WAIT is aborted and asked again, so a CLOSED row or one in TIME-WA
 the row has memory and a name was left. A row in any other state is as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines.Storage (RowsAgree)
 open fictionet_interface_streams.tcp (TcpName)
 open TcpLayerTopJoin (LayerEvSettle)
 
@@ -27,19 +27,9 @@ theorem tcp_abort_before_open_left (laws : TcpLayerTopInv.TcpStorageLaws tcp.fic
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts nm.row = ok next) :
     TcpTop.RowStands tcp.fictionet_layer_tcpmemoryMemoryInst next.host given nm .Closed := by
   obtain ⟨_, host, abort, rfl⟩ := StackEffect.tcpSockets_abort_before_open_ran run
-  obtain ⟨_, _, _, _, lent, call, agree, -⟩ := tcp_abort_at_to_host_call_named laws.rows (RowsAgree.refl _ _) abort
-  obtain ⟨_, row, slot, named, owned, is⟩ := id stands
-  obtain ⟨_, _, read, lent'⟩ := laws.rows.1 ts.host.rows nm.row
-  cases Library.ok_inj (read.symm.trans slot.choose_spec.2.2)
-  cases Library.ok_inj (lent.symm.trans lent')
-  have place : tcpPlaceName nm.row (some row) = nm := by
-    subst is
-    unfold tcpPlaceName tcpStateClosed
-    cases state : row.incarnation.state <;> simp_all
-  rw [place] at call
-  obtain ⟨last, row, ⟨n, count, inside, read⟩, rest⟩ := stands.of_abort laws call
-  have there : TcpTop.RowStands tcp.fictionet_layer_tcpmemoryMemoryInst host given nm .Closed :=
-    ⟨last, row, ⟨n, agree.count.trans count, inside, (agree.row _).trans read⟩, rest⟩
+  obtain ⟨_, _⟩ := nm
+  obtain ⟨_, row, slot, rfl, _, rfl⟩ := id stands
+  have there := stands.of_abort laws (TcpLayerAnswers.abort_at_open laws.rows slot.choose_spec.2.2 open_ abort)
   split <;> exact there
 
 theorem tcp_listen_refused {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
@@ -65,8 +55,8 @@ theorem tcp_listen_refused {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key 
       exact .inl (tcp_open_passive_held rel stands first)
     · exact .inr ⟨closed, still⟩
   · have open_ : state ≠ .Closed := by rw [← is, waits.mp rfl]; nofun
-    obtain ⟨_, -, ran⟩ := tcp_open_passive_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) trivial first
-    obtain ⟨_, -, ran'⟩ := tcp_abort_before_open_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) laws.rows
+    obtain ⟨_, -, ran⟩ := tcp_open_passive_calls (mtu := mtu) (opens := fun _ => True) trivial first
+    obtain ⟨_, -, ran'⟩ := tcp_abort_before_open_calls (mtu := mtu) (opens := fun _ => True) laws.rows
       aborted
     obtain ⟨_, rel'⟩ := (ran.trans ran').1.related rel
     cases opened with

@@ -19,7 +19,7 @@ theorem PublicCall.connect_steps {p : PublicProfile} {before : p.State} {model :
     (PublicCall.connect (p := p) (before := before) handle minted remote endpoint answer next nextIface ran :
       PublicCall p before ({ before with ifaceState := nextIface, sockets :=
       { before.sockets with tcp := next } })).StepsSaw model := by
-  obtain ⟨calls, named, done⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+  obtain ⟨calls, named, done⟩ := public_tcp_connect_calls (mtu := model.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows reached.lower.deviceMtu (fun _ _ => trivial)
       (StackEffect.tcp_view_connect _ ▸ ran)
   have frame := StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect _ ▸ ran)

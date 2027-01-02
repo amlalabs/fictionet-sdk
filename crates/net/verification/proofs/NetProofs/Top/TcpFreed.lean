@@ -58,7 +58,7 @@ private theorem options_tried {ss added : p.Sockets} {h : sockets.TcpHandle} {op
 private theorem refused_tried {m : PublicModel p} {one two : p.TcpTable} (live : TcpTableLive p m one) {opens es es' calls}
     {aborts : Usize → Prop} (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
     (left : TcpTableAfter p.tcp one es calls two es')
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one calls two)
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens one calls two)
     (unopened : ∀ c ∈ calls, ∃ slot, TcpUnopened (opensCall · = true) slot (aborts slot) c) : Tried one two := by
   have at_ {i : Usize} {e'} (now : es'[i]? = some e') : ∃ e, es[i]? = some e ∧ e' = tcpEntryAfterCalls i e calls := by
     obtain ⟨e, here⟩ := beside left.length.symm now
@@ -112,7 +112,7 @@ private theorem freed {start mid last : p.State} {h : sockets.TcpHandle} {added 
     rcases socketSet_remove_tcp_iff.mp remove with ⟨no, -⟩ | ⟨_, _, -, -, is, -⟩
     · cases Library.ok_inj (row.symm.trans no)
     · exact is
-  obtain ⟨_, named, ran⟩ := public_tcp_remove_calls (laws := laws) (mtu := m.base.mtu) laws.rows p.storage.tcpMemory remove
+  obtain ⟨_, named, ran⟩ := public_tcp_remove_calls (mtu := m.base.mtu) laws.rows p.storage.tcpMemory remove
   obtain ⟨-, -, -, -, _, _, number_, said, _, _, again, rfl, answered, cleared, readLast, -, gone, others⟩ :=
     public_tcp_remove_ok_entries entries remove named readMid
   cases Library.ok_inj (row.symm.trans again)
@@ -175,7 +175,7 @@ theorem connect_freed {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {t
     refine freed live add ((options_tried add changed).trans ?_) third (third.step (.removeTcp h minted _ _ remove)) remove rfl now
     rw [tcp_view_connect] at asked
     obtain ⟨m, reached, -⟩ := second
-    obtain ⟨_, named, ran⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    obtain ⟨_, named, ran⟩ := public_tcp_connect_calls (mtu := m.base.mtu)
       (opens := fun _ => True) p.storage.tcpLayer.rows reached.lower.deviceMtu (fun _ _ => trivial) asked
     obtain ⟨_, _, read, left, unopened⟩ := public_tcp_connect_err_calls p.storage.tcpEntries asked named
     exact refused_tried reached.tcpLive read left ran fun c mem => have ⟨_, _, is⟩ := unopened c mem; ⟨_, is⟩

@@ -99,7 +99,7 @@ private theorem ListenerAlong.gives_turn {c : ProgramCall} {left less row : Usiz
   rw [Records.and_and] at gave
   obtain ⟨_, events⟩ := onward₂.events
   have all : userCalls (later.and rest).tcpEvents = userCalls later.tcpEvents ++ userCalls rest.tcpEvents := by
-    rw [show (later.and rest).tcpEvents = later.tcpEvents ++ rest.tcpEvents from rfl, events, userCalls_append_tcpHostEvents]
+    rw [show (later.and rest).tcpEvents = later.tcpEvents ++ rest.tcpEvents from rfl, events, userCalls_append_callEvents]
   refine ⟨told, later.and rest, end_, ?_, fun k there => (stays (fewer there)).1,
     (ListenerParts.one tells ⟨h, said ▸ is⟩).trans parts,
     fun nm c member => (List.mem_append.mp (all ▸ member)).elim (unset₁ nm c) (unset₂ nm c), ?_⟩

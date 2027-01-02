@@ -19,7 +19,7 @@ open StackGlue.Poll
 private theorem noSetOn_of_unopened {nm : fictionet_interface_streams.tcp.TcpName}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (unopened : ∀ c ∈ calls, ∃ slot aborts, TcpUnopened (opensCall · = true) slot aborts c) :
-    NoSetOn nm (userCalls (tcpHostEvents calls)) := by
+    NoSetOn nm (userCalls (TcpTop.callEvents calls)) := by
   induction calls with
   | nil => exact fun _ none_ => nomatch none_
   | cons c rest ih =>
@@ -44,7 +44,7 @@ theorem CallRan.unset_of_refused {p : PublicProfile} {o : Offsets} {s : Settings
   cases call <;> cases refused
   case listen ran =>
     rw [StackEffect.tcp_view_listen] at ran
-    obtain ⟨_, named, -⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    obtain ⟨_, named, -⟩ := public_tcp_listen_calls (mtu := m.base.mtu)
       (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
     obtain ⟨_, -, is⟩ := saw_tcp_records c.saw named c.items
     obtain ⟨_, _, -, -, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries ran named

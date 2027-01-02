@@ -43,7 +43,7 @@ private theorem remove_freed (live : TcpTableLive p m one) (used : InUse one i)
   obtain ⟨aborted, host, _, abort, left, freed⟩ := StackEffect.tcpSockets_remove_iff.mp run
   obtain ⟨_, _, rel⟩ := live.ran (two := { one with host, called := aborted.getD false || one.called })
     (opens := fun _ => False) (.of_abort_at laws.rows abort)
-  obtain ⟨_, counted⟩ := related_counted rel
+  obtain ⟨_, counted⟩ := TcpTop.rows_counted rel
   obtain ⟨_, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
   exact (free_if_settled_settles (start := 0) laws entries freed).held_or_bare entries laws p.storage.tcpMemory gives
     ⟨_, counted⟩ (TcpEntryInUse.written entries (one := one) used lent rfl fun _ _ => nofun)
@@ -55,7 +55,7 @@ private theorem release_freed (live : TcpTableLive p m one) (used : InUse one i)
   · exact remove_freed gives live used removed
   · obtain ⟨_, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
     exact .inl (TcpEntryInUse.written p.storage.tcpEntries (one := one) used lent rfl fun _ _ => nofun)
-  · have ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one
+  · have ran : TcpTableRanCalls p.tcp m.base.mtu (fun _ => True) one
         [(.inl (.Release who, tcpNoOctets), .inl (answer, []))] { one with host } :=
       .of_host_call (call := .Release who) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
     exact remove_freed gives (live.ran ran.ran) (one := { one with host }) used removed
@@ -103,7 +103,7 @@ private theorem add_new_used {h : sockets.TcpHandle} {buffers}
 /-- A row without memory on the log has none after calls that bring it none. -/
 private theorem bare_stays {log events opens calls} (rel : TcpTop.TcpRel Mem p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
       m.base.cookieKey m.base.mtu (tcpAtMtu one.host m.base.mtu) log events)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one calls two) (row : ∃ row, SlotSome Mem two.host i row)
+    (ran : TcpTableRanCalls p.tcp m.base.mtu opens one calls two) (row : ∃ row, SlotSome Mem two.host i row)
     (none_ : ∀ memory, MemoryCame calls i memory → ¬ memory.HasMemory)
     (bare : ¬ ((m.base.tcpCfg.after log).places (tcpNameId ⟨i, 0#u64⟩)).HasMemory) :
     ¬ (rowPlaces Mem two.host.rows i.val).HasMemory := by
@@ -130,7 +130,7 @@ private theorem listener_step (gives : p.tcp.AT_OPEN = ok true) (table : TcpTabl
   obtain ⟨log, events, rel⟩ := id live
   obtain ⟨_, _, _, held⟩ := id slot
   have places : rowPlaces Mem ss.tcp.host.rows i.val = _ := TcpTop.row_places_unnumbered rel held
-  have called {opens calls} {next : p.TcpTable} (ran : TcpTableRanCalls p.tcp laws m.base.mtu opens ss.tcp calls next)
+  have called {opens calls} {next : p.TcpTable} (ran : TcpTableRanCalls p.tcp m.base.mtu opens ss.tcp calls next)
       (none_ : ∀ memory, MemoryCame calls i memory → ¬ memory.HasMemory) (stays : InUse ss.tcp i → TcpHeldOrBare p.tcp next i) :
       (∃ row, SlotSome Mem next.host i row) ∧ TcpHeldOrBare p.tcp next i :=
     have seat := (live.seats ran.ran).row i row slot
@@ -141,8 +141,8 @@ private theorem listener_step (gives : p.tcp.AT_OPEN = ok true) (table : TcpTabl
     exact ⟨⟨row, slot⟩, was.imp_left (·.of_meta entries (tcp_set_next_kept run).entries)⟩
   | @add _ _ answer run =>
     obtain ⟨_, _, _, calls, grown, named, -, -, ran⟩ :=
-      public_tcp_add_calls (laws := laws) (mtu := m.base.mtu) p.storage.tcpMemory entries run
-    obtain ⟨_, counted⟩ := related_counted rel
+      public_tcp_add_calls p.storage.tcpLayer (mtu := m.base.mtu) p.storage.tcpMemory entries run
+    obtain ⟨_, counted⟩ := TcpTop.rows_counted rel
     obtain ⟨_, -, longer, -⟩ := grown.storage.rows
     have seat := ((live.grown grown).seats ran.ran).row i row
       (grown.host ▸ (TcpLayerTopJoin.grown_slots laws ⟨_, counted⟩ longer).1 i row slot)

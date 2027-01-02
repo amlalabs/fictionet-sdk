@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollTcpSetsNamed
 import TcpLayer.Top.Calls.PutOffOnlyGrown
 import TcpLayer.Top.Calls.PutOffOnlyStart
+import TcpLayer.Top.Calls.RanPutOff
 
 /-! # The paths of the segments TCP put off still wait, between any two calls -/
 
@@ -60,8 +61,8 @@ theorem PathsWait.step (saw : call.Saw m next seen) (reached : PublicReached p b
   refine (PathsWait.kept p).public_call call reached stands (later reached clock stands) fun still => ?_
   rcases saw.tcp_or_kept still with ⟨_, _, _, _, named, grown, ran⟩ | same
   · obtain ⟨_, -, longer, without⟩ := grown.storage.rows
-    refine fun t past => TcpTop.PutOffOnly.at_mtu.mp (ran.1.keeps_put_off (reached.tcp.grown grown).1
-      (named.sets_options table) ?_)
+    refine fun t past => TcpTop.PutOffOnly.at_mtu.mp (ran.1.put_off (reached.tcp.grown grown).1
+      (fun ⟨_, _⟩ _ set ⟨_, is⟩ => by cases is; exact named.sets_options table set) ?_)
     rw [grown.host]
     exact (put stands t past).grown p.storage.tcpLayer longer without
   · exact fun t past => by unfold SegmentsPutOff; rw [same]; exact stands.waits t past
