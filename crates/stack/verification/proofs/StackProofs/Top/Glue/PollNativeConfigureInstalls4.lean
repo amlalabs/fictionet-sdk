@@ -52,10 +52,13 @@ private theorem add4_full {ip : StackDriven.IpState im} {cidr : Cidr4} {added ho
   have run := (ite_eq_left refused).symm.trans run
   exact (Library.ok_pair_inj run).1.symm
 
-private theorem good_front {l : List Cidr4} (good : ∀ e ∈ l, Addr4Ok l e) (n : Nat) :
-    ∀ e ∈ l.take n, Addr4Ok (l.take n) e := fun e h =>
-  let g := good e (List.mem_of_mem_take h)
-  { g with not_directed := fun f hf => g.not_directed f (List.mem_of_mem_take hf) }
+private theorem good_front {l : List Cidr4} (good : ∀ e ∈ l, ¬ IpLayerTop.NotForHosts4 l e) (n : Nat) :
+    ∀ e ∈ l.take n, ¬ IpLayerTop.NotForHosts4 (l.take n) e := by
+  intro e held bad
+  apply good e (List.mem_of_mem_take held)
+  unfold IpLayerTop.NotForHosts4 at *
+  have included : ∀ a ∈ l.take n, a ∈ l := fun _ h => List.mem_of_mem_take h
+  grind
 
 /-- The broadcast addresses of the networks in `rows`, in order. A prefix of 31 or 32 has none (RFC 3021). -/
 def directedOf (rows : List Cidr4) : List (BitVec 32) :=
@@ -103,7 +106,7 @@ private theorem round_notes {rows rows1 : Array U32 4#usize} {count count1 : Usi
       simpa [directedOf, wide] using noted
 
 private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 kept i cnt cnt' : Usize} {floor : Nat}
-    (fits : len4.val ≤ 8) (good : ∀ e ∈ addrs4.val.take len4.val, Addr4Ok (addrs4.val.take len4.val) e)
+    (fits : len4.val ≤ 8) (good : ∀ e ∈ addrs4.val.take len4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take len4.val) e)
     {ip : StackDriven.IpState im} {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} (same : ip.host = host) (bounds : IpLiveBounds ip floor)
     (live : liveAddrs4 ip = (addrs4.val.take len4.val).take (min i.val (room4 ip)))
@@ -152,10 +155,14 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 ke
         have count : ip.host.v4_len.val = i.val := by rw [held, live, List.length_take]; omega
         have fits4 : i.val < 4 ∧ i.val < ip.host.address_limits.1.val := by unfold room4 at space; omega
         have taken := room (by omega) (by omega) fun sl value => by
-          obtain ⟨b, run, reads⟩ := Library.ok_of_spec
-            (addrs_valid_spec (StackEffect.Tx.ipMem im) sl (Array.to_slice (Std.Array.empty Cidr6)))
-          rw [run, reads.mpr ⟨by rw [value, live, ← front]; exact good_front good _,
-            by simp [Array.to_slice, Std.Array.empty]⟩]
+          obtain ⟨b, run, refused⟩ :=
+            IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem im) sl (Array.to_slice (Std.Array.empty Cidr6))
+          rw [run]
+          congr 1
+          rw [← Bool.not_eq_false, refused, value, live, ← front]
+          rintro (⟨e, held, bad⟩ | ⟨_, empty, _⟩)
+          · exact good_front good _ e held bad
+          · exact absurd empty List.not_mem_nil
         rw [(yes taken).1, live, front]
       · have refused := add4_full (by rw [held, live, List.length_take]; omega) add
         rw [no refused, live, Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
@@ -216,24 +223,25 @@ variable {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {n4 : Usiz
   {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 private theorem NativeStackConfigureStages.good4 (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) :
-    ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e := by
-  obtain ⟨answer, validRun, good⟩ :=
-    Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem im) stages.valid4 stages.valid6)
+    ∀ e ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) e := by
+  obtain ⟨answer, validRun, refused⟩ :=
+    IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem im) stages.valid4 stages.valid6
   obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
-  have good := (good.mp rfl).1
-  rwa [StackEffect.prefix_val stages.prefix4, StackEffect.address_count_take addrs4 stages.length4] at good
+  rw [StackEffect.prefix_val stages.prefix4, StackEffect.address_count_take addrs4 stages.length4] at refused
+  exact fun e held bad => Bool.noConfusion (refused.mpr (.inl ⟨e, held, bad⟩))
 
 /-- `Stack.configure` accepts no IPv4 address a host may not hold. -/
 theorem native_configure_valid4 (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e :=
   let ⟨stages⟩ := Stack_configure_native_stages ran
-  stages.good4
+  fun e held => (IpLayerTop.addr4Ok_iff _ e).mpr (stages.good4 e held)
 
 /-- The same in the numbers of the addresses. -/
 theorem native_configure_held4
     (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
-    ∀ c ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c := fun c held =>
-  (IpLayerTop.addr4Ok_iff _ c).mp (native_configure_valid4 ran c held)
+    ∀ c ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c :=
+  let ⟨stages⟩ := Stack_configure_native_stages ran
+  stages.good4
 
 /-- `Stack.configure` accepts no IPv6 address a host may not hold. -/
 theorem native_configure_held6 (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
