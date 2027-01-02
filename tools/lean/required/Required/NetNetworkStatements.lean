@@ -10,7 +10,7 @@ info: CoreModels.Duration 14893272284318000503
 CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
-NetProofs.Acceptance.NetworkCalls 6407992183684427360
+NetProofs.Acceptance.NetworkCalls 12982506763291894085
 NetProofs.Lemmas.Calls.Base 15206075751616471245
 NetProofs.Top.Network.Polls 17802097923629099430
 RfcFormIpCalls.Memory 15784429814246619932
@@ -36,7 +36,7 @@ CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
 IpLayer.Top.Form.Groups 9901156842022879865
-NetProofs.Acceptance.NetworkCalls 8439311962535564424
+NetProofs.Acceptance.NetworkCalls 2396174000326146377
 NetProofs.Acceptance.OpenCalls 9532791145606177493
 NetProofs.Acceptance.RoutesPut 8547163400735154549
 NetProofs.Lemmas.Calls.Base 16127381281721533915
@@ -77,11 +77,11 @@ UdpLayer.Top.UnboundRow 11211703112567688991
 #statement_pin NetAccept.lists_meet
 
 /--
-info: CoreModels.Duration 14893272284318000503
+info: CoreModels.Duration 17502809680274934601
 CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
-NetProofs.Acceptance.NetworkCalls 17584085919320124579
+NetProofs.Acceptance.NetworkCalls 13955119617838157536
 NetProofs.Lemmas.Calls.Base 15206075751616471245
 NetProofs.Top.Network.Settings 15582749459617117446
 RfcFormIpCalls.Memory 15784429814246619932
@@ -106,7 +106,7 @@ info: CoreModels.Duration 14893272284318000503
 CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
-NetProofs.Acceptance.NetworkCalls 17058713214383437459
+NetProofs.Acceptance.NetworkCalls 13279647022797802854
 NetProofs.Lemmas.Calls.Base 15206075751616471245
 NetProofs.Top.Network.Reads 121257630367176737
 RfcFormIpCalls.Memory 15784429814246619932
@@ -132,7 +132,7 @@ CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
 LinkLayer.Top.Places 16701306428954004759
-NetProofs.Acceptance.NetworkCalls 3436768973194430700
+NetProofs.Acceptance.NetworkCalls 1376482166303349945
 NetProofs.Acceptance.OpenCalls 9532791145606177493
 NetProofs.Lemmas.Calls.Base 16127381281721533915
 NetProofs.Top.Network.Neighbour 13775504507186387562
@@ -169,7 +169,7 @@ Ip.Spec.HostRules 8820726186497958262
 Ip.Spec.WireSpec 2727625130771223438
 IpLayer.Top.AddressesTaken 8327510516378732054
 IpLayer.Top.Given.Split 12656264812634786174
-NetProofs.Acceptance.NetworkCalls 2593423217406346950
+NetProofs.Acceptance.NetworkCalls 7680685362919741215
 NetProofs.Acceptance.OpenCalls 11814888799466325541
 NetProofs.Acceptance.Options 14517248975934500180
 NetProofs.Acceptance.Reached 5652348984086318025
@@ -203,7 +203,7 @@ UdpLayer.Top.UnboundRow 11211703112567688991
 #statement_pin NetAccept.addresses_meet_their_use
 
 /--
-info: CoreModels.Duration 14893272284318000503
+info: CoreModels.Duration 17502809680274934601
 CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
@@ -213,7 +213,7 @@ IpLayer.Top.AddressesTaken 8327510516378732054
 IpLayer.Top.Form.Groups 9901156842022879865
 IpLayer.Top.Given.Split 12656264812634786174
 LinkLayer.Top.Places 16701306428954004759
-NetProofs.Acceptance.NetworkCalls 18032731873994726034
+NetProofs.Acceptance.NetworkCalls 10376707311978741945
 NetProofs.Acceptance.OpenCalls 11814888799466325541
 NetProofs.Acceptance.Options 14517248975934500180
 NetProofs.Acceptance.Reached 5652348984086318025
