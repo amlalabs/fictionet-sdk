@@ -781,8 +781,9 @@ fn cwnd_rules_if(
         .peekable();
     // The size a Packet Too Big told, until this side goes by it.
     let mut told: Option<u64> = None;
-    // From then: the bound that was left, and up to where text went again.
-    let mut cut: Option<(u64, u32)> = None;
+    // From then: the bound that was left, up to where text went again, and
+    // where the text from before it ends.
+    let mut cut: Option<(u64, u32, u32)> = None;
     // What the wider bound had more at that cut.
     let mut more_left = 0u64;
     let mut is_told = false;
@@ -902,7 +903,7 @@ fn cwnd_rules_if(
         let payload = t.payload.len() as u64;
         smss = smss.max(payload);
         let iw = crate::monitor::initial_window_max(1, smss).max(first_flight);
-        let base = cut.map_or(iw, |(base, _)| base);
+        let base = cut.map_or(iw, |(base, ..)| base);
         let cwnd = base + grown.min(smss * acks);
         let bound = cwnd + smss * dups;
         let more_at_first = cut.map_or_else(|| (10 * smss).saturating_sub(iw), |_| more_left);
@@ -918,12 +919,12 @@ fn cwnd_rules_if(
                         (octets * new).div_ceil(smss)
                     }
                 };
-                cut = Some((left(bound), t.seq));
+                cut = Some((left(bound), t.seq, n));
                 more_left = left(more);
                 (told, smss, acks, grown, dups) = (None, new, 0, 0, 0);
             }
             match &mut cut {
-                Some((_, again)) if !lt(t.seq, *again) => {
+                Some((_, again, old)) if !lt(t.seq, *again) && lt(t.seq, *old) => {
                     *again = end;
                     nxt = Some(if lt(n, end) { end } else { n });
                     continue;
@@ -2700,6 +2701,50 @@ mod tests {
         assert!(!run(true, 1660), "4080 - 2720 is one segment");
         assert!(run(true, 1659), "control: an octet less");
         assert!(!run(false, 1659), "no cut, no ACK of new data: not judged");
+    }
+
+    /// 300067002714 (ours>smol): text first sent after a Packet Too Big goes
+    /// again by the timer. That is a loss repaired, and two new segments may
+    /// follow its ACK (F-RTO, RFC 5682 2.1); nothing is judged from there.
+    #[test]
+    fn a_resend_of_text_sent_after_a_packet_too_big_is_a_loss_repaired() {
+        let s = plain();
+        let mss = [2, 4, 5, 180, 1, 1, 4, 2];
+        let data = |at, from: u32, len| seg(&s, at, true, from, 1001, A, 64_000, len, None);
+        let run = |is_resent: bool| {
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &mss),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &mss),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            ];
+            ev.extend((0..3).map(|k| data(200, 1 + k * 1460, 1460)));
+            let mut cut = ev[3].clone();
+            let packet = frames::icmp_error(
+                peer_ip(false),
+                subject_ip(false),
+                (3, 4),
+                1400,
+                &cut.frame[14..],
+            );
+            cut.frame.truncate(14);
+            cut.frame.extend_from_slice(&packet);
+            (cut.time_us, cut.sent, cut.direction) = (201, false, Direction::In);
+            ev.push(cut);
+            ev.extend((0..3).map(|k| data(201, 1 + k * 1360, 1360)));
+            ev.push(data(201, 4081, 300));
+            ev.push(seg(&s, 5000, false, 1001, 4381, A, 60_000, 0, None));
+            ev.extend((0..4).map(|k| data(5000, 4381 + k * 1360, 1360)));
+            // A tail loss probe, then the timer.
+            ev.push(data(30_000, 9821, 1360));
+            if is_resent {
+                ev.push(data(230_000, 4381, 1360));
+            }
+            ev.push(seg(&s, 235_000, false, 1001, 5741, A, 60_000, 0, None));
+            ev.extend((0..2).map(|k| data(235_000, 11_181 + k * 1360, 1360)));
+            found(&s, ev).contains(&"cwnd-growth")
+        };
+        assert!(!run(true));
+        assert!(run(false), "control: no loss repaired");
     }
 
     /// 300021641461 (ours>smol): a Packet Too Big in the handshake makes the
