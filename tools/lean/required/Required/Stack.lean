@@ -1,4 +1,5 @@
 import RestsOnFoundations
+import StackProofs.Acceptance.SizesRefused
 import StackProofs.Acceptance.WrongListening
 import StackProofs.OnePair.Delivers
 import StackProofs.Top.Accept.Final
@@ -18,7 +19,8 @@ foundations alone (`RestsOnFoundations`). The first is the final theorem, the
 whole stack as a program runs it (`StackAccept.ProgramMeetsRfc`), with the form of
 it that the proof reaches first. The next is for one connection between two hosts:
 what one program reads is the start of what the other wrote. Then `sendsWhatFits`: a
-send takes what the status before it had room for. -/
+send takes what the status before it had room for. And `Crossed.size_refused`: each size
+that a connection's log has as refused is one that IP refused. -/
 
 #rests_on_foundations
   StackAccept.programMeetsRfc
@@ -29,6 +31,7 @@ send takes what the status before it had room for. -/
 
 #rests_on_foundations
   StackAccept.sendsWhatFits
+  StackAccept.Crossed.size_refused
 
 #rests_on_foundations
   StackHeadlineJoin.stack_reach_joined_open_api
