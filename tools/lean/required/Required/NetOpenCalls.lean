@@ -99,6 +99,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`).
   NetAccept.misdirects_refuted
   NetAccept.anyTcpRow_refuted
   NetAccept.anyUdpRow_refuted
+  NetAccept.fewerRuns_refuted
   NetAccept.endsSocket_refuted
   NetAccept.dropsDatagrams_refuted
   NetAccept.listenDrops_refuted

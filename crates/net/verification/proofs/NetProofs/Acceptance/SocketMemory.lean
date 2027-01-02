@@ -6,11 +6,12 @@ import StackProofs.Acceptance.TcpTableMemory
 
 A program asks for buffers when it opens a socket (`TcpBuffers`, `UdpBuffers`). Where the network takes memory at an open
 (`AT_OPEN`, as on the heap), the socket gets what was asked for. Where it has all its memory from the start, a free socket
-has the sizes that `Limits` gave it, and the open takes one that has at least as much: the one with the fewest bytes, and
-of several the first in `Limits`. -/
+has the sizes that `Limits` gave it, and the open takes one that has at least as much: the one with the fewest bytes, then
+the one that holds the fewest runs of early TCP data or datagrams, and of several the first in `Limits`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
+open StackAccept (TcpHolds)
 open TcpProtoSpec.HostCalls (rowPlaces RowPlaces)
 
 set_option autoImplicit false
@@ -39,25 +40,25 @@ network. -/
 def TcpHas (row : Nat) (buffers : TcpBuffers) : Prop :=
   (p.tcp.AT_OPEN = ok true → ∃ places, sockets.layout.TcpPlaces.at_open buffers = ok places ∧
     tcpMemoryOf n row = StackEffect.StorageSliceVec.memoryPlaces places) ∧
-  buffers.receive_bytes ≤ (tcpMemoryOf n row).receive_bytes ∧ buffers.send_bytes ≤ (tcpMemoryOf n row).send_bytes
+  TcpHolds buffers (tcpMemoryOf n row)
 
 /-- A socket with `buffers` can have the row: it is free, can be used once more, and has memory enough. Where memory is
 taken at an open, a free row has none. -/
 def TcpSuits (buffers : TcpBuffers) (row : Nat) : Prop :=
   ∃ entries e, TcpEntries n entries ∧ entries.val[row]? = some e ∧ e.state = .Free ∧ e.generation < core.num.U32.MAX ∧
-    (tcpMemoryOf n row).HasMemory ∧ buffers.receive_bytes ≤ (tcpMemoryOf n row).receive_bytes ∧
-    buffers.send_bytes ≤ (tcpMemoryOf n row).send_bytes
+    (tcpMemoryOf n row).HasMemory ∧ TcpHolds buffers (tcpMemoryOf n row)
 
 /-- So many rows are there for sockets with `buffers`. -/
 def TcpRoom (buffers : TcpBuffers) (count : Nat) : Prop :=
   ∃ rows : List Nat, rows.Nodup ∧ rows.length = count ∧ ∀ row ∈ rows, TcpSuits n buffers row
 
 /-- Where the memory is there from the start, the sockets on `rows` have the smallest that were free and large enough:
-none that was left has fewer bytes, or as many and an earlier place. -/
+none that was left has fewer bytes, or as many and holds fewer early runs, or as many of both and an earlier place. -/
 def TcpPicked (buffers : TcpBuffers) (rows : List Nat) : Prop :=
   p.tcp.AT_OPEN = ok false → ∀ row ∈ rows, TcpSuits n buffers row ∧ ∀ other, TcpSuits n buffers other → other ∉ rows →
     let bytes (row : Nat) := (tcpMemoryOf n row).receive_bytes.val + (tcpMemoryOf n row).send_bytes.val
-    bytes row < bytes other ∨ bytes row = bytes other ∧ row < other
+    let runs (row : Nat) := (tcpMemoryOf n row).early_runs.val
+    bytes row < bytes other ∨ bytes row = bytes other ∧ (runs row < runs other ∨ runs row = runs other ∧ row < other)
 
 /-! ## UDP -/
 

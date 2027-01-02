@@ -61,13 +61,12 @@ theorem MadeAsAsked.socket_memory {row : U32} {buffers : sockets.layout.TcpBuffe
 theorem MadeAsAsked.no_place {g : Program} {denied : Denied → Prop} {buffers : sockets.layout.TcpBuffers}
     (none_ : NoTcpPlace s r g denied buffers) :
     (∀ row : U32, row.val < s.tcpPlaces → TcpPlaceTaken g row ∨
-      let has := rowPlaces p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpArenas.rows row.val
-      has.receive_bytes < buffers.receive_bytes ∨ has.send_bytes < buffers.send_bytes) ∨ TcpMisfit buffers := by
+      ¬ TcpHolds buffers (rowPlaces p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpArenas.rows row.val)) ∨
+        TcpMisfit buffers := by
   cases none_ with
   | taken all =>
     refine .inl fun row inside => (all row (inside.trans_le (tcpPlacesNow_le.mp le_rfl).1)).imp_right fun small => ?_
-    by_contra enough
-    rw [not_or, not_lt, not_lt] at enough
+    intro enough
     refine small ⟨StackAccept.placeMemory s r row, ?_⟩
     rw [TcpMemoryAt, made.keeps_memory fixed]
     exact ⟨rfl, made.placeMemory quiet row ▸ enough⟩

@@ -25,7 +25,7 @@ private noncomputable def settings : Settings := { HeldBack.settings with tcpAtO
 private def program : Program := { limit := 1500#usize, now := 0 }
 private def step : Step :=
   { call := .other, now := 0, read := [], wrote := [], refused := [], addressing := StackEffect.noAddressing }
-private def buffers : sockets.layout.TcpBuffers := ⟨1024#usize, 1024#usize, 4#usize⟩
+private def buffers : sockets.layout.TcpBuffers := ⟨1024#usize, 1024#usize, some 4#usize⟩
 private def at_ : sockets.ListenEndpoint := ⟨none, 80#u16⟩
 private def socket : sockets.TcpHandle := ⟨1#u64, 0#u32⟩
 private def connection : fictionet_interface_streams.tcp.TcpName := ⟨0#usize, 1#u64⟩

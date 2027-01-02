@@ -143,15 +143,21 @@ it gave up that is not over, or because it was given out as often as a handle ca
 def TcpPlaceTaken (row : U32) : Prop :=
   (∃ h ∈ g.tcps, h.row = row) ∨ (∃ x ∈ g.leaving, x.1 = row) ∨ U32.max ≤ g.tcpRows.count row
 
+/-- `memory` is enough for a socket with `buffers`: each of its two buffers is no smaller, and it holds as many runs of early
+data as the program asked for. A program that named no number takes any. -/
+def TcpHolds (buffers : sockets.layout.TcpBuffers) (memory : RowPlaces) : Prop :=
+  buffers.receive_bytes ≤ memory.receive_bytes ∧ buffers.send_bytes ≤ memory.send_bytes ∧
+    ∀ runs, buffers.early_runs = some runs → runs ≤ memory.early_runs
+
 /-- The place `row` has memory of the size `memory` for a new TCP socket with `buffers`: of the size asked for, or, when places
-keep what they came with, its own, which is no smaller. -/
+keep what they came with, its own, which is enough. -/
 def TcpMemoryAt (row : U32) (buffers : sockets.layout.TcpBuffers) (memory : RowPlaces) : Prop :=
   if s.tcpAtOpen then ∃ places, sockets.layout.TcpPlaces.at_open buffers = ok places ∧ memory = memoryPlaces places
-  else memory = placeMemory s r row ∧ buffers.receive_bytes ≤ memory.receive_bytes ∧ buffers.send_bytes ≤ memory.send_bytes
+  else memory = placeMemory s r row ∧ TcpHolds buffers memory
 
 /-- Why there is no place for a new TCP socket with `buffers`. `denied` is what the storage refused in the call. -/
 inductive NoTcpPlace (denied : Denied → Prop) (buffers : sockets.layout.TcpBuffers) : Prop where
-  /-- Each place is taken or has smaller buffers. Where places can be made, the storage refused one more, or a handle could
+  /-- Each place is taken or its memory is not enough. Where places can be made, the storage refused one more, or a handle could
   not name it. -/
   | taken (all : ∀ row : U32, row.val < tcpPlacesNow s r → TcpPlaceTaken g row ∨ ¬ ∃ memory, TcpMemoryAt s r row buffers memory)
       (stays : s.tcpAtOpen = true → denied .place ∨ U32.max < tcpPlacesNow s r)

@@ -71,7 +71,7 @@ theorem one_row (right : NewNetworkMeets native.{1}) (grows : Grows later) (g : 
   unused right grows g few_good
 
 /-- No octet. -/
-def noTcpBytes : TcpBuffers := ⟨0#usize, 0#usize, 0#usize⟩
+def noTcpBytes : TcpBuffers := ⟨0#usize, 0#usize, none⟩
 def noUdpBytes : UdpBuffers := ⟨0#usize, 0#usize⟩
 
 /-- Where no memory comes later, a TCP socket and a UDP socket can be opened on it. -/
@@ -84,7 +84,7 @@ theorem Unused.room {n : NetOf (heapOf false (quiet (bareCaps 1500#usize)) grows
     rw [new.tcpFree 0#u32 _ ⟨_, table_as_ref _, here⟩] at here
     obtain ⟨_, slot⟩ := kept.tcp.seated.row _ (table_as_ref _) 0#usize _ ((slice_getElem?_eq_val _ _).trans here)
     refine ⟨[0], List.nodup_singleton _, rfl, fun _ at_ => List.mem_singleton.mp at_ ▸ ⟨_, _, table_as_ref _, here, ?_, ?_,
-      new.tcpFilled ((owned_tcp_at_open later).trans fixed) _ _ slot, Nat.zero_le _, Nat.zero_le _⟩⟩ <;>
+      new.tcpFilled ((owned_tcp_at_open later).trans fixed) _ _ slot, Nat.zero_le _, Nat.zero_le _, nofun⟩⟩ <;>
     simp only [sockets.TcpEntry.EMPTY]
     decide
   · have inside : 0 < n.sockets.udp.entries.written.slice.val.length := Nat.lt_of_lt_of_eq Nat.one_pos new.udp.symm

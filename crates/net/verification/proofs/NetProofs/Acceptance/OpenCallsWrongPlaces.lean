@@ -2,12 +2,14 @@ import NetProofs.Acceptance.OpenCallsWrong
 import NetProofs.Acceptance.WakeTimeStart
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 
-/-! # Opens that take another row than the smallest do not meet the statement
+/-! # Opens that take another row than the smallest that is enough do not meet the statement
 
 * `anyTcpRow`: `connect` takes a row whose buffers are large enough, and another has fewer bytes or comes first.
 * `anyUdpRow`: `bind_udp` does so.
+* `fewerRuns`: `connect` takes a row whose buffers are large enough, and it holds fewer runs of early data than asked.
 
-Each is refused on a network with two free rows of one size, where the first is the one to take. -/
+The first two are refused on a network with two free rows of one size, where the first is the one to take, and the third on one
+whose rows hold eight runs, by a program that asks for nine. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll StackGlue.Poll.TcpLoopback NetCalls StackEffect
@@ -32,6 +34,14 @@ noncomputable def anyUdpRow : OpenCalls :=
       if other : ∃ row : U32, (∃ sizes, UdpSuits n buffers row.val sizes) ∧ ¬ UdpPicked n buffers row.val then
         ok (.Ok { h := { tag := 1#u64, row := other.choose } }, n)
       else nativeOpens.bindUdp p into n at_ buffers options }
+
+open Classical in
+noncomputable def fewerRuns : OpenCalls :=
+  { nativeOpens with
+    connect := fun p _ _ toRemote toLocal n remote from_ buffers options =>
+      if short : ∃ row : U32, TcpSuits n { buffers with early_runs := none } row.val ∧ ¬ TcpSuits n buffers row.val then
+        ok (.Ok { h := { tag := 1#u64, row := short.choose } }, n)
+      else nativeOpens.connect p toRemote toLocal n remote from_ buffers options }
 
 private def six : Slice U8 := Slice.from (List.replicate 6 0#u8) (by scalar_tac)
 
@@ -78,6 +88,39 @@ theorem anyTcpRow_refuted : ¬ OpensMeet anyTcpRow := by
     (to_ := ⟨.V4 (Array.repeat 4#usize 1#u8), 80#u16⟩) (from_ := { address := none, port := .Number 1024#u16 })
     reached rfl rfl (dite_eq_left other)
   exact other.choose_spec.2 picked
+
+/-- A network with a free row that holds eight runs of early data. -/
+private theorem eight_runs : ∃ (n : NetOf Net) (row : U32), Reached n ∧ TcpSuits n loopbackTcpBuffers row.val ∧
+    (tcpMemoryOf n row.val).early_runs = 8#usize := by
+  obtain ⟨_, _, start, run, _, _, _, _, started, -⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros
+    80#u16 1024#u16 (by decide) (by decide) (by decide) six six (by decide) (by decide)
+  obtain ⟨_, add⟩ := run.adds
+  have reached : Reached (p := Net) { iface := { core := _ }, sockets := _ } := ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩
+  have suits := suited reached add
+  refine ⟨_, _, reached, suits, ?_⟩
+  obtain ⟨_, _, _, kept⟩ := reached.live
+  obtain ⟨entries, e, read, here, -⟩ := suits
+  rw [← handleRow_val, ← slice_getElem?_eq_val] at here
+  obtain ⟨row, _, -, -, there⟩ := kept.tcp.seated.row entries read _ e here
+  have host := (socket_set_new_fields start.socketsNew).tcpHostEq
+  have sizes := (started.room _ row (host ▸ there)).sizes (host ▸ there)
+  have told := TcpTop.buffer_sizes_eq_places Net.storage.tcpLayer there
+  rw [host, show Tcp.buffer_sizes _ _ _ = _ from sizes] at told
+  rw [tcpMemoryOf, ← handleRow_val]
+  exact (congrArg (·.early_runs) (Option.some.inj (Library.ok_inj told))).symm
+
+theorem fewerRuns_refuted : ¬ OpensMeet fewerRuns := by
+  intro meets
+  obtain ⟨n, row, reached, ⟨entries, e, read, here, free, more, memory, receive, send, -⟩, eight⟩ := eight_runs
+  let nine : TcpBuffers := { loopbackTcpBuffers with early_runs := some 9#usize }
+  have short : ∃ row : U32, TcpSuits n { nine with early_runs := none } row.val ∧ ¬ TcpSuits n nine row.val := by
+    refine ⟨row, ⟨entries, e, read, here, free, more, memory, receive, send, nofun⟩, ?_⟩
+    rintro ⟨_, _, -, -, -, -, -, -, -, enough⟩
+    exact absurd (eight ▸ enough _ rfl) (by decide)
+  obtain ⟨-, -, -, -, -, picked, -⟩ := meets.connects (toRemote := ⟨ok⟩) (toLocal := ⟨ok⟩) (options := StackAccept.newTcpOptions)
+    (to_ := ⟨.V4 (Array.repeat 4#usize 1#u8), 80#u16⟩) (from_ := { address := none, port := .Number 1024#u16 })
+    reached rfl rfl (dite_eq_left short)
+  exact short.choose_spec.2 (picked rfl _ (List.mem_singleton_self _)).1
 
 /-- A network with two free rows, each with two queues of one size. -/
 private theorem two_udp_rows : ∃ (n : NetOf OwnedLoopbackNet) (sizes : _), Reached n ∧

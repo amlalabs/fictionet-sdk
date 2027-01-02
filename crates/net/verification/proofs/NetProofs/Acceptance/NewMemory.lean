@@ -23,13 +23,13 @@ def Times {α : Type} (n : Usize) (x : α) (v : alloc.vec.Vec α) : Prop := v.sl
 def TimesFull {A α : Type} (n : Usize) (x : α) (table : fictionet_block.table.Table α A) : Prop :=
   Times n x table.written ∧ table.size = n
 
-/-- `places` is the memory of a TCP socket that asks for `asked`. The scoreboard has a run for each two segments of 536
-octets (RFC 9293 3.7.1) that fit the send buffer, and one more. The table of a connection's sent packets' boundaries has
-two places for each 17 octets of the send buffer and four more. -/
+/-- `places` is the memory of a TCP socket that asks for `asked`. It holds 256 runs of early data if the program named no
+number. The scoreboard has a run for each two segments of 536 octets (RFC 9293 3.7.1) that fit the send buffer, and one more.
+The table of a connection's sent packets' boundaries has two places for each 17 octets of the send buffer and four more. -/
 structure PlacesFor (asked : sockets.layout.TcpBuffers) (places : sockets.layout.TcpPlaces) : Prop where
   receive : places.receive = asked.receive_bytes
   send : places.send = asked.send_bytes
-  early : places.early = asked.early_runs
+  early : places.early = asked.early_runs.getD 256#usize
   scoreboard : places.scoreboard.val = asked.send_bytes.val / 1072 + 1
   flights : places.flights.val = 2 * (asked.send_bytes.val / 17 + 2)
 

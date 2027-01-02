@@ -37,7 +37,7 @@ theorem plenty_counts : CountsRefusals plenty fun _ => 0 where
   grow run := by cases Library.ok_inj run; rfl
   give_back _ := rfl
 
-private def huge : TcpBuffers := ⟨core.num.Usize.MAX, core.num.Usize.MAX, 8#usize⟩
+private def huge : TcpBuffers := ⟨core.num.Usize.MAX, core.num.Usize.MAX, some 8#usize⟩
 
 private theorem accept_run_by_hand {p : PublicProfile} {n : NetOf p} {ss : p.Sockets} {buffers : TcpBuffers}
     (names : fictionet_layer_tcp.stream.Tcp.names_left p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok true)

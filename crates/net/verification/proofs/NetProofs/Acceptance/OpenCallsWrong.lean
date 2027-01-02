@@ -165,8 +165,7 @@ private theorem some_net : ∃ (n : NetOf Lo) (h : sockets.TcpHandle) (added : L
 theorem taken {n : NetOf Lo} {h : sockets.TcpHandle} {added : Lo.Sockets} (reached : Reached n)
     (add : sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets loopbackTcpBuffers = ok (.Ok h, added)) :
     ∃ entries final old generation, TcpRowTaken Lo.tcp n.sockets.tcp added.tcp h entries final old generation ∧
-      TcpRowSuits Lo.tcp n.sockets.tcp ⟨loopbackTcpBuffers.receive_bytes, loopbackTcpBuffers.send_bytes⟩
-        (UScalar.cast .Usize h.row) := by
+      ∃ held, TcpRowSuits Lo.tcp n.sockets.tcp (leastFor loopbackTcpBuffers) (UScalar.cast .Usize h.row) held := by
   obtain ⟨_, _, looked, -, entries, final, old, generation, row⟩ :=
     add_tcp_taken Lo.storage.tcpLayer Lo.storage.tcpMemory Lo.storage.tcpEntries reached.tcp_sized add
   generalize is : some (UScalar.cast .Usize h.row : Usize) = found at looked
@@ -174,25 +173,23 @@ theorem taken {n : NetOf Lo} {h : sockets.TcpHandle} {added : Lo.Sockets} (reach
   | kept _ looked =>
     subst is
     obtain ⟨_, _, counted, read, -⟩ := reached.tcp_sized
-    obtain ⟨_, again, suits⟩ := tcpSockets_free_row_spec Lo.storage.tcpLayer ((tcpSockets_rows_eq _).trans counted) read
-      ⟨loopbackTcpBuffers.receive_bytes, loopbackTcpBuffers.send_bytes⟩
+    obtain ⟨_, again, picked⟩ := tcpSockets_free_row_spec Lo.storage.tcpLayer ((tcpSockets_rows_eq _).trans counted) read _
     cases Library.ok_inj (looked.symm.trans again)
-    exact ⟨entries, final, old, generation, row, suits.toTcpRowSuits⟩
+    exact ⟨entries, final, old, generation, row, picked.imp fun _ => And.left⟩
   | full gives | free gives | made gives => cases Library.ok_inj gives
 
 /-- So a socket with these buffers could have it. -/
 theorem suited {n : NetOf Lo} {h : sockets.TcpHandle} {added : Lo.Sockets} (reached : Reached n)
     (add : sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets loopbackTcpBuffers = ok (.Ok h, added)) :
     TcpSuits n loopbackTcpBuffers h.row.val := by
-  obtain ⟨entries, _, old, generation, row, suits⟩ := taken reached add
+  obtain ⟨entries, _, old, generation, row, _, suits⟩ := taken reached add
   obtain ⟨_, _, live, kept⟩ := reached.live
   obtain ⟨_, _, ⟨start⟩, ⟨calls⟩⟩ := reached
   obtain ⟨_, slot⟩ := kept.tcp.seated.row entries row.read _ old row.was
-  obtain ⟨_, held, receive, send, -⟩ := suits.holds
-  cases Library.ok_inj ((live.tcp_place_sizes kept.tcp.seated row.read row.was).1.symm.trans held)
+  cases Library.ok_inj ((live.tcp_place_sizes kept.tcp.seated row.read row.was).1.symm.trans suits.has)
   rw [← handleRow_val]
   refine ⟨entries, old, row.read, (slice_getElem?_eq_val _ _).symm.trans row.was, row.free, ?_,
-    StackAccept.public_net_tcp_rows_filled start calls rfl _ _ slot, receive, send⟩
+    StackAccept.public_net_tcp_rows_filled start calls rfl _ _ slot, StackAccept.tcpHolds_iff.mpr suits.enough⟩
   have grown := row.grown
   have bound : generation.val < 2 ^ 32 := generation.hBounds
   show old.generation.val < core.num.U32.MAX.val
@@ -395,7 +392,7 @@ theorem owesReset_refuted : ¬ OpenCallsMeet owesReset := by
 theorem takesAny_refuted : ¬ OpenCallsMeet takesAny := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
-  let huge : TcpBuffers := ⟨core.num.Usize.MAX, core.num.Usize.MAX, 8#usize⟩
+  let huge : TcpBuffers := ⟨core.num.Usize.MAX, core.num.Usize.MAX, some 8#usize⟩
   obtain ⟨usual, new⟩ : ∃ usual, sockets.layout.TcpBuffers.new = ok usual := ⟨_, rfl⟩
   have misfit : TcpMisfit huge := .inl (by simp only [huge]; scalar_tac)
   have fit : ¬ TcpMisfit usual := by cases Library.ok_inj new; unfold TcpMisfit; scalar_tac

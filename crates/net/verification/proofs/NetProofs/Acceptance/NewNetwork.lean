@@ -63,8 +63,8 @@ universe u
 
 /-! ## The settings -/
 
-/-- What `TcpBuffers::new` and `UdpBuffers::new` give. -/
-def defaultTcp : TcpSizes := { receive_bytes := 65536#usize, send_bytes := 65536#usize, early_runs := 256#usize }
+/-- What `TcpBuffers::new` and `UdpBuffers::new` give. No number of runs is named there. -/
+def defaultTcp : TcpSizes := { receive_bytes := 65536#usize, send_bytes := 65536#usize, early_runs := none }
 def defaultUdp : UdpSizes := { datagrams := 16#usize, bytes := 65536#usize }
 
 /-- The limits that `Builder::build` makes a network on: one group of each kind of socket, of the default sizes. On a heap
@@ -84,7 +84,7 @@ structure SettingsKept (make : Makers.{u}) : Prop where
   tcpBuffers : make.tcpBuffers = ok defaultTcp
   tcpReceiveBytes : ∀ buffers octets, make.tcpReceiveBytes buffers octets = ok { buffers with receive_bytes := octets }
   tcpSendBytes : ∀ buffers octets, make.tcpSendBytes buffers octets = ok { buffers with send_bytes := octets }
-  tcpEarlyRuns : ∀ buffers count, make.tcpEarlyRuns buffers count = ok { buffers with early_runs := count }
+  tcpEarlyRuns : ∀ buffers count, make.tcpEarlyRuns buffers count = ok { buffers with early_runs := some count }
   udpBuffers : make.udpBuffers = ok defaultUdp
   udpDatagrams : ∀ buffers count, make.udpDatagrams buffers count = ok { buffers with datagrams := count }
   udpBytes : ∀ buffers octets, make.udpBytes buffers octets = ok { buffers with bytes := octets }

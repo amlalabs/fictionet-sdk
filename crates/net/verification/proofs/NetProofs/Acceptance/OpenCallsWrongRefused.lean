@@ -66,7 +66,7 @@ private theorem kept {p : PublicProfile} {n left : NetOf p} (tried : RowsTried n
   rw [tried.onlyTcp]
   exact ⟨rfl, fun _ old read => ⟨old, read, rfl⟩⟩
 
-private def octets : TcpBuffers := ⟨1500#usize, 1500#usize, 8#usize⟩
+private def octets : TcpBuffers := ⟨1500#usize, 1500#usize, some 8#usize⟩
 
 private def noHops : TcpOptions := { newTcpOptions with hop_limit := some 0#u8 }
 
