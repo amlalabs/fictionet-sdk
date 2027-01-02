@@ -1377,6 +1377,32 @@ fn acceptable(seq: u32, len: u32, nxt: u32, wnd: u32) -> bool {
     }
 }
 
+/// Whether a receiver reads the ACK of a segment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AckRead {
+    /// RFC 9293 3.10.7.4's first check lets the segment in.
+    Yes,
+    /// The first check drops it by what the receiver said on the wire, and a
+    /// right stack may read it: Linux's `tcp_sequence` takes text that ends
+    /// at RCV.NXT and a segment at the right edge, and a window may have
+    /// grown since it was last offered.
+    Open,
+    /// It lies wholly below RCV.NXT: the RFC and Linux drop it.
+    No,
+}
+
+/// Whether the ACK of `t` is read by a receiver whose last ACK was `nxt` and
+/// offered the window up to `edge`.
+pub(super) fn ack_read(t: &Tcp, nxt: u32, edge: u32) -> AckRead {
+    if acceptable(t.seq, t.len(), nxt, edge.wrapping_sub(nxt)) {
+        AckRead::Yes
+    } else if super::peer_faults::lt(t.seq.wrapping_add(t.len()), nxt) {
+        AckRead::No
+    } else {
+        AckRead::Open
+    }
+}
+
 /// Whether connection `i` carried octets not sent before in the last 5 s of
 /// the run.
 fn moving(out: &Outcome, s: &Scenario, i: usize) -> bool {
@@ -2570,11 +2596,14 @@ fn ptb_rule(scenario: &Scenario, out: &Outcome, j: &mut Judged) {
                 }
                 // A reset's ACK field moves no SND.UNA (RFC 9293 3.10.7.4:
                 // a RST is checked by its SEQ alone; 300002599743, a forged
-                // one below the window).
-                if t.has(flag::ACK) && !t.has(flag::RST) {
-                    let receiver = super::world::other(e.direction);
-                    let key = (receiver == Direction::In, t.dport, t.sport);
-                    let entry = flight.entry(key).or_insert((None, None));
+                // one below the window). Nor does an ACK that is not read, a
+                // keep-alive's (300023058951). The edge is of no matter here:
+                // where a right stack may read the ACK, the quote may be old.
+                let unread = acked
+                    .get(&to)
+                    .is_some_and(|&nxt| ack_read(t, nxt, nxt) == AckRead::No);
+                if t.has(flag::ACK) && !t.has(flag::RST) && !unread {
+                    let entry = flight.entry(to).or_insert((None, None));
                     let unsent = entry
                         .1
                         .is_some_and(|nxt| rel(t.ack, nxt).is_some_and(|d| d > 0));
@@ -8538,6 +8567,42 @@ mod tests {
         let got = rules(&s, &outcome(&s, inflight_events, EdgeLog::default()));
         assert!(got.contains(&"packet-too-big-ignored"), "{got:?}");
         assert!(got.contains(&"packet-too-big-not-per-route"), "{got:?}");
+    }
+
+    /// A keep-alive, one octet below the window, is dropped with its ACK
+    /// unread: what it acknowledges is still in flight. Text that ends at
+    /// RCV.NXT is not held to that: Linux reads its ACK.
+    #[test]
+    fn a_packet_too_big_after_only_a_keep_alive_acknowledged_it_still_counts() {
+        let s = plain();
+        let (o, i) = (Direction::Out, Direction::In);
+        let data = ev(&s, 10, o, true, 100, 1001, flag::ACK, 1400, &[]);
+        let too_big = super::super::frames::icmp_error(
+            "10.0.0.254".parse().unwrap(),
+            "10.0.0.1".parse().unwrap(),
+            (3, 4),
+            600,
+            super::super::frames::ip_of(&data.frame),
+        );
+        let ignored = |len: usize| {
+            let events = vec![
+                ev(&s, 0, o, true, 99, 0, flag::SYN, 0, &[]),
+                ev(&s, 1, i, false, 1000, 100, flag::SYN | flag::ACK, 0, &[]),
+                data.clone(),
+                ev(&s, 20, i, false, 1000, 1500, flag::ACK, len, &[]),
+                crate::monitor::Event {
+                    time_us: 30,
+                    direction: i,
+                    sent: false,
+                    dropped: false,
+                    frame: super::super::frames::ethernet([2; 6], [1; 6], &too_big),
+                },
+                ev(&s, 2_000_000, o, true, 100, 1001, flag::ACK, 1400, &[]),
+            ];
+            rules(&s, &outcome(&s, events, EdgeLog::default())).contains(&"packet-too-big-ignored")
+        };
+        assert!(ignored(0));
+        assert!(!ignored(1));
     }
 
     #[test]
