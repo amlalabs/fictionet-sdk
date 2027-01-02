@@ -56,7 +56,7 @@ pub(super) type FixedNet = Net<
     OwnedTcp<DefaultAllocator, NoHeap>,
     OwnedUdp<false, DefaultAllocator, NoHeap>,
     OwnedLink<DefaultAllocator>,
-    OwnedIp<DefaultAllocator>,
+    OwnedIp<DefaultAllocator, NoHeap>,
 >;
 
 /// A network at 10.0.0.`last` of `tcp` and `udp` rows, its ISN key `isn`.
@@ -76,7 +76,7 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
             &limits,
             None,
             &mut HeapOf(Global),
-            (NoHeap, NoHeap),
+            (NoHeap, (NoHeap, NoHeap)),
             port,
             Time::ZERO,
         )

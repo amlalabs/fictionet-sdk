@@ -26,7 +26,10 @@ fn memory_of_the_link_and_the_sockets_goes_back() {
     let fewer = Limits::new().tcp(&tcp).udp(&udp);
     let need = fewer.layout().expect("a layout");
     let mut heap = HeapOf(allocator.clone());
-    let later = (HeapOf(allocator.clone()), HeapOf(allocator.clone()));
+    let later = (
+        HeapOf(allocator.clone()),
+        (HeapOf(allocator.clone()), HeapOf(allocator.clone())),
+    );
     let ((link, ip), sockets) =
         owned_on::<false, _, _, _>(&mut heap, later, &fewer.config(), &need).expect("memory");
     drop(heap);

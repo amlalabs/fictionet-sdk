@@ -244,7 +244,10 @@ macro_rules! on_each {
                 &$limits,
                 None,
                 &mut crate::iface::HeapOf(std::alloc::Global),
-                (crate::iface::NoHeap, crate::iface::NoHeap),
+                (
+                    crate::iface::NoHeap,
+                    (crate::iface::NoHeap, crate::iface::NoHeap),
+                ),
                 &mut port,
                 fictionet_core::Time::ZERO,
             )
@@ -600,7 +603,7 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
             &ONE,
             None,
             &mut HeapOf(Global),
-            (NoHeap, NoHeap),
+            (NoHeap, (NoHeap, NoHeap)),
             &mut port,
             Time::ZERO,
         )

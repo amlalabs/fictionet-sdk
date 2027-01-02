@@ -48,7 +48,7 @@ fn packets_and_messages_past_a_usize_have_no_layout() {
     for limits in [
         some.packet_bytes(usize::MAX),
         some.icmp_messages(usize::MAX),
-        some.packet_bytes(1 << 20).icmp_messages(usize::MAX >> 20),
+        some.icmp_messages(usize::MAX >> 9),
     ] {
         assert_eq!(limits.layout(), Err(LayoutError::Overflow), "{limits:?}");
     }

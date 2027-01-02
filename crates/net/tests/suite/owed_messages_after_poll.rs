@@ -5,12 +5,16 @@
 //! place. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
 use std::mem::MaybeUninit;
+use std::rc::Rc;
+use std::time::Duration;
 
 use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::LayoutError;
+use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::{Limits, Net, OwnedNet};
 
+use super::allocator::Ledger;
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
 
@@ -75,32 +79,105 @@ fn sum(octets: &[u8]) -> [u8; 2] {
 /// The frame with which `host` sends the ICMP message `message`, its
 /// checksum zero, to host 1.
 fn icmp_from(v6: bool, host: u8, hop_limit: u8, mut message: Vec<u8>) -> Vec<u8> {
-    let (from, to) = (address(v6, host), address(v6, OURS));
-    let len = u8::try_from(message.len()).unwrap();
-    let mut frame = [mac(OURS), mac(host)].concat();
     if v6 {
-        let pseudo = [&from[..], &to, &[0, 0, 0, len, 0, 0, 0, 58], &message].concat();
+        let [high, low] = u16::try_from(message.len()).unwrap().to_be_bytes();
+        let ends = [address(v6, host), address(v6, OURS)].concat();
+        let pseudo = [&ends[..], &[0, 0, high, low, 0, 0, 0, 58], &message].concat();
         message[2..4].copy_from_slice(&sum(&pseudo));
-        frame.extend([0x86, 0xdd, 0x60, 0, 0, 0, 0, len, 58, hop_limit]);
-        frame.extend([from, to].concat());
     } else {
         let check = sum(&message);
         message[2..4].copy_from_slice(&check);
-        let mut header = vec![0x45, 0, 0, 20 + len, 0, host, 0x40, 0, hop_limit, 1, 0, 0];
-        header.extend([from, to].concat());
+    }
+    let protocol = if v6 { 58 } else { 1 };
+    packet_from(v6, host, (protocol, hop_limit), &message)
+}
+
+/// The frame with which `host` sends `data` to host 1, its protocol and its
+/// hop limit `(protocol, hop_limit)`.
+fn packet_from(v6: bool, host: u8, (protocol, hop_limit): (u8, u8), data: &[u8]) -> Vec<u8> {
+    let ends = [address(v6, host), address(v6, OURS)].concat();
+    let len = u16::try_from(data.len()).unwrap();
+    let mut frame = [mac(OURS), mac(host)].concat();
+    if v6 {
+        let [high, low] = len.to_be_bytes();
+        frame.extend([0x86, 0xdd, 0x60, 0, 0, 0, high, low, protocol, hop_limit]);
+        frame.extend(ends);
+    } else {
+        let [high, low] = (20 + len).to_be_bytes();
+        let mut header = vec![
+            0x45, 0, high, low, 0, host, 0x40, 0, hop_limit, protocol, 0, 0,
+        ];
+        header.extend(ends);
         let check = sum(&header);
         header[10..12].copy_from_slice(&check);
         frame.extend([0x08, 0x00]);
         frame.extend(header);
     }
-    frame.extend(message);
+    frame.extend(data);
     frame
 }
 
 fn echo_request(v6: bool, host: u8) -> Vec<u8> {
-    let kind = if v6 { 128 } else { 8 };
-    let message = [&[kind, 0, 0, 0, 0, host, 0, 1][..], b"echo data."].concat();
+    echo_request_of(v6, host, 10)
+}
+
+/// An Echo Request of `host` with `data` octets of data.
+fn echo_request_of(v6: bool, host: u8, data: usize) -> Vec<u8> {
+    let mut message = vec![if v6 { 128 } else { 8 }, 0, 0, 0, 0, host, 0, 1];
+    message.resize(8 + data, 0x5a);
     icmp_from(v6, host, 64, message)
+}
+
+/// The data octets of an Echo Request that fills a packet of 1500 octets.
+const fn full(v6: bool) -> usize {
+    if v6 { 1500 - 48 } else { 1500 - 28 }
+}
+
+/// A UDP datagram of `host` that fills a packet of 1500 octets, to a port
+/// that no socket has.
+fn datagram(v6: bool, host: u8) -> Vec<u8> {
+    let len = u16::try_from(full(v6) + 8).unwrap().to_be_bytes();
+    let mut data = vec![0, 9, 0, 53, len[0], len[1], 0, 0];
+    data.resize(8 + full(v6), 0x5a);
+    let ends = [address(v6, host), address(v6, OURS)].concat();
+    let pseudo = [&ends[..], &[0, 0, len[0], len[1], 0, 0, 0, 17], &data].concat();
+    data[6..8].copy_from_slice(&sum(&pseudo));
+    packet_from(v6, host, (17, 64), &data)
+}
+
+/// The first fragment of the datagram `id` of `host`, of the most data that a
+/// packet of 1500 octets has room for. No other comes.
+fn first_fragment(v6: bool, host: u8, id: u8) -> Vec<u8> {
+    if v6 {
+        let mut data = vec![17, 0, 0, 1, 0, 0, 0, id];
+        data.resize(8 + 1448, 0x5a);
+        return packet_from(v6, host, (44, 64), &data);
+    }
+    let mut frame = packet_from(v6, host, (17, 64), &[0x5a; 1480]);
+    frame[14 + 5] = id;
+    frame[14 + 6] = 0x20;
+    frame[14 + 10..14 + 12].fill(0);
+    let check = sum(&frame[14..34]);
+    frame[14 + 10..14 + 12].copy_from_slice(&check);
+    frame
+}
+
+/// Whether `frame` is the Time Exceeded of a reassembly, to `host`.
+fn time_exceeded_to(v6: bool, frame: &[u8], host: u8) -> bool {
+    let message = if v6 { &frame[54..56] } else { &frame[34..36] };
+    frame[..6] == mac(host) && message == [if v6 { 3 } else { 11 }, 1]
+}
+
+/// Whether `frame` is a Destination Unreachable to `host` with all that one
+/// may quote of a long datagram: 576 octets in all (RFC 1812 section
+/// 4.3.2.3), 1280 with IPv6 (RFC 4443 section 2.4 (c)).
+fn full_unreachable_to(v6: bool, frame: &[u8], host: u8) -> bool {
+    let to_host = frame[..6] == mac(host);
+    if v6 {
+        to_host && frame[20] == 58 && frame[54] == 1 && frame.len() == 14 + 1280
+    } else {
+        to_host && frame[12..14] == [8, 0] && frame[34] == 3 && frame.len() == 14 + 576
+    }
 }
 
 /// The frame with which `host` asks for the link address of host 1, and
@@ -289,31 +366,86 @@ fn a_message_that_waits_for_its_hop_ends_the_poll() {
 
 /// Host 3 sends an Echo Request in each of `requests` polls, and the frame
 /// that tells its link address comes only after them: the replies it gets
-/// from a network of `limits`, on memory of the caller.
-fn replies_after_the_lookup(limits: Limits<'_>, v6: bool, requests: u64) -> usize {
+/// from a network that keeps `messages` messages.
+fn replies_after_the_lookup(messages: usize, v6: bool, requests: usize) -> usize {
+    let sent = sent_after_the_lookup(messages, v6, vec![echo_request(v6, SILENT); requests]);
+    sent.iter().filter(|f| replies_to(v6, f, SILENT)).count()
+}
+
+/// Host 3 sends each of `packets` in a poll of its own, and the frame that
+/// tells its link address comes only after them: what it then gets from a
+/// network that keeps `messages` messages.
+fn sent_after_the_lookup(messages: usize, v6: bool, packets: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    sent_in_both(messages, v6, &in_turn(packets))
+}
+
+/// Each of `packets` with the millisecond of its poll, from 5 s on.
+fn in_turn(packets: Vec<Vec<u8>>) -> Vec<(u64, Vec<u8>)> {
+    (5000..).zip(packets).collect()
+}
+
+/// What [`lookup`] says of a network on memory of the caller and of one on a
+/// heap, which is the same.
+fn sent_in_both(messages: usize, v6: bool, packets: &[(u64, Vec<u8>)]) -> Vec<Vec<u8>> {
+    let limits = Limits::new().icmp_messages(messages);
     let mut memory = vec![MaybeUninit::uninit(); limits.memory_bytes()];
-    let (mut port, mut wire) = FixedPipe::pair();
-    let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
-    let mut net = Net::builder_in(hardware, super::secrets_of(1, 5), limits)
+    let (mut port, wire) = FixedPipe::pair();
+    let net = Net::builder_in(ethernet(), super::secrets_of(1, 5), limits)
         .build_in(&mut memory, &mut port, Time::ZERO)
         .unwrap();
+    let sent = lookup(net, (port, wire), v6, packets);
+    let ledger = Rc::new(Ledger::new(usize::MAX));
+    let (net, pipe) = on_heap(&ledger, messages);
+    assert_eq!(lookup(net, pipe, v6, packets), sent, "on a heap");
+    sent
+}
+
+const fn ethernet() -> HardwareAddress {
+    HardwareAddress::Ethernet(EthernetAddress(mac(OURS)))
+}
+
+/// A network that keeps `messages` messages on the heap of `ledger`.
+fn on_heap(ledger: &Rc<Ledger>, messages: usize) -> (OwnedNet<Rc<Ledger>>, (FixedPipe, FixedPipe)) {
+    let (mut port, wire) = FixedPipe::pair();
+    let net = Net::builder(ethernet(), super::secrets_of(1, 5))
+        .allocator(Rc::clone(ledger))
+        .icmp_messages(messages)
+        .build(&mut port, Time::ZERO)
+        .unwrap();
+    (net, (port, wire))
+}
+
+/// Host 3 sends each of `packets` in a poll at its millisecond, and then the frame
+/// that tells its link address: what it then gets from `net`, whose IPv4
+/// reassemblies end after 3 ms.
+fn lookup<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut net: Net<TM, UM, LM, IM>,
+    (mut port, mut wire): (FixedPipe, FixedPipe),
+    v6: bool,
+    packets: &[(u64, Vec<u8>)],
+) -> Vec<Vec<u8>> {
     net.set_ip_addrs(&[own_address(v6)]).unwrap();
-    let mut poll = |ms, frame: Option<Vec<u8>>| {
+    net.set_reassembly_timeout(Duration::from_millis(3));
+    let mut poll = |ms, frame: Option<&[u8]>| {
         if let Some(frame) = frame {
-            put(&mut wire, &frame);
+            put(&mut wire, frame);
         }
         net.poll(Time::from_millis(ms), &mut port);
-        let sent = frames(&mut wire);
-        sent.iter().filter(|f| replies_to(v6, f, SILENT)).count()
+        let mut sent = frames(&mut wire);
+        // Not the answer to its own lookup.
+        sent.retain(|f| f[..6] == mac(SILENT) && f[12..14] != [8, 6] && f.get(54) != Some(&136));
+        sent
     };
     for ms in (0..5000).step_by(10) {
         poll(ms, None);
     }
-    for ms in 5000..5000 + requests {
-        let answered = poll(ms, Some(echo_request(v6, SILENT)));
-        assert_eq!(answered, 0, "control: the replies wait");
+    let mut last = 5000;
+    for (ms, packet) in packets {
+        let sent = poll(*ms, Some(packet));
+        assert!(sent.is_empty(), "control: what is owed waits");
+        last = *ms;
     }
-    poll(5100, Some(lookup_from(v6, SILENT)))
+    poll(last + 70, Some(&lookup_from(v6, SILENT)))
 }
 
 /// Each of five Echo Requests is answered once the link address is known
@@ -322,26 +454,26 @@ fn replies_after_the_lookup(limits: Limits<'_>, v6: bool, requests: u64) -> usiz
 /// Replies").
 #[test]
 fn requests_before_the_arp_reply_are_answered() {
-    let answered = replies_after_the_lookup(Limits::new(), false, 5);
+    let answered = replies_after_the_lookup(16, false, 5);
     assert_eq!(answered, 5);
 }
 
 /// The same over IPv6 (RFC 4443 section 4.2).
 #[test]
 fn requests_before_the_neighbor_advertisement_are_answered() {
-    let answered = replies_after_the_lookup(Limits::new(), true, 5);
+    let answered = replies_after_the_lookup(16, true, 5);
     assert_eq!(answered, 5);
 }
 
-/// A network keeps as many messages as the program asked for, 16 when it
-/// did not ask, and the requests after those get no reply.
+/// A network keeps as many messages as the program asked for, and the requests
+/// after those get no reply. It asks for 16 when it does not say.
 #[test]
 fn a_network_keeps_as_many_messages_as_asked_for() {
+    let octets = Limits::new().memory_bytes();
+    assert_eq!(octets, Limits::new().icmp_messages(16).memory_bytes());
     for v6 in [false, true] {
-        assert_eq!(replies_after_the_lookup(Limits::new(), v6, 28), 16);
-        for count in [4, 7, 17, 25] {
-            let limits = Limits::new().icmp_messages(count);
-            assert_eq!(replies_after_the_lookup(limits, v6, 28), count, "v6 {v6}");
+        for count in [4, 7, 16, 17, 25] {
+            assert_eq!(replies_after_the_lookup(count, v6, 28), count, "v6 {v6}");
         }
     }
 }
@@ -352,4 +484,161 @@ fn a_network_keeps_at_least_four_messages() {
     let octets = |count| Limits::new().icmp_messages(count).try_memory_bytes();
     assert_eq!(octets(3), Err(LayoutError::InvalidConfig));
     assert!(octets(4).unwrap() < octets(16).unwrap());
+}
+
+/// On a heap a message that does not wait takes its entry alone.
+#[test]
+fn a_network_on_a_heap_takes_no_octets_for_messages_that_do_not_wait() {
+    let octets = |messages| {
+        let ledger = Rc::new(Ledger::new(usize::MAX));
+        let _net = on_heap(&ledger, messages);
+        ledger.octets()
+    };
+    let further = octets(16) - octets(4);
+    assert!(further <= 12 * 64, "{further} octets for 12 more messages");
+}
+
+/// On memory of the caller each Time Exceeded has the octets of the longest one,
+/// not of the longest reply.
+#[test]
+fn a_time_exceeded_takes_no_more_memory_than_the_longest() {
+    let bytes = |packet| Limits::new().packet_bytes(packet).memory_bytes();
+    let whole = bytes(9_000 + 8) - bytes(9_000);
+    // Four datagrams in reassembly and a packet inside the host, each octet of eight
+    // with one that says which came; and 16 replies.
+    assert_eq!(whole, 5 * 9 + 16 * 8);
+}
+
+/// Sixteen requests of any size that fits a packet are answered.
+#[test]
+fn sixteen_requests_of_any_size_are_answered() {
+    for v6 in [false, true] {
+        for data in [10, 56, 200, 500, 1000, full(v6)] {
+            let packets = vec![echo_request_of(v6, SILENT, data); 30];
+            let sent = sent_after_the_lookup(16, v6, packets);
+            assert_eq!(sent.len(), 16, "v6 {v6}, {data} octets");
+        }
+    }
+}
+
+/// An allocator that gives no more costs the messages that have no room, and
+/// nothing else: the others go, and once it gives again, all sixteen do.
+#[test]
+fn a_refused_request_costs_only_the_messages_without_room() {
+    for v6 in [false, true] {
+        let ledger = Rc::new(Ledger::new(usize::MAX));
+        let (net, pipe) = on_heap(&ledger, 16);
+        ledger.grant(0);
+        let mut packets = vec![echo_request_of(v6, SILENT, 56); 3];
+        packets.extend(vec![echo_request_of(v6, SILENT, full(v6)); 2]);
+        packets.push(echo_request_of(v6, SILENT, 56));
+        let sent = lookup(net, pipe, v6, &in_turn(packets));
+        assert_eq!(sent.len(), 5, "v6 {v6}: all but the second whole packet");
+
+        // One refusal costs one message.
+        let ledger = Rc::new(Ledger::new(usize::MAX));
+        let (net, pipe) = on_heap(&ledger, 16);
+        ledger.refuse_one_after(0);
+        let packets = vec![echo_request_of(v6, SILENT, full(v6)); 9];
+        let sent = lookup(net, pipe, v6, &in_turn(packets));
+        assert_eq!(sent.len(), 8, "v6 {v6}");
+    }
+}
+
+/// Four errors with full quotations have room at first.
+#[test]
+fn four_errors_with_full_quotations_need_no_more_memory() {
+    let ledger = Rc::new(Ledger::new(usize::MAX));
+    let (net, pipe) = on_heap(&ledger, 4);
+    ledger.grant(0);
+    let sent = lookup(net, pipe, false, &in_turn(vec![datagram(false, SILENT); 4]));
+    assert_eq!(sent.len(), 4);
+    assert!(sent.iter().all(|f| full_unreachable_to(false, f, SILENT)));
+}
+
+/// `count` Echo Requests with `data` octets, and four datagrams of which only the
+/// first fragment comes, which end after them: an IPv6 one 60 s after it began
+/// (RFC 8200 section 4.5). The last frame is for others.
+fn requests_and_four_that_end(v6: bool, count: usize, data: usize) -> Vec<(u64, Vec<u8>)> {
+    let requests = (64_900..).zip(vec![echo_request_of(v6, SILENT, data); count]);
+    let began = if v6 { 5000 } else { 64_990 };
+    let parts = (began..).zip((0..4).map(|id| first_fragment(v6, SILENT, id)));
+    let mut packets: Vec<_> = requests.chain(parts).collect();
+    packets.push((65_010, vec![0; 60]));
+    packets.sort_by_key(|&(ms, _)| ms);
+    packets
+}
+
+/// The Time Exceeded of each reassembly waits behind sixteen replies of any size
+/// (RFC 1122 section 3.3.2, RFC 8200 section 4.5).
+#[test]
+fn every_reassembly_that_ends_behind_sixteen_replies_is_told_of() {
+    for v6 in [false, true] {
+        for data in [56, full(v6)] {
+            let sent = sent_in_both(16, v6, &requests_and_four_that_end(v6, 16, data));
+            assert_eq!(sent.len(), 20, "v6 {v6}, {data} octets");
+            assert!(sent[16..].iter().all(|f| time_exceeded_to(v6, f, SILENT)));
+        }
+    }
+}
+
+/// Replies leave the octets of four Time Exceeded messages free: without a grant
+/// all but the first are lost, and the errors are not.
+#[test]
+fn replies_leave_room_for_four_that_end() {
+    for v6 in [false, true] {
+        let ledger = Rc::new(Ledger::new(usize::MAX));
+        let (net, pipe) = on_heap(&ledger, 16);
+        ledger.grant(0);
+        let packets = requests_and_four_that_end(v6, 16, full(v6));
+        let sent = lookup(net, pipe, v6, &packets);
+        assert_eq!(sent.len(), 5, "v6 {v6}");
+        assert!(sent[1..].iter().all(|f| time_exceeded_to(v6, f, SILENT)));
+    }
+}
+
+/// Twelve Time Exceeded messages of 576 octets have room at first. The next asks
+/// for more, and one refusal costs one message.
+#[test]
+fn a_refused_request_costs_only_the_time_exceeded_that_asked() {
+    let packets: Vec<_> = (0..14)
+        .map(|id| first_fragment(false, SILENT, id))
+        .collect();
+    let others = vec![vec![0; 60]; 4];
+    let packets = in_turn([packets, others].concat());
+    assert_eq!(sent_in_both(16, false, &packets).len(), 14);
+
+    let ledger = Rc::new(Ledger::new(usize::MAX));
+    let (net, pipe) = on_heap(&ledger, 16);
+    ledger.grant(0);
+    assert_eq!(lookup(net, pipe, false, &packets).len(), 12);
+
+    let ledger = Rc::new(Ledger::new(usize::MAX));
+    let (net, pipe) = on_heap(&ledger, 16);
+    ledger.refuse_one_after(0);
+    assert_eq!(lookup(net, pipe, false, &packets).len(), 13);
+}
+
+/// Sixteen requests with the 56 octets of data that `ping` sends, and an
+/// error with a full quotation behind them, wait for the link address.
+#[test]
+fn an_error_with_a_full_quotation_waits_behind_fifteen_pings() {
+    for v6 in [false, true] {
+        let mut packets = vec![echo_request_of(v6, SILENT, 56); 15];
+        packets.push(datagram(v6, SILENT));
+        let sent = sent_after_the_lookup(16, v6, packets);
+        assert_eq!(sent.len(), 16, "v6 {v6}");
+        assert!(full_unreachable_to(v6, &sent[15], SILENT), "v6 {v6}");
+    }
+}
+
+/// As many errors as go at once ([`BURST`](fictionet_layer_ip::BURST)) wait,
+/// each with a full quotation.
+#[test]
+fn ten_errors_with_full_quotations_wait() {
+    for v6 in [false, true] {
+        let sent = sent_after_the_lookup(16, v6, vec![datagram(v6, SILENT); 10]);
+        assert_eq!(sent.len(), 10, "v6 {v6}");
+        assert!(sent.iter().all(|f| full_unreachable_to(v6, f, SILENT)));
+    }
 }

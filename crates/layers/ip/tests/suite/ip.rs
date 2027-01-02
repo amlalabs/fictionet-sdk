@@ -571,6 +571,43 @@ fn echo_requests_that_come_together_are_each_answered() {
     assert!(l.prepare(0).is_none());
 }
 
+/// A reply longer than any datagram this host puts together takes no octets
+/// from the others: as many requests as there are places, each as long as the
+/// link carries, are answered behind one of 4,000 octets.
+#[test]
+fn an_echo_too_long_to_receive_takes_no_room_from_the_others() {
+    let echo6 = |data: &[u8]| {
+        let mut p = v6(58, YOU6, ME6, &echo_request(data));
+        p[40] = 128;
+        p[42..44].fill(0);
+        let mut summed = p[8..40].to_vec();
+        summed.extend_from_slice(&(p.len() as u32 - 40).to_be_bytes());
+        summed.extend_from_slice(&58u32.to_be_bytes());
+        summed.extend_from_slice(&p[40..]);
+        p[42..44].copy_from_slice(&internet(&summed).to_be_bytes());
+        p
+    };
+    for six in [false, true] {
+        let mut l = ip();
+        for data in std::iter::once(4000).chain([1400; fictionet_layer_ip::QUEUE]) {
+            let data = vec![7; data];
+            if six {
+                assert!(matches!(arrive6(&mut l, &echo6(&data)), Arrival::Done));
+            } else {
+                let p = v4(1, YOU, ME, &echo_request(&data));
+                assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+            }
+        }
+        let mut replies = 0;
+        while let Some(h) = l.prepare(0) {
+            let mut out = vec![0u8; h.len];
+            l.emit(0, &mut out);
+            replies += usize::from(h.len == if six { 1448 } else { 1428 });
+        }
+        assert_eq!(replies, fictionet_layer_ip::QUEUE, "IPv6: {six}");
+    }
+}
+
 /// Echo Replies are not held back by the limit on ICMP errors, as in Linux,
 /// whose default `icmp_ratemask` leaves type 0 out: twenty requests in one
 /// millisecond, twice the errors that may leave at once, are each answered.
@@ -1952,15 +1989,19 @@ fn the_configured_constructor_takes_1500_and_9000() {
     assert!(made(9000, fits(9000)));
 }
 
-/// The place of an ICMP message holds the reply to the longest datagram a
-/// slot takes, whatever the limits ask: at most an IPv6 header and the
-/// longest payload in whole blocks of eight octets (RFC 8200 section 3).
+/// The ICMP messages have the octets for sixteen replies to the longest
+/// datagram: at most an IPv6 header and the longest payload in whole blocks of
+/// eight octets (RFC 8200 section 3). Every slot has those of a long Time
+/// Exceeded besides. A queue that grows starts with these and four errors.
 #[test]
-fn the_place_of_a_message_holds_the_longest_reply() {
+fn the_messages_have_room_for_sixteen_of_the_longest_reply() {
     for data in [1480, 8984, 65_472, 65_535, usize::MAX] {
         let need = layout(&Limits::new(data));
-        assert!(need.message_bytes <= 40 + 65_536, "{data}");
-        assert_eq!(need.message_bytes, need.data_max + 40, "{data}");
+        let reply = need.data_max + 40;
+        assert!(reply <= 40 + 65_536, "{data}");
+        assert_eq!(need.kept_bytes, 4 * 1280, "{data}");
+        assert_eq!(need.messages_bytes, 16 * reply + need.kept_bytes, "{data}");
+        assert_eq!(need.first_messages_bytes, 4 * 1280 + 4 * 576, "{data}");
     }
 }
 
@@ -3294,9 +3335,8 @@ fn owed(l: &Ip<Heap>) -> Vec<(Address, Vec<u8>)> {
     let i = &l.host.icmp;
     (0..i.len)
         .map(|k| {
-            let at = (i.start + k) % i.count;
-            let m = i.queue[at];
-            (m.hop, i.bytes[at * i.size..at * i.size + m.len].to_vec())
+            let hop = i.queue[(i.start + k) % i.count].hop;
+            (hop, i.bytes_at(k).to_vec())
         })
         .collect()
 }

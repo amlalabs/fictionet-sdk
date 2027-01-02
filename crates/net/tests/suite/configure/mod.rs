@@ -393,7 +393,7 @@ impl<'a>
         OwnedTcp<Borrowed<'a>, NoHeap>,
         OwnedUdp<false, Borrowed<'a>, NoHeap>,
         OwnedLink<Borrowed<'a>>,
-        OwnedIp<Borrowed<'a>>,
+        OwnedIp<Borrowed<'a>, NoHeap>,
     >
 {
     fn borrowed(memory: &'a mut [MaybeUninit<u8>]) -> Self {

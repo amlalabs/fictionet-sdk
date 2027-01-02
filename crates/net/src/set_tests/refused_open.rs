@@ -45,7 +45,7 @@ fn host(port: &mut impl Device, rows: usize, cookies: bool) -> FixedNet {
             &limits,
             None,
             &mut HeapOf(Global),
-            (NoHeap, NoHeap),
+            (NoHeap, (NoHeap, NoHeap)),
             port,
             Time::ZERO,
         )
