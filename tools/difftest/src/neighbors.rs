@@ -12,6 +12,8 @@ use std::net::{IpAddr, Ipv6Addr};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V6};
 
 use crate::dst::frames::{self, Ip4};
+use crate::left_out::{left_out, note};
+use crate::monitor::Violation;
 use crate::next_hops::{FAULTS, Fault, Message, mac};
 use crate::probe::{self, LinuxTarget, Role, SimTarget, Target};
 use crate::scenarios::{peer_host, peer_ip};
@@ -101,10 +103,12 @@ fn with_extras(mut message: Message) -> Message {
 /// A host on its way through a case.
 struct Walk<'a> {
     target: &'a mut dyn Target,
+    pairing: Pairing,
     /// The neighbor of the step.
     n: u8,
     lines: Vec<String>,
     problems: Vec<String>,
+    notes: Vec<Violation>,
 }
 
 impl Walk<'_> {
@@ -142,6 +146,19 @@ impl Walk<'_> {
         if is_known {
             self.tell(&advertisement(self.n, FIRST, SOLICITED | OVERRIDE));
         }
+    }
+
+    /// What the host sends until a frame `is_it`, for 3 s at most: Linux runs in real
+    /// time and may be slow.
+    fn until(&mut self, is_it: impl Fn(&[u8]) -> bool) -> Vec<Vec<u8>> {
+        let mut sent = Vec::new();
+        for _ in 0..10 {
+            sent.extend(self.target.frames(300));
+            if sent.iter().any(|f| is_it(f)) {
+                break;
+            }
+        }
+        sent
     }
 
     fn tell(&mut self, message: &Message) {
@@ -186,7 +203,11 @@ impl Walk<'_> {
     fn answers(&mut self, what: &str, wanted: Answer, rule: &str, message: Told<'_>) {
         self.n += 1;
         self.target.send(message(self.n).frame());
-        let sent = self.target.frames(300);
+        let sent = if wanted == Answer::Silence {
+            self.target.frames(300)
+        } else {
+            self.until(|f| f.len() > 54 && (f[20], f[54]) == (58, ADVERTISEMENT))
+        };
         let did = advertised(&sent, self.n);
         let overrides = !matches!(did, Ok((_, false)));
         let did = did.map(|(answer, _)| answer);
@@ -418,6 +439,63 @@ fn duplicate_v6(w: &mut Walk<'_>) {
     }
 }
 
+/// Whether `frame` is the message of `kind` about `target` that goes to neighbor `n`
+/// or, when that is `None`, to a group.
+fn is_about(frame: &[u8], kind: u8, target: [u8; 16], n: Option<u8>) -> bool {
+    frame.len() >= 78
+        && frame[12..14] == [0x86, 0xdd]
+        && (frame[20], frame[54]) == (58, kind)
+        && frame[62..78] == target
+        && n.map_or(frame[38] == 0xff, |n| {
+            frame[5] == FIRST && frame[38..54] == neighbor(n).octets()
+        })
+}
+
+/// A neighbor that knows the host's Ethernet address asks at it, and does not say its
+/// own: "unicast Neighbor Solicitations are not required to include a Source
+/// Link-Layer Address", and a host without it "will first have to use Neighbor
+/// Discovery to determine the link-layer address of its neighbor" (RFC 4861 7.2.4).
+/// That has no MUST, and Fictionet's rules let the host say nothing
+/// (rfc/link/DEVIATIONS.md). They do ask for the answer to a neighbor it knows.
+fn asked_alone_v6(w: &mut Walk<'_>) {
+    w.settle();
+    for is_known in [true, false] {
+        if is_known {
+            w.next(true);
+        } else {
+            w.n += 1;
+        }
+        let n = w.n;
+        let mut ask = solicitation(n, FIRST);
+        ask.dst = peer_ip(true);
+        ask.data.truncate(16);
+        w.target.send(ask.frame());
+        let asks = |f: &[u8]| is_about(f, SOLICITATION, neighbor(n).octets(), None);
+        let answers = |f: &[u8]| is_about(f, ADVERTISEMENT, GUEST_V6, Some(n));
+        let mut sent = w.until(|f| asks(f) || answers(f));
+        let has_asked = sent.iter().any(|f| asks(f));
+        if has_asked {
+            let here = advertisement(n, FIRST, SOLICITED | OVERRIDE);
+            w.target.send(here.frame());
+            sent.extend(w.until(answers));
+        }
+        let has_answered = sent.iter().any(|f| answers(f));
+        let did = format!("asked for its address: {has_asked}, answered: {has_answered}");
+        let what = if is_known { "known" } else { "not known" };
+        let what = format!("{what}, a solicitation without an address option");
+        let line = format!("{what}: {did}");
+        let missing = (!has_answered).then(|| format!("{line} (RFC 4861 7.2.4)"));
+        w.lines.push(line);
+        if is_known {
+            let (problems, notes) = left_out(w.pairing, missing);
+            w.problems.extend(problems);
+            w.notes.extend(notes);
+        } else {
+            w.notes.extend(missing.map(note));
+        }
+    }
+}
+
 type Case = (&'static str, fn(&mut Walk<'_>));
 
 const CASES: &[Case] = &[
@@ -425,6 +503,7 @@ const CASES: &[Case] = &[
     ("neighbor-solicited-v6", solicited_v6),
     ("neighbor-claims-address-v6", claimed_v6),
     (DUPLICATE, duplicate_v6),
+    ("neighbor-asked-alone-v6", asked_alone_v6),
 ];
 
 /// The guest's addresses are past their test when the harness comes, so Linux
@@ -432,12 +511,14 @@ const CASES: &[Case] = &[
 const DUPLICATE: &str = "neighbor-duplicate-address-v6";
 
 /// Takes `target` through `case`. The neighbors start after `n`.
-fn walk<'a>(case: &Case, n: u8, target: &'a mut dyn Target) -> Walk<'a> {
+fn walk<'a>(case: &Case, n: u8, target: &'a mut dyn Target, pairing: Pairing) -> Walk<'a> {
     let mut w = Walk {
         target,
+        pairing,
         n,
         lines: Vec::new(),
         problems: Vec::new(),
+        notes: Vec::new(),
     };
     (case.1)(&mut w);
     w
@@ -452,7 +533,7 @@ fn target(stack: Box<dyn Stack>) -> SimTarget {
 #[must_use]
 pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
     let case = CASES.iter().find(|case| case.0 == name)?;
-    Some(walk(case, 0x40, &mut target(stack)).problems)
+    Some(walk(case, 0x40, &mut target(stack), Pairing::OursSmol).problems)
 }
 
 /// Every case on Fictionet, and on Linux when `vm` is given.
@@ -460,7 +541,7 @@ pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
 pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     let only = options.only.as_ref();
     // One guest goes through its cases and remembers the neighbors.
-    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80, 0xc0, 0xd0]))
+    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80, 0xc0, 0xd0, 0xe0]))
         .filter(|(case, _)| only.is_none_or(|o| case.0.contains(&**o)))
         .collect();
     let mut cells = Vec::new();
@@ -468,9 +549,12 @@ pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
         return cells;
     }
     let cell = |case: &Case, n, target: &mut dyn Target, pairing| {
-        let w = walk(case, n, target);
+        let w = walk(case, n, target, pairing);
         let events = w.target.take_events();
-        probe::cell(case.0, pairing, w.lines, w.problems, events, options)
+        Cell {
+            violations: w.notes,
+            ..probe::cell(case.0, pairing, w.lines, w.problems, events, options)
+        }
     };
     if let Some(config) = vm {
         let mut config = config.clone();
