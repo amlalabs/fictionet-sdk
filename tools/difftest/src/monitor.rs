@@ -2309,15 +2309,14 @@ impl Monitor {
         // All of it below RCV.NXT: not acceptable, and its ACK is not read.
         let is_old = !t.has(flag::SYN)
             && rcv_nxt.is_some_and(|n| seq_le(t.seq.wrapping_add(t.len().max(1)), n));
-        if t.has(flag::ACK)
-            && !is_old
-            && !side.handshake_ended
-            && side.isn.is_some_and(|iss| t.ack == iss.wrapping_add(1))
-        {
-            side.handshake_ended = true;
-            side.handshake_echo = t.options.timestamps.map(|(_, e)| e);
+        if t.has(flag::ACK) && !is_old && side.isn.is_some_and(|iss| t.ack == iss.wrapping_add(1)) {
             side.handshake_rtt.acked(t, now);
-            side.rtt.least = side.handshake_rtt.least;
+            let both = [side.rtt.least, side.handshake_rtt.least];
+            side.rtt.least = both.into_iter().flatten().min();
+            if !side.handshake_ended {
+                side.handshake_ended = true;
+                side.handshake_echo = t.options.timestamps.map(|(_, e)| e);
+            }
         }
         side.agreed_bare |= t.has(flag::SYN)
             && side.heard_end.is_none()
@@ -2788,6 +2787,10 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
 pub(crate) struct RoundTrip {
     pub(crate) least: Option<i64>,
     timed: Vec<Timed>,
+    /// How many SYNs and how many SYN,ACKs went.
+    syns: [u32; 2],
+    /// An ACK with a SYN came that it may have dropped.
+    may_have_dropped: bool,
 }
 
 /// A segment from `seq` to `end` that went `at`, and a SYN's `TSval`.
@@ -2797,6 +2800,7 @@ struct Timed {
     end: u32,
     at: i64,
     tsval: Option<u32>,
+    is_syn: bool,
 }
 
 impl RoundTrip {
@@ -2812,45 +2816,49 @@ impl RoundTrip {
                 end,
                 at,
                 tsval: None,
+                is_syn: false,
             });
         }
     }
 
-    /// The SYN `t` went. One sent again is timed too if it has a timestamp to
-    /// echo (RFC 7323 4.1).
+    /// The SYN `t` went. Copies with one timestamp are timed from the first: the
+    /// sender counts from what the ACK echoes (RFC 7323 4.1).
     pub(crate) fn sent_syn(&mut self, t: &Tcp, now: i64) {
-        self.timed.push(Timed {
-            seq: t.seq,
-            end: t.seq.wrapping_add(1),
-            at: now,
-            tsval: t.options.timestamps.map(|(val, _)| val),
-        });
+        let tsval = t.options.timestamps.map(|(val, _)| val);
+        self.syns[usize::from(t.has(flag::ACK))] += 1;
+        if !self.timed.iter().any(|t| t.is_syn && t.tsval == tsval) {
+            self.timed.push(Timed {
+                seq: t.seq,
+                end: t.seq.wrapping_add(1),
+                at: now,
+                tsval,
+                is_syn: true,
+            });
+        }
     }
 
-    /// What `t` acknowledges or `SACKs` is timed (Linux `tcp_ack_update_rtt`).
+    /// What `t` acknowledges or `SACKs` is timed (Linux `tcp_ack_update_rtt`), of
+    /// a SYN that went more than once the copy that it echoes alone. The other
+    /// copies are timed no more, unless this host opened at once with its peer and
+    /// `t` has a SYN: it may have dropped `t` and read the next ACK without one (RFC
+    /// 9293 3.10.7.4).
     pub(crate) fn acked(&mut self, t: &Tcp, now: i64) {
+        let echo = t.options.timestamps.map(|(_, echo)| echo);
+        let [alone, with_ack] = self.syns;
+        let is_known = |sent: &Timed| {
+            !sent.is_syn || alone + with_ack == 1 || sent.tsval.is_some() && sent.tsval == echo
+        };
+        let may_drop = alone > 0 && with_ack > 0 && t.has(flag::SYN) && t.has(flag::ACK);
+        if may_drop && std::mem::replace(&mut self.may_have_dropped, true) {
+            return;
+        }
         let acked = self.timed.extract_if(.., |sent| {
             let mut blocks = t.options.sack.iter();
-            seq_le(sent.end, t.ack)
-                || blocks.any(|(l, r)| seq_lt(*l, sent.end) && seq_le(sent.end, *r))
+            let is_acked = seq_le(sent.end, t.ack)
+                || blocks.any(|(l, r)| seq_lt(*l, sent.end) && seq_le(sent.end, *r));
+            is_acked && (is_known(sent) || !may_drop)
         });
-        let acked: Vec<_> = acked.collect();
-        // Of what went more than once, the first copy with the timestamp that the
-        // ACK echoes: the sender counts from that timestamp (RFC 7323 4.1).
-        let echo = t.options.timestamps.map(|(_, echo)| echo);
-        let is_known = |sent: &&Timed| {
-            let mut copies = acked.iter().filter(|copy| copy.end == sent.end);
-            copies.clone().count() == 1
-                || sent.tsval.is_some()
-                    && sent.tsval == echo
-                    && (copies.find(|copy| copy.tsval == echo))
-                        .is_some_and(|first| first.at == sent.at)
-        };
-        let sample = acked
-            .iter()
-            .filter(is_known)
-            .map(|sent| now - sent.at)
-            .min();
+        let sample = acked.filter(is_known).map(|sent| now - sent.at).min();
         self.least = [self.least, sample].into_iter().flatten().min();
     }
 }
@@ -6666,6 +6674,46 @@ mod tests {
             !is_probe(305_000, true),
             "control: a timer that began again"
         );
+    }
+
+    /// 300099000348 (ours>smol): a host in SYN-RECEIVED may drop the SYN,ACK that
+    /// answers its SYN (RFC 9293 3.10.7.4) and time the ACK of its SYN,ACK. Any
+    /// other ACK of the SYN ends its timing: the next one acknowledges nothing new
+    /// (RFC 7323 4.3).
+    #[test]
+    fn each_copy_of_a_syn_is_timed_by_its_own_echo() {
+        const SYN_ACK: u8 = flag::SYN | flag::ACK;
+        let syn = syn_packet().0;
+        let least = |sent: [(u8, u32); 2], heard: &[(i64, u8, u32)]| {
+            let mut rtt = RoundTrip::default();
+            for (at, (flags, tsval)) in [1_000, 3_000].into_iter().zip(sent) {
+                let mut syn = syn.clone();
+                syn.flags = flags;
+                syn.options.timestamps = Some((tsval, 0));
+                rtt.sent_syn(&syn, at);
+            }
+            for (at, flags, echo) in heard {
+                let mut ack = syn.clone();
+                (ack.flags, ack.ack) = (*flags, syn.seq + 1);
+                ack.options.timestamps = Some((9, *echo));
+                rtt.acked(&ack, *at);
+            }
+            rtt.least
+        };
+        let crossed = [(flag::SYN, 1), (SYN_ACK, 3)];
+        let first = (7_000, SYN_ACK, 1);
+        assert_eq!(least(crossed, &[first]), Some(6_000));
+        assert_eq!(least(crossed, &[first, (7_200, flag::ACK, 3)]), Some(4_200));
+        assert_eq!(least(crossed, &[first, (7_200, SYN_ACK, 3)]), Some(6_000));
+        let read = (7_000, flag::ACK, 1);
+        assert_eq!(least(crossed, &[read, (7_200, flag::ACK, 3)]), Some(6_000));
+        assert_eq!(least(crossed, &[(7_000, flag::ACK, 2)]), None, "no copy's");
+        let again = [(flag::SYN, 1), (flag::SYN, 3)];
+        assert_eq!(least(again, &[first, (7_200, SYN_ACK, 3)]), Some(6_000));
+        let answers = [(SYN_ACK, 1), (SYN_ACK, 3)];
+        assert_eq!(least(answers, &[read, (7_200, flag::ACK, 3)]), Some(6_000));
+        let same = [(flag::SYN, 1), (flag::SYN, 1)];
+        assert_eq!(least(same, &[first]), Some(6_000));
     }
 
     /// 500013969 and 300091002347 (ours>smol): a segment is resent, and only the
