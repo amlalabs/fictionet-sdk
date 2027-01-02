@@ -93,7 +93,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2027-01-01 with that of commit `8cd17d2a1b4`.
+and instructions on 2027-01-01 with that of commit `e21edfc7510`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -101,21 +101,21 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 249,405 | 211,209 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 422,913 | 353,161 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 249,371 | 211,135 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 522,586 | 378,938 | 90,078 | 76,848 |
-| RAM the stack keeps | 66,840 | 48,120 | 18,312 | 13,764 |
+| Flash | 249,477 | 211,317 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 422,845 | 352,661 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 249,415 | 211,243 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 522,634 | 379,194 | 90,078 | 76,848 |
+| RAM the stack keeps | 66,848 | 48,128 | 18,312 | 13,764 |
 | Call stack of a poll | 3,876 | 3,092 | 4,724 | 532 |
-| Call stack of a poll, `opt-level = 3` | 3,720 | 2,728 | 2,452 | 588 |
-| Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,892 | 2,840 | 764 |
+| Call stack of a poll, `opt-level = 3` | 3,720 | 2,720 | 2,452 | 588 |
+| Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,876 | 2,840 | 764 |
 | Call stack to make the network, once | 29,896 | 29,896 | 13,012 | 284 |
 
 Fictionet takes about four to seven times the flash of the other two, four to five
 times the RAM, and far more call stack to make the network. The RAM is less with
 `small` because 4 ICMP messages can wait then, not 16. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 203,989 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 204,101 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
