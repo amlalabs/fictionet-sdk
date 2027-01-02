@@ -405,6 +405,9 @@ struct Side {
     /// The octets past SND.UNA that SACK blocks delivered to this side told
     /// of, of those it sent.
     heard_sacked: Vec<(u32, u32)>,
+    /// What of them went again since the segment at SND.UNA last did, from first
+    /// octet to end: after a timeout a sender may forget the reports (RFC 2018 8).
+    sacked_sent_again: Vec<(u32, u32)>,
     /// RCV.NXT as the first SYN delivered to this side set it.
     heard_first: Option<u32>,
     /// Pure duplicate ACKs delivered to this side since its SND.UNA last
@@ -2209,6 +2212,11 @@ impl Monitor {
         if answered {
             side.generation += 1;
         }
+        if earliest {
+            side.sacked_sent_again.clear();
+        } else if (side.heard_sacked.iter()).any(|(l, r)| seq_lt(t.seq, *r) && seq_lt(*l, end)) {
+            side.sacked_sent_again.push((t.seq, end));
+        }
         if !t.is_empty() && !keep_alive {
             let again = side.snd_max.is_some_and(|m| seq_lt(t.seq, m));
             side.rtt.sent(t.seq, end, now, again);
@@ -2512,10 +2520,25 @@ impl Monitor {
             let new_sack = side.syn.as_ref().is_some_and(|o| o.sack_permitted)
                 && sender_syn.as_ref().is_some_and(|o| o.sack_permitted)
                 && new_octets_sacked(side, &t.options.sack);
-            if advanced || surely_advanced || widened || reopened || new_sack || third_dupack {
+            // So is a report of octets that went again after the segment at
+            // SND.UNA: RACK takes that one for lost (RFC 8985 6.2;
+            // 300085001456, ours>smol).
+            let reported = |&(from, to): &(u32, u32)| {
+                let mut blocks = t.options.sack.iter();
+                blocks.any(|(l, r)| seq_le(*l, from) && seq_le(to, *r))
+            };
+            let sacked_again = side.sacked_sent_again.iter().any(reported);
+            if advanced
+                || surely_advanced
+                || widened
+                || reopened
+                || new_sack
+                || sacked_again
+                || third_dupack
+            {
                 side.generation += 1;
             }
-            side.hole_told = new_sack || side.hole_told && !advanced;
+            side.hole_told = new_sack || sacked_again || side.hole_told && !advanced;
             if side
                 .isn
                 .is_some_and(|isn| seq_lt(isn.wrapping_add(1), t.ack))
@@ -3742,6 +3765,69 @@ mod tests {
             "control"
         );
         assert_eq!(sends(true), Vec::new());
+    }
+
+    /// 300085001456 (ours>smol): after a timeout the hole goes again, and behind it
+    /// octets reported before. Their new report says that the hole is lost again. One
+    /// of octets that did not go since says nothing of it.
+    #[test]
+    fn a_report_of_octets_sent_again_starts_a_new_backoff_series() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let mut back_t = Tcp {
+            sport: t.dport,
+            dport: t.sport,
+            seq: 500,
+            ack: t.seq,
+            payload: Vec::new(),
+            ..t.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(back_t.clone()),
+            ..ip
+        };
+        let syn_ack = Tcp {
+            seq: 499,
+            flags: flag::SYN | flag::ACK,
+            ..back_t.clone()
+        };
+        back_t.options.sack = vec![(t.seq + 1000, t.seq + 2000)];
+        let small = Tcp {
+            seq: t.seq + 1000,
+            payload: vec![7; 12],
+            ..t.clone()
+        };
+        let sends = |small_at: i64| {
+            let mut monitor = Monitor::default();
+            monitor.delivered(-10, &back, &syn_ack);
+            for key in [key_of(&ip, &t), key_of(&back, &back_t)] {
+                monitor.sides.entry(key).or_default().syn = Some(wire::TcpOptions {
+                    sack_permitted: true,
+                    ..wire::TcpOptions::default()
+                });
+            }
+            for seq in [t.seq, t.seq + 1000] {
+                monitor.sent_tcp(0, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
+            }
+            monitor.delivered(1_000, &back, &back_t);
+            for at in [200_000, 600_000, 1_400_000] {
+                monitor.sent_tcp(at, Direction::Out, &ip, &t);
+                if at == small_at {
+                    monitor.sent_tcp(at, Direction::Out, &ip, &small);
+                }
+            }
+            monitor.delivered(1_401_000, &back, &back_t);
+            monitor.sent_tcp(1_402_000, Direction::Out, &ip, &t);
+            monitor.flat_backoff(ip.src)
+        };
+        let flat = vec![(t.seq, vec![600_000, 1_400_000, 1_402_000])];
+        assert_eq!(sends(0), flat, "none went again");
+        assert_eq!(sends(600_000), flat, "before the hole's last sending");
+        assert_eq!(sends(1_400_000), []);
     }
 
     /// DST seed 1420500000886 (ours>smol, conn 16): the peer's ACK of the
