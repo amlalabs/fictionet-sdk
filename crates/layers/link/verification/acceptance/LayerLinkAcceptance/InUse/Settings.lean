@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+unseal LinkLayerTop.limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {medium : Medium} {mtu : U32} {c₀ : _root_.Link.Calls.Config}
@@ -25,7 +27,7 @@ variable {medium : Medium} {mtu : U32} {c₀ : _root_.Link.Calls.Config}
 
 /-- With its limit taken away the link is one that calls lead to as well. -/
 private theorem Settled.unlimited {mtu : U32} {config : memory.Config} {s : lm.State} (settled : Settled mtu config s) :
-    LinkCalled config True (unboundedReceive s) :=
+    LinkCalled config True (LinkLayerTop.limited core.num.Usize.MAX s) :=
   settled.called.set_receive_limit (limit := core.num.Usize.MAX) rfl
 
 theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory.Config)
@@ -60,8 +62,8 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     obtain ⟨x, ran, clock, after⟩ := kind.broadcasts broadcasts rel.1 rel.2.2.1.unlimited
     obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.set_ipv4_broadcasts lm.mem · broadcasts))
       (set_ipv4_broadcasts_kept lm.mem broadcasts) ran
-    have room : min (unboundedReceive s).broadcasts_capacity.val 4 = config.addresses.val := by
-      rw [show (unboundedReceive s).broadcasts_capacity = config.addresses from rel.2.2.1.called.places.1]
+    have room : min (LinkLayerTop.limited core.num.Usize.MAX s).broadcasts_capacity.val 4 = config.addresses.val := by
+      rw [show (LinkLayerTop.limited core.num.Usize.MAX s).broadcasts_capacity = config.addresses from rel.2.2.1.called.places.1]
       exact Nat.min_eq_left four
     rw [room] at after
     exact ⟨s', own, clock, after, keeps.trans rel.2.1,
@@ -97,8 +99,8 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     intro limit s t l h address mac rel
     obtain ⟨merged, s', ran, learned⟩ := rel.2.2.1.called.learned t address mac
     rw [Machines.callNow_of_lt rel.2.2.2] at learned
-    obtain ⟨open_, keeps⟩ := unbounded_receive_learn_neighbour core.num.Usize.MAX ran
-    have after := kind.learn rel.1 rel.2.2.2 (s' := unboundedReceive s') open_
+    obtain ⟨open_, keeps⟩ := limited_learn_neighbour core.num.Usize.MAX ran
+    have after := kind.learn rel.1 rel.2.2.2 (s' := LinkLayerTop.limited core.num.Usize.MAX s') open_
     have settled : Settled mtu config s' :=
       ⟨.learn rel.2.2.1.called ran, (congrArg (·.1.1) (held_of_clockParts (merge_clockParts (LinkEffect.merge_of_learn ran)))).trans
         rel.2.2.1.device_mtu⟩

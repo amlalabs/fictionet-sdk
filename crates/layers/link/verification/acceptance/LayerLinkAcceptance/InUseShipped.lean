@@ -35,8 +35,8 @@ private theorem of_kind {m : LinkMemory} {config : memory.Config} {arenas : m.Ar
       Settings (configOf config arenas medium address sources mtu) (shipped m) config medium mtu Rel Ahead := by
   cases LinkEffect.link_new_to_run m.mem _ _ _ _ _ _ _ made with
   | created laid fit _ _ _ _ _ _ _ _ _ fields =>
-    have open_ : unboundedReceive s₀ = s₀ := by
-      rw [unboundedReceive, ← fields.receiveLimitEq]
+    have open_ : LinkLayerTop.limited core.num.Usize.MAX s₀ = s₀ := by
+      rw [LinkLayerTop.limited, ← fields.receiveLimitEq]
     have settled : Settled mtu config s₀ :=
       ⟨.new made, fields.deviceMtuEq⟩
     exact ⟨related Base mtu config, ahead Behind mtu config,

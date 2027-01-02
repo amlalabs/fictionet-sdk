@@ -16,17 +16,20 @@ set_option autoImplicit false
 
 namespace LinkInUse
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- With its limit taken away the link is in the relation `Base`. -/
 def related (Base : lm.State → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) : Relation lm :=
-  fun limit s l h => (Base (unboundedReceive s) l h ∧ s.receive_limit = limit) ∧ Settled mtu config s
+  fun limit s l h => (Base (limited core.num.Usize.MAX s) l h ∧ s.receive_limit = limit) ∧ Settled mtu config s
 
 /-- The same for a caller ahead of the link's clock, and before the last number of it. -/
 def ahead (Behind : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) :
     AheadRelation lm :=
   fun limit s t l h =>
-    Behind (unboundedReceive s) t l h ∧ s.receive_limit = limit ∧ Settled mtu config s ∧ t.val < U64.max
+    Behind (limited core.num.Usize.MAX s) t l h ∧ s.receive_limit = limit ∧ Settled mtu config s ∧ t.val < U64.max
 
 variable {medium : Medium} {mtu : U32} {config : memory.Config} {c₀ : _root_.Link.Calls.Config}
   {Base : lm.State → List LinkConfigEv → LinkCrossed → Prop}
@@ -37,10 +40,10 @@ theorem Kind.meets_limited (kind : Kind medium mtu c₀ Base Behind) (limit : Us
       (_root_.Link.Calls.linkMaxFrameFor mtu) (fun _ _ => True) (fun _ _ => True)
       (related Base mtu config limit) _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor mtu)
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
-  have limited := kind.meets.seen (seen_without_limit limit) (api' := noCalls) fun _ _ no => no
-  have free : ∀ s : lm.State, (unboundedReceive s).receive_limit = core.num.Usize.MAX := fun _ => rfl
-  simp only [Unlimited, AtLimit, free, and_true] at limited
-  exact limited.restrict (settled_keeps _)
+  have met := kind.meets.seen (seen_without_limit limit) (api' := noCalls) fun _ _ no => no
+  have free : ∀ s : lm.State, (limited core.num.Usize.MAX s).receive_limit = core.num.Usize.MAX := fun _ => rfl
+  simp only [Unlimited, AtLimit, free, and_true] at met
+  exact met.restrict (settled_keeps _)
 
 /-- The link told the time, from any clock its caller can be at. -/
 theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : lm.State} {t now : U64}
