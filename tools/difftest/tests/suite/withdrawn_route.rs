@@ -38,6 +38,15 @@ impl Fault for Once {
     }
 }
 
+/// Sends by a route that went.
+struct Stubborn;
+
+impl Fault for Stubborn {
+    fn gives_up_routes(&self) -> bool {
+        false
+    }
+}
+
 /// One datagram, and a socket that stays.
 const ONE: Visitor = Visitor {
     from: 1,
@@ -89,6 +98,14 @@ fn an_error_that_its_socket_does_not_hear_or_another_does_is_found() {
         assert_eq!(astray, [Some("send-error-astray"); 2]);
         let sound = found(busy, ONE, false, || Sound);
         assert_eq!(sound, [None; 2], "control: no fault");
+    }
+}
+
+#[test]
+fn a_datagram_that_goes_by_a_withdrawn_route_is_found() {
+    for late in [false, true] {
+        let found = found(0, ONE, late, || Stubborn);
+        assert_eq!(found, [Some("withdrawn-route-used"); 2]);
     }
 }
 

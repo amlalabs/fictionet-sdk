@@ -5,7 +5,8 @@
 //! the route and gets it back, and a socket closes and another opens in its
 //! place. A datagram that no route takes any more is refused, and its socket
 //! is told, as Fictionet's `take_error` promises. No other socket is (RFC 1122
-//! 4.1.4 and 3.4: the result of a SEND is that SEND's).
+//! 4.1.4 and 3.4: the result of a SEND is that SEND's). And none goes by a
+//! route that the host no longer has.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -303,7 +304,22 @@ impl Senders {
     }
 }
 
-/// What is wrong with what the sockets of `host` are told.
+/// A datagram to the address behind the router that the host gave to its
+/// device while no route led there, be it by the old router or as if the
+/// address were on the link.
+fn sent_without_a_route(poll: u32) -> Finding {
+    finding(
+        "withdrawn-route-used",
+        "no RFC: fictionet-net's `set_routes`, \"The routes count at once, also for what already waits to be sent\"; the nearest is RFC 4861 6.3.5, of routers that advertise themselves (\"rather than continue sending traffic to the (deleted) router\")",
+        Level::Docs,
+        Who::Subject,
+        "withdrawn route".into(),
+        format!("a datagram went to an address that no route led to, at poll {poll}"),
+    )
+}
+
+/// What is wrong with what the sockets of `host` are told and with what it
+/// sends.
 #[must_use]
 pub fn judge(route: &WithdrawnRoute, host: &mut dyn Stack) -> Option<Finding> {
     let mut now = meet(route.v6, route.known, host);
@@ -335,6 +351,11 @@ pub fn judge(route: &WithdrawnRoute, host: &mut dyn Stack) -> Option<Finding> {
         for frame in &sent {
             if let Some(to) = asked_for(frame) {
                 answers.push((now + route.answer_us, to));
+            }
+            // The visitors alone send behind the router, and the device kept
+            // nothing of the poll before.
+            if !is_up && datagram(frame).is_some_and(|(port, _)| port >= VISITORS) {
+                return Some(sent_without_a_route(poll));
             }
             senders.went(frame);
         }

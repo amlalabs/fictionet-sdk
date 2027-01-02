@@ -36,6 +36,10 @@ pub trait Fault {
     fn blames(&mut self, _socket: usize, errors: Option<u64>) -> Option<u64> {
         errors
     }
+    /// Whether the stack gives up its last route when it is told to.
+    fn gives_up_routes(&self) -> bool {
+        true
+    }
     /// Changes the state the stack says it is in.
     fn claims(&self, state: TcpState) -> TcpState {
         state
@@ -140,6 +144,9 @@ impl<F: Fault> Stack for Planted<F> {
         self.fault.blames(socket, errors)
     }
     fn set_routes(&mut self, routes: &[Way]) -> bool {
+        if routes.is_empty() && !self.fault.gives_up_routes() {
+            return true;
+        }
         self.stack.set_routes(routes)
     }
     fn dhcp_socket(&mut self) -> usize {
