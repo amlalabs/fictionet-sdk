@@ -541,6 +541,45 @@ fn retrans_timer_v6(w: &mut Walk<'_>) {
     restore(w);
 }
 
+/// A router's Reachable Time: "the host SHOULD set its `BaseReachableTime` variable to
+/// the received value", and it holds a neighbor for reachable for half of that to one
+/// and a half times as long (RFC 4861 6.3.4). Unspecified, it changes nothing. A host
+/// that sends to a neighbor after that time asks 5 s later whether it is there (7.3.3).
+fn reachable_time_v6(w: &mut Walk<'_>) {
+    w.settle();
+    // 15 to 45 s by default, and 2 to 6 s by 4000 ms.
+    let steps = [
+        ("by default", None, false),
+        ("of 4000 ms", Some(4000), true),
+        ("unspecified", Some(0), true),
+    ];
+    for (what, time, is_due) in steps {
+        if let Some(time) = time {
+            w.tell(&reachable_for(time));
+        }
+        w.next(true);
+        let _ = w.target.frames(7000);
+        w.ask(b"where?");
+        let n = w.n;
+        let asks = |f: &Vec<u8>| is_about(f, SOLICITATION, neighbor(n).octets(), Some(n));
+        let has_asked = w.target.frames(7000).iter().any(asks);
+        if has_asked {
+            w.tell(&advertisement(n, FIRST, SOLICITED | OVERRIDE));
+        }
+        let line = format!("a Reachable Time {what}: asked after 7 s: {has_asked}");
+        w.judge_softly(line, has_asked == is_due, "RFC 4861 6.3.4, 7.3.3");
+    }
+    w.tell(&reachable_for(30_000));
+    restore(w);
+}
+
+/// The advertisement of a router with a Reachable Time.
+fn reachable_for(ms: u32) -> Message {
+    let mut router = next_hops::advertisement(next_hops::A, 1800, 0);
+    router.data[..4].copy_from_slice(&ms.to_be_bytes());
+    router
+}
+
 /// A router's MTU option: "hosts SHOULD copy the option's value into `LinkMTU` so long as
 /// the value is greater than or equal to the minimum link MTU [IPv6] and does not exceed
 /// the maximum `LinkMTU` value" (RFC 4861 6.3.4).
@@ -597,6 +636,7 @@ const CASES: &[Case] = &[
     ("neighbor-asked-alone-v6", asked_alone_v6),
     ("neighbor-retrans-timer-v6", retrans_timer_v6),
     ("neighbor-link-mtu-v6", link_mtu_v6),
+    ("neighbor-reachable-time-v6", reachable_time_v6),
 ];
 
 /// The guest's addresses are past their test when the harness comes, so Linux
@@ -634,9 +674,11 @@ pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
 pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     let only = options.only.as_ref();
     // One guest goes through its cases and remembers the neighbors.
-    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80, 0xc0, 0xd0, 0xe0, 0xe8, 0xf0]))
-        .filter(|(case, _)| only.is_none_or(|o| case.0.contains(&**o)))
-        .collect();
+    let wanted: Vec<_> = (CASES
+        .iter()
+        .zip([0x40, 0x80, 0xc0, 0xd0, 0xe0, 0xe8, 0xf0, 0xf8]))
+    .filter(|(case, _)| only.is_none_or(|o| case.0.contains(&**o)))
+    .collect();
     let mut cells = Vec::new();
     if wanted.is_empty() {
         return cells;

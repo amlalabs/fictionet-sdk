@@ -420,7 +420,6 @@ fn bad_redirects_v4(w: &mut Walk<'_>) {
     w.goes(5, "the start", &[Station(A)], Must, "RFC 1122 3.3.1.2");
     let gateways = [
         ("the host itself", peer_ip(false)),
-        ("the router that sends it", near(false, A)),
         ("the net's broadcast address", near(false, 255)),
     ];
     for (what, gateway) in gateways {
@@ -433,9 +432,13 @@ fn bad_redirects_v4(w: &mut Walk<'_>) {
     other.data[12..16].copy_from_slice(&octets(near(false, C)));
     w.tell(&good);
     w.goes(5, "a Redirect to 12", &[Station(B)], Must, REDIRECT4);
-    // Fictionet has room for one, which this must not take.
+    // Fictionet has room for one, which the next two must not take.
     w.tell(&other);
     let what = "a Redirect about a datagram of another host";
+    w.goes(5, what, &[Station(B)], Linux, "__ip_do_redirect");
+    w.goes(6, "the start", &[Station(A)], Must, "RFC 1122 3.3.1.2");
+    w.tell(&redirect(A, near(false, A), A, &w.reply));
+    let what = "a Redirect of 6 to the router that sends it";
     w.goes(5, what, &[Station(B)], Linux, "__ip_do_redirect");
 }
 
@@ -513,6 +516,34 @@ fn routers_go_v6(w: &mut Walk<'_>) {
     }
 }
 
+/// A third router. It doesn't take the place of the one in use: "subsequent traffic for
+/// that destination using the same router" (RFC 4861 6.3.6). When the others go, a host
+/// "MUST retain at least two router addresses and SHOULD retain more" (6.3.4).
+fn three_routers_v6(w: &mut Walk<'_>) {
+    use {Hop::Nowhere, Hop::Station, Word::Linux, Word::Must, Word::Should};
+    for by in [A, B] {
+        w.tell(&advertisement(by, 1800, 0));
+    }
+    let both = [Station(A), Station(B)];
+    let first = w.goes(1, "two advertisements", &both, Linux, "RFC 4861 6.3.4");
+    let Station(first) = first else { return };
+    w.tell(&advertisement(C, 1800, 0));
+    let what = "a third advertisement";
+    w.goes(1, what, &[Station(first)], Linux, "RFC 4861 6.3.6");
+    let second = if first == A { B } else { A };
+    w.tell(&advertisement(first, 0, 0));
+    let left = [Station(second), Station(C)];
+    w.goes(1, "the first router's end", &left, Must, "RFC 4861 6.3.4");
+    w.tell(&advertisement(second, 0, 0));
+    let what = "the second router's end";
+    w.goes(1, what, &[Station(C)], Should, "RFC 4861 6.3.4");
+    w.tell(&advertisement(C, 1800, 0));
+    let what = "the third router's next advertisement";
+    w.goes(1, what, &[Station(C)], Must, "RFC 4861 6.3.4");
+    w.tell(&advertisement(C, 0, 0));
+    w.goes(1, "its end", &[Nowhere], Must, "RFC 4861 6.3.5");
+}
+
 /// The hop limit of an advertisement, and one that says nothing of it: "a host
 /// MUST NOT interpret the unspecified value as meaning change back to the
 /// default value" (RFC 4861 6.3.4).
@@ -570,6 +601,7 @@ const CASES: &[Case] = &[
     ("next-hop-bad-redirects", false, bad_redirects_v4),
     ("next-hop-advertisement-v6", true, advertisement_v6),
     ("next-hop-routers-go-v6", true, routers_go_v6),
+    ("next-hop-three-routers-v6", true, three_routers_v6),
     ("next-hop-hop-limit-v6", true, hop_limit_v6),
     ("next-hop-redirect-v6", true, redirect_v6),
 ];
