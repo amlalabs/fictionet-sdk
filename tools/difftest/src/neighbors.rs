@@ -108,6 +108,11 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// Its addresses are under their duplicate test at first.
+    fn settle(&mut self) {
+        let _ = self.target.frames(2000);
+    }
+
     /// An Echo Request of the neighbor. Gives the station that the reply goes to
     /// within 300 ms, if any.
     fn echo(&mut self) -> Option<u8> {
@@ -256,6 +261,7 @@ fn spoilt(mut message: Message, (_, fault): &Fault) -> Message {
 
 /// Advertisements, and the Ethernet address the host then has.
 fn advertised_v6(w: &mut Walk<'_>) {
+    w.settle();
     let good = |n| advertisement(n, FIRST, SOLICITED | OVERRIDE);
     let moved = |n| advertisement(n, OTHER, OVERRIDE);
     w.resolves("an advertisement", Some(FIRST), "7.2.5", &good);
@@ -297,6 +303,7 @@ fn advertised_v6(w: &mut Walk<'_>) {
 /// Solicitations: the host's answer, and the Ethernet address it then has.
 fn solicited_v6(w: &mut Walk<'_>) {
     use Answer::{Silence, ToAll, ToNeighbor};
+    w.settle();
     let good = |n| solicitation(n, FIRST);
     w.answers("a solicitation", ToNeighbor, "7.2.4 MUST", &good);
     let went = w.echo();
@@ -351,12 +358,78 @@ fn solicited_v6(w: &mut Walk<'_>) {
     w.keeps("a Router Solicitation", FIRST, rule, &for_routers);
 }
 
+/// The advertisement of another station that has the host's own address.
+fn claim() -> Message {
+    let mut claim = advertisement(0, OTHER, OVERRIDE);
+    claim.src = peer_ip(true);
+    claim.dst = ALL_NODES.into();
+    claim.data[..16].copy_from_slice(&GUEST_V6);
+    claim
+}
+
+/// Another station claims an address that the host uses. "How to handle such a
+/// case is beyond the scope of this document" (RFC 4862 5.4.4): judged by Linux
+/// (`ndisc_recv_na`), which goes on with its address.
+fn claimed_v6(w: &mut Walk<'_>) {
+    w.settle();
+    w.tell(&claim());
+    let good = |n| solicitation(n, FIRST);
+    let what = "a solicitation after another's claim";
+    w.answers(
+        what,
+        Answer::ToNeighbor,
+        "7.2.4, if the address stays, as in Linux",
+        &good,
+    );
+    let went = w.echo();
+    let did = format!("to {went:?}");
+    w.judge(
+        "an echo then",
+        went == Some(FIRST),
+        &did,
+        "7.2.3, if the address stays, as in Linux",
+    );
+}
+
+/// Another station has the address that the host tests. RFC 4862 5.4.5: "A
+/// tentative address that is determined to be a duplicate as described above
+/// MUST NOT be assigned to an interface". So the host has none to answer for.
+fn duplicate_v6(w: &mut Walk<'_>) {
+    w.tell(&claim());
+    w.settle();
+    let good = |n| solicitation(n, FIRST);
+    let to_it = |n| Message {
+        dst: peer_ip(true),
+        ..good(n)
+    };
+    let to_all = |n| Message {
+        dst: ALL_NODES.into(),
+        ..good(n)
+    };
+    for told in [&good as Told<'_>, &to_it, &to_all, &duplicate_test] {
+        let what = "a solicitation for a duplicate address";
+        w.answers(what, Answer::Silence, "7.2.3 MUST", told);
+    }
+    w.next(true);
+    let went = w.echo();
+    if went.is_some() {
+        let line = "answers at a duplicate address (RFC 4862 5.4.5 MUST NOT)";
+        w.problems.push(line.into());
+    }
+}
+
 type Case = (&'static str, fn(&mut Walk<'_>));
 
 const CASES: &[Case] = &[
     ("neighbor-advertised-v6", advertised_v6),
     ("neighbor-solicited-v6", solicited_v6),
+    ("neighbor-claims-address-v6", claimed_v6),
+    (DUPLICATE, duplicate_v6),
 ];
+
+/// The guest's addresses are past their test when the harness comes, so Linux
+/// is not asked.
+const DUPLICATE: &str = "neighbor-duplicate-address-v6";
 
 /// Takes `target` through `case`. The neighbors start after `n`.
 fn walk<'a>(case: &Case, n: u8, target: &'a mut dyn Target) -> Walk<'a> {
@@ -366,8 +439,6 @@ fn walk<'a>(case: &Case, n: u8, target: &'a mut dyn Target) -> Walk<'a> {
         lines: Vec::new(),
         problems: Vec::new(),
     };
-    // Its addresses are under their duplicate test at first.
-    let _ = w.target.frames(2000);
     (case.1)(&mut w);
     w
 }
@@ -388,8 +459,8 @@ pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
 #[must_use]
 pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     let only = options.only.as_ref();
-    // One guest goes through both cases and remembers the neighbors.
-    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80]))
+    // One guest goes through its cases and remembers the neighbors.
+    let wanted: Vec<_> = (CASES.iter().zip([0x40, 0x80, 0xc0, 0xd0]))
         .filter(|(case, _)| only.is_none_or(|o| case.0.contains(&**o)))
         .collect();
     let mut cells = Vec::new();
@@ -406,7 +477,7 @@ pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
         config.dir = config.dir.join("neighbors");
         match Vm::boot(&config) {
             Ok(mut vm) => {
-                for (case, n) in &wanted {
+                for (case, n) in wanted.iter().filter(|(case, _)| case.0 != DUPLICATE) {
                     vm.flush_frames();
                     let mut target = LinuxTarget::new(&mut vm);
                     cells.push(cell(case, *n, &mut target, Pairing::Linux));

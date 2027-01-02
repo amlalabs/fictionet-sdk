@@ -379,6 +379,16 @@ fn redirect_v4(w: &mut Walk<'_>) {
     bad.is_checksum_right = false;
     w.tell(&bad);
     w.goes(1, "a wrong checksum", &[Station(A)], Linux, "RFC 792");
+    let faults: [Fault; 2] = [
+        ("code 4", |m| m.code = 4),
+        ("half a header quoted", |m| m.data.truncate(12)),
+    ];
+    for (what, fault) in faults {
+        let mut bad = good.clone();
+        fault(&mut bad);
+        w.tell(&bad);
+        w.goes(1, what, &[Station(A)], Linux, "RFC 792");
+    }
     w.tell(&redirect(C, near(false, B), B, &w.reply));
     let what = "a Redirect of a router that is not its first hop";
     w.goes(1, what, &[Station(A)], Should, REDIRECT4);
