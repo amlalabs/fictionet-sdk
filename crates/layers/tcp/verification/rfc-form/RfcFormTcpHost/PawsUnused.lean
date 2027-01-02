@@ -421,7 +421,7 @@ theorem log_push : PushOk ecfg (agreedStamps used) (log used) := by
 theorem log_icmp : IcmpOk ecfg (agreedStamps used) (log used) ∧
     IcmpPathMtuOk (exWireCfgOf 0) (agreedStamps used) (log used) := by
   refine ⟨⟨fun i t c h => by log_at i h, fun i t e h => by log_at i h⟩,
-    fun i t e h => by log_at i h⟩
+    fun i t e h => by log_at i h, fun i t l h => by log_at i h⟩
 
 theorem log_ipFields : IpFieldsOk ecfg (log used) := by
   unfold IpFieldsOk

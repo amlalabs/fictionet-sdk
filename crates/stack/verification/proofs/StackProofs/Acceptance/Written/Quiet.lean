@@ -112,7 +112,8 @@ theorem opened_ok : OpenOk exNet (logOf steps) := by
   all_goals exact ⟨by rintro l (⟨b, r, ⟨⟩⟩ | ⟨⟨⟩⟩), nofun, nofun⟩
 
 theorem icmp : IcmpOk tcpEndpointConfig agreed (logOf steps) ∧ IcmpPathMtuOk (host key) agreed (logOf steps) :=
-  ⟨⟨fun i t c found => by by_move found, fun i t e found => by by_move found⟩, fun i t e found => by by_move found⟩
+  ⟨⟨fun i t c found => by by_move found, fun i t e found => by by_move found⟩,
+    (fun i t e found => by by_move found), fun i t limit found => by by_move found⟩
 
 theorem Kept.ipFields (k : Kept (logOf steps)) : IpFieldsOk tcpEndpointConfig (logOf steps) := by
   intro pe mem

@@ -73,7 +73,7 @@ macro "quiet_rules" log:ident : tactic => `(tactic| (
     all_goals exact fun _ _ _ _ _ => rfl
   case callsState => unfold UserCallsStateOk; prefix_rule $log:ident
   case push => intro _; prefix_rule $log:ident
-  case icmp => exact ⟨⟨fun i t c h => by entry_at $log:ident i h, fun i t e h => by entry_at $log:ident i h⟩, fun i _ _ h => by entry_at $log:ident i h⟩
+  case icmp => exact ⟨⟨fun i t c h => by entry_at $log:ident i h, fun i t e h => by entry_at $log:ident i h⟩, (fun i _ _ h => by entry_at $log:ident i h), fun i _ _ h => by entry_at $log:ident i h⟩
   case ipFields =>
     unfold IpFieldsOk
     simp only [$log:ident, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.nil_append,
