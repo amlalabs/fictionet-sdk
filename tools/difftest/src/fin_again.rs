@@ -24,7 +24,9 @@
 //!
 //! No sentence with MUST asks for a FIN again. So a FIN that stays away is a note,
 //! and fails only Fictionet, whose own rules ask for it (`RetransmittedOnExpiry`,
-//! `RetransmittedInRun`). A FIN that is late, or comes after its ACK, is a note on
+//! `RetransmittedInRun`). So is one that is late: one that goes again (`TcpLate.again`), or
+//! the first of an open connection with nothing in flight (`MaySend.fin`). A first FIN
+//! that is late while the SYN is not acknowledged, or a FIN after its ACK, is a note on
 //! every stack: no rule of Fictionet's forbids it either.
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
@@ -55,7 +57,8 @@ const ACK: u8 = flag::ACK;
 enum End {
     /// The host did what an RFC forbids with MUST, or didn't open.
     Wrong(String),
-    /// It left out what an RFC asks without a MUST, and Fictionet's rules ask.
+    /// It left out or did late what an RFC asks without a MUST, and Fictionet's rules
+    /// ask.
     Note(String),
     /// It did what neither an RFC nor Fictionet's rules forbid, but no host needs.
     Seen(String),
@@ -128,12 +131,13 @@ impl Talk<'_> {
         got.ok_or_else(|| End::Wrong("no SYN".into()))
     }
 
-    fn fin(&mut self, when: &str) -> Result<Tcp, End> {
+    /// The FIN; `late` is what it is when it takes longer than it should.
+    fn fin(&mut self, when: &str, late: fn(String) -> End) -> Result<Tcp, End> {
         if let Some(fin) = self.next(flag::FIN, WAIT_MS) {
             return Ok(fin);
         }
         Err(match self.next(flag::FIN, NEVER_MS) {
-            Some(_) => End::Seen(format!("the FIN {when} took more than {WAIT_MS} ms")),
+            Some(_) => late(format!("the FIN {when} took more than {WAIT_MS} ms")),
             None => End::Note(format!("no FIN {when}: the connection never closes")),
         })
     }
@@ -168,8 +172,8 @@ fn damaged(t: &mut Talk<'_>) -> Done {
         return Err(End::Wrong("a wrong checksum opened the connection".into()));
     }
     t.ack(first, false);
-    t.fin("once it is open")?;
-    let fin = t.fin("again")?;
+    t.fin("once it is open", End::Note)?;
+    let fin = t.fin("again", End::Note)?;
     t.ack(first.wrapping_add(1), true);
     // The host may also have given up, which no answer of its own would tell.
     t.next(flag::FIN, NEVER_MS).ok_or_else(|| {
@@ -183,10 +187,10 @@ fn early(t: &mut Talk<'_>) -> Done {
     let syn = t.c.seg(flag::SYN, t.c.snd_nxt, 0, 0);
     t.send(&syn);
     t.c.snd_nxt = t.c.snd_nxt.wrapping_add(1);
-    let fin = t.fin("before the SYN's ACK")?;
+    let fin = t.fin("before the SYN's ACK", End::Seen)?;
     is_at(&fin, first)?;
     t.ack(first, false);
-    is_at(&t.fin("again after the SYN's ACK")?, first)?;
+    is_at(&t.fin("again after the SYN's ACK", End::Note)?, first)?;
     t.end(&fin)
 }
 
@@ -214,7 +218,7 @@ fn refused(t: &mut Talk<'_>) -> Done {
     let at = first.wrapping_add(OCTETS);
     t.target.send(too_long(frames::ip_of(&last)));
     t.ack(at, false);
-    let fin = t.fin("after the router's word")?;
+    let fin = t.fin("after the router's word", End::Note)?;
     is_at(&fin, at)?;
     t.end(&fin)
 }
