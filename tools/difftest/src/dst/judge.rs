@@ -36,6 +36,9 @@ pub enum Level {
     Must,
     /// SHOULD.
     Should,
+    /// No RFC settles it: what Fictionet's own documentation promises. No
+    /// other stack is judged by it.
+    Docs,
 }
 
 /// A failed check.

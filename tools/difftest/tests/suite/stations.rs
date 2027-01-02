@@ -64,7 +64,7 @@ impl Fault for Blind {
 struct Discreet;
 
 impl Fault for Discreet {
-    fn blames(&self, _: Option<u64>) -> Option<u64> {
+    fn blames(&mut self, _: usize, _: Option<u64>) -> Option<u64> {
         Some(0)
     }
 }

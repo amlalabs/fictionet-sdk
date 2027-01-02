@@ -171,9 +171,13 @@ mod tests {
             round17: true,
             ..DrawSettings::default()
         };
+        let after = DrawSettings {
+            round20: true,
+            ..DrawSettings::default()
+        };
         for seed in 17_000_001..17_003_001 {
             let old = generate(seed, 300, &before);
-            let mut s = generate(seed, 300, &DrawSettings::default());
+            let mut s = generate(seed, 300, &after);
             for e in s.events.split_off(old.events.len()) {
                 let Net::Forge(_, toward, forge) = e.net else {
                     panic!("seed {seed}: {e:?}");

@@ -85,6 +85,9 @@ impl Stack for Named {
     fn rx_pending(&self) -> Option<usize> {
         self.look(|s| s.rx_pending())
     }
+    fn device_room(&mut self, frames: usize) -> bool {
+        self.call(|s| s.device_room(frames))
+    }
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         self.call(|s| s.tcp_socket(options))
     }
@@ -131,6 +134,12 @@ impl Stack for Named {
     }
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
         self.call(|s| s.udp_recv(socket))
+    }
+    fn udp_errors(&mut self, socket: usize) -> Option<u64> {
+        self.call(|s| s.udp_errors(socket))
+    }
+    fn udp_close(&mut self, socket: usize) {
+        self.call(|s| s.udp_close(socket));
     }
     fn set_routes(&mut self, routes: &[Way]) -> bool {
         self.call(|s| s.set_routes(routes))

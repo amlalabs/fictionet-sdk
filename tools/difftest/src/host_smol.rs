@@ -123,6 +123,11 @@ impl Stack for Host {
         Some(self.device.rx.len())
     }
 
+    fn device_room(&mut self, frames: usize) -> bool {
+        self.device.room = frames;
+        true
+    }
+
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         let mut socket = tcp::Socket::new(
             tcp::SocketBuffer::new(vec![0; options.rx_bytes]),

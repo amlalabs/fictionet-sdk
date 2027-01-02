@@ -202,6 +202,12 @@ pub trait Stack {
     fn rx_pending(&self) -> Option<usize> {
         None
     }
+    /// From here on the device takes at most `frames` frames in a poll; gives
+    /// whether it can be told so.
+    fn device_room(&mut self, frames: usize) -> bool {
+        let _ = frames;
+        false
+    }
     /// A new TCP socket.
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize;
     /// LISTEN on `port`.
@@ -256,6 +262,10 @@ pub trait Stack {
     fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String>;
     /// A received datagram and its sender.
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)>;
+    /// Closes `socket`. What it still has to send goes.
+    fn udp_close(&mut self, socket: usize) {
+        let _ = socket;
+    }
     /// How many errors about its datagrams the socket was told since the last
     /// call; `None` of a stack that tells none.
     fn udp_errors(&mut self, socket: usize) -> Option<u64> {

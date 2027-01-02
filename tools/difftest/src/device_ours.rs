@@ -11,6 +11,8 @@ struct Queue {
     rx: VecDeque<Vec<u8>>,
     tx: Vec<Vec<u8>>,
     mtu: usize,
+    /// The most frames it takes in a poll.
+    room: usize,
     frame: Vec<u8>,
 }
 
@@ -20,6 +22,7 @@ impl Queue {
             rx: VecDeque::new(),
             tx: Vec::new(),
             mtu,
+            room: usize::MAX,
             frame: Vec::new(),
         }
     }
@@ -42,6 +45,9 @@ impl Device for Queue {
     fn release(&mut self) {}
 
     fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
+        if self.tx.len() >= self.room {
+            return None;
+        }
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }

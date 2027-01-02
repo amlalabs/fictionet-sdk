@@ -365,6 +365,11 @@ impl Stack for Host {
         Some(self.device.rx.len())
     }
 
+    fn device_room(&mut self, frames: usize) -> bool {
+        self.device.room = frames;
+        true
+    }
+
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         self.add(Socket::Unopened(Opening {
             options: *options,
@@ -592,6 +597,15 @@ impl Stack for Host {
             .recv_from_with(|data, meta: UdpMetadata| (data.to_vec(), meta.endpoint()))
             .ok()?;
         Some((data, SocketAddr::new(from_net(from.address), from.port)))
+    }
+
+    fn udp_close(&mut self, socket: usize) {
+        let Socket::Udp(s) = &mut self.handles[socket] else {
+            panic!("socket {socket} is a TCP socket");
+        };
+        if let Some(s) = s.take() {
+            self.net.close(s).expect("the harness's socket is live");
+        }
     }
 
     fn udp_errors(&mut self, socket: usize) -> Option<u64> {

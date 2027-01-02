@@ -654,6 +654,8 @@ pub struct Scenario {
     pub pings: Vec<super::pings::Ping>,
     /// Packets aimed at a connection that are not part of it.
     pub strays: Vec<super::strays::Stray>,
+    /// A route that goes while datagrams wait, on a host of its own.
+    pub withdrawn_route: Option<super::withdrawn_route::WithdrawnRoute>,
 }
 
 const STATES: [TcpState; 10] = [
@@ -1064,6 +1066,7 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
         dad_conflict: false,
         pings: Vec::new(),
         strays: Vec::new(),
+        withdrawn_route: None,
     };
     // Round 8: in-process, three seeds in ten get a device MTU other than
     // 1500: tiny (576, 1000; IPv4 only), IPv6's minimum 1280, or jumbo 9000.
@@ -1114,6 +1117,9 @@ pub struct DrawSettings {
     /// `DST_ROUND17_DRAW=1`: seeds draw as the round 17 generator did,
     /// without ACKs out of range (reruns of round 17 seeds).
     pub round17: bool,
+    /// `DST_ROUND20_DRAW=1`: seeds draw as the round 20 generator did,
+    /// without withdrawn routes (reruns of round 20 seeds).
+    pub round20: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
     /// change or a Packet Too Big) is all IPv4 (reruns of round 9's seeds
     /// with lwIP, which sat out IPv6 with a smaller path then).
@@ -1138,6 +1144,7 @@ impl DrawSettings {
             round15: is("DST_ROUND15_DRAW", "1"),
             round16: is("DST_ROUND16_DRAW", "1"),
             round17: is("DST_ROUND17_DRAW", "1"),
+            round20: is("DST_ROUND20_DRAW", "1"),
             no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
             stress: is("DST_PROFILE", "stress"),
         }
@@ -1176,7 +1183,12 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
             if draw.round17 {
                 r17
             } else {
-                super::ack_numbers::draw(r17)
+                let r20 = super::ack_numbers::draw(r17);
+                if draw.round20 {
+                    r20
+                } else {
+                    super::withdrawn_route::draw(r20)
+                }
             }
         }
     };
@@ -2772,7 +2784,9 @@ impl fmt::Display for Scenario {
                 x.at, x.toward, x.conn, x.kind
             )?;
         }
-        Ok(())
+        self.withdrawn_route
+            .iter()
+            .try_for_each(|route| writeln!(f, "  on a host of its own: {route:?}"))
     }
 }
 

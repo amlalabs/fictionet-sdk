@@ -13,7 +13,9 @@
 //! overlapping, out of order, late, of odd length), to open and closed
 //! ports, both ways, pings, whole or in fragments, with more data than
 //! a packet holds, and packets that are not a connection's but name its
-//! ports: ICMP errors of the other IP family and IPv4-mapped sources.
+//! ports: ICMP errors of the other IP family and IPv4-mapped sources. Some
+//! seeds also run a host alone that has a slow device and datagrams for a
+//! route that goes.
 //!
 //! The seed runs on every in-process stack as the stack under test against
 //! one peer the seed draws (Fictionet, smoltcp, or lwIP with the `lwip`
@@ -32,10 +34,12 @@ pub mod edge;
 pub mod frames;
 pub mod gaps;
 pub mod judge;
+mod neighbors;
 pub(crate) mod peer_faults;
 pub mod pings;
 pub mod plan;
 pub mod strays;
+pub mod withdrawn_route;
 pub mod world;
 
 use std::collections::BTreeMap;
@@ -345,7 +349,12 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
             stack_name(peer_kind),
         )));
         let out = world::run(scenario, &mut subject, &mut peer);
-        let judged = judge(scenario, &out);
+        let mut judged = judge(scenario, &out);
+        let route = scenario.withdrawn_route.as_ref();
+        judged.findings.extend(route.and_then(|route| {
+            let host = p.subject.make(&subject_host(scenario.seed), &shared.turns);
+            withdrawn_route::judge(route, &mut blame::Named::new(host, stack_name(p.subject)))
+        }));
         (out, judged)
     })
 }

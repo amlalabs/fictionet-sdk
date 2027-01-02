@@ -513,6 +513,10 @@ impl Stack for Watched {
         self.stack.rx_pending()
     }
 
+    fn device_room(&mut self, frames: usize) -> bool {
+        self.stack.device_room(frames)
+    }
+
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         let socket = self.stack.tcp_socket(options);
         self.sockets.resize_with(socket + 1, Socket::default);
@@ -647,6 +651,9 @@ impl Stack for Watched {
 
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
         self.stack.udp_recv(socket)
+    }
+    fn udp_close(&mut self, socket: usize) {
+        self.stack.udp_close(socket);
     }
     fn udp_errors(&mut self, socket: usize) -> Option<u64> {
         self.stack.udp_errors(socket)

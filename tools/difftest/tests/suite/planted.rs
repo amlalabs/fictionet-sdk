@@ -33,7 +33,7 @@ pub trait Fault {
         received
     }
     /// Changes how many errors about its datagrams the stack tells a socket.
-    fn blames(&self, errors: Option<u64>) -> Option<u64> {
+    fn blames(&mut self, _socket: usize, errors: Option<u64>) -> Option<u64> {
         errors
     }
     /// Changes the state the stack says it is in.
@@ -77,6 +77,9 @@ impl<F: Fault> Stack for Planted<F> {
     }
     fn rx_pending(&self) -> Option<usize> {
         self.stack.rx_pending()
+    }
+    fn device_room(&mut self, frames: usize) -> bool {
+        self.stack.device_room(frames)
     }
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         let mut options = *options;
@@ -129,9 +132,12 @@ impl<F: Fault> Stack for Planted<F> {
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
         self.stack.udp_recv(socket)
     }
+    fn udp_close(&mut self, socket: usize) {
+        self.stack.udp_close(socket);
+    }
     fn udp_errors(&mut self, socket: usize) -> Option<u64> {
         let errors = self.stack.udp_errors(socket);
-        self.fault.blames(errors)
+        self.fault.blames(socket, errors)
     }
     fn set_routes(&mut self, routes: &[Way]) -> bool {
         self.stack.set_routes(routes)
