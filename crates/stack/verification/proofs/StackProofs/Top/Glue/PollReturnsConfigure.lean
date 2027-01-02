@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import IpLayer.Top.Given.Routing
+import IpLayer.Top.HostAddresses
 import IpLayer.Top.Given.Split
 import StackProofs.Effect.Iface.RoutesDue
 
@@ -105,7 +106,7 @@ theorem stack_configure_returns {s : stackOn! lm im} (runs : LinkRequestsRun s.l
   obtain ⟨len6, counts6, fits6⟩ := address_count_returns n6
   obtain ⟨asked4, reads4⟩ := prefix_returns v4 (limit := len4) fits4
   obtain ⟨asked6, reads6⟩ := prefix_returns v6 (limit := len6) fits6
-  obtain ⟨valid, validates, -⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.Tx.ipMem im) asked4 asked6)
+  obtain ⟨valid, validates, -⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem im) asked4 asked6
   unfold Stack.configure
   simp only [counts4, counts6, reads4, reads6, Std.bind_ok]
   rw [show fictionet_layer_ip.Ip.addrs_valid (StackEffect.Tx.ipMem im) asked4 asked6 = ok valid from validates, Std.bind_ok]

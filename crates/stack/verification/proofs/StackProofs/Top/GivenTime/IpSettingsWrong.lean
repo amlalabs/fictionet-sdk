@@ -1,4 +1,6 @@
+import IpLayer.Top.AddressesTaken
 import IpLayer.Top.Configure6.Answers
+import IpLayer.Top.HostAddresses
 import StackProofs.Top.GivenTime.IpOwing
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Effect.Stack.InstallRoutes
@@ -156,16 +158,12 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
   obtain ⟨s6, reads6, value6⟩ := part_of oneSix (limit := 1#usize) (by decide)
   replace value4 : s4.val = [] := value4
   replace value6 : s6.val = [⟨own, 128#u8⟩] := value6
-  have may : ∀ cidr ∈ s6.val, cidr.«prefix».val ≤ 128 ∧ FictionetSpec.Ip.Host.Assignable
-      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 128#u8⟩], [], []⟩ [] []) true
-      (FictionetSpec.Ip.natBytes 16 cidr.address.val) := by
-    rw [value6]
-    intro cidr inside
-    obtain rfl := List.mem_singleton.mp inside
-    exact ⟨by decide, by decide, by rw [IpLayerHost.hostOf_own6]; decide, by decide, by decide, by decide⟩
-  obtain ⟨valid, validates, means⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (ipMem IpMemory.owned) s4 s6)
-  obtain rfl : valid = true := means.mpr ⟨by rw [value4]; exact fun _ h => absurd h List.not_mem_nil,
-    fun cidr inside => IpLayerHost.addr6Ok_of_assignable (may cidr inside).1 (may cidr inside).2⟩
+  obtain ⟨valid, validates, refused⟩ := IpLayerTop.addrs_valid_answers (ipMem IpMemory.owned) s4 s6
+  obtain rfl : valid = true := by
+    rw [← Bool.not_eq_false, refused, value4, value6]
+    simp only [List.not_mem_nil, false_and, exists_false, false_or, List.mem_singleton, exists_eq_left]
+    unfold IpLayerTop.NotForHosts6
+    decide
   have moved := IpLayerHost.set_now_route_cache_eq (ipMem IpMemory.owned) (owing ip.host) now
   obtain ⟨host, sized, gw, next, routes, sizes, sets, configures⟩ :=
     ((owing_ready ip ready).set_now moved).rest again now none s6
@@ -184,7 +182,9 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
       (by rw [sixLen]; decide) (places := gw.host.v6.to_slice) (routes := gw.host.routes6.to_slice) rfl rfl [owed]
       kept.owes
     obtain rfl := Library.ok_inj (configures.symm.trans post.run)
-    obtain ⟨⟨held, read, value⟩, gateway⟩ := post.holds may
+    have taken := (IpLayerHost.addrs_valid_taken validates ip.host.config [] [] []).mp rfl
+    obtain ⟨⟨held, read, value⟩, gateway⟩ := post.holds fun addr inside =>
+      ⟨taken.prefix6 addr inside, taken.unicast6 addr inside⟩
     obtain rfl := Library.ok_inj read
     rw [Slice.from_val] at value
     have fits : next.host.v6_len.val ≤ 4 := by
