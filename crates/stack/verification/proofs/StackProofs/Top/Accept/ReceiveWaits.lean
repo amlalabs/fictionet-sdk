@@ -33,12 +33,13 @@ theorem receive_items {items : List UdpEv} {slot : Usize}
     cases is
     simp only [udpCalls, List.append_nil] at calls
     unfold udpCallOf at calls
-    split at calls <;> simp at calls
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := calls
+    split at calls <;> (try split at calls) <;> cases calls
     exact ⟨_, _, _, rfl, rfl, rfl⟩
+  · cases calls
   · rename_i is
     cases is
-    simp [udpCalls] at calls
+    unfold udpCalls at calls
+    split at calls <;> simp_all [udpCalls]
   · cases calls
 
 /-- What the events of a RECEIVE that gave a datagram hand up is that datagram. -/

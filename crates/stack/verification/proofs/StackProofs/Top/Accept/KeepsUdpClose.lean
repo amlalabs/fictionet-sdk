@@ -57,9 +57,9 @@ private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {
     | none => simp [udpCloseCalls, ordinaryIn, udpCalls]
     | some _ => ?_
   · rintro (none_ | ne)
-    · cases none_
-    · exact ⟨(boundAt_append_call ..).trans (ite_eq_right ne.symm), (permittedAt_append_call ..).trans (ite_eq_right ne.symm)⟩
-  · exact .inr ⟨(boundAt_append_call ..).trans (ite_eq_left rfl), (permittedAt_append_call ..).trans (ite_eq_left rfl)⟩
+    · cases (udpCalls_close ..).symm.trans none_
+    · exact ⟨(boundAt_append_close ..).trans (ite_eq_right ne.symm), (permittedAt_append_call ..).trans (ite_eq_right ne.symm)⟩
+  · exact .inr ⟨(boundAt_append_close ..).trans (ite_eq_left rfl), (permittedAt_append_call ..).trans (ite_eq_left rfl)⟩
 
 private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHandle}
     {call : PublicCall p before (before.withUdp now)} (minted : handle.tag ≠ 0#u64)

@@ -27,20 +27,13 @@ private theorem calls_none : ∀ {more : List UdpEv}, (∀ e ∈ more, IsRefit e
   | [], _ => ⟨rfl, fun _ _ => rfl⟩
   | e :: _, each => by
     obtain ⟨calls, permitted⟩ := calls_none fun e here => each e (.tail _ here)
-    cases each e (.head _) <;> exact ⟨by rw [udpCalls.eq_2 _ _ (by simp), calls], fun slot now => by
+    cases each e (.head _) <;> exact ⟨by rw [udpCalls.eq_3 _ _ (by simp) (by simp), calls], fun slot now => by
       rw [permittedAt.eq_6 _ _ _ _ (by simp), permitted]⟩
 
 theorem udpCalls_append_refits (log : List UdpEv) {more : List UdpEv} (refits : ∀ e ∈ more, IsRefit e) :
     udpCalls (log ++ more) = udpCalls log := by
-  fun_induction udpCalls log with
-  | case1 _ _ _ ih => simp [udpCalls, ih]
-  | case2 e rest single ih =>
-    rw [List.cons_append, udpCalls.eq_2, ih]
-    rintro call answer tail is was
-    cases rest with
-    | nil => cases refits _ ((show more = _ from was) ▸ List.mem_cons_self)
-    | cons b tail' => exact single call answer tail' is (by rw [(List.cons.inj was).1])
-  | case3 => exact (calls_none refits).1
+  rw [udpCalls_append_of_start (fun a first => by cases refits _ (List.mem_of_mem_head? first)), (calls_none refits).1,
+    List.append_nil]
 
 theorem permittedAt_append_refits (slot : Usize) (log : List UdpEv) {more : List UdpEv} (refits : ∀ e ∈ more, IsRefit e)
     (now : Bool) : permittedAt slot (log ++ more) now = permittedAt slot log now := by

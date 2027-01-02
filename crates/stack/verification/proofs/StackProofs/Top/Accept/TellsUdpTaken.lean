@@ -37,7 +37,7 @@ private theorem tellsUdp_taken (stands : StandsWith o s n before m g r) (minted 
   obtain ⟨src, from_, dst, data⟩ := UdpLayerTop.receive_tells record.tells
   refine ⟨_, rfl, fits, ⟨slot, port, copied, _, bound, ?_, of_, data, src, from_, congrArg some dst⟩, rfl⟩
   rw [← received_octets record, ← received_options record]
-  rfl
+  exact udpCalls_receive ..
 
 private theorem tellsUdp_untaken {e : sockets.udp.UdpRecvError}
     (record : ∃ record, record = UdpRecord.ran [] [] ∧ seen = record.seen)

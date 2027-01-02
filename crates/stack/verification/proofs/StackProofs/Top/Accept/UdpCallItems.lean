@@ -28,17 +28,8 @@ abbrev udpCallItems (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An) : List Udp
 theorem udpCalls_append_call (old : List UdpItem) :
     udpCalls (ordinaryIn (old ++ udpCallItems call answer)) =
       udpCalls (ordinaryIn old) ++ (udpCallOf call answer).toList := by
-  rw [ordinaryIn_append]
-  generalize ordinaryIn old = log
-  fun_induction udpCalls log with
-  | case1 _ _ _ ih => simp [udpCalls, ih]
-  | case2 e rest single ih =>
-    rw [List.cons_append, udpCalls.eq_2, ih]
-    intro call' answer' tail is was
-    cases rest with
-    | nil => cases was
-    | cons b tail' => exact single call' answer' tail' is (by rw [(List.cons.inj was).1])
-  | case3 => simp [udpCalls, ordinaryIn]
+  rw [ordinaryIn_append, udpCalls_append_of_start (by rintro _ ⟨⟩)]
+  simp [udpCalls, ordinaryIn]
 
 theorem boundAt_append_call (slot : Usize) (old : List UdpItem) :
     boundAt slot (udpCalls (ordinaryIn (old ++ udpCallItems call answer))) =
@@ -51,6 +42,31 @@ theorem boundAt_append_call (slot : Usize) (old : List UdpItem) :
   cases udpCallOf call answer with
   | none => rfl
   | some said => cases said <;> rfl
+
+/-- A close that the slot asked answers. -/
+theorem udpCalls_close (slot : Usize) (out out' : Slice U8) :
+    udpCalls (ordinaryIn (udpCallItems (.Close slot, out) (some (.Closed slot), out'))) = [.closed slot] := by
+  simp [udpCalls, udpCallOf, ordinaryIn]
+
+/-- A RECEIVE that the slot asked answers with a datagram. -/
+theorem udpCalls_receive (slot : Usize) (out out' : Slice U8) (held : fictionet_interface_datagrams_with_ports.Held Usize) :
+    udpCalls (ordinaryIn (udpCallItems (.Receive slot, out) (some (.Received slot (some held)), out'))) =
+      [.received slot held (out'.val.take held.datagram.data.val)
+        ((out'.val.drop held.datagram.data.val).take held.options.val)] := by
+  simp [udpCalls, udpCallOf, ordinaryIn]
+
+theorem boundAt_append_receive (slot asked : Usize) (old : List UdpItem) (out out' : Slice U8)
+    (held : fictionet_interface_datagrams_with_ports.Held Usize) :
+    boundAt slot (udpCalls (ordinaryIn (old ++ udpCallItems (.Receive asked, out) (some (.Received asked (some held)), out')))) =
+      boundAt slot (udpCalls (ordinaryIn old)) := by
+  rw [boundAt_append_call]
+  simp [udpCallOf]
+
+theorem boundAt_append_close (slot closed : Usize) (old : List UdpItem) (out out' : Slice U8) :
+    boundAt slot (udpCalls (ordinaryIn (old ++ udpCallItems (.Close closed, out) (some (.Closed closed), out')))) =
+      if closed = slot then none else boundAt slot (udpCalls (ordinaryIn old)) := by
+  rw [boundAt_append_call]
+  simp [udpCallOf]
 
 theorem permittedAt_append_call (slot : Usize) (old : List UdpItem) (now : Bool) :
     permittedAt slot (ordinaryIn (old ++ udpCallItems call answer)) now =

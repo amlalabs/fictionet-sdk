@@ -53,7 +53,7 @@ private theorem keeps_taken {slot : Usize} {row : Socket p.U p.P} {back : Option
         permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false :=
     fun slot => by
       rw [is]
-      exact ⟨boundAt_append_call .., permittedAt_append_call ..⟩
+      exact ⟨boundAt_append_receive .., permittedAt_append_call ..⟩
   refine stands.keeps_udp saw shown on tells clock rfl (fun _ => by rw [is]; rfl) { Program.SameTcp.refl g with }
     (table.at_one (table.apart held) (fun _ _ _ => .rfl) ⟨_, named.2.1⟩ ?_
       (fun j was ne found => ⟨was, (write.other j fun is => ne (is ▸ place)).trans found, .refl _⟩)

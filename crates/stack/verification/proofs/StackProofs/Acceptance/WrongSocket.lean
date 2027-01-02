@@ -17,7 +17,9 @@ theorem other_socket_refuted {asked named slot : Usize} (other : slot ≠ asked)
     udpCalls [.above (.call (.inl (.inl (.Receive asked, buffer)))),
       .up (.answer (.inl (.inl (some (.Received named (some given)), out))))] ≠ [.received slot held octets options] := by
   intro is
-  simp only [udpCalls, udpCallOf, Option.toList, List.append_nil, List.cons.injEq, UdpCall.received.injEq] at is
-  exact other is.1.1.symm
+  simp only [udpCalls, udpCallOf, Option.toList, List.append_nil, List.cons.injEq] at is
+  split at is
+  · exact other (UdpCall.received.inj is.1).1.symm
+  · cases is.1
 
 end StackAccept

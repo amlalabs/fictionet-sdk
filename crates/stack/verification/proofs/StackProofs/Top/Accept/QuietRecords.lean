@@ -44,9 +44,6 @@ private def callsIn : List UdpEv → List UdpEv
   | _ :: rest => callsIn rest
   | [] => []
 
-private theorem udpCalls_callsIn (log : List UdpEv) : udpCalls (callsIn log) = udpCalls log := by
-  fun_induction callsIn log <;> simp_all [udpCalls]
-
 private theorem permittedAt_callsIn (slot : Usize) (log : List UdpEv) :
     ∀ now, permittedAt slot (callsIn log) now = permittedAt slot log now := by
   fun_induction callsIn log <;> intro now <;> simp_all only [permittedAt]
@@ -70,9 +67,31 @@ private theorem NoUdpCall.callsIn_append {new : List UdpEv} (none_ : NoUdpCall n
       · exact ih ⟨fun c here => none_.calls c (.tail _ here), fun a here => none_.answers a (.tail _ here)⟩
       · rintro call _ _ rfl -; exact none_.calls call (.head _)
 
+/-- Where the new part does not begin with an answer, its calls come after the old ones. -/
+theorem udpCalls_append_of_start {new : List UdpEv} (starts : ∀ a, new.head? ≠ some (.up (.answer (.inl (.inl a)))))
+    (old : List UdpEv) : udpCalls (old ++ new) = udpCalls old ++ udpCalls new := by
+  fun_induction udpCalls old with
+  | case1 call answer rest ih => simp only [List.cons_append, udpCalls, ih, List.append_assoc]
+  | case2 call rest none_ ih =>
+    rw [List.cons_append, udpCalls.eq_2, ih, List.cons_append]
+    intro answer more is
+    cases rest with
+    | nil => exact starts answer ((show new = _ from is) ▸ rfl)
+    | cons _ _ => exact none_ answer _ (by rw [(List.cons.inj is).1])
+  | case3 event rest _ none_ ih => rw [List.cons_append, udpCalls.eq_3 _ _ (by simp_all) none_, ih]
+  | case4 => rfl
+
 theorem NoUdpCall.udpCalls_append {new : List UdpEv} (none_ : NoUdpCall new) (old : List UdpEv) :
     udpCalls (old ++ new) = udpCalls old := by
-  rw [← udpCalls_callsIn, none_.callsIn_append, udpCalls_callsIn]
+  have empty : udpCalls new = [] := by
+    induction new with
+    | nil => rfl
+    | cons e rest ih =>
+      rw [udpCalls.eq_3]
+      · exact ih ⟨fun c here => none_.calls c (.tail _ here), fun a here => none_.answers a (.tail _ here)⟩
+      · rintro call _ _ rfl -; exact none_.calls call (.head _)
+      · rintro call rfl; exact none_.calls call (.head _)
+  rw [udpCalls_append_of_start (fun a first => none_.answers a (List.mem_of_mem_head? first)), empty, List.append_nil]
 
 theorem NoUdpCall.permittedAt_append {new : List UdpEv} (none_ : NoUdpCall new) (slot : Usize) (old : List UdpEv)
     (now : Bool) : permittedAt slot (old ++ new) now = permittedAt slot old now := by

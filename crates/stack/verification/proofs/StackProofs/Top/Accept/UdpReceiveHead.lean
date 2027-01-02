@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.ReadsUdpStatusName
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.UdpCallItems
 import StackProofs.Top.Accept.UdpSocketThere
 import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Glue.PollNetTraceStepUdpRecv
@@ -63,7 +64,7 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
     obtain ⟨src, port, dst, data⟩ := UdpLayerTop.receive_tells record.tells
     refine ⟨_, _, copied, ?_, rfl, src, port, congrArg some dst, data, kept⟩
     rw [← received_octets record, ← received_options record]
-    rfl
+    exact udpCalls_receive ..
   · exact no.elim
   · exact no.elim
 

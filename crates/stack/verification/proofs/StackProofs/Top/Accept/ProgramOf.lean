@@ -129,7 +129,7 @@ def boundAt (slot : Usize) (calls : List UdpCall) : Option (Option addresses.Add
   calls.foldl (fun now call => match call with
     | .bound _ port at_ => if at_ = slot then some (port.address, port.port) else now
     | .closed at_ => if at_ = slot then none else now
-    | .received .. => now) none
+    | .received .. | .else_ .. | .unanswered _ => now) none
 
 /-- Whether the slot may send from 0.0.0.0 by the answers on record: the last one about its
 permission, and none since its last bind or close. -/

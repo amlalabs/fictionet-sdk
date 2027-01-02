@@ -96,7 +96,10 @@ private theorem tellsUdp_close {answer : core.result.Result Unit sockets.Invalid
     refine ⟨_, rfl, held, rfl, ?_⟩
     rw [items_of_ran read, (itemsOf_read _).1, List.map_append, udpCalls_append_refits _ refits.isRefit]
     cases row with
-    | some _ =>
+    | some row =>
+      have closes : udpCalls ((udpCloseCalls slot (some row)).map PublicUdpHistoryItem.layerEvent) = [.closed slot] :=
+        udpCalls_close ..
+      rw [closes]
       cases bound : g.port handle with
       | none => exact fun _ here => ⟨slot, place, List.mem_singleton.mp here⟩
       | some at_ =>
@@ -106,7 +109,7 @@ private theorem tellsUdp_close {answer : core.result.Result Unit sockets.Invalid
         rfl
     | none =>
       cases bound : g.port handle with
-      | none => exact nofun
+      | none => exact List.forall_mem_nil _
       | some at_ =>
         have known := stands.names.held handle held slot place
         simp only [udpNames, udpNameAt, there, bound, Std.bind_ok, Option.elim, ok.injEq, Prod.mk.injEq] at known
