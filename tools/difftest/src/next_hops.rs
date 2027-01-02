@@ -198,6 +198,8 @@ enum Word {
 struct Walk<'a> {
     target: &'a mut dyn Target,
     v6: bool,
+    /// How many times 150 ms the host has for its reply.
+    waits: u32,
     /// The datagrams so far.
     number: u32,
     /// The last reply's packet.
@@ -238,16 +240,18 @@ impl Walk<'_> {
         let packet = frames::ip_packet(src, dst, 17, &datagram, Ip4::default());
         self.target
             .send(frames::ethernet(mac(A), GUEST_MAC, &packet));
-        for frame in self.frames(150) {
-            let Some(Packet::Ip(ip)) = wire::parse(&frame).map(|f| f.packet) else {
-                continue;
-            };
-            if ip.dst == src
-                && let Transport::Udp { payload, .. } = ip.transport
-                && payload == data
-            {
-                self.reply = frames::ip_of(&frame).to_vec();
-                return Hop::Station(frame[5]);
+        for _ in 0..self.waits {
+            for frame in self.frames(150) {
+                let Some(Packet::Ip(ip)) = wire::parse(&frame).map(|f| f.packet) else {
+                    continue;
+                };
+                if ip.dst == src
+                    && let Transport::Udp { payload, .. } = ip.transport
+                    && payload == data
+                {
+                    self.reply = frames::ip_of(&frame).to_vec();
+                    return Hop::Station(frame[5]);
+                }
             }
         }
         Hop::Nowhere
@@ -571,10 +575,11 @@ const CASES: &[Case] = &[
 ];
 
 /// Takes `target` through `case`.
-fn walk<'a>(&(_, v6, steps): &Case, target: &'a mut dyn Target) -> Walk<'a> {
+fn walk<'a>(&(_, v6, steps): &Case, target: &'a mut dyn Target, waits: u32) -> Walk<'a> {
     let mut w = Walk {
         target,
         v6,
+        waits,
         number: 0,
         reply: Vec::new(),
         lines: Vec::new(),
@@ -590,8 +595,14 @@ fn walk<'a>(&(_, v6, steps): &Case, target: &'a mut dyn Target) -> Walk<'a> {
     w
 }
 
+/// How many times 150 ms the host has for a reply: Linux runs in real time, and
+/// a loaded machine makes it slow.
+fn waits(pairing: Pairing) -> u32 {
+    if pairing == Pairing::Linux { 20 } else { 1 }
+}
+
 fn run_case(case: &Case, target: &mut dyn Target, pairing: Pairing, options: &Options) -> Cell {
-    let w = walk(case, target);
+    let w = walk(case, target, waits(pairing));
     let events = w.target.take_events();
     Cell {
         violations: w.notes,
@@ -615,7 +626,7 @@ pub fn problems(name: &str, stack: Box<dyn Stack>) -> Option<Vec<String>> {
     let case = CASES.iter().find(|case| case.0 == name)?;
     let role = Role::UdpEcho { v6: case.1 };
     let mut target = SimTarget::new(stack, role, port(case.1), 5000);
-    Some(walk(case, &mut target).problems)
+    Some(walk(case, &mut target, 1).problems)
 }
 
 /// Every case on Fictionet, and on Linux when `vm` is given.
@@ -663,4 +674,50 @@ pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
         }
     }
     cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A host that sends every datagram back to station 12, 200 ms late.
+    #[derive(Default)]
+    struct Slow {
+        reply: Option<Vec<u8>>,
+        waited_ms: u64,
+    }
+
+    impl Target for Slow {
+        fn send(&mut self, frame: Vec<u8>) {
+            let data = &frames::ip_of(&frame)[28..];
+            let (src, dst) = (peer_ip(false), far(false, 1));
+            let datagram = frames::udp((src, port(false)), (dst, 5000), data, Checksum::Right);
+            let packet = frames::ip_packet(src, dst, 17, &datagram, Ip4::default());
+            self.reply = Some(frames::ethernet(GUEST_MAC, mac(B), &packet));
+            self.waited_ms = 0;
+        }
+
+        fn frames(&mut self, window_ms: u64) -> Vec<Vec<u8>> {
+            self.waited_ms += window_ms;
+            let is_due = self.waited_ms >= 200;
+            self.reply.take_if(|_| is_due).into_iter().collect()
+        }
+
+        fn take_events(&mut self) -> Vec<crate::monitor::Event> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn a_late_reply_of_linux_counts_and_one_in_simulated_time_does_not() {
+        let passes = |pairing| {
+            let case: Case = ("late", false, |w| {
+                let _ = w.goes(1, "the start", &[Hop::Station(B)], Word::Must, "");
+            });
+            let mut slow = Slow::default();
+            walk(&case, &mut slow, waits(pairing)).problems.is_empty()
+        };
+        assert!(passes(Pairing::Linux));
+        assert!(!passes(Pairing::OursSmol));
+    }
 }
