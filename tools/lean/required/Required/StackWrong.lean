@@ -22,6 +22,8 @@ import StackProofs.Acceptance.Met.UdpClose
 import StackProofs.Acceptance.Met.Unsent
 import StackProofs.Acceptance.OnePairRight
 import StackProofs.Acceptance.OnePairRun.Causeless
+import StackProofs.Acceptance.OnePairRun.Frozen
+import StackProofs.Acceptance.OnePairRun.RedialHost
 import StackProofs.Acceptance.OnePairWrong
 import StackProofs.Acceptance.WrongRefusedListener
 import StackProofs.Acceptance.WrongTakenBack
@@ -297,6 +299,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.OnePair.refuses
   StackAccept.OnePair.wrongOctets_refuted
   StackAccept.OnePair.causeless_refused
+  StackAccept.OnePair.frozen_refused
+  StackAccept.OnePair.redial_moves
 
 #rests_on_foundations
   StackGlue.Poll.spoiled_unit_refuted
