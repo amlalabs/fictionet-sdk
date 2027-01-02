@@ -201,3 +201,50 @@ fn a_scaled_ack_rounds_down_without_room_and_keeps_that_edge_next() {
     let unit = 1u32 << shift;
     assert_eq!(u32::from(second), kept.div_ceil(unit));
 }
+
+/// The peer's SYN,ACK carries text, which takes the first octets of the window.
+/// Our ACK then offers a window again, and what this end takes from there on is
+/// no wider (RFC 9293 section 3.8.6).
+#[test]
+fn text_with_the_syn_ack_leaves_no_window_that_was_not_offered() {
+    let mut host = made(1 << 20, 3);
+    connect(&mut host, A_TO_B);
+    let syn = drain(&mut host, 1).pop().expect("the SYN");
+    let syn = decode(&A_TO_B, &syn).unwrap();
+    let shift = syn.options.window_scale.expect("window scaling");
+    let ours = syn.fields.sequence.wrapping_add(1);
+    let answer = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: PEER_ISS,
+        acknowledgment: ours,
+        flags: F_SYN | F_ACK,
+        window: 4000,
+        urgent: 0,
+        options: Summary {
+            window_scale: Some(3),
+            ..Summary::absent()
+        },
+    };
+    let answer = bytes_of(&B_TO_A, &answer, &[1, 2, 3]);
+    let _ = host.take(&B_TO_A, &answer, Syns::Taken, 0, 2, 0);
+    let ack = drain(&mut host, 2).pop().expect("the handshake ACK");
+    let ack = decode(&A_TO_B, &ack).unwrap();
+    assert_eq!(ack.fields.acknowledgment, PEER_ISS + 4);
+    let recv = &host.rows[0].incarnation.recv;
+    let offered = u64::from(ack.fields.window) << shift;
+    assert!(
+        recv.edge - recv.next <= offered,
+        "{} taken, {offered} offered",
+        recv.edge - recv.next
+    );
+}
+
+/// The ACK that ends our handshake offers the whole receive buffer, scaled.
+#[test]
+fn our_first_ack_offers_the_whole_scaled_window() {
+    let (host, shift, window, _) = scaled_receiver(1 << 20);
+    let recv = &host.rows[0].incarnation.recv;
+    assert_eq!(u64::from(window) << shift, 1 << 20);
+    assert_eq!(recv.edge - recv.next, 1 << 20);
+}
