@@ -735,46 +735,59 @@ fn an_error_inside_is_told_with_every_place_taken() {
 
 /// The device takes no frame in the poll in which a lookup ends without an answer, and replies
 /// that can go have every place. The socket whose datagram waited for that lookup gets its error
-/// in the first poll in which the device takes frames, and `poll_at` asks for that poll at once.
+/// at the latest in the first poll in which the device takes frames, and `poll_at` asks for that
+/// poll at once. It gets it in the poll before if the transports have the turn there, as after a
+/// frame of the link or IP.
 #[test]
 fn a_failed_lookup_is_told_once_the_device_takes_frames_again() {
-    let (mut wire, mut net) = host_with(1, 4);
-    let socket = net
-        .bind_udp(PORT, UdpBuffers::new(), UdpOptions::new())
-        .unwrap();
-    let deadline = FIRST + net.reassembly_timeout().as_millis() as u64;
-    let part = &udp(Family::V4, &[1; 40])[..24];
-    wire.rx.push_back(first_fragment(Family::V4, 1, part));
-    net.poll(Time::from_millis(FIRST), &mut wire);
+    for transport_last in [true, false] {
+        let (mut wire, mut net) = host_with(1, 4);
+        let socket = net
+            .bind_udp(PORT, UdpBuffers::new(), UdpOptions::new())
+            .unwrap();
+        let deadline = FIRST + net.reassembly_timeout().as_millis() as u64;
+        let part = &udp(Family::V4, &[1; 40])[..24];
+        wire.rx.push_back(first_fragment(Family::V4, 1, part));
+        net.poll(Time::from_millis(FIRST), &mut wire);
 
-    let silent = (Address::V4(SILENT), 7);
-    net.udp_mut(&socket).send_to(b"lost", silent).unwrap();
-    wire.rx.extend([arp_request(), echo_from_silent()]);
-    for before in [3400, 2300, 1200] {
-        net.poll(Time::from_millis(deadline - before), &mut wire);
+        let silent = (Address::V4(SILENT), 7);
+        net.udp_mut(&socket).send_to(b"lost", silent).unwrap();
+        wire.rx.extend([arp_request(), echo_from_silent()]);
+        for before in [3400, 2300, 1200] {
+            net.poll(Time::from_millis(deadline - before), &mut wire);
+        }
+        wire.wrote.clear();
+
+        if transport_last {
+            let other = net
+                .bind_udp(PORT + 1, UdpBuffers::new(), UdpOptions::new())
+                .unwrap();
+            net.udp_mut(&other)
+                .send_to(b"last", (Address::V4(PEER), 7))
+                .unwrap();
+            net.poll(Time::from_millis(deadline - 1200), &mut wire);
+            assert_eq!(wire.wrote.len(), 1);
+        }
+
+        // The reply to 10.0.0.9 has three more behind it, and then a Time Exceeded.
+        wire.wrote.clear();
+        wire.room = 0;
+        wire.rx.extend([(); 3].map(|()| echo_request(Family::V4)));
+        net.poll(Time::from_millis(deadline - 300), &mut wire);
+        assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+        let late = Time::from_millis(deadline);
+        net.poll(late, &mut wire);
+        let early = net.udp_mut(&socket).take_error().unwrap();
+        assert_eq!(early.is_none(), transport_last, "control: the error waits");
+        assert_eq!(net.poll_at(late), Some(late));
+
+        wire.room = usize::MAX;
+        net.poll(late, &mut wire);
+        let error = net.udp_mut(&socket).take_error().unwrap();
+        assert!(early.or(error).is_some(), "the error is lost");
+        let sent = errors_and_replies(Family::V4, &wire.wrote);
+        assert_eq!(sent, (1, 3));
     }
-
-    // The reply to 10.0.0.9 has three more behind it, and then a Time Exceeded.
-    wire.wrote.clear();
-    wire.room = 0;
-    wire.rx.extend([(); 3].map(|()| echo_request(Family::V4)));
-    net.poll(Time::from_millis(deadline - 300), &mut wire);
-    assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
-    let late = Time::from_millis(deadline);
-    net.poll(late, &mut wire);
-    assert_eq!(
-        net.udp_mut(&socket).take_error().unwrap(),
-        None,
-        "control: the error waits"
-    );
-    assert_eq!(net.poll_at(late), Some(late));
-
-    wire.room = usize::MAX;
-    net.poll(late, &mut wire);
-    let error = net.udp_mut(&socket).take_error().unwrap();
-    assert!(error.is_some(), "the error is lost");
-    let sent = errors_and_replies(Family::V4, &wire.wrote);
-    assert_eq!(sent, (1, 3));
 }
 
 fn cases() -> impl Iterator<Item = (Family, usize)> {
