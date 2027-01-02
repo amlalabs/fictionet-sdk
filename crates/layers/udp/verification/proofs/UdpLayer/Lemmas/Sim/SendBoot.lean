@@ -44,12 +44,12 @@ theorem send_boot_step {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf 
   obtain ⟨counted, rows⟩ := laws.law.write s.rows j sock back access.row_mut { sock with tx }
   have counted := counted.trans sim.count
   cases queued
-  · obtain ⟨rfl, full⟩ := push.full rfl
-    replace full := full is.allowed
+  · obtain ⟨rfl, -⟩ := push.full rfl
+    have full := push_none is.whole is.allowed push.call
     have same_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock)) i =
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := fun i => by
       rw [rows]; split <;> simp_all [holder.row]
-    exact ⟨_, _, sent, .refused rules (sim.holder_full laws view holder is ⟨was.view, full⟩) same_ (sim.same_rows counted same_)⟩
+    exact ⟨_, _, sent, .refused rules (sim.holder_full laws view holder is full) same_ (sim.same_rows counted same_)⟩
   · obtain ⟨addrs, between⟩ := asked.same_ip
     have held : q.host.bootstrap.any (fun p => p.port == (sendOf req).srcPort) = true :=
       List.any_eq_true.mpr ⟨portOfSock sock, (sim.boot.ports _).mpr

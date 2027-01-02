@@ -66,7 +66,7 @@ private theorem PublicSourceBody.with_nonTx_report {mem : memory.Memory UM U P R
     (b : PublicSourceBody mem c s q ups n tagged entries refusal)
     (t : UdpNonTxBody mem c { s' with send_error := error } udp' ups' n)
     (sameTx : SameSendQueues mem s.rows s'.rows) (sameSending : udp'.sending = q.udp.sending)
-    (octets : udp'.sockets.map (·.octets) = q.udp.sockets.map (·.octets))
+    (sizes : udp'.sockets.map (·.toQueueSize) = q.udp.sockets.map (·.toQueueSize))
     (report : PublicSourceReport mem s' udp'.errors n refusal) :
     PublicSourceBody mem c s' { q with udp := udp' } ups' n tagged entries refusal :=
   have live : ∀ {i}, (∃ sock, (rowsFr mem).row s.rows i = ok (some sock)) →
@@ -79,11 +79,11 @@ private theorem PublicSourceBody.with_nonTx_report {mem : memory.Memory UM U P R
     count := t.count
     sockets :=
       have ⟨_, same_, are⟩ := t.sockets
-      b.sockets.with_sends are octets (fun read =>
+      b.sockets.with_sends are sizes (fun read =>
         have ⟨one, was, queue⟩ := sameSendQueues_row_before sameTx read
         have ⟨two, there, alike⟩ := same_.some_ _ _ read
         ⟨one, two, was, there, queue.symm, alike.rx, alike.port, alike.portOfSock_eq⟩) (same_.none_ _)
-    all := (by simpa using congrArg List.length octets : udp'.sockets.length = _).trans b.all
+    all := (by simpa using congrArg List.length sizes : udp'.sockets.length = _).trans b.all
     ports := t.ports, nodup := t.nodup, apart := t.apart
     heldPorts := t.heldPorts, report := report, sentBound := t.sentBound
     perm := by rw [sameSending]; exact b.perm
@@ -106,14 +106,14 @@ theorem PublicSourceBody.with_nonTx {mem : memory.Memory UM U P Rows Addr} {c : 
     (b : PublicSourceBody mem c s q ups n tagged entries refusal)
     (t : UdpNonTxBody mem c (publicSourceOrdinaryState refusal s') udp' ups' n)
     (sameTx : SameSendQueues mem s.rows s'.rows) (sameSending : udp'.sending = q.udp.sending)
-    (octets : udp'.sockets.map (·.octets) = q.udp.sockets.map (·.octets))
+    (sizes : udp'.sockets.map (·.toQueueSize) = q.udp.sockets.map (·.toQueueSize))
     (sameError : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at) :
     PublicSourceBody mem c s' { q with udp := udp' } ups' n tagged entries refusal := by
   cases refusal with
-  | none => exact b.with_nonTx_report (error := s'.send_error) t sameTx sameSending octets t.errs
+  | none => exact b.with_nonTx_report (error := s'.send_error) t sameTx sameSending sizes t.errs
   | some r =>
     obtain ⟨err, errAt, _, lt, old, read⟩ := b.report
-    refine b.with_nonTx_report (error := none) t sameTx sameSending octets
+    refine b.with_nonTx_report (error := none) t sameTx sameSending sizes
       ⟨sameError.1.trans err, sameError.2.trans errAt, t.errs, lt, ?_⟩
     obtain ⟨sk, read', _⟩ := sameSendQueues_row_after sameTx read
     exact ⟨sk, read'⟩

@@ -178,17 +178,16 @@ theorem SendStep.taken (rules : LayerFactsOf c facts)
     req.destination req.dst_port (UdpEffect.sendEntry req check count) is.whole
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (at_.push.symm.trans push.call)
   obtain ⟨offset, gap, met', pay', new⟩ := push.queued rfl
-  have holds : q.sockets.Holds j.val (Udp.Host.paddedOptionLen (sendOf req).destination.isV4
-      (sendOf req).options.length + (sendOf req).data.length) := by
+  have holds : q.sockets.Holds j.val (Udp.Host.queuedLen (sendOf req)) := by
     rw [← is.length]
     obtain ⟨memory, there, socket⟩ := sim.sockets.socket at_.row
-    obtain ⟨_, _, metas, octets, length, none_⟩ := socket.tx
+    obtain ⟨_, _, metas, octets, many, length⟩ := socket.tx
     obtain rfl := Library.ok_inj (was.view.hmeta.symm.trans metas)
     obtain rfl := Library.ok_inj (was.view.hpay.symm.trans octets)
     obtain ⟨_, metas', places⟩ := push.places _ metas
     obtain rfl := Library.ok_inj (new.view.hmeta.symm.trans metas')
     have some_ := new.view.entries (by simp)
-    refine ⟨memory, there, fun empty => by have := none_.mpr empty; omega, ?_⟩
+    refine ⟨memory, there, fun empty => by have := socket.least.none_iff.mpr empty; omega, ?_⟩
     have run := congrArg List.length new.reads
     simp only [octetsOf, List.length_take, List.length_drop] at run
     have := new.pay_len
@@ -201,7 +200,7 @@ theorem SendStep.taken (rules : LayerFactsOf c facts)
   have next := sends_replaced view at_.lt at_.row at_.rows same_
     (left := g j.val ++ [⟨sendOf req, some (toAddress source), j.val, false⟩])
     ⟨_, met', pay', new.view, sends_moved was.sends new.keeps (.queued sim.config.cfg_ok is new.reads chosen between how),
-      fixed_moved was.fixed (.queued chosen (how.imp_right And.left))⟩
+      fixed_moved was.fixed (.queued chosen (how.imp_right And.left)), new.pay_len ▸ new.packed was.packed⟩
     (by simpa [or_imp, forall_and] using (view.1 j sock at_.lt at_.row).slot)
     (shape ▸ (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress source), j.val, false⟩ at_.lt).trans
       (view.2.2.append_right _))

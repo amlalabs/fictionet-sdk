@@ -175,7 +175,7 @@ theorem UdpLedgerKept.set (accepted : List PublicUdpOrdinalEntry) {id : Nat} {wa
 /-- An event of a call of the program on UDP: the call, or its answer. The socket table asks for reports by
 itself, and it takes the queues of a place that a socket left, where places get theirs at an open. -/
 def UdpUserEvent {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr) : PublicUdpHistoryItem → Prop
-  | .above (.call (.inl (.inr (.refit _ octets)))) => ¬ (udp.AT_OPEN = ok true ∧ octets = 0)
+  | .above (.call (.inl (.inr (.refit _ size)))) => ¬ (udp.AT_OPEN = ok true ∧ size.octets = 0)
   | .up (.answer (.inl (.inr (.refitted done)))) => done = false
   | .above (.call (.inl (.inr _))) | .up (.answer (.inl (.inr _))) => False
   | .above (.call _) | .up (.answer _) => True

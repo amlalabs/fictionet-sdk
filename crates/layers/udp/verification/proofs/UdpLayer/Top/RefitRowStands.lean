@@ -29,10 +29,10 @@ theorem _root_.UdpLayerSim.UnboundRow.gotQueues (size : SizesFit sizes) (unbound
 /-- `rfc/udp` calls it a socket with such queues, bound to nothing. -/
 theorem RowRefit.socketIs (refit : RowRefit mem sizes old next) (size : SizesFit sizes) :
     SocketIs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst next
-      { octets := sizes.payload_bytes.val } := by
+      { datagrams := sizes.entries.val, octets := sizes.payload_bytes.val } := by
   obtain ⟨_, fits⟩ := refit.queues
   have ⟨reads, fit⟩ := fits.fit size.size
-  exact fits.rx_bytes ▸ .of_fit reads fit refit.off.1
+  exact fits.rx_entries ▸ fits.rx_bytes ▸ .of_fit reads fit refit.off.1
 
 /-- Nothing is queued on it. -/
 theorem RowRefit.row (refit : RowRefit mem sizes old next) (size : SizesFit sizes) {c : Cfg} {q : Udp.Host.Run}

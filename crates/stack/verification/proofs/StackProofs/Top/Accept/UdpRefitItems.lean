@@ -19,7 +19,7 @@ variable {p : PublicProfile} {items : List UdpItem}
 
 /-- The item is a question for other queues, or the answer. -/
 inductive IsRefit : UdpEv → Prop
-  | asked (slot octets : Nat) : IsRefit (.above (.call (.inl (.inr (.refit slot octets)))))
+  | asked (slot : Nat) (size : Udp.Host.QueueSize) : IsRefit (.above (.call (.inl (.inr (.refit slot size)))))
   | told (done : Bool) : IsRefit (.up (.answer (.inl (.inr (.refitted done)))))
 
 private theorem calls_none : ∀ {more : List UdpEv}, (∀ e ∈ more, IsRefit e) →
@@ -80,8 +80,8 @@ theorem _root_.StackGlue.Poll.UdpRefits.isRefit {tells : Nat → Nat → Prop} {
     ∀ e ∈ passed.map PublicUdpHistoryItem.layerEvent, IsRefit e := by
   intro e here
   obtain ⟨item, inside, rfl⟩ := List.mem_map.mp here
-  obtain ⟨slot, octets, -, rfl⟩ | rfl := refits.items item inside
-  · exact .asked slot octets
+  obtain ⟨slot, size, -, rfl⟩ | rfl := refits.items item inside
+  · exact .asked slot size
   · exact .told true
 
 end StackAccept

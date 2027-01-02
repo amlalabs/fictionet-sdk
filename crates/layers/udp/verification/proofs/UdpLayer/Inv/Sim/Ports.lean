@@ -20,12 +20,13 @@ theorem SocketIs.unbound {refM : core.convert.AsRef M (Slice Meta)} {refP : core
     (mutM : core.convert.AsMut M (Slice Meta)) (mutP : core.convert.AsMut P (Slice U8)) {s : Socket M P}
     {held : Udp.Host.SocketMemory} (is : SocketIs refM refP s held) :
     Socket.unbound refM mutM refP mutP s = ok (decide (held.port = none ∧ held.octets ≠ 0)) := by
-  obtain ⟨places, list, read, read', size, none_⟩ := is.rx
+  obtain ⟨places, list, read, read', many, size⟩ := is.rx
+  have none_ := is.least.none_iff
   have places0 : Slice.len places = 0#usize ↔ places.length = 0 := by simp [UScalar.eq_equiv, Slice.length]
   have list0 : Slice.len list = 0#usize ↔ list.length = 0 := by simp [UScalar.eq_equiv, Slice.length]
   rw [Socket.unbound, is.port]
   by_cases free : s.port = 0#u16 <;>
-    simp [free, Queue.sizes, read, read', memory.QueueSizes.none, places0, list0, size, none_]
+    simp [free, Queue.sizes, read, read', memory.QueueSizes.none, places0, list0, many, size, none_]
 
 variable {t : R} {sockets : Udp.Host.Sockets} {n : Usize}
 

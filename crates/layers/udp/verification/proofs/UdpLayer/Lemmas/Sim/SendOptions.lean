@@ -61,9 +61,8 @@ structure SendUnit (req : SendRequest (Slice U8)) (count : Leading) (front unit 
 
 /-- They are as many as `rfc/udp` counts for the send. -/
 theorem SendUnit.length {unit : Slice U8} (is : SendUnit req count front unit) :
-    unit.length = Udp.Host.paddedOptionLen (sendOf req).destination.isV4 (sendOf req).options.length +
-      (sendOf req).data.length := by
-  rw [← Udp.Host.length_optionOctets, ← is.octets]
+    unit.length = Udp.Host.queuedLen (sendOf req) := by
+  rw [Udp.Host.queuedLen, ← Udp.Host.length_optionOctets, ← is.octets]
   simp [Slice.length, is.whole, sendOf]
 
 theorem _root_.UdpEffect.SendFitsLayer.unit (takes : SendFitsLayer req options count front) :

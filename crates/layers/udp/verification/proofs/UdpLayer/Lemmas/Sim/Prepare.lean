@@ -100,7 +100,7 @@ whenever `CfgOk c`, `facts.ephemeral.Permitted`, and every environment draw
 is valid for `facts.ephemeral`. -/
 theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
     (hset : facts.settings = {})
-    (hsockets : ∀ s ∈ facts.sockets, Udp.Host.HoldsLeast s.octets ∧ s.port = none)
+    (hsockets : ∀ s ∈ facts.sockets, Udp.Host.HoldsLeast s.toQueueSize ∧ s.port = none)
     (hmopt : facts.maxSendOptions = Udp.Host.udpMaxOptions)
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts)
@@ -170,7 +170,7 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
     dsimp only at hsend hhosts htp hfrag hview hmopt
     subst hsend hhosts htp hfrag hview hmopt
     exact
-      { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_buffer := rfl,
+      { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_queues := rfl,
         max_options := rfl, owns_source_port := fun _ => rfl, bootstrap := rfl,
         no_route := fun _ => Or.inl rfl, chosen_source := rfl
         mms_s := rfl }

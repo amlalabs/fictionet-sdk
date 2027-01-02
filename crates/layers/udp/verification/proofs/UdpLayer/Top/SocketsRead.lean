@@ -16,23 +16,25 @@ local notation "rowOf" => mem.fictionet_corelayerRowsSelf_RowsSocketInst.row
 local notation "refM" => mem.coreconvertAsRefSelf_MetaSliceMetaInst
 local notation "refP" => mem.coreconvertAsRefSelf_PayloadSliceU8Inst
 
-/-- The socket has the port that the row is bound to, and the octets of each of its queues. -/
+/-- The socket has the port that the row is bound to, and the size of each of its queues. -/
 theorem SocketsAre.at_row (are : SocketsAre mem t sockets) (read : rowOf t i = ok (some sock)) :
-    ∃ octets, sockets[i.val]? = some { octets, port := if sock.port = 0#u16 then none else some (portOfSock sock) } ∧
-      ∀ queue ∈ [sock.rx, sock.tx], ∃ list, (refP).as_ref queue.payload = ok list ∧ list.length = octets := by
-  obtain ⟨⟨octets, port⟩, there, is⟩ := are.socket read
-  obtain ⟨_, rx, _, readRx, sizeRx, _⟩ := is.rx
-  obtain ⟨_, tx, _, readTx, sizeTx, _⟩ := is.tx
-  exact ⟨octets, there.trans (congrArg (fun port => some (Udp.Host.SocketMemory.mk octets port)) is.port),
-    by simpa using ⟨⟨rx, readRx, sizeRx⟩, tx, readTx, sizeTx⟩⟩
+    ∃ size, sockets[i.val]? =
+        some { toQueueSize := size, port := if sock.port = 0#u16 then none else some (portOfSock sock) } ∧
+      ∀ queue ∈ [sock.rx, sock.tx], HasSize refM refP queue size := by
+  obtain ⟨⟨size, port⟩, there, is⟩ := are.socket read
+  exact ⟨size, there.trans (congrArg (fun port => some (Udp.Host.SocketMemory.mk size port)) is.port),
+    by simpa using ⟨is.rx, is.tx⟩⟩
 
 /-- Where a datagram waits in a send queue of its size, it has some octets. -/
 theorem SocketsAre.at_sends (are : SocketsAre mem t sockets) (read : rowOf t i = ok (some sock)) {queue : Queue M P}
     (sizes : UdpQueue.SameSizes refM refP sock.tx queue) {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (view : UdpQueue.View refM refP queue es met pay) (some_ : es ≠ []) :
-    ∃ entry, sockets[i.val]? = some entry ∧ entry.octets = pay.length ∧ entry.octets ≠ 0 :=
-  have ⟨entry, there, is⟩ := are.socket read
-  ⟨entry, there, (is.tx.same_ sizes).of_view view some_⟩
+    ∃ entry, sockets[i.val]? = some entry ∧ entry.octets = pay.length ∧ entry.octets ≠ 0 := by
+  obtain ⟨entry, there, is⟩ := are.socket read
+  obtain ⟨_, _, places, list, many, long⟩ := is.tx.same_ sizes
+  obtain rfl := Library.ok_inj (view.hmeta.symm.trans places)
+  obtain rfl := Library.ok_inj (view.hpay.symm.trans list)
+  exact ⟨entry, there, long.symm, fun none_ => by have := view.entries (List.length_pos_iff.mpr some_); have := is.least.none_iff.mpr none_; omega⟩
 
 /-- Each socket has a row. -/
 theorem SocketsAre.there (are : SocketsAre mem t sockets)

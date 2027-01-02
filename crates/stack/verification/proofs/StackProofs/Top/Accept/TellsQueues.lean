@@ -24,7 +24,7 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 
 /-- A refit that a log shows is a question and its answer in that log. -/
 theorem mem_refitsIn {refit : Refit} : ∀ {log : List UdpEv}, refit ∈ refitsIn log →
-    .above (.call (.inl (.inr (.refit refit.slot refit.octets)))) ∈ log ∧ .up (.answer (.inl (.inr (.refitted refit.done)))) ∈ log
+    (∃ size, size.octets = refit.octets ∧ .above (.call (.inl (.inr (.refit refit.slot size)))) ∈ log) ∧ .up (.answer (.inl (.inr (.refitted refit.done)))) ∈ log
   | [] => nofun
   | _ :: _ => fun here => by
     unfold refitsIn at here
@@ -32,9 +32,9 @@ theorem mem_refitsIn {refit : Refit} : ∀ {log : List UdpEv}, refit ∈ refitsI
     · next is =>
       cases is
       rcases List.mem_cons.mp here with rfl | here
-      · simp
-      · exact (mem_refitsIn here).imp (.tail _ <| .tail _ ·) (.tail _ <| .tail _ ·)
-    · next is => cases is; exact (mem_refitsIn here).imp (.tail _) (.tail _)
+      · exact ⟨⟨_, rfl, .head _⟩, .tail _ (.head _)⟩
+      · exact (mem_refitsIn here).imp (fun ⟨size, is, there⟩ => ⟨size, is, .tail _ <| .tail _ there⟩) (.tail _ <| .tail _ ·)
+    · next is => cases is; exact (mem_refitsIn here).imp (fun ⟨size, is, there⟩ => ⟨size, is, .tail _ there⟩) (.tail _)
     · cases here
 
 /-- The refits of UDP's run are the ones its log asks for. -/
@@ -47,16 +47,16 @@ theorem tellsQueues (saw : call.Saw m next seen) (follows : m.Follows seen next)
     (held : SizesHeld s g' after) (records : RecordsOf n next r') (holds : StackAcceptJoin.HoldsSettings s next) :
     TellsQueues s (refitsIn (PublicObservation.udps seen).model) g' (shownBy call) := by
   intro refit here
-  obtain ⟨asks, answered⟩ := mem_refitsIn here
+  obtain ⟨⟨size, sizes, asks⟩, answered⟩ := mem_refitsIn here
   have asked := udpAsked_of_saw saw
   have done : refit.done = true := asked _ answered
   have open_ {gives : p.udp.AT_OPEN = ok true} : s.udpAtOpen = true := Library.ok_inj (held.atOpen.symm.trans gives)
   rcases asked _ asks with ⟨gives, ⟨none_, bare⟩ | ⟨h, ⟨buffers, is, sized⟩, at_⟩⟩ | ⟨polls, gives, none_⟩
-  · refine ⟨open_ (gives := gives), .inl ⟨none_, done, fun h mine at_ => ?_⟩⟩
+  · refine ⟨open_ (gives := gives), .inl ⟨sizes ▸ none_, done, fun h mine at_ => ?_⟩⟩
     obtain ⟨e, nonzero, ⟨entries, read, there⟩, tag⟩ := (program.udps h).mp mine
     exact bare entries read e (at_ ▸ there) (program.udp h e ⟨nonzero, ⟨entries, read, there⟩, tag⟩).named
-  · exact ⟨open_ (gives := gives), .inr ⟨buffers, _, is, sized, fun _ => ⟨h, rfl, at_⟩⟩⟩
-  · refine ⟨open_ (gives := gives), .inl ⟨none_, done, fun h mine at_ => ?_⟩⟩
+  · exact ⟨open_ (gives := gives), .inr ⟨buffers, _, is, sizes ▸ sized, fun _ => ⟨h, rfl, at_⟩⟩⟩
+  · refine ⟨open_ (gives := gives), .inl ⟨sizes ▸ none_, done, fun h mine at_ => ?_⟩⟩
     have after_ := held.inForce then_ records holds program mine
     rw [UdpSizesInForce, records.udpRun, follows.udpRun, at_] at after_
     have refits := (refitted reached).since (follows.udpRun ▸ PublicUdpLog.model_append _ _ ▸ follows.udpLog ▸ refitted then_)

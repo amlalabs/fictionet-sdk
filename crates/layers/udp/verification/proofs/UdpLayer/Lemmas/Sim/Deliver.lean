@@ -30,15 +30,15 @@ theorem Sim.may_lose (sim : Sim mem c s q ups n) (laws : RowsOk mem.fictionet_co
     (data : datagram.data.length = second.length) :
     q.host.Waiting (portOfSock sock) ∨ (receiveSettings q).ExceedsBuffer (portOfSock sock) arrival datagram := by
   obtain ⟨memory, at_, is⟩ := sim.sockets.socket read
-  obtain ⟨places, list, metas, octets, length, none_⟩ := is.rx
+  obtain ⟨places, list, metas, octets, many, length⟩ := is.rx
   obtain rfl := Library.ok_inj (rx.view.hpay.symm.trans octets)
   rcases full with waits | empty | short
   · obtain ⟨m, held⟩ := List.exists_mem_of_ne_nil _ waits
     have kept := (rx.held bound).symm ▸ List.mem_map_of_mem (f := heldOfEntry sock pay.val) held
     exact .inl ⟨_, (List.mem_filter.mp kept).1, of_decide_eq_true (List.mem_filter.mp kept).2⟩
-  · exact absurd (none_.mp (empty places metas)) (is.bound bound)
+  · exact absurd (is.least.none_iff.mp (many.symm.trans (empty places metas))) (is.bound bound)
   · right
-    have least := is.least.resolve_left (is.bound bound)
+    have least := is.least.resolve_left fun none_ => is.bound bound none_.2
     simp only [Udp.Host.ReceiveSettings.ExceedsBuffer, sim.receiveBuffer laws at_ (is.port.trans (ite_eq_right bound))]
     refine ⟨?_, by omega⟩
     cases datagram.addrs <;> simp only [Udp.Host.minReceiveBuffer, Bool.false_eq_true, ↓reduceIte] at least ⊢ <;> omega

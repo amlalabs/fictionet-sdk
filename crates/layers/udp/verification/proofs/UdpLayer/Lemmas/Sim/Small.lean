@@ -175,6 +175,7 @@ theorem check_source_row
         sends := List.forall₂_iff_get.2 ⟨places, fun _ inside there =>
           (ht.sends.get (hsb.length_eq ▸ inside) there).sameBut ok_ (hsb.get _ inside)⟩
         fixed := List.forall₂_iff_get.2 ⟨places, fun _ inside there =>
-          (ht.fixed.get (hsb.length_eq ▸ inside) there).sameBut ok_ (ht.sends.get _ there).sameFamily (hsb.get _ inside)⟩ }⟩ }⟩
+          (ht.fixed.get (hsb.length_eq ▸ inside) there).sameBut ok_ (ht.sends.get _ there).sameFamily (hsb.get _ inside)⟩
+        packed := runs_same (hsb.imp fun _ _ same_ => by rw [same_.rest]; rfl) ▸ ht.packed }⟩ }⟩
 
 end UdpLayerSim

@@ -413,6 +413,8 @@ structure TxQueue (c : Cfg) (tx : Queue M P) (g : List Udp.Host.Taken)
   sends : List.Forall₂ (SendOf c pay.val) es g
   /-- Each entry may go at `c`. -/
   fixed : List.Forall₂ (FixedSend c) es g
+  /-- The free octets are in one run. -/
+  packed : UdpRing.Packed pay.length (es.map UdpQueue.run)
 
 variable {refM} {refP} in
 /-- `RxQueue` reads only the socket's receive queue, port, address and remote. -/
@@ -442,18 +444,18 @@ structure Row
   tx : ∃ es met pay, TxQueue refM refP c s.tx g es met pay
   slot : ∀ taken ∈ g, taken.slot = i.val
 
-/-- `queue` has `octets` octets, and places exactly when it has octets. -/
-def HasOctets (queue : Queue M P) (octets : Nat) : Prop :=
+/-- `queue` has the size `size`. -/
+def HasSize (queue : Queue M P) (size : Udp.Host.QueueSize) : Prop :=
   ∃ places list, refM.as_ref queue.meta = ok places ∧ refP.as_ref queue.payload = ok list ∧
-    list.length = octets ∧ (places.length = 0 ↔ octets = 0)
+    places.length = size.datagrams ∧ list.length = size.octets
 
 /-- The socket `s` is the one `rfc/udp` calls `memory`: the size of its two queues, which is none or the least a
 receive buffer may have, and the port it is bound to, for which it has memory. -/
 structure SocketIs (s : Socket M P) (memory : Udp.Host.SocketMemory) : Prop where
-  rx : HasOctets refM refP s.rx memory.octets
-  tx : HasOctets refM refP s.tx memory.octets
+  rx : HasSize refM refP s.rx memory.toQueueSize
+  tx : HasSize refM refP s.tx memory.toQueueSize
   port : memory.port = if s.port = 0#u16 then none else some (portOfSock s)
-  least : Udp.Host.HoldsLeast memory.octets
+  least : Udp.Host.HoldsLeast memory.toQueueSize
   bound : s.port ≠ 0#u16 → memory.octets ≠ 0
 
 /-- The rows `t` hold a socket for each entry of `list`, at its place and `Is` of the two, and no others. -/

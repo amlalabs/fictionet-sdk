@@ -20,23 +20,29 @@ structure KeepsMemory (mem : memory.Memory X M P R AD) (old new : Socket M P) : 
   address : new.address = old.address := by rfl
   remote : new.remote = old.remote := by rfl
 
-theorem HasOctets.same_ {refM : core.convert.AsRef M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {old new : Queue M P} {octets : Nat} (has : HasOctets refM refP old octets) (sizes : SameSizes refM refP old new) :
-    HasOctets refM refP new octets :=
-  have ⟨_, _, places, list, length, none_⟩ := has
-  have ⟨_, places', many⟩ := sizes.places.read places
+theorem HasSize.same_ {refM : core.convert.AsRef M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
+    {old new : Queue M P} {size : Udp.Host.QueueSize} (has : HasSize refM refP old size)
+    (sizes : SameSizes refM refP old new) : HasSize refM refP new size :=
+  have ⟨_, _, places, list, many, length⟩ := has
+  have ⟨_, places', many'⟩ := sizes.places.read places
   have ⟨_, list', length'⟩ := sizes.octets.read list
-  ⟨_, _, places', list', length'.trans length, many ▸ none_⟩
+  ⟨_, _, places', list', many'.trans many, length'.trans length⟩
 
-/-- A queue with an entry has memory, and its payload is all of it. -/
-theorem HasOctets.of_view {refM : core.convert.AsRef M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {queue : Queue M P} {octets : Nat} (has : HasOctets refM refP queue octets) {es : List Meta} {met : Slice Meta}
-    {pay : Slice U8} (view : View refM refP queue es met pay) (some_ : es ≠ []) : octets = pay.length ∧ octets ≠ 0 := by
-  obtain ⟨_, _, places, list, length, none_⟩ := has
-  cases Library.ok_inj (places.symm.trans view.hmeta)
-  cases Library.ok_inj (list.symm.trans view.hpay)
-  refine ⟨length.symm, mt none_.mpr fun empty => some_ (List.eq_nil_of_length_eq_zero ?_)⟩
-  exact view.len.symm.trans (Nat.le_zero.mp (view.room.trans empty.le))
+/-- A queue has one size. -/
+theorem HasSize.unique {refM : core.convert.AsRef M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)} {queue : Queue M P}
+    {one two : Udp.Host.QueueSize} (first : HasSize refM refP queue one) (second : HasSize refM refP queue two) : one = two := by
+  obtain ⟨places, list, metas, octets, many, long⟩ := first
+  obtain ⟨_, _, metas', octets', many', long'⟩ := second
+  cases Library.ok_inj (metas.symm.trans metas')
+  cases Library.ok_inj (octets.symm.trans octets')
+  cases one; cases two
+  exact Udp.Host.QueueSize.mk.injEq .. ▸ ⟨many.symm.trans many', long.symm.trans long'⟩
+
+/-- A queue has no place exactly when it has no octet. -/
+theorem _root_.Udp.Host.HoldsLeast.none_iff {size : Udp.Host.QueueSize} (least : Udp.Host.HoldsLeast size) :
+    size.datagrams = 0 ↔ size.octets = 0 := by
+  simp only [Udp.Host.HoldsLeast, Udp.Host.minReceiveBuffer, Bool.false_eq_true, ↓reduceIte] at least
+  omega
 
 theorem SocketIs.same_ {old new : Socket M P} {memory : Udp.Host.SocketMemory}
     (is : SocketIs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst old memory)

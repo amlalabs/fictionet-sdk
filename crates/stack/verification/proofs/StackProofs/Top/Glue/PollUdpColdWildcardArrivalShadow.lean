@@ -238,7 +238,7 @@ theorem UdpNonTxBody.toEmptyTxSim {mem : memory.Memory UM U P Rows Addr}
           obtain ⟨es, met, pay, view⟩ := reads.views i old hi was
           exact ⟨(b0.row i sock hi hR).handle, (b0.row i sock hi hR).rx, ⟨[], met, pay, tx ▸ (clear_view
             mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-            mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst view).2, .nil, .nil⟩,
+            mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst view).2, .nil, .nil, trivial⟩,
             nofun⟩,
         fun i hi hN => ⟨rfl, b0.emptyRow i hi hN⟩, by simp⟩ }⟩
 

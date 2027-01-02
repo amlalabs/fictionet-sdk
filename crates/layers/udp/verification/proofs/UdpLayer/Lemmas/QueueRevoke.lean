@@ -33,6 +33,10 @@ theorem revokeMeta_rest (port : U16) (m : Meta) :
   · split <;> rfl
   · rfl
 
+/-- It moves no entry's octets. -/
+theorem runs_revoked {es : List Meta} (port : U16) : (es.map (revokeMeta port)).map run = es.map run :=
+  runs_same (List.forall₂_map_left_iff.2 (List.forall₂_same.2 fun m _ => by rw [revokeMeta_rest]; rfl))
+
 /-- It changes no entry's neighbour lookup. -/
 theorem revokeMeta_wait (port : U16) (m : Meta) : (revokeMeta port m).wait_v6 = m.wait_v6 := by
   rw [revokeMeta_rest]
@@ -197,13 +201,7 @@ theorem revoke_view
       (by simp) (by simp) v.hmeta hml.symm
       (fun j hj _ => by rw [hml]; exact v.slots j hj)
   have hml' := hlo.length
-  have hrun : (es.map (revokeMeta port)).map run = es.map run := by
-    rw [List.map_map]
-    apply List.map_congr_left
-    intro m _
-    simp only [Function.comp_apply]
-    rw [revokeMeta_rest]
-    rfl
+  have hrun := runs_revoked (es := es) port
   refine ⟨{ q with «meta» := t' }, met', {
     call := ?_, rest := rfl, view := ?_
     room := fun met₀ read => by rw [hml', Library.ok_inj (read.symm.trans v.hmeta)] }⟩

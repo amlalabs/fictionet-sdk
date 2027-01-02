@@ -4,6 +4,7 @@ import UdpLayer.Effect.SourceOk
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Memory
+import UdpLayer.Top.QueueRoom
 import CoreProofs.Effect.Addresses.V4
 import CoreProofs.Effect.Addresses.V6
 
@@ -12,7 +13,7 @@ import CoreProofs.Effect.Addresses.V6
 `choose_source_spec` states `Udp::choose_source`; `queue_anywhere_loop_spec`:
 the loop pushes the send onto the first row with room, or changes no row. -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpLayerTop UdpQueue
 open Machines Machines.Calls
 
 set_option autoImplicit false
@@ -74,15 +75,6 @@ theorem fixed_moved {c : Cfg} {gap : Nat} {es : List Meta} {g : List Udp.Host.Ta
   | nil => exact .cons last .nil
   | cons h _ ih => exact .cons { h with } ih
 
-/-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take the octets `unit`: it
-holds an entry, has no memory, or its payload is shorter than `unit`. -/
-structure TxFull (tx : Queue M P) (unit : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
-    Prop where
-  /-- The queue reads as `es`, `met`, `pay`. -/
-  view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx es met pay
-  /-- It holds an entry, has no memory or is too short. -/
-  full : es ≠ [] ∨ NoPlaces mem.coreconvertAsRefSelf_MetaSliceMetaInst tx ∨ pay.length < unit.length
-
 /-- `data` was queued behind the IP options `options` from `at'` on at row `j` of `t`, its socket
 `s0` and the queue `q'` after the push, the rows `t'` holding `s0` with `q'` there. -/
 structure QueuedAt (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
@@ -100,24 +92,25 @@ structure QueuedAt (dst loc : fictionet_core.addresses.Address) (dport : U16) (e
 
 /-- What `Udp.queue_anywhere_loop` from `at'` answers (`b`, `t'`): the loop
 answers them with the same count, and either `data` was queued behind `options` at one row, or
-the rows are unchanged and no send queue from `at'` on takes the two, `unit`. -/
+the rows are unchanged and no send queue from `at'` on has a place for the two, `unit`. -/
 structure QueueAnywhereOut (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
     (options data unit : Slice U8) (n at' : Usize) (t t' : R) (b : Bool) : Prop where
   /-- The loop answers `b` and `t'`. -/
   loop : Udp.queue_anywhere_loop mem t loc dst dport e options data n at' = ok (b, t')
   /-- The row count. -/
   row_count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n
-  /-- Queued at one row, or every queue from `at'` on full. -/
+  /-- Queued at one row, or no queue from `at'` on has a place. -/
   queued : match b with
     | true => ∃ j s0 q', QueuedAt mem dst loc dport e options data n at' t t' j s0 q'
     | false =>
       (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i) ∧
       (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
-        ∃ es met pay, TxFull mem s.tx unit es met pay)
+        Queue.place mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+          mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx (Slice.len unit) = ok none)
 
 /-- `queue_anywhere_loop` pushes the send onto the first row with room and returns `true`,
 or returns `false` leaving every row unchanged when every populated row's send
-queue either already holds an entry or has payload buffer shorter than the options and the data, `unit`. -/
+queue has no place for the options and the data, `unit`. -/
 theorem queue_anywhere_loop_spec
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
@@ -168,7 +161,7 @@ theorem queue_anywhere_loop_spec
       have hfalse := hpo.full
       have htrue := hpo.queued
       cases b
-      · obtain ⟨rfl, hfull0⟩ := hfalse rfl
+      · obtain ⟨rfl, -⟩ := hfalse rfl
         have hwrit := hRows.law.write t at' s0 back hrm s0
         have hcnt1 := hwrit.count
         have hrow1 := hwrit.rows
@@ -192,7 +185,7 @@ theorem queue_anywhere_loop_spec
           refine ⟨fun i => by rw [hsame', hsame], fun i s hi1 hi2 hs => ?_⟩
           by_cases e : i = at'
           · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs
-            exact ⟨es, met, pay, { view := hv, full := hfull0 allowed }⟩
+            exact push_none whole allowed hpush
           · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
             exact hfull' i s (by omega) hi2 (by rw [hsame]; exact hs)
       · have hwrit := hRows.law.write t at' s0 back hrm { s0 with tx := q' }
@@ -207,7 +200,7 @@ theorem choose_source_spec
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
     (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses c.addrs)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
-    (st : Udp.Host.State) (busy : Bool) (buffer : Option Nat)
+    (st : Udp.Host.State) (queues : Option (List Udp.Host.SendQueue))
     (hnb : ∀ a, req.source = some a →
       Udp.Host.InitializationSend (sendFactsOf c st.ports st.bootstrap (sendOf req)) (toAddress a)
         (toAddress req.destination) = false) :
@@ -222,7 +215,7 @@ theorem choose_source_spec
           resolved loc c.s4 c.s6 = ok loc
       | .Err why =>
           Udp.Host.RefusalAllowed
-            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueueBusy := busy, sendBuffer := buffer }
+            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueues := queues }
             (sendOf req) (udpSendRefusalOf why) := by
   cases hsrc : req.source with
   | none =>
@@ -269,7 +262,7 @@ theorem choose_source_spec
       rintro (⟨hmem, -⟩ | hinit)
       · have := hownv.2 hmem; cases this
       · have h2 : Udp.Host.InitializationSend
-            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueueBusy := busy, sendBuffer := buffer }
+            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueues := queues }
             (toAddress a) (sendOf req).destination = false := hnb a hsrc
         rw [h2] at hinit; cases hinit
     · have hmem : toAddress a ∈ hostAddressesOf c := hownv.1 rfl

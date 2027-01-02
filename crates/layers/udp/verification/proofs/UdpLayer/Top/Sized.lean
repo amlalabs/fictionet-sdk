@@ -93,7 +93,7 @@ inductive Step : Udp X M P R AD → List UdpConfiguredEvent → Udp X M P R AD �
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst ⟨0#usize, 0#usize⟩ row) :
       Step s (.replicate added.length .grow) { s with rows }
   | refit {s s' slot queues done} (matched : Matched mem queues) (ran : Udp.refit mem s slot queues = ok (done, s')) :
-      Step s [.refit slot.val (octetsOf mem queues) done] s'
+      Step s [.refit slot.val (queueSizeOf mem queues) done] s'
 
 /-- No queue has another size after `event`. -/
 def KeepsSizes (event : RetainedUdpEvent) : Prop := ∀ octets, octetsAfter octets event = octets
@@ -156,19 +156,20 @@ private theorem one_call_sizes {now kind}
   | deferred ran put => exact ((prepared ran).trans (deferred_aged rows put)).sizes metas payloads
   | @wrap _ _ request => cases request
 
-/-- Both queues of `socket` have `octets`. -/
+/-- Both queues of `socket` have one size, of `octets` octets. -/
 private def HasMemory (mem : memory.Memory X M P R AD) (socket : Socket M P) (octets : Nat) : Prop :=
-  ∀ queue ∈ [socket.rx, socket.tx], HasOctets mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsRefSelf_PayloadSliceU8Inst queue octets
+  ∃ size : Udp.Host.QueueSize, size.octets = octets ∧ ∀ queue ∈ [socket.rx, socket.tx],
+    HasSize mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst queue size
 
 private theorem HasMemory.of_socket {socket : Socket M P} {memory : Udp.Host.SocketMemory}
     (is : SocketIs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst socket memory) :
-    HasMemory mem socket memory.octets := by simpa [HasMemory] using ⟨is.rx, is.tx⟩
+    HasMemory mem socket memory.octets := ⟨_, rfl, by simpa using ⟨is.rx, is.tx⟩⟩
 
 private theorem HasMemory.kept {old new : Socket M P} {octets : Nat} (same_ : SameMemory mem old new)
     (has : HasMemory mem old octets) : HasMemory mem new octets := by
-  simp only [HasMemory, List.forall_mem_cons] at has ⊢
-  exact ⟨has.1.same_ same_.rx, has.2.1.same_ same_.tx, has.2.2⟩
+  obtain ⟨size, is, has⟩ := has
+  simp only [List.forall_mem_cons] at has
+  exact ⟨size, is, by simpa using ⟨has.1.same_ same_.rx, has.2.1.same_ same_.tx⟩⟩
 
 /-- There is a socket for each size, whose queues have it. -/
 private structure InForce (mem : memory.Memory X M P R AD) (table : R) (octets : List Nat) : Prop where
@@ -231,7 +232,7 @@ private theorem Step.sizes
       refine ⟨?_, n, wrote.count.trans count, by simpa [octetsAfter] using length⟩
       have is := now_.rows.replaced read wrote.rows (change := fun _ => o.rxp.length)
         fun _ => .of_socket (SocketIs.of_fit (sock := UdpLayerSim.refitted old queues) reads.cleared fit port)
-      simpa [octetsAfter, octetsOf_eq reads, List.set_eq_modify] using is
+      simpa [octetsAfter, queueSizeOf_eq reads, List.set_eq_modify] using is
 
 end Kept
 
@@ -248,9 +249,9 @@ theorem sizes_in_force
     (served : Served mem s₀ s run) : Sized mem s.rows (octetsNow (socketsMade mem arenas.rows) run) := by
   suffices now_ : InForce mem s.rows (octetsNow (socketsMade mem arenas.rows) run) by
     refine ⟨fun read queue among => ?_, now_.rows.none⟩
-    obtain ⟨_, at_, has⟩ := now_.rows.socket read
-    obtain ⟨_, list, _, octets, rfl, _⟩ := has queue among
-    exact ⟨list, octets, at_⟩
+    obtain ⟨_, at_, _, rfl, has⟩ := now_.rows.socket read
+    obtain ⟨_, list, _, octets, _, is⟩ := has queue among
+    exact ⟨list, octets, is ▸ at_⟩
   induction served with
   | start =>
     obtain ⟨_, _, _, takes, _⟩ := new_start mem start
@@ -268,9 +269,9 @@ theorem sizes_in_force
     simpa only [octetsNow, List.foldl_append, others_] using here.sizes rows metas payloads before
 
 /-- An opening that makes a place gives it the octets asked for. -/
-theorem size_of_new_place {start : Udp.Host.Sockets} {run : List RetainedUdpEvent} {asked : Nat} :
+theorem size_of_new_place {start : Udp.Host.Sockets} {run : List RetainedUdpEvent} {asked : Udp.Host.QueueSize} :
     let slot := (octetsNow start run).length
-    (octetsNow start (run ++ [.configured .grow, .configured (.refit slot asked true)]))[slot]? = some asked := by
+    (octetsNow start (run ++ [.configured .grow, .configured (.refit slot asked true)]))[slot]? = some asked.octets := by
   simp [octetsNow, octetsAfter]
 
 end UdpLayerTop

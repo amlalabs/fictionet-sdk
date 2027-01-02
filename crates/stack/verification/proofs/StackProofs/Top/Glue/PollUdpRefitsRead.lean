@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 /-- The refits of a run: the place, the octets, and whether the socket has them. -/
 def refitsRan : List RetainedUdpEvent → List ((Nat × Nat) × Bool) := List.filterMap fun
-  | .configured (.refit slot octets done) => some ((slot, octets), done)
+  | .configured (.refit slot size done) => some ((slot, size.octets), done)
   | _ => none
 
 theorem refitsRan_append (run more : List RetainedUdpEvent) : refitsRan (run ++ more) = refitsRan run ++ refitsRan more :=
@@ -24,7 +24,7 @@ theorem refitsRan_append (run more : List RetainedUdpEvent) : refitsRan (run ++ 
 
 /-- The refit an item asks for. -/
 def refitAsked : PublicUdpHistoryItem → Option (Nat × Nat)
-  | .above (.call (.inl (.inr (.refit slot octets)))) => some (slot, octets)
+  | .above (.call (.inl (.inr (.refit slot size)))) => some (slot, size.octets)
   | _ => none
 
 /-- The answer to one. -/
@@ -33,7 +33,7 @@ def refitAnswered : PublicUdpHistoryItem → Option Bool
   | _ => none
 
 private def asks : Sum Udp.Host.Call UdpAsk → Option (Nat × Nat)
-  | .inr (.refit slot octets) => some (slot, octets)
+  | .inr (.refit slot size) => some (slot, size.octets)
   | _ => none
 
 private def answers : Sum (Udp.Host.Up Msg) UdpSaid → Option Bool
@@ -145,9 +145,11 @@ theorem UdpRefitted.none_left (refits : UdpRefitted more items) (none_ : ∀ ite
       obtain ⟨rfl, rfl⟩ := none_ _ (.inr there)
       obtain ⟨_, is, made⟩ := List.mem_filterMap.mp there
       obtain rfl := List.mem_singleton.mp is
-      split at made <;> cases made
-      simp only [octetsAfter, List.getElem?_set] at after
-      grind
+      split at made
+      · obtain ⟨rfl, none_, rfl⟩ := by simpa using made
+        simp only [octetsAfter, List.getElem?_set] at after
+        grind
+      · cases made
     · have before_ := fun size => before_ size (here.elim fun x there => there.1.elim (⟨x, ·, there.2⟩) fun new => (last ⟨x, new, there.2⟩).elim)
       unfold octetsAfter at after
       split at after

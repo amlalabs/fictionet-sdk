@@ -52,19 +52,19 @@ theorem public_udp_swept {next : p.UdpTable} (swept : StackEffect.UdpSwept p.udp
   obtain rfl := Library.ok_inj (st.body.count.symm.trans table.rowCount)
   have fields := reused.layer
   have events (item) (here : item ∈ items.map PublicUdpHistoryItem.layerEvent) :
-      (p.udp.AT_OPEN = ok true ∧ ∃ slot, item = .above (.call (.inl (.inr (.refit slot 0))))) ∨
+      (p.udp.AT_OPEN = ok true ∧ ∃ slot size, size.octets = 0 ∧ item = .above (.call (.inl (.inr (.refit slot size))))) ∨
         item = .up (.answer (.inl (.inr (.refitted true)))) := by
     obtain ⟨asked, there, rfl⟩ := List.mem_map.mp here
-    obtain ⟨_, _, ⟨gives, ⟨rfl, -⟩ | ⟨_, ⟨⟩, -⟩⟩, rfl⟩ | rfl := refits.items asked there
-    exacts [.inl ⟨gives, _, rfl⟩, .inr rfl]
+    obtain ⟨_, _, ⟨gives, ⟨none_, -⟩ | ⟨_, ⟨⟩, -⟩⟩, rfl⟩ | rfl := refits.items asked there
+    exacts [.inl ⟨gives, _, _, none_, rfl⟩, .inr rfl]
   have on := since.items run items (udpRan_host_items_cross refits.host _)
-    (UdpEndsRead.quiet (ended := []) (crossed := []) .nil fun item here => by obtain ⟨-, _, rfl⟩ | rfl := events item here <;> rfl)
+    (UdpEndsRead.quiet (ended := []) (crossed := []) .nil fun item here => by obtain ⟨-, _, _, -, rfl⟩ | rfl := events item here <;> rfl)
     (fun why here => by obtain ⟨_, _, _, no⟩ | no := refits.items _ here <;> cases no) (by rw [fields]; exact ⟨rfl, rfl⟩) st
-    (fun item here => by obtain ⟨gives, _, is⟩ | is := events _ (List.mem_map_of_mem here) <;> simp [UdpUserEvent, *])
+    (fun item here => by obtain ⟨gives, _, _, none_, is⟩ | is := events _ (List.mem_map_of_mem here) <;> simp [UdpUserEvent, *])
   exact (at_.udpStep (next := next) synced
-    (fun item here => by obtain ⟨-, _, rfl⟩ | rfl := events item here <;> trivial) on rfl table
+    (fun item here => by obtain ⟨-, _, _, -, rfl⟩ | rfl := events item here <;> trivial) on rfl table
     (at_.udp.rooms.added p.storage.udpEntries reused.added)
-    (Or.rec id fun ⟨t, here, other⟩ => by obtain ⟨-, _, is⟩ | is := events _ here <;> cases is; exact absurd rfl other)
+    (Or.rec id fun ⟨t, here, other⟩ => by obtain ⟨-, _, _, -, is⟩ | is := events _ here <;> cases is; exact absurd rfl other)
     (reused.errors refits)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.link⟩
 
 end StackGlue.Poll

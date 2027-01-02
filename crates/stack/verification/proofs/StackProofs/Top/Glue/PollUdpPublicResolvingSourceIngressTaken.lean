@@ -131,7 +131,7 @@ theorem PublicSourceState.datagram_taken {mem : memory.Memory UM U P Rows Addr} 
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have error : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at := by
     rw [fields]; exact ⟨rfl, rfl⟩
-  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,
+  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl (sizes_of_base (after := { q.res with udp := udp' }) resStep) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep fun _ eq => by simp [event] at eq,
     fun empty => st.lookupSound (error.1.symm.trans empty), fun i sock now => ?_⟩
   by_cases here : i = slot

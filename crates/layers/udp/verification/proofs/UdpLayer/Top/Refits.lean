@@ -6,7 +6,7 @@ import UdpLayer.Top.Refit.Related
 
 `udp_meets_rfc` is about the calls of a user of UDP. The stack also calls `Udp::refit`, which gives a socket other
 queues, and makes one more socket when all are taken. `udp_meets_rfc_refits` is the same statement with both among
-the others, in any order and any number: the call is `.refit slot octets` of `udpConfiguredForm`, with the octets of
+the others, in any order and any number: the call is `.refit slot size` of `udpConfiguredForm`, with the size of
 the queues handed over, the new socket is its `.grow`, and after every step the table has the sockets that `rfc/udp`
 judges by (`Tied`), of the sizes last asked for. The settings of the host stay in these runs; `sizes_in_force` is
 over runs in which they change too. `udp_refit_refuses` is about queues that no socket can have. -/

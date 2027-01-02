@@ -23,9 +23,9 @@ theorem ResolutionCallRel.grown (related : ResolutionCallRel mem c ledger n s l 
     (bare : ∀ row ∈ added, UnboundRow mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst ⟨0#usize, 0#usize⟩ row) (length : q.udp.sockets.length = n.val) :
     ∃ n' : Usize, n'.val = n.val + added.length ∧ ∀ {ledger' : Ledger facts} {l'},
-      ledger'.Holds l' h (withSockets q (q.udp.sockets ++ .replicate added.length { octets := 0 })) →
+      ledger'.Holds l' h (withSockets q (q.udp.sockets ++ .replicate added.length { datagrams := 0, octets := 0 })) →
       ResolutionCallRel mem c ledger' n' { s with rows := t } l' h
-        (withSockets q (q.udp.sockets ++ .replicate added.length { octets := 0 })) tagged := by
+        (withSockets q (q.udp.sockets ++ .replicate added.length { datagrams := 0, octets := 0 })) tagged := by
   have sim := related.sim
   have count := sim.count
   obtain ⟨n', count', more, reads⟩ := grown n count
@@ -41,7 +41,7 @@ theorem ResolutionCallRel.grown (related : ResolutionCallRel mem c ledger n s l 
       Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q.udp
         (Machines.Calls.ups h) i row [] := (bare row new).row (Nat.zero_le _) (Nat.zero_le _) (sim.far i past)
   have sends : RowsWithSends mem c { s with rows := t }
-      (withSockets q (q.udp.sockets ++ .replicate added.length { octets := 0 })).udp (Machines.Calls.ups h) n' g := by
+      (withSockets q (q.udp.sockets ++ .replicate added.length { datagrams := 0, octets := 0 })).udp (Machines.Calls.ups h) n' g := by
     refine ⟨fun i row _ read => ?_, fun i _ read => ?_, ?_⟩
     · rcases grown.which count read with ⟨below, was⟩ | ⟨past, new⟩
       · exact row_congr (view.1 i row below was) rfl rfl

@@ -22,7 +22,7 @@ theorem Matched.of_fit (reads : ReadAs mem.coreconvertAsRefSelf_MetaSliceMetaIns
 /-- Queues of one size that a socket can't have are too small. -/
 theorem Matched.small (matched : Matched mem queues)
     (reads : ReadAs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      queues.rx queues.tx o) (unfit : ¬ o.Fit) : ¬ Udp.Host.HoldsLeast o.rxp.length := by
+      queues.rx queues.tx o) (unfit : ¬ o.Fit) : ¬ Udp.Host.HoldsLeast ⟨o.rxm.length, o.rxp.length⟩ := by
   obtain ⟨entries, octets, sizes, alike, half, half'⟩ := matched
   obtain ⟨_, rxm, _⟩ := sizes.places queues.rx (by simp)
   obtain ⟨_, txm, _⟩ := sizes.places queues.tx (by simp)
@@ -34,10 +34,7 @@ theorem Matched.small (matched : Matched mem queues)
   obtain rfl := Library.ok_inj (reads.tx_payload.symm.trans txp)
   intro least
   refine unfit ⟨by omega, by omega, ?_, by omega, by omega⟩
-  rcases least with none_ | least
-  · exact .inl ⟨by omega, none_⟩
-  · have least : 1452 ≤ o.rxp.length := least
-    exact .inr ⟨by omega, least⟩
+  exact least
 
 /-- Queues of a size that a socket can have. -/
 theorem _root_.UdpLayerSim.HasSizes.fits {entries octets : Nat} (has : HasSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -51,8 +48,8 @@ theorem _root_.UdpLayerSim.HasSizes.fits {entries octets : Nat} (has : HasSizes 
   obtain ⟨txp, readTxp, same_'⟩ := has.bytes queues.tx (by simp)
   exact ⟨⟨rxm, rxp, txm, txp⟩, ⟨readRxm, readRxp, readTxm, readTxp⟩, ⟨same_, same_', size, half, half'⟩, rfl, rfl⟩
 
-theorem octetsOf_eq (reads : ReadAs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    queues.rx queues.tx o) : octetsOf mem queues = o.rxp.length := by
-  rw [octetsOf, Udp.Host.readOr_ok _ reads.rx_payload]
+theorem queueSizeOf_eq (reads : ReadAs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    queues.rx queues.tx o) : queueSizeOf mem queues = ⟨o.rxm.length, o.rxp.length⟩ := by
+  rw [queueSizeOf, Udp.Host.readOr_ok _ reads.rx_meta, Udp.Host.readOr_ok _ reads.rx_payload]
 
 end UdpLayerTop

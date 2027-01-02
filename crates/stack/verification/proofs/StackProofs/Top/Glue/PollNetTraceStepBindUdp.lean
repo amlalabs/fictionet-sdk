@@ -186,7 +186,7 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
     (body : PublicSourceBody mem c before q ups n tagged entries refusal)
     (table : UdpNonTxBody mem c (publicSourceOrdinaryState refusal after) udp' ups' n)
     (sending : udp'.sending = q.udp.sending)
-    (octets : udp'.sockets.map (·.octets) = q.udp.sockets.map (·.octets)) {slot : Usize} {sock : Socket U P} (inside : slot.val < n.val)
+    (sizes : udp'.sockets.map (·.toQueueSize) = q.udp.sockets.map (·.toQueueSize)) {slot : Usize} {sock : Socket U P} (inside : slot.val < n.val)
     (read : (RowsOf mem).row before.rows slot = ok (some sock))
     {req : BindRequest} {port : fictionet_interface_datagrams_with_ports.ReceivePort}
     (ran : Udp.bind_at mem before slot req = ok (.Bound port, after)) :
@@ -238,7 +238,7 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
       · exact .inr ⟨o, o, there, unchanged.trans there, rfl⟩
   have midBody :=
     body.with_nonTx (show UdpNonTxBody mem c (publicSourceOrdinaryState refusal mid) udp' ups' n from midTable)
-      midTx sending octets error
+      midTx sending sizes error
   have size : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx row.tx := by
     obtain ⟨_, now, sizes⟩ := (bind_at_sizes metaLaw payloadLaw rowStorage ran).some_ slot sock read
     cases Library.ok_inj (now.symm.trans written)
@@ -317,11 +317,11 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
       have inside : slot.val < n.val := by
         by_contra past
         exact nomatch Library.ok_inj (read.symm.trans (rows.past _ _ _ st.body.count (Nat.le_of_not_lt past)))
-      exact public_bind_source_queue rowStorage metaLaw payloadLaw st.body table sends (octets_of_base (after := { q.res with udp := udp' }) step) inside read ran
+      exact public_bind_source_queue rowStorage metaLaw payloadLaw st.body table sends (sizes_of_base (after := { q.res with udp := udp' }) step) inside read ran
     | Refused why =>
       have unchanged := refused why rfl
       exact st.body.with_nonTx table (by rw [unchanged]; exact SameSendQueues.refl rows before.rows)
-        sends (octets_of_base (after := { q.res with udp := udp' }) step) error
+        sends (sizes_of_base (after := { q.res with udp := udp' }) step) error
   · intro i row written
     by_cases selected : i = slot
     · subst i

@@ -42,8 +42,8 @@ def AskedBy (call : PublicCall p before after) : PublicUdpHistoryItem → Prop
   | .above (.call (.inl (.inl (.PermitBootstrap _, _)))) => asksPermission (shownBy call) = true
   | .above (.call (.inl (.inl (.EndBootstrap _, _)))) | .above (.call (.inl (.inl (.Close _, _)))) =>
     asksEnd (shownBy call) = true
-  | .above (.call (.inl (.inr (.refit slot octets)))) => UdpRefitTold p.udp after.sockets.udp (OpenedOn call) slot octets ∨
-    call.handsUp = true ∧ p.udp.AT_OPEN = ok true ∧ octets = 0
+  | .above (.call (.inl (.inr (.refit slot size)))) => UdpRefitTold p.udp after.sockets.udp (OpenedOn call) slot size.octets ∨
+    call.handsUp = true ∧ p.udp.AT_OPEN = ok true ∧ size.octets = 0
   | .up (.answer (.inl (.inr (.refitted done)))) => done = true
   | _ => True
 

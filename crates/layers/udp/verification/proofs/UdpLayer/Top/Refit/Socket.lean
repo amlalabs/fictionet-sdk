@@ -29,9 +29,9 @@ private theorem ResolutionCallRel.refit_done (related : ResolutionCallRel mem c 
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows slot = ok (some old))
     (write : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows slot = ok (some old, back))
     (port : old.port = 0#u16) (idle : old.tx.len = 0#usize) {ledger' : Ledger facts} {l'}
-    (held : ledger'.Holds l' h (withSockets q (q.udp.sockets.refit slot.val o.rxp.length))) :
+    (held : ledger'.Holds l' h (withSockets q (q.udp.sockets.refit slot.val ⟨o.rxm.length, o.rxp.length⟩))) :
     ResolutionCallRel mem c ledger' n { s with rows := back (some (refitted old queues)) } l' h
-      (withSockets q (q.udp.sockets.refit slot.val o.rxp.length)) tagged := by
+      (withSockets q (q.udp.sockets.refit slot.val ⟨o.rxm.length, o.rxp.length⟩)) tagged := by
   have inside := rows.inside related.sim.count read
   have now := (rows.law.write _ _ _ _ write (refitted old queues)).rows
   obtain ⟨g, canonical, view⟩ := related.row_witness
@@ -45,7 +45,7 @@ private theorem ResolutionCallRel.refit_done (related : ResolutionCallRel mem c 
       ⟨fit.entries_half, fit.entries ▸ fit.entries_half⟩ ⟨fit.octets_half, fit.octets ▸ fit.octets_half⟩ port
       (by rw [was.handle, ite_eq_left port])
   have sends : RowsWithSends mem c { s with rows := back (some (refitted old queues)) }
-      (withSockets q (q.udp.sockets.refit slot.val o.rxp.length)).udp (Machines.Calls.ups h) n g := by
+      (withSockets q (q.udp.sockets.refit slot.val ⟨o.rxm.length, o.rxp.length⟩)).udp (Machines.Calls.ups h) n g := by
     refine ⟨fun i sock below at_i => ?_, fun i below at_i => ?_, view.2.2⟩ <;> rw [now] at at_i <;> split at at_i
     · next here =>
       obtain rfl := Option.some.inj (Library.ok_inj at_i)
@@ -84,7 +84,7 @@ theorem ResolutionCallRel.refit (related : ResolutionCallRel mem c ledger n s l 
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (reads : ReadAs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst queues.rx queues.tx o)
     (matched : Matched mem queues) (does : Refitted mem s slot queues o done s') :
-    ∃ sockets, q.udp.sockets.Refits (∃ sent ∈ q.udp.sending, sent.slot = slot.val) slot.val o.rxp.length done sockets ∧
+    ∃ sockets, q.udp.sockets.Refits (∃ sent ∈ q.udp.sending, sent.slot = slot.val) slot.val ⟨o.rxm.length, o.rxp.length⟩ done sockets ∧
       ∀ {ledger' : Ledger facts} {l'}, ledger'.Holds l' h (withSockets q sockets) →
         ResolutionCallRel mem c ledger' n s' l' h (withSockets q sockets) tagged := by
   cases does with
@@ -117,7 +117,7 @@ theorem ResolutionCallRel.refit (related : ResolutionCallRel mem c ledger n s l 
       · rfl
   | done fit read write port idle =>
     obtain ⟨memory, there, is⟩ := related.sim.sockets.socket read
-    exact ⟨_, .done ⟨memory, there, by rw [is.port, ite_eq_left port]⟩ (fit.size.imp And.right And.right),
+    exact ⟨_, .done ⟨memory, there, by rw [is.port, ite_eq_left port]⟩ fit.size,
       related.refit_done rows reads fit read write port idle⟩
 
 end UdpLayerTop

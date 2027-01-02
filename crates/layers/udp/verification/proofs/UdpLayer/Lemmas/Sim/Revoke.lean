@@ -176,7 +176,8 @@ theorem rows_revoke
         tx := ⟨_, met', pay, { htq with
           view := hro.view
           sends := List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2 (htq.sends.imp fun _ _ => sendOf_revoke hp hnot))
-          fixed := List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2 (htq.fixed.imp fun _ _ => .revoked port)) }⟩
+          fixed := List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2 (htq.fixed.imp fun _ _ => .revoked port))
+          packed := (runs_revoked (es := es) port).symm ▸ htq.packed }⟩
         slot := by simpa [Udp.Host.Taken.after] using r0.slot }
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok none at hsk
     cases hout.revoked i (Nat.zero_le _) hi with

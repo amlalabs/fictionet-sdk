@@ -28,6 +28,12 @@ variable {M P : Type}
 /-- An entry's run: its offset and length. -/
 def run (m : Meta) : Nat × Nat := (m.offset.val, m.len.val)
 
+/-- Entries with the same runs one by one have the same runs. -/
+theorem runs_same {es es' : List Meta} (same_ : List.Forall₂ (fun m m' => run m = run m') es es') : es.map run = es'.map run := by
+  induction same_ with
+  | nil => rfl
+  | cons here _ rest => rw [List.map_cons, List.map_cons, here, rest]
+
 /-- The octets of an entry's run. -/
 def octetsOf (pay : List U8) (m : Meta) : List U8 := (pay.drop m.offset.val).take m.len.val
 

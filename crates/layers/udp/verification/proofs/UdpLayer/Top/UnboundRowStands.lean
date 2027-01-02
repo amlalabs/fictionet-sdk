@@ -38,7 +38,7 @@ theorem Row.unbound {sock : Socket M P} {o : QueueSlices} (reads : ReadAs refM r
   handle := by rw [ite_eq_left port]; exact handle
   rx := ⟨[], _, _, { view := cleared_reads reads.rx_meta reads.rx_payload metas.1 octets.1, datagrams := by simp
                      unbound := fun _ => rfl, held := fun bound => absurd port bound }⟩
-  tx := ⟨[], _, _, { view := cleared_reads reads.tx_meta reads.tx_payload metas.2 octets.2, sends := .nil, fixed := .nil }⟩
+  tx := ⟨[], _, _, { view := cleared_reads reads.tx_meta reads.tx_payload metas.2 octets.2, sends := .nil, fixed := .nil, packed := trivial }⟩
   slot := by simp
 
 /-- A closed socket whose queues can be read. -/
@@ -50,14 +50,15 @@ theorem Row.closed {sock : Socket M P} {o : QueueSlices} (reads : ReadAs refM re
 
 /-- A row without memory is the socket that `Sockets.grow` makes. -/
 theorem UnboundRow.socketIs {sock : Socket M P} (h : UnboundRow refM refP ⟨0#usize, 0#usize⟩ sock) :
-    SocketIs refM refP sock { octets := 0 } := by
+    SocketIs refM refP sock { datagrams := 0, octets := 0 } := by
   obtain ⟨_, o, fit⟩ := h.queues
   have rxm : o.rxm.length = 0 := fit.rx_entries
   have rxp : o.rxp.length = 0 := fit.rx_bytes
   have txm : o.txm.length = 0 := fit.tx_entries
   have txp : o.txp.length = 0 := fit.tx_bytes
-  exact rxp ▸ SocketIs.of_fit ⟨fit.rx_meta, fit.rx_payload, fit.tx_meta, fit.tx_payload⟩
+  have is := SocketIs.of_fit ⟨fit.rx_meta, fit.rx_payload, fit.tx_meta, fit.tx_payload⟩
     ⟨by omega, by omega, .inl ⟨rxm, rxp⟩, by omega, by omega⟩ h.off.1
+  rwa [rxm, rxp] at is
 
 theorem UnboundRow.row {sizes : memory.QueueSizes} {sock : Socket M P} (h : UnboundRow refM refP sizes sock)
     (entries : sizes.entries.val ≤ Usize.max / 2) (octets : sizes.payload_bytes.val ≤ Usize.max / 2)

@@ -62,7 +62,8 @@ theorem TxQueue.removed {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
   sends := older_forall₂ (es := es.eraseIdx before.val) SendOf.waiting
     (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.sends _)
   fixed := older_forall₂ (es := es.eraseIdx before.val) FixedSend.waiting
-    (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.fixed _) }
+    (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.fixed _)
+  packed := out.size ▸ out.packed h.packed }
 
 /-- Entries that wait for other lookups, the octets where they were, stand for
 the same sends. -/
@@ -73,7 +74,8 @@ theorem TxQueue.rewaited {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
   have places := others.length_eq
   refine { view := v
            sends := List.forall₂_iff_get.2 ⟨places.trans h.sends.length_eq, fun k inside there => ?_⟩
-           fixed := List.forall₂_iff_get.2 ⟨places.trans h.fixed.length_eq, fun k inside there => ?_⟩ } <;>
+           fixed := List.forall₂_iff_get.2 ⟨places.trans h.fixed.length_eq, fun k inside there => ?_⟩
+           packed := (runs_same (others.imp fun _ _ ⟨_, is⟩ => is ▸ rfl)).symm ▸ h.packed } <;>
     obtain ⟨wait, is⟩ := others.get inside (places ▸ inside) <;> rw [is]
   · exact (h.sends.get _ there).elsewhere rfl
   · exact { h.fixed.get (places ▸ inside) there with }

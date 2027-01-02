@@ -111,7 +111,7 @@ theorem PublicSourceState.end_permission {mem : memory.Memory UM U P Rows Addr} 
       (by rw [publicSourceOrdinaryState_rows refusal next]; exact agree) ?_
     rw [frame]
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨{ q with res := { q.res with udp := udp' } }, runs, ?_, body.with_nonTx table sameTx rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,
+  refine ⟨{ q with res := { q.res with udp := udp' } }, runs, ?_, body.with_nonTx table sameTx rfl (sizes_of_base (after := { q.res with udp := udp' }) resStep) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep (by simp),
     fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
   · refine publicUdp_append_base_events (events := [.ordinary (.step (.endBootstrap p) (.bootstrap .ended))])

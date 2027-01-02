@@ -104,10 +104,10 @@ theorem RefitRel.calls (metas : Machines.Storage.SliceLawful mem.coreconvertAsRe
     obtain ⟨done, next, ran, does⟩ := refit_returns rows s slot reads
     obtain ⟨sockets, refits, after⟩ := related.refit rows reads (admits slot queues rfl) does
     obtain ⟨run, kept⟩ := holds related
-    have step : UdpConfiguredEvent.step facts c { res := q } (.refit slot.val o.rxp.length done)
+    have step : UdpConfiguredEvent.step facts c { res := q } (.refit slot.val ⟨o.rxm.length, o.rxp.length⟩ done)
       { res := withSockets q sockets } := ⟨sockets, refits, rfl⟩
     have run' := run.snoc step
-    refine .inr ⟨.inr done, next, [.refit slot.val o.rxp.length done], by simp [refitApi, ran], ?_⟩
+    refine .inr ⟨.inr done, next, [.refit slot.val ⟨o.rxm.length, o.rxp.length⟩ done], by simp [refitApi, ran], ?_⟩
     refine .of (by simpa [or_imp, forall_and, KeepsSettings] using settings) ?_ ?_ run'
       (extend_kept kept ⟨_, run'⟩ rfl ?_ (.cons rfl .nil) .nil) sound fun _ held => after held
     · rw [← length, List.map_append, octetsNow, List.foldl_append, ← octetsNow]
@@ -117,11 +117,11 @@ theorem RefitRel.calls (metas : Machines.Storage.SliceLawful mem.coreconvertAsRe
         exact (List.append_nil _).symm
       · rw [downs_append, ← projects.downs]
         exact (List.append_nil _).symm
-    · simp [tookAbove, udpRefitReading, octetsOf_eq reads, udpConfiguredForm, Rfc.ofSteps]
+    · simp [tookAbove, udpRefitReading, queueSizeOf_eq reads, udpConfiguredForm, Rfc.ofSteps]
 
 /-- New sockets, one after the other. -/
 private theorem runs_grow (more : Nat) : Rfc.Runs (· = { res := q }) (UdpConfiguredEvent.step facts c) (.replicate more .grow)
-    { res := withSockets q (q.udp.sockets ++ .replicate more { octets := 0 }) } := by
+    { res := withSockets q (q.udp.sockets ++ .replicate more { datagrams := 0, octets := 0 }) } := by
   induction more with
   | zero => exact .nil (by simp)
   | succ more before =>

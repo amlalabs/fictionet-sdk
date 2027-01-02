@@ -68,13 +68,11 @@ theorem QueuesFit.fit {sock : Socket M P} {entries octets : Nat} {o : QueueSlice
 
 /-- The queues of a socket bound to nothing hold the octets that `rfc/udp` has for it. -/
 theorem SocketIs.of_fit {sock : Socket M P} {o : QueueSlices} (reads : ReadAs refM refP sock.rx sock.tx o) (fit : o.Fit)
-    (port : sock.port = 0#u16) : SocketIs refM refP sock { octets := o.rxp.length } := by
-  have size := fit.size
-  have none_ : o.rxm.length = 0 ↔ o.rxp.length = 0 := by simp only [SizeFits] at size; omega
-  exact { rx := ⟨_, _, reads.rx_meta, reads.rx_payload, rfl, none_⟩
-          tx := ⟨_, _, reads.tx_meta, reads.tx_payload, fit.octets, fit.entries ▸ none_⟩
+    (port : sock.port = 0#u16) : SocketIs refM refP sock { datagrams := o.rxm.length, octets := o.rxp.length } := by
+  exact { rx := ⟨_, _, reads.rx_meta, reads.rx_payload, rfl, rfl⟩
+          tx := ⟨_, _, reads.tx_meta, reads.tx_payload, fit.entries, fit.octets⟩
           port := by rw [port]; rfl
-          least := size.imp And.right And.right
+          least := fit.size
           bound := fun bound => absurd port bound }
 
 theorem memory_fits_read {rx tx : Queue M P} {o : QueueSlices} (reads : ReadAs refM refP rx tx o) :

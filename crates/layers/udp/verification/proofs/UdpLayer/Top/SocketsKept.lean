@@ -34,9 +34,9 @@ theorem SocketsAre.written (are : SocketsAre mem t sockets) {at_ : Usize} {old n
     (remote : new.remote = old.remote) : SocketsAre mem t' sockets :=
   are.kept was now_ { sizes with port, address, remote }
 
-/-- `t` has its send queues from `t₁` and all else from `t₂`. At each place both stand for as many octets. -/
+/-- `t` has its send queues from `t₁` and all else from `t₂`. At each place both stand for queues of one size. -/
 theorem SocketsAre.with_sends {t₁ t₂ : R} {sockets₁ : Udp.Host.Sockets} (sends : SocketsAre mem t₁ sockets₁)
-    (rest : SocketsAre mem t₂ sockets) (octets : sockets.map (·.octets) = sockets₁.map (·.octets))
+    (rest : SocketsAre mem t₂ sockets) (sizes : sockets.map (·.toQueueSize) = sockets₁.map (·.toQueueSize))
     (back : ∀ {i new}, rowOf t i = ok (some new) → ∃ one two, rowOf t₁ i = ok (some one) ∧ rowOf t₂ i = ok (some two) ∧
       new.tx = one.tx ∧ new.rx = two.rx ∧ new.port = two.port ∧ portOfSock new = portOfSock two)
     (none_ : ∀ {i}, rowOf t i = ok none → rowOf t₂ i = ok none) : SocketsAre mem t sockets where
@@ -44,7 +44,7 @@ theorem SocketsAre.with_sends {t₁ t₂ : R} {sockets₁ : Udp.Host.Sockets} (s
     obtain ⟨one, two, read₁, read₂, tx, rx, port, bound⟩ := back read
     obtain ⟨entry₁, at₁, is₁⟩ := sends.socket read₁
     obtain ⟨entry, at_, is⟩ := rest.socket read₂
-    have size := congrArg (·[i.val]?) octets
+    have size := congrArg (·[i.val]?) sizes
     simp only [List.getElem?_map, at₁, at_, Option.map_some, Option.some.injEq] at size
     exact ⟨entry, at_, rx ▸ is.rx, tx ▸ size ▸ is₁.tx, by rw [port, bound]; exact is.port, is.least, port ▸ is.bound⟩
   none read := rest.none (none_ read)

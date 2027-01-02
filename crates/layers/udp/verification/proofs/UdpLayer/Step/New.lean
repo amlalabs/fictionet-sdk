@@ -111,7 +111,7 @@ theorem new_sim
       sockets :=
         { socket := fun {i sock} read => by
             obtain ⟨_, _, inside, given, rfl, reads, fit⟩ := was read
-            exact ⟨_, UdpLayerTop.socketsMade_get takes.count inside given reads.rx_payload, .of_fit reads.cleared fit rfl⟩
+            exact ⟨_, UdpLayerTop.socketsMade_get takes.count inside given reads.rx_meta reads.rx_payload, .of_fit reads.cleared fit rfl⟩
           none := fun {i} read => by
             refine List.getElem?_eq_none (Nat.le_of_not_lt fun inside => ?_)
             rw [UdpLayerTop.socketsMade_length takes.count] at inside

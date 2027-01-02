@@ -134,9 +134,10 @@ theorem SizesHeld.inForce {m : PublicModel p} {n : Nat} (held : SizesHeld s g be
   obtain ⟨_, _, there⟩ := udp_socket_there reached (named.selects place).selected
   obtain ⟨_, _, state, _⟩ := reached.udp.aligned
   obtain ⟨_, at_, reads⟩ := state.body.sockets.at_row there.rowAt
+  obtain ⟨_, list, _, read, _, long⟩ := reads _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))
   rw [place] at at_
   rw [UdpSizesInForce, holds.udpFacts, records.udpRun, ← UdpLayerTop.octets_of_run state.run, List.getElem?_map, at_,
-    ← (held.udpSockets h mine _ _ place there.rowAt).octets (reads _ (by simp))]
+    ← (held.udpSockets h mine _ _ place there.rowAt).octets ⟨list, read, long⟩]
   rfl
 
 #print axioms SizesHeld.start

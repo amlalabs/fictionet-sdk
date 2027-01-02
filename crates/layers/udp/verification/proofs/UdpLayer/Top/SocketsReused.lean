@@ -29,12 +29,12 @@ theorem SocketsAre.reused (are : SocketsAre mem t sockets) (each : ∀ i : Usize
     (past : ∀ {i : Usize} {next}, rowOf t' i = ok (some next) → i.val < n.val) :
     ∃ new : Udp.Host.Sockets, SocketsAre mem t' new ∧ new.length = n.val ∧
       ∀ (i : Nat) (entry : Udp.Host.SocketMemory), new[i]? = some entry → sockets[i]? = some entry ∨
-      entry.port = none ∧ Udp.Host.HoldsLeast entry.octets ∧ ∀ old : Udp.Host.SocketMemory, sockets[i]? = some old → old.port = none := by
+      entry.port = none ∧ Udp.Host.HoldsLeast entry.toQueueSize ∧ ∀ old : Udp.Host.SocketMemory, sockets[i]? = some old → old.port = none := by
   obtain ⟨new, length, is⟩ := list_of (n := n.val) (P := fun i entry => ∃ at_ : Usize, at_.val = i ∧
       (∃ next, rowOf t' at_ = ok (some next) ∧ SocketIs mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst next entry) ∧
       (sockets[i]? = some entry ∨
-        entry.port = none ∧ Udp.Host.HoldsLeast entry.octets ∧ ∀ old, sockets[i]? = some old → old.port = none)) <| by
+        entry.port = none ∧ Udp.Host.HoldsLeast entry.toQueueSize ∧ ∀ old, sockets[i]? = some old → old.port = none)) <| by
     intro i inside
     obtain ⟨at_, rfl⟩ : ∃ at_ : Usize, at_.val = i := ⟨Usize.ofNatCore i (by scalar_tac), by simp⟩
     obtain ⟨next, now, ⟨old, was, sizes, port, bound⟩ | ⟨sizes, old, size, refit, was⟩⟩ := each at_ inside

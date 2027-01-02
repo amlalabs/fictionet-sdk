@@ -31,8 +31,7 @@ private theorem send_ordinary {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerF
       q.host.bootstrap.any (fun p => p.port == req.src_port.val) = false) :
     ∃ x s', Returns (Udp.send mem s req) (x, s') (SendStep mem facts c s q ups n g req out (some x) s') := by
   obtain ⟨answer, choice, chosen⟩ := choose_source_spec mem cfg sim.config.source4 sim.config.source6
-    sim.config.addresses req q.host (!q.sending.isEmpty || q.sockets.places == 0)
-    (q.sockets.sendBuffer q.host.bootstrap (sendOf req)) fun a asked => by
+    sim.config.addresses req q.host (some (q.sendQueues (sendOf req))) fun a asked => by
       by_contra initializes
       simp only [Udp.Host.InitializationSend, Bool.not_eq_false, Bool.and_eq_true] at initializes
       obtain ⟨⟨⟨holds, v4⟩, zero⟩, broadcast⟩ := initializes
@@ -57,7 +56,7 @@ private theorem send_ordinary {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerF
     cases queued
     · obtain ⟨same_, full⟩ := run.queued
       exact ⟨_, _, sent, .refused rules
-        (sim.none_takes laws view ordinary whole fun i sock inside read => full i sock (by simp) inside read) same_
+        (sim.none_takes laws view whole fun i sock inside read => full i sock (by simp) inside read) same_
         (sim.same_rows run.row_count same_)⟩
     · obtain ⟨j, sock, tx, at_⟩ := run.queued
       exact ⟨_, _, sent, .taken rules metas payloads laws sim view whole at_ run.row_count fits names is.same_ip

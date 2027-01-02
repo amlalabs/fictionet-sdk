@@ -42,7 +42,7 @@ theorem _root_.StackEffect.UdpLayerReused.sockets (reused : UdpLayerReused udp b
     (count : (udpRowsOf udp).count before.rows = ok n) (all : entries.length = n.val) :
     ∃ n' new, (udpRowsOf udp).count after.rows = ok n' ∧ n.val ≤ n'.val ∧
       SocketsAre (udpMemOf udp) after.rows new ∧ new.length = n'.val ∧
-      List.Forall₂ SocketReused (entries ++ .replicate (n'.val - n.val) { octets := 0 }) new := by
+      List.Forall₂ SocketReused (entries ++ .replicate (n'.val - n.val) { datagrams := 0, octets := 0 }) new := by
   obtain ⟨n', count', more, made⟩ := reused.made n count
   obtain ⟨new, now, length, each⟩ := are.reused (t' := after.rows) (n := n') (fun i inside => by
     obtain ⟨next, read⟩ : ∃ next, (udpRowsOf udp).row after.rows i = ok (some next) := by
@@ -78,7 +78,7 @@ theorem _root_.StackEffect.UdpLayerReused.refitted (reused : UdpLayerReused udp 
     (laws : RowsLawful (udpRowsOf udp)) (are : SocketsAre (udpMemOf udp) before.rows entries) {n' : Usize} {fresh new}
     (now : SocketsAre (udpMemOf udp) after.rows new) (all : new.length = n'.val) {slot octets : Nat}
     (refit : SocketRefitted (entries ++ fresh) new slot octets) : UdpRowRefitted udp before.rows after.rows slot octets := by
-  obtain ⟨has, other⟩ := refit
+  obtain ⟨⟨size, rfl, has⟩, other⟩ := refit
   have inside := (List.getElem?_eq_some_iff.mp has).1
   let i : Usize := ⟨BitVec.ofNat _ slot⟩
   have is_ : i.val = slot := Nat.mod_eq_of_lt (by have := n'.hBounds; scalar_tac)
@@ -86,18 +86,17 @@ theorem _root_.StackEffect.UdpLayerReused.refitted (reused : UdpLayerReused udp 
   obtain ⟨_, there, reads⟩ := now.at_row read
   rw [is_, has, Option.some.injEq, Udp.Host.SocketMemory.mk.injEq] at there
   obtain ⟨rfl, port⟩ := there
-  refine ⟨i, next, is_, read, reads next.tx (by simp), fun old was same_ => other ?_⟩
+  have now_ := reads next.tx (by simp)
+  have ⟨_, list, _, octets, _, long⟩ := now_
+  refine ⟨i, next, is_, read, ⟨list, octets, long⟩, fun old was same_ => other ?_⟩
   obtain ⟨_, there, held⟩ := are.at_row was
   obtain ⟨_, again, one⟩ := reused.some_ i old was
   cases Library.ok_inj (again.symm.trans read)
-  obtain ⟨_, before_, rfl⟩ := held old.tx (by simp)
-  obtain ⟨_, after_, rfl⟩ := reads next.tx (by simp)
-  obtain ⟨_, again, octets⟩ := same_.tx.octets.read before_
-  cases Library.ok_inj (again.symm.trans after_)
+  obtain rfl := ((held old.tx (by simp)).same_ same_.tx).unique now_
   have free : next.port = 0#u16 := by
     by_contra bound
     exact nomatch port.trans (ite_eq_right bound)
-  rw [has, ← is_, List.getElem?_append_left (List.getElem?_eq_some_iff.mp there).1, there, octets,
+  rw [has, ← is_, List.getElem?_append_left (List.getElem?_eq_some_iff.mp there).1, there,
     ite_eq_left (one.port.symm.trans free)]
 
 end StackGlue.Poll
