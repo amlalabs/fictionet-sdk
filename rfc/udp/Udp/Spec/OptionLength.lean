@@ -1,6 +1,6 @@
 /-! # How many octets IP options take, and what they leave for UDP
 
-Written from RFC 791 and RFC 8200. `Udp.Spec.HostSpec` counts a send's options by these. -/
+Written from RFC 791 and RFC 8200. `Udp.Spec.Host.Send` counts a send's options by these. -/
 
 namespace Udp.Host
 

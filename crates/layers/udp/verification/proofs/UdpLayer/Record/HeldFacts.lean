@@ -1,4 +1,4 @@
-import Udp.Spec.HostSpec
+import Udp.Spec.Host.Send
 
 /-! # The facts a waiting send is judged under -/
 

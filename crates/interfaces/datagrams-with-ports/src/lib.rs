@@ -25,7 +25,7 @@
 //! `L` a list of addresses, `R` a list of IPv6 Routing header addresses, and
 //! `V` the IP calls of a host view. Types only; this crate holds no rules.
 
-// Each type is one of `rfc/udp`'s own records (`HostSpec.lean` and
+// Each type is one of `rfc/udp`'s own records (`HostSpec.lean`, `Host/` and
 // `ProtoSpec.lean` in `rfc/udp/Udp/Spec`), field for field, constructor for
 // constructor. `T` is its `Udp.TunnelPorts`, `V` its `Udp.IpCalls`.
 

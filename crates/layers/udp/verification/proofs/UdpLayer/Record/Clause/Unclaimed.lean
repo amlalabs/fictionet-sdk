@@ -1,4 +1,4 @@
-import Udp.Spec.HostSpec
+import Udp.Spec.Host.Arrival
 
 /-! # An unclaimed arrival's recommended outcome, by name
 

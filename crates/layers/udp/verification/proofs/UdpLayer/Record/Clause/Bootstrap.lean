@@ -1,4 +1,4 @@
-import Udp.Spec.HostSpec
+import Udp.Spec.Host.Send
 
 /-! # The bootstrap binding of `rfc/udp`'s host rules, by name
 

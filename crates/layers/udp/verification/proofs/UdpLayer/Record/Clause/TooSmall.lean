@@ -1,4 +1,4 @@
-import Udp.Spec.HostSpec
+import Udp.Spec.Host.Arrival
 
 /-! # A receive into too small a buffer, by name
 

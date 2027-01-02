@@ -1,7 +1,7 @@
 import StackProofs.Top.Accept.MessagesUdpWire
 import StackProofs.Top.Accept.PlainHanded
 import RfcFormUdpReading
-import Udp.Spec.HostSpec
+import Udp.Spec.Host.Arrival
 
 /-! # What UDP reads of a plain packet that IP hands up
 

@@ -1,4 +1,5 @@
-import Udp.Spec.HostSpec
+import Udp.Spec.Host.Arrival
+import Udp.Spec.Host.Send
 
 /-! # The memory of UDP's sockets
 
