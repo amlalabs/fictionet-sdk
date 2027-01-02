@@ -64,6 +64,7 @@ import StackProofs.Acceptance.WrongOption
 import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
 import StackProofs.Acceptance.WrongRedial
+import StackProofs.Acceptance.WrongRedirect
 import StackProofs.Acceptance.WrongRefusal
 import StackProofs.Acceptance.WrongRoutes
 import StackProofs.Acceptance.WrongSilentHosts
@@ -178,6 +179,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.garbles_refuted
   StackAccept.givesTos_refuted
   StackAccept.wrongHop_refuted
+  StackAccept.wrong_station_after
   StackAccept.WrongRoutes.one_default_right
   StackAccept.WrongRoutes.dropped_default_refuted
   StackAccept.WrongRoutes.dropped_default6_refuted
